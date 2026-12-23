@@ -2,7 +2,7 @@
 # Puts everything robosim needs into one folder that runs on a PC with neither Unreal, Gazebo nor PX4.
 # usage: package.sh [OUTPUT_FOLDER]   (default: dist/robosim; an older package there is replaced)
 # UNREAL_STAGE=FOLDER takes a finished package_unreal.sh result instead of building it.
-# The result is for our own machines: read the Unreal licence before giving it to anyone.
+# The result is for our own machines: docs/licensing.md says what is missing before others may have it.
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 OUT="$(realpath -m "${1:-$ROOT/dist/robosim}")"; SYS=/usr/lib/x86_64-linux-gnu; PX4_BUILD="$PX4_DIR/build/px4_sitl_default"
@@ -22,7 +22,7 @@ mkdir -p "$OUT/engine/Robosim/Content/Certificates"
 cp "${UE_ROOT:-$HOME/UnrealEngine-5.9}/Engine/Content/Certificates/ThirdParty/cacert.pem" "$OUT/engine/Robosim/Content/Certificates/"
 
 cp -a "$ROOT/config" "$ROOT/worlds" "$ROOT/vehicles" "$OUT/"; cp -a "$ROOT/assets/models" "$OUT/assets/"
-cp "$ROOT/packaging/robosim" "$OUT/"; cp "$ROOT/packaging/gz" /usr/libexec/gz/transport13/gz-transport-{topic,service} "$OUT/bin/"
+cp "$ROOT/packaging/robosim" "$ROOT/packaging/NOTICE.txt" "$OUT/"; cp "$ROOT/packaging/gz" /usr/libexec/gz/transport13/gz-transport-{topic,service} "$OUT/bin/"
 cp "$ROOT/build/robosim-headless" "$OUT/bin/"; cp -L "$ROOT/build/librobosim_core.so" "$OUT/lib/"
 basename "$(readlink -f $SYS/libgz-sim8.so.8)" | sed 's/.*\.so\.//' >"$OUT/bin/gz-sim-version"
 

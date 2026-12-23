@@ -13,10 +13,10 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 - [x] 6. Dünya: fabrika içi (iç mekân ışığı: pakette mesafe alanı sorunu burada görünür)
 - [x] 7. Kendi uçak modelimiz (robosim_trainer) ve uçuş eklentisi (src/flight, docs/aircraft.md): kaldırma, sürükleme, pervane, motor; PX4 ile kalkış-tur-iniş PASS
 - [x] 8. Sensörler: liste ve testler docs/sensors.md; eklenenler: altimetre, kuvvet-tork, mantıksal kamera, bölütleme, kutu, termal, nokta bulutu, mercek bozulması, gürültü, optik akış; barometre ve hava hızı kendi sistemimiz
-- [ ] 9. GPL temizliği: GDAL'ı Poppler/MySQL/rttopo olmadan derle
-- [ ] 10. Epic lisansını oku, dağıtım için ne gerektiğini yaz
+- [x] 9. GPL temizliği: GDAL'ı Poppler/MySQL/rttopo olmadan derle
+- [x] 10. (docs/licensing.md; güncel metni site otomatik okumaya kapattığı için 2022 PDF'inden) Epic lisansını oku, dağıtım için ne gerektiğini yaz
 - [ ] 11. Gazebo'nun kullanımına bak, eksik özelliklerin yol haritasını çıkar
-- [ ] 12. Paketi yeniden üret, konteynerde dene
+- [x] 12. Paketi yeniden üret, konteynerde dene
 
 ## Notlar
 - 1: rc_cessna görüntüsüz PASS (4 kat hızda); Unreal uçuşu havaalanı dünyasıyla yapılacak. FW_LND_USETER=0 gerekiyor (mesafe sensörü yok).
