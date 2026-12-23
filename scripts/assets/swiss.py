@@ -201,7 +201,7 @@ w.add("roofs", roofs, maps("grey_roof_tiles_02"))
 w.add("bases", bases, maps("beige_wall_001"))
 w.save(CREDIT)
 
-world = World("alpine_valley", "swiss.py", CREDIT, (46.58, 7.91, round(float(zero), 1)), (-0.55, 0.62, -0.56))
+world = World("alpine_valley", "swiss.py", CREDIT, (46.58, 7.91, round(float(zero), 1)), (0.55, 0.42, -0.72))
 for model in ("alpine_valley", "alpine_forest", "alpine_meadow", "alpine_houses"):
     world.put(model)
 world.save()
