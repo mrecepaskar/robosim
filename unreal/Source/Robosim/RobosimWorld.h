@@ -66,7 +66,10 @@ private:
 	void BuildCameras();
 	void ShootCameras();
 	UStaticMeshComponent* BuildVisual(const rs_visual& Visual);
+	/** The ground in tiles, in RobosimTerrain.cpp; the tiles hang on the component that is returned. */
+	USceneComponent* BuildTerrain(const rs_visual& Visual);
 	UStaticMesh* LoadMesh(const rs_visual& Visual);
+	void FillMesh(UStaticMesh& Mesh, struct FMeshDescription& Description, const rs_mesh& Source);
 	UMaterialInterface* MakeMaterial(const float* Diffuse, float Metallic, float Roughness, const char* ColorMap,
 		const char* NormalMap = "", const char* RoughnessMap = "", const char* MetalnessMap = "", bool bGround = false);
 	UTexture2D* LoadTexture(const FString& File, bool bColor);
@@ -93,7 +96,12 @@ private:
 	UPROPERTY() TMap<uint64, TObjectPtr<USceneComponent>> Parts;
 	UPROPERTY() TMap<FString, TObjectPtr<UStaticMesh>> Meshes;
 	UPROPERTY() TMap<FString, TObjectPtr<UTexture2D>> Textures;
+	/** Same look, same material: Unreal then draws equal parts in one go. */
+	UPROPERTY() TMap<FString, TObjectPtr<UMaterialInterface>> Materials;
+	UPROPERTY() TSet<TObjectPtr<UTexture2D>> Leaves; // colour images with holes
 	UPROPERTY() TObjectPtr<UMaterialInterface> SurfaceMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> FoliageMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> TerrainMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GroundMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GroundMapMaterial;
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Shapes;

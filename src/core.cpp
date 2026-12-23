@@ -205,7 +205,10 @@ const rs_heightmap *rs_heightmap_load(const rs_world *w, rs_id visual, char *err
     if (at == scene->visuals.end() || at->shape != RS_SHAPE_HEIGHTMAP) throw std::runtime_error("no heightmap with this id");
     auto owned = std::make_unique<OwnedHeightmap>();
     owned->heights = robosim::ReadHeights(*at);
-    if (const auto g = scene->grounds.find(visual); g != scene->grounds.end()) owned->layers = g->second;
+    if (const auto g = scene->grounds.find(visual); g != scene->grounds.end()) {
+      owned->layers = g->second.layers;
+      std::snprintf(owned->view.photo, sizeof owned->view.photo, "%s", g->second.photo.c_str());
+    }
     rs_heightmap &v = owned->view;
     v.columns = owned->heights->columns, v.rows = owned->heights->rows;
     v.heights = owned->heights->values.data();

@@ -13,12 +13,17 @@
 namespace robosim {
 
 // What changes only when entities come or go; shared by all steps in between.
+struct Ground {
+  std::vector<rs_ground_layer> layers;
+  std::string photo;
+};
+
 struct Scene {
   std::vector<rs_entity> entities;
   std::vector<rs_visual> visuals;
   std::vector<rs_light> lights;
   std::vector<rs_camera> cameras;
-  std::map<rs_id, std::vector<rs_ground_layer>> grounds;  // of the heightmaps
+  std::map<rs_id, Ground> grounds;  // of the heightmaps
 };
 
 struct Snapshot {

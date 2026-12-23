@@ -162,6 +162,27 @@ size_t rs_mesh_instances(const char *file, rs_instance *out, size_t capacity) {
   return count;
 }
 
+size_t rs_mesh_levels(const char *file, rs_mesh_level *out, size_t capacity) {
+  robosim::PrepareThread();
+  size_t count = 0;
+  try {
+    if (!file || !*file) return 0;
+    const std::string whole = file, folder = whole.substr(0, whole.find_last_of('/') + 1);
+    std::ifstream in(whole + ".levels");
+    double distance;
+    std::string name;
+    while (in >> distance >> name) {
+      if (out && count < capacity) {
+        out[count].distance = distance;
+        std::snprintf(out[count].mesh, sizeof out[count].mesh, "%s", name == "-" ? "" : (folder + name).c_str());
+      }
+      ++count;
+    }
+  } catch (...) {
+  }
+  return count;
+}
+
 void rs_mesh_free(const rs_mesh *mesh) {
   delete reinterpret_cast<const OwnedMesh *>(mesh);
 }

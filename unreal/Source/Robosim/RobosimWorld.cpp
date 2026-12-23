@@ -2,6 +2,7 @@
 
 #include "Async/Async.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -39,6 +40,14 @@ namespace
 	}
 
 	FString Text(const char* S) { return FString(UTF8_TO_TCHAR(S)); }
+	void RemovePart(USceneComponent* Part)
+	{
+		TArray<USceneComponent*> Below; // the tiles of a ground
+		Part->GetChildrenComponents(true, Below);
+		for (USceneComponent* C : Below) C->DestroyComponent();
+		Part->DestroyComponent();
+	}
+
 	constexpr double LargePlane = 20.0; // metres; larger planes are drawn as ground
 }
 
@@ -52,6 +61,8 @@ void ARobosimWorld::BeginPlay()
 {
 	Super::BeginPlay();
 	SurfaceMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Surface.M_Surface"));
+	FoliageMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Foliage.M_Foliage"));
+	TerrainMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Terrain.M_Terrain"));
 	GroundMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Ground.M_Ground"));
 	GroundMapMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_GroundMap.M_GroundMap"));
 	Shapes = {nullptr}; // by rs_shape
@@ -94,7 +105,7 @@ void ARobosimWorld::OpenWorld(const FString& File)
 	Clear();
 	for (URobosimCapture* Capture : Captures) Capture->DestroyComponent();
 	for (const auto& [Id, Part] : Parts)
-		if (Part) Part->DestroyComponent();
+		if (Part) RemovePart(Part);
 	Captures.Reset();
 	Cameras.Reset();
 	Parts.Reset();
@@ -152,7 +163,9 @@ FBox ARobosimWorld::ModelBox(const FString& Name) const
 	{
 		if (Model != *Id || Grounds.Contains(Visual)) continue;
 		const TObjectPtr<USceneComponent>* Part = Parts.Find(Visual);
-		if (const UStaticMeshComponent* Mesh = Part ? Cast<UStaticMeshComponent>(Part->Get()) : nullptr)
+		if (const UInstancedStaticMeshComponent* Many = Part ? Cast<UInstancedStaticMeshComponent>(Part->Get()) : nullptr)
+			Box += Many->CalcBounds(Many->GetComponentTransform() * Pose->Inverse()).GetBox();
+		else if (const UStaticMeshComponent* Mesh = Part ? Cast<UStaticMeshComponent>(Part->Get()) : nullptr)
 			Box += Mesh->GetStaticMesh()->GetBoundingBox().TransformBy(Mesh->GetComponentTransform().ToMatrixWithScale() * Pose->ToMatrixNoScale().Inverse());
 	}
 	return Box;
@@ -307,9 +320,13 @@ void ARobosimWorld::Rebuild()
 	for (const rs_visual& V : Fetch<rs_visual>([&](rs_visual* Out, size_t N) { return Api.rs_visuals(W, Out, N); }))
 	{
 		Alive.Add(V.id);
-		if (V.shape == RS_SHAPE_PLANE) Grounds.Add(V.id);
-		if (!Parts.Contains(V.id))
-			if (UStaticMeshComponent* Part = BuildVisual(V)) Parts.Add(V.id, Part);
+		if (V.shape == RS_SHAPE_PLANE || V.shape == RS_SHAPE_HEIGHTMAP) Grounds.Add(V.id);
+		if (Parts.Contains(V.id)) continue;
+		if (V.shape == RS_SHAPE_HEIGHTMAP)
+		{
+			if (USceneComponent* Ground = BuildTerrain(V)) Parts.Add(V.id, Ground);
+		}
+		else if (UStaticMeshComponent* Part = BuildVisual(V)) Parts.Add(V.id, Part);
 	}
 	BuildLights();
 	for (const rs_light& L : Fetch<rs_light>([&](rs_light* Out, size_t N) { return Api.rs_lights(W, Out, N); }))
@@ -319,7 +336,7 @@ void ARobosimWorld::Rebuild()
 	for (auto It = Parts.CreateIterator(); It; ++It)
 	{
 		if (Alive.Contains(It.Key())) continue;
-		if (It.Value()) It.Value()->DestroyComponent();
+		if (It.Value()) RemovePart(It.Value());
 		It.RemoveCurrent();
 	}
 	// The first ray after a change reads meshes; not on this thread.
@@ -384,7 +401,10 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 	if (V.shape != RS_SHAPE_MESH) Mesh = Shapes[V.shape];
 	if (!Mesh) return nullptr;
 
-	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
+	const TArray<rs_instance> Copies = V.shape != RS_SHAPE_MESH ? TArray<rs_instance>()
+		: Fetch<rs_instance>([&](rs_instance* Out, size_t N) { return Api.rs_mesh_instances(V.mesh, Out, N); });
+	UInstancedStaticMeshComponent* Many = Copies.IsEmpty() ? nullptr : NewObject<UInstancedStaticMeshComponent>(this);
+	UStaticMeshComponent* Part = Many ? Many : NewObject<UStaticMeshComponent>(this);
 	Part->SetMobility(EComponentMobility::Movable);
 	Part->SetupAttachment(RootComponent);
 	Part->SetStaticMesh(Mesh);
@@ -404,6 +424,20 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 			? MakeMaterial(V.diffuse, V.metallic, V.roughness, V.albedo_map, V.normal_map, V.roughness_map, V.metalness_map)
 			: MakeMaterial(Grey, 0, 0.6f, "");
 		for (int32 I = 0; I < Mesh->GetStaticMaterials().Num(); ++I) Part->SetMaterial(I, Material);
+	}
+	if (Many)
+	{
+		Many->NumCustomDataFloats = 0;
+		TArray<FTransform> Where;
+		Where.Reserve(Copies.Num());
+		for (const rs_instance& I : Copies)
+			Where.Emplace(FRotator(0, -FMath::RadiansToDegrees(I.yaw), 0), FVector(I.x, -I.y, I.z) * 100 / Scale, FVector(I.scale));
+		Many->AddInstances(Where, false);
+		// Grass and stones too small to be seen are left out in the distance.
+		const float Radius = Mesh->GetBounds().SphereRadius * Scale.GetMax();
+		if (Radius < 150) Many->SetCullDistances(Radius * 250, Radius * 350);
+		for (const rs_mesh_level& L : Fetch<rs_mesh_level>([&](rs_mesh_level* Out, size_t N) { return Api.rs_mesh_levels(V.mesh, Out, N); }))
+			if (!*L.mesh) Many->SetCullDistances(L.distance * 90, L.distance * 100);
 	}
 	Part->RegisterComponent();
 	return Part;
@@ -425,6 +459,59 @@ UStaticMesh* ARobosimWorld::LoadMesh(const rs_visual& V)
 
 	UStaticMesh* Mesh = NewObject<UStaticMesh>(this);
 	FMeshDescription Description;
+	FillMesh(*Mesh, Description, *Source);
+	Api.rs_mesh_free(Source);
+
+	// Simpler meshes for the distance.
+	TArray<TUniquePtr<FMeshDescription>> Simpler;
+	TArray<const FMeshDescription*> All = {&Description};
+	TArray<double> Distances;
+	for (const rs_mesh_level& L : Fetch<rs_mesh_level>([&](rs_mesh_level* Out, size_t N) { return Api.rs_mesh_levels(V.mesh, Out, N); }))
+	{
+		if (!*L.mesh || All.Num() >= MAX_STATIC_MESH_LODS) continue;
+		const rs_mesh* Far = Api.rs_mesh_load(L.mesh, "", 0, Err, sizeof Err);
+		if (!Far)
+		{
+			UE_LOG(LogRobosim, Warning, TEXT("Cannot read mesh %s: %s"), *Text(L.mesh), UTF8_TO_TCHAR(Err));
+			continue;
+		}
+		FillMesh(*Mesh, *Simpler.Add_GetRef(MakeUnique<FMeshDescription>()), *Far);
+		Api.rs_mesh_free(Far);
+		All.Add(Simpler.Last().Get());
+		Distances.Add(L.distance);
+	}
+
+	UStaticMesh::FBuildMeshDescriptionsParams Params;
+	Params.bBuildSimpleCollision = false;
+	Params.bFastBuild = true;
+	Params.bCommitMeshDescription = false;
+#if WITH_EDITOR
+	Params.bMarkPackageDirty = false;
+	if (Simpler.IsEmpty())
+	{
+		// The full build also makes the distance fields and cards that Lumen needs.
+		Params.bFastBuild = false;
+		Params.bCommitMeshDescription = true;
+		Mesh->SetNumSourceModels(1);
+		FMeshBuildSettings& Settings = Mesh->GetSourceModel(0).BuildSettings;
+		Settings.bRecomputeNormals = false;
+		Settings.bRecomputeTangents = false;
+		Settings.bGenerateLightmapUVs = false;
+		Settings.bUseFullPrecisionUVs = true;
+	}
+#endif
+	Mesh->BuildFromMeshDescriptions(All, Params);
+	// Unreal changes the mesh by its share of the screen; this is the share at the distance
+	// in the standard view (60 degrees wide, 16:9).
+	const double Size = Mesh->GetBounds().BoxExtent.Length() / 100;
+	for (int32 I = 0; I < Distances.Num(); ++I) Mesh->GetRenderData()->ScreenSize[I + 1].Default = 3.08 * Size / Distances[I];
+	Meshes.Add(Key, Mesh);
+	return Mesh;
+}
+
+void ARobosimWorld::FillMesh(UStaticMesh& Mesh, FMeshDescription& Description, const rs_mesh& Source)
+{
+	const bool bFirst = Mesh.GetStaticMaterials().IsEmpty();
 	FStaticMeshAttributes Attributes(Description);
 	Attributes.Register();
 	TPolygonGroupAttributesRef<FName> Slots = Attributes.GetPolygonGroupMaterialSlotNames();
@@ -432,13 +519,15 @@ UStaticMesh* ARobosimWorld::LoadMesh(const rs_visual& V)
 	TVertexInstanceAttributesRef<FVector3f> Normals = Attributes.GetVertexInstanceNormals();
 	TVertexInstanceAttributesRef<FVector2f> Uvs = Attributes.GetVertexInstanceUVs();
 
-	for (size_t S = 0; S < Source->submesh_count; ++S)
+	for (size_t S = 0; S < Source.submesh_count; ++S)
 	{
-		const rs_submesh& Sub = Source->submeshes[S];
+		const rs_submesh& Sub = Source.submeshes[S];
 		const FName Slot(*FString::Printf(TEXT("Slot%d"), int32(S)));
-		Mesh->GetStaticMaterials().Add(FStaticMaterial(
-			MakeMaterial(Sub.diffuse, Sub.metallic, Sub.roughness, Sub.albedo_map), Slot));
-		Mesh->GetStaticMaterials().Last().UVChannelData = FMeshUVChannelInfo(1.f); // textures are not streamed
+		if (bFirst)
+		{
+			Mesh.GetStaticMaterials().Add(FStaticMaterial(MakeMaterial(Sub.diffuse, Sub.metallic, Sub.roughness, Sub.albedo_map), Slot));
+			Mesh.GetStaticMaterials().Last().UVChannelData = FMeshUVChannelInfo(1.f); // textures are not streamed
+		}
 		const FPolygonGroupID Group = Description.CreatePolygonGroup();
 		Slots[Group] = Slot;
 
@@ -462,37 +551,19 @@ UStaticMesh* ARobosimWorld::LoadMesh(const rs_visual& V)
 			Description.CreateTriangle(Group, {Corners[A], Corners[B], Corners[C]});
 		}
 	}
-	Api.rs_mesh_free(Source);
-
 	FStaticMeshOperations::ComputeTriangleTangentsAndNormals(Description);
 	FStaticMeshOperations::ComputeTangentsAndNormals(Description, EComputeNTBsFlags::Tangents | EComputeNTBsFlags::UseMikkTSpace);
-
-	UStaticMesh::FBuildMeshDescriptionsParams Params;
-	Params.bBuildSimpleCollision = false;
-#if WITH_EDITOR
-	// The full build also makes the distance fields and cards that Lumen needs.
-	Params.bFastBuild = false;
-	Params.bCommitMeshDescription = true;
-	Params.bMarkPackageDirty = false;
-	Mesh->SetNumSourceModels(1);
-	FMeshBuildSettings& Settings = Mesh->GetSourceModel(0).BuildSettings;
-	Settings.bRecomputeNormals = false;
-	Settings.bRecomputeTangents = false;
-	Settings.bGenerateLightmapUVs = false;
-	Settings.bUseFullPrecisionUVs = true;
-#else
-	Params.bFastBuild = true;
-	Params.bCommitMeshDescription = false;
-#endif
-	Mesh->BuildFromMeshDescriptions({&Description}, Params);
-	Meshes.Add(Key, Mesh);
-	return Mesh;
 }
 
 UMaterialInterface* ARobosimWorld::MakeMaterial(const float* Diffuse, float Metallic, float Roughness, const char* ColorMap,
 	const char* NormalMap, const char* RoughnessMap, const char* MetalnessMap, bool bGround)
 {
-	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(bGround ? GroundMapMaterial : SurfaceMaterial, this);
+	const FString Key = FString::Printf(TEXT("%.4f %.4f %.4f %.4f %.4f %d|%s|%s|%s|%s"), Diffuse[0], Diffuse[1], Diffuse[2], Metallic, Roughness,
+		bGround, *Text(ColorMap), *Text(NormalMap), *Text(RoughnessMap), *Text(MetalnessMap));
+	if (const TObjectPtr<UMaterialInterface>* Known = Materials.Find(Key)) return *Known;
+	const bool bLeaves = !bGround && ColorMap && *ColorMap && Leaves.Contains(LoadTexture(Text(ColorMap), true));
+	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(bGround ? GroundMapMaterial : bLeaves ? FoliageMaterial : SurfaceMaterial, this);
+	Materials.Add(Key, Material);
 	auto Map = [&](const TCHAR* Name, const char* File, bool bColor)
 	{
 		UTexture2D* Texture = File && *File ? LoadTexture(Text(File), bColor) : nullptr;
@@ -526,6 +597,16 @@ UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
 	UTexture2D* Texture = UTexture2D::CreateTransient(Image.SizeX, Image.SizeY, PF_B8G8R8A8, NAME_None,
 		TConstArrayView64<uint8>(Image.RawData.GetData(), Image.RawData.Num()));
 	Texture->SRGB = bColor;
+	// The smaller copies of a leaf image keep the mean of its holes; the material draws
+	// that share of the pixels, so trees neither lose their leaves in the distance nor
+	// turn into blots.
+	if (bColor)
+		for (const FColor& C : Image.AsBGRA8())
+			if (C.A < 85)
+			{
+				Leaves.Add(Texture);
+				break;
+			}
 	// Without the smaller copies, surfaces flicker in the distance.
 	while (Image.SizeX > 1 || Image.SizeY > 1)
 	{

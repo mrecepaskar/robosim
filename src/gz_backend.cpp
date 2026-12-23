@@ -136,8 +136,9 @@ rs_visual ToVisual(Entity id, const sdf::Geometry &g, const sdf::Material *mater
   return v;
 }
 
-std::vector<rs_ground_layer> ToLayers(const sdf::Heightmap &h) {
-  std::vector<rs_ground_layer> layers;
+Ground ToGround(const sdf::Heightmap &h) {
+  Ground ground;
+  auto &layers = ground.layers;
   uint64_t blend = 0;
   for (uint64_t i = 0; i < h.TextureCount(); ++i) {
     const auto *t = h.TextureByIndex(i);
@@ -155,7 +156,10 @@ std::vector<rs_ground_layer> ToLayers(const sdf::Heightmap &h) {
     }
     layers.push_back(l);
   }
-  return layers;
+  // Also ours: an aerial photo gives the colours, the images above the detail.
+  if (const auto e = h.Element(); e && e->HasElement("robosim:photo"))
+    ground.photo = gz::common::findFile(asFullPath(e->Get<std::string>("robosim:photo"), h.FilePath()));
+  return ground;
 }
 
 rs_light ToLight(Entity id, const sdf::Light &from) {
@@ -486,7 +490,7 @@ class SceneSystem : public System,
           if (add(id, n->Data(), p->Data(), RS_VISUAL)) {
             const auto *m = ecm.Component<components::Material>(id);
             visuals_.push_back(ToVisual(id, g->Data(), m ? &m->Data() : nullptr));
-            if (const auto *h = g->Data().HeightmapShape()) grounds_[id] = ToLayers(*h);
+            if (const auto *h = g->Data().HeightmapShape()) grounds_[id] = ToGround(*h);
           }
           return true;
         });
@@ -511,7 +515,7 @@ class SceneSystem : public System,
   std::vector<rs_entity> entities_;
   std::vector<rs_visual> visuals_;
   std::vector<rs_light> lights_;
-  std::map<rs_id, std::vector<rs_ground_layer>> grounds_;
+  std::map<rs_id, Ground> grounds_;
   std::vector<rs_camera> cameras_;
   std::vector<Frame> frames_;
   std::unordered_map<rs_id, std::shared_ptr<CameraTopics>> topics_;  // guarded by mutex_

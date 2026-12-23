@@ -50,6 +50,7 @@ private:
 	bool bChase = false;
 	FQuat Turn = FQuat::Identity;
 	double ShotEvery = 1, NextShot = 0;
+	bool bCommanded = false;
 	int32 Shots = 0;
 };
 

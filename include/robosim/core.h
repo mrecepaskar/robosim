@@ -135,6 +135,12 @@ typedef struct {
   float scale;
 } rs_instance;
 
+/* A simpler mesh for the distance; see rs_mesh_levels. */
+typedef struct {
+  double distance; /* metres, for a copy with scale 1 */
+  char mesh[1024]; /* empty: nothing is drawn from there on */
+} rs_mesh_level;
+
 /* A ground texture. Each layer covers the ones before it where it applies: above
  * min_height (metres in the frame of the visual; the first applies everywhere), or,
  * when slope is not 0, where the ground is steeper than that. */
@@ -154,6 +160,7 @@ typedef struct {
   double size[2], offset[3];
   size_t layer_count;
   const rs_ground_layer *layers;
+  char photo[1024]; /* a picture of the whole ground from above, north up, or empty */
 } rs_heightmap;
 
 typedef struct {
@@ -257,6 +264,11 @@ RS_API void rs_mesh_free(const rs_mesh *mesh);
  * copy, and the mesh is not drawn at the origin. Copies up to `capacity` items and
  * returns the total; 0 means a usual mesh. LiDARs see the copies too. */
 RS_API size_t rs_mesh_instances(const char *mesh_file, rs_instance *out, size_t capacity);
+
+/* For pictures only: a text file with the name of the mesh plus ".levels" names simpler
+ * meshes for the distance. Each line holds the distance in metres and a file beside the
+ * mesh, or "-" for nothing at all. */
+RS_API size_t rs_mesh_levels(const char *mesh_file, rs_mesh_level *out, size_t capacity);
 
 /* The ground of a visual with RS_SHAPE_HEIGHTMAP. Returns NULL on failure. */
 RS_API const rs_heightmap *rs_heightmap_load(const rs_world *world, rs_id visual, char *err,

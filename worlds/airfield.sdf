@@ -1,0 +1,53 @@
+<?xml version="1.0"?>
+<!-- Written by scripts/assets/airfield.py. Made from assets of polyhaven.com, which are CC0 -->
+<sdf version="1.9">
+  <world name="airfield">
+    <physics type="ode">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>250</real_time_update_rate>
+    </physics>
+    <gravity>0 0 -9.8</gravity>
+    <magnetic_field>6e-06 2.3e-05 -4.2e-05</magnetic_field>
+    <atmosphere type="adiabatic"/>
+    <scene><grid>false</grid><ambient>0.4 0.4 0.4 1</ambient><background>0.7 0.7 0.7 1</background><shadows>true</shadows></scene>
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>47.397971057728974</latitude_deg>
+      <longitude_deg>8.546163739800146</longitude_deg>
+      <elevation>488</elevation>
+    </spherical_coordinates>
+    <light name="sun" type="directional">
+      <pose>0 0 100 0 0 0</pose>
+      <cast_shadows>true</cast_shadows>
+      <direction>0.62 0.5 -0.6</direction>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.3 0.3 0.3 1</specular>
+    </light>
+    <include><uri>model://airfield_ground</uri><name>airfield_ground_0</name><pose>0 0 0 0 0 0</pose></include>
+    <include><uri>model://airfield_runway</uri><name>airfield_runway_0</name><pose>0 0 0 0 0 0</pose></include>
+    <include><uri>model://airfield_trees</uri><name>airfield_trees_0</name><pose>0 0 0 0 0 0</pose></include>
+    <include><uri>model://airfield_grass</uri><name>airfield_grass_0</name><pose>0 0 0 0 0 0</pose></include>
+    <include><uri>model://hangar_large</uri><name>hangar_large_0</name><pose>5 131 0 0 0 0</pose></include>
+    <include><uri>model://hangar_large</uri><name>hangar_large_1</name><pose>42 131 0 0 0 0</pose></include>
+    <include><uri>model://hangar_small</uri><name>hangar_small_0</name><pose>74 131 0 0 0 0</pose></include>
+    <include><uri>model://hangar_small</uri><name>hangar_small_1</name><pose>93 131 0 0 0 0</pose></include>
+    <include><uri>model://hangar_small</uri><name>hangar_small_2</name><pose>112 131 0 0 0 0</pose></include>
+    <include><uri>model://control_tower</uri><name>control_tower_0</name><pose>146 134 0 0 0 0</pose></include>
+    <include><uri>model://wind_sock</uri><name>wind_sock_0</name><pose>20 34 0 0 0 0.35</pose></include>
+    <include><uri>model://wind_sock</uri><name>wind_sock_1</name><pose>780 34 0 0 0 0.35</pose></include>
+    <include><uri>model://covered_car</uri><name>covered_car_0</name><pose>150 121 0 0 0 0.1</pose></include>
+    <include><uri>model://covered_car</uri><name>covered_car_1</name><pose>157 121 0 0 0 0.05</pose></include>
+    <include><uri>model://covered_car</uri><name>covered_car_2</name><pose>161 128 0 0 0 1.5</pose></include>
+    <include><uri>model://barrel_03</uri><name>barrel_03_0</name><pose>128 129.4 0 0 0 128</pose></include>
+    <include><uri>model://barrel_01</uri><name>barrel_01_0</name><pose>128.7 129.6 0 0 0 128.7</pose></include>
+    <include><uri>model://barrel_02</uri><name>barrel_02_0</name><pose>128.3 130.2 0 0 0 128.3</pose></include>
+    <include><uri>model://storage_tank</uri><name>storage_tank_0</name><pose>185 118 0 0 0 0</pose></include>
+    <include><uri>model://storage_tank</uri><name>storage_tank_1</name><pose>194 118 0 0 0 0.6</pose></include>
+    <include><uri>model://propane_tank</uri><name>propane_tank_0</name><pose>60 131.5 0 0 0 0</pose></include>
+    <include><uri>model://wooden_crate</uri><name>wooden_crate_0</name><pose>27 134 0 0 0 0.3</pose></include>
+    <include><uri>model://wooden_crate</uri><name>wooden_crate_1</name><pose>28.1 134.6 0 0 0 -0.1</pose></include>
+    <include><uri>model://industrial_storage_cart</uri><name>industrial_storage_cart_0</name><pose>30 137 0 0 0 0.6</pose></include>
+  </world>
+</sdf>

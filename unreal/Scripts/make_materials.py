@@ -73,6 +73,37 @@ def surface():
                     "FLOAT3", -300, 1100)
     lib.connect_material_property(normal, "", unreal.MaterialProperty.MP_NORMAL)
     m.set_editor_property("two_sided", True)  # robot meshes are often open shells
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    finish(m)
+
+
+def foliage():
+    """Leaves on cards: holes where the image is transparent, and light shines through."""
+    m = new_material("M_Foliage")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    color = node(m, "VectorParameter", -900, 0, parameter_name="BaseColor", default_value=unreal.LinearColor(1, 1, 1, 1))
+    image = sample(m, "BaseColorMap", -900, 250)
+    chance = node(m, "PerInstanceRandom", -900, 550)
+    # No two plants have quite the same green.
+    tint = custom(m, "return C * T * lerp(0.48, 0.8, R) * lerp(float3(1.10, 1.0, 0.85), float3(0.92, 1.0, 1.05), frac(R * 7.31));",
+                  {"C": (image, "RGB"), "T": (color, ""), "R": (chance, "")}, "FLOAT3", -450, 100)
+    lib.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    through = custom(m, "return C * float3(0.75, 0.85, 0.35);", {"C": (tint, "")}, "FLOAT3", -200, 300)
+    lib.connect_material_property(through, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    # Where the image is half solid, half of the pixels are drawn, others in every frame.
+    holes = custom(m, "return A * 1.3 - InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8) + 0.333;",
+                   {"A": (image, "A")}, "FLOAT1", -200, 500)
+    lib.connect_material_property(holes, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    # A crown takes the light as one body: its cards keep their normals seen from behind.
+    m.set_editor_property("tangent_space_normal", False)
+    lib.connect_material_property(node(m, "VertexNormalWS", -900, 1000), "", unreal.MaterialProperty.MP_NORMAL)
+    rough = node(m, "ScalarParameter", -900, 700, parameter_name="Roughness", default_value=0.8)
+    lib.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    shine = node(m, "Constant", -900, 800, r=0.08)
+    lib.connect_material_property(shine, "", unreal.MaterialProperty.MP_SPECULAR)
     finish(m)
 
 
@@ -152,6 +183,102 @@ def ground_map():
     finish(m)
 
 
+# Up to four ground images by height and slope, from the three sides so that cliffs
+# are not stretched, and at two scales so that the repetition does not show from the air.
+TERRAIN = NOISE.replace("+ 5000.0", "+ 50000.0") + """
+struct Layer
+{
+    float Colored;
+    // Colour and normal of one image; `n` weighs the three sides.
+    void Side(Texture2D C, Texture2D B, SamplerState S, float2 uv, float2 dx, float2 dy, float far, float weight, float3 right, float3 up,
+        inout float3 color, inout float3 bend)
+    {
+        if (weight < 0.01) return;
+        float3 c = C.SampleGrad(S, uv, dx, dy).rgb;
+        float3 wide = C.SampleGrad(S, uv / 7.3 + 0.37, dx / 7.3, dy / 7.3).rgb;
+        color += weight * lerp(c, wide, lerp(0.25, 0.75, far));
+        float2 b = B.SampleGrad(S, uv, dx, dy).rg * 2 - 1;
+        bend += weight * (1 - 0.7 * far) * (b.x * right + b.y * up);
+    }
+    void Add(Texture2D C, Texture2D B, SamplerState S, float rock, float3 photo, float3 p, float3 px, float3 py, float size, float hasNormal, float3 side, float far, float amount,
+        inout float3 color, inout float3 bend)
+    {
+        if (amount < 0.004) return;
+        float3 c = 0, b = 0;
+        // Image rows run down: -y seen from above, -z on a wall.
+        Side(C, B, S, p.xy / size, px.xy / size, py.xy / size, far, side.z, float3(1, 0, 0), float3(0, -1, 0), c, b);
+        Side(C, B, S, float2(p.y, -p.z) / size, float2(px.y, -px.z) / size, float2(py.y, -py.z) / size, far, side.x, float3(0, 1, 0), float3(0, 0, 1), c, b);
+        Side(C, B, S, float2(p.x, -p.z) / size, float2(px.x, -px.z) / size, float2(py.x, -py.z) / size, far, side.y, float3(1, 0, 0), float3(0, 0, 1), c, b);
+        if (Colored > 0)
+        {
+            // The pattern of the image, with most of the colour of the photo. A photo from
+            // above shows little of a steep wall, so there the image counts more.
+            float3 mean = max(C.SampleLevel(S, 0.5, 20).rgb, 0.02);
+            float3 pattern = c / mean;
+            pattern = lerp(pattern, 1, rock > 0 ? 0 : 0.5 * far);
+            if (rock > 0) mean = lerp(mean, dot(mean, float3(0.3, 0.6, 0.1)), 0.7);
+            c = pattern * lerp(photo, mean, rock > 0 ? 0.6 : 0);
+        }
+        color = lerp(color, c, amount);
+        bend = lerp(bend, b * hasNormal, amount);
+    }
+} L;
+float3 q = P / 100.0;
+float3 qx = ddx(q), qy = ddy(q);
+float3 up = normalize(V);
+float3 side = pow(abs(up), 6);
+side /= side.x + side.y + side.z;
+float steep = degrees(acos(saturate(up.z)));
+float rough = N.Octave(p, 47, w) + 0.6 * N.Octave(p + 9, 13, w) + 0.4 * N.Octave(p + 5, 3.1, w) + 0.25 * N.Octave(p + 2, 0.7, w);
+float far = saturate((D / 100.0 - 25) / 180);
+float height = q.z - Base;
+float3 color = 0.3, bend = 0;
+L.Colored = Place.z > 0;
+float3 photo = L.Colored > 0 ? Photo.Sample(C0Sampler, (q.xy - Place.xy) / Place.zw).rgb : 0;
+#define AMOUNT(H) (H.w > 0 ? smoothstep(H.w - 7, H.w + 7, steep + 14 * rough) : smoothstep(H.y - H.z / 2, H.y + H.z / 2 + 0.01, height + rough * max(H.z, 1)))
+L.Add(C0, B0, C0Sampler, H0.w, photo, q, qx, qy, H0.x, N0.r, side, far, 1, color, bend);
+if (Count > 1.5) L.Add(C1, B1, C0Sampler, H1.w, photo, q, qx, qy, H1.x, N0.g, side, far, AMOUNT(H1), color, bend);
+if (Count > 2.5) L.Add(C2, B2, C0Sampler, H2.w, photo, q, qx, qy, H2.x, N0.b, side, far, AMOUNT(H2), color, bend);
+if (Count > 3.5) L.Add(C3, B3, C0Sampler, H3.w, photo, q, qx, qy, H3.x, N0.a, side, far, AMOUNT(H3), color, bend);
+if (L.Colored <= 0) color *= 1 + 0.35 * (N.Octave(p + 80, 210, w) + 0.6 * N.Octave(p + 31, 57, w) + 0.3 * N.Octave(p + 3, 11, w));
+Normal = normalize(up + bend);
+return color;
+"""
+
+
+def terrain():
+    m = new_material("M_Terrain")
+    inputs = {"P": (node(m, "WorldPosition", -1100, -400), ""), "V": (node(m, "VertexNormalWS", -1100, -300), ""),
+              "D": (node(m, "PixelDepth", -1100, -200), ""),
+              "Base": (node(m, "ScalarParameter", -1100, -100, parameter_name="Base", default_value=0.0), ""),
+              "Count": (node(m, "ScalarParameter", -1100, 0, parameter_name="Count", default_value=1.0), ""),
+              # A mask of which layers have a normal image. RGBA is one pin here.
+              "N0": (node(m, "VectorParameter", -1100, 100, parameter_name="HasNormal", default_value=unreal.LinearColor(0, 0, 0, 0)), "RGBA")}
+    white = unreal.load_asset(WHITE)
+    for i in range(4):
+        # size, lowest height, fade, slope
+        inputs[f"H{i}"] = (node(m, "VectorParameter", -1100, 200 + 100 * i, parameter_name=f"Layer{i}", default_value=unreal.LinearColor(4, 0, 0, 0)), "RGBA")
+        for kind in "CB":
+            inputs[f"{kind}{i}"] = (node(m, "TextureObjectParameter", -1500, 300 * i + (150 if kind == "B" else 0), parameter_name=f"{kind}{i}",
+                                         texture=white, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR), "")
+    inputs["Photo"] = (node(m, "TextureObjectParameter", -1500, 1300, parameter_name="Photo", texture=white,
+                            sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR), "")
+    inputs["Place"] = (node(m, "VectorParameter", -1100, 700, parameter_name="PhotoPlace", default_value=unreal.LinearColor(0, 0, 0, 0)), "RGBA")
+    code = custom(m, TERRAIN, inputs, "FLOAT3", -450, 0)
+    extra = unreal.CustomOutput()
+    extra.set_editor_property("output_name", "Normal")
+    extra.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    code.set_editor_property("additional_outputs", [extra])
+    m.set_editor_property("tangent_space_normal", False)
+    lib.connect_material_property(code, "return", unreal.MaterialProperty.MP_BASE_COLOR)
+    lib.connect_material_property(code, "Normal", unreal.MaterialProperty.MP_NORMAL)
+    lib.connect_material_property(node(m, "Constant", -450, 400, r=0.88), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    lib.connect_material_property(node(m, "Constant", -450, 500, r=0.25), "", unreal.MaterialProperty.MP_SPECULAR)
+    finish(m)
+
+
 surface()
+foliage()
+terrain()
 ground()
 ground_map()

@@ -126,7 +126,7 @@ void ARobosimPawn::Tick(float DeltaSeconds)
 			Turn = FMath::QInterpTo(Turn, FRotator(0, Model.Rotator().Yaw, 0).Quaternion(), DeltaSeconds, 1.6f);
 			Eye = Target + Turn.RotateVector(Offset);
 		}
-		Eye.Z = FMath::Max(Eye.Z, 15.0);
+		Eye.Z = FMath::Max(Eye.Z, FMath::Min(15.0, Target.Z));
 		SetActorLocation(Eye);
 		if (Controller) Controller->SetControlRotation((Target - Eye).Rotation());
 	}
@@ -144,6 +144,11 @@ void ARobosimPawn::Tick(float DeltaSeconds)
 	}
 
 	const double Now = GetWorld()->GetTimeSeconds();
+	// A console command ten seconds after the start, such as ProfileGPU.
+	FString Command;
+	if (Now > 10 && !bCommanded && Robots->SimSeconds() > 0 && FParse::Value(FCommandLine::Get(), TEXT("RobosimCommand="), Command, false))
+		GEngine->Exec(GetWorld(), *Command);
+	bCommanded |= Now > 10;
 	if (!ShotFolder.IsEmpty() && Robots->SimSeconds() > 0 && Now >= NextShot)
 	{
 		NextShot = Now + ShotEvery;

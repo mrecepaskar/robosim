@@ -93,7 +93,7 @@ class Gltf:
                         index = index[:, ::-1]
                     up = lambda v: np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1)  # y up -> z up
                     out.append(Part(self.doc["materials"][prim["material"]]["name"], up(p), up(n),
-                                    self.accessor(at["TEXCOORD_0"]).astype(float), index))
+                                    self.accessor(at["TEXCOORD_0"]).astype(float) if "TEXCOORD_0" in at else np.zeros((len(p), 2)), index))
             for child in node.get("children", []):
                 visit(child, m)
 
@@ -124,6 +124,23 @@ def matrix(node):
     return m
 
 
+def merge(parts):
+    base = np.cumsum([0] + [len(q.p) for q in parts])
+    return Part(parts[0].material, np.concatenate([q.p for q in parts]), np.concatenate([q.n for q in parts]),
+                np.concatenate([q.uv for q in parts]), np.concatenate([q.index + b for q, b in zip(parts, base)]))
+
+
+def write_obj(file, parts):
+    lines, base = [f"o {file.stem}"], 1
+    for q in parts:
+        lines += [f"v {a:.5f} {b:.5f} {c:.5f}" for a, b, c in q.p]
+        lines += [f"vt {u:.6f} {1 - v:.6f}" for u, v in q.uv]
+        lines += [f"vn {a:.4f} {b:.4f} {c:.4f}" for a, b, c in q.n]
+        lines += ["f " + " ".join(f"{i}/{i}/{i}" for i in t) for t in q.index + base]
+        base += len(q.p)
+    file.write_text("\n".join(lines) + "\n")
+
+
 class ModelWriter:
     """Writes parts as a plain SDF model: one OBJ and one PBR visual per material."""
 
@@ -142,14 +159,7 @@ class ModelWriter:
         return f"model://{self.name}/textures/{target.name}"
 
     def add(self, name, parts, maps=None, tint=None, diffuse=(1, 1, 1), roughness=0.5, metalness=0.0):
-        lines, base = [f"o {name}"], 1
-        for q in parts:
-            lines += [f"v {a:.5f} {b:.5f} {c:.5f}" for a, b, c in q.p]
-            lines += [f"vt {u:.6f} {1 - v:.6f}" for u, v in q.uv]
-            lines += [f"vn {a:.4f} {b:.4f} {c:.4f}" for a, b, c in q.n]
-            lines += ["f " + " ".join(f"{i}/{i}/{i}" for i in t) for t in q.index + base]
-            base += len(q.p)
-        (self.folder / "meshes" / f"{name}.obj").write_text("\n".join(lines) + "\n")
+        write_obj(self.folder / "meshes" / f"{name}.obj", parts)
         metal = [f"<roughness>{roughness}</roughness>", f"<metalness>{metalness}</metalness>"]
         if maps:
             metal = [f"<albedo_map>{self.texture(maps['color'], tint[0] if tint else '', tint[1] if tint else None)}</albedo_map>"]
