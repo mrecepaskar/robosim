@@ -43,3 +43,10 @@ target_link_libraries(mesh_test robosim_core m)
 add_test(NAME mesh COMMAND mesh_test ${CMAKE_SOURCE_DIR}/tests/drop.sdf
   ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_SOURCE_DIR}/tests/cube.obj)
 set_tests_properties(mesh PROPERTIES TIMEOUT 40)
+
+add_executable(light_test tests/light_test.c)
+target_link_libraries(light_test robosim_core m)
+add_test(NAME light COMMAND light_test ${CMAKE_SOURCE_DIR}/tests/lights.sdf
+  ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR}/saved_lights.sdf)
+set_tests_properties(light PROPERTIES TIMEOUT 40
+  ENVIRONMENT "GZ_PARTITION=robosim_light_test;GZ_IP=127.0.0.1")

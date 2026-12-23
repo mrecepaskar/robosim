@@ -1,0 +1,55 @@
+/* Checks lights, sky and geographic origin, before and after saving. */
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "robosim/core.h"
+
+static int failures;
+#define CHECK(x) ((x) ? (void)0 : (void)(failures++, printf("FAIL %s line %d: %s\n", stage, __LINE__, #x)))
+#define NEAR(a, b) (fabs((double)(a) - (double)(b)) < 1e-5)
+
+static void check(const rs_world *w, const char *stage) {
+  rs_light l[4];
+  rs_entity e[16];
+  rs_entity_pose p[16];
+  size_t n = rs_entities(w, e, 16);
+  rs_poses(w, p, 16, NULL);
+  CHECK(n == 4 && rs_lights(w, l, 4) == 2);
+  for (int i = 0; i < 2; i++) {
+    size_t k = 0;
+    while (k < n && e[k].id != l[i].id) k++;
+    CHECK(k < n && e[k].kind == RS_LIGHT);
+    if (k == n) continue;
+    if (l[i].type == RS_LIGHT_DIRECTIONAL) {
+      CHECK(!strcmp(e[k].name, "sun") && e[k].parent == 0 && l[i].on && l[i].cast_shadows);
+      CHECK(NEAR(l[i].intensity, 0.8) && NEAR(l[i].diffuse[1], 0.9));
+      CHECK(NEAR(l[i].direction[1], 0.6) && NEAR(l[i].direction[2], -0.8));
+    } else {
+      CHECK(l[i].type == RS_LIGHT_SPOT && !strcmp(e[k].name, "spot") && !l[i].cast_shadows);
+      CHECK(NEAR(l[i].inner_angle, 0.5) && NEAR(l[i].outer_angle, 1.0) && NEAR(l[i].range, 20));
+      CHECK(NEAR(p[k].pose.p[0], 1) && NEAR(p[k].pose.p[1], 2) && NEAR(p[k].pose.p[2], 3));
+    }
+  }
+  rs_environment v;
+  rs_get_environment(w, &v);
+  CHECK(NEAR(v.ambient[2], 0.3) && NEAR(v.background[0], 0.4));
+  CHECK(v.sky && NEAR(v.time_of_day, 15));
+  CHECK(v.has_origin && NEAR(v.latitude, 39.9) && NEAR(v.longitude, 32.8) && NEAR(v.elevation, 900));
+}
+
+int main(int argc, char **argv) {
+  if (argc != 4) return 2;
+  char err[512] = "";
+  const char *stage = "save";
+  for (int pass = 0; pass < 2; pass++) {
+    rs_config c = {RS_ABI_VERSION, pass ? argv[3] : argv[1], argv[2]};
+    rs_world *w = rs_open(&c, err, sizeof err);
+    if (!w) return printf("open failed: %s\n", err), 1;
+    check(w, pass ? "reopened" : "original");
+    if (!pass) CHECK(rs_save(w, argv[3], err, sizeof err) == 0);
+    rs_close(w);
+  }
+  printf(failures ? "%d failure(s)\n" : "all checks passed\n", failures);
+  return failures != 0;
+}

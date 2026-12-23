@@ -17,6 +17,8 @@ struct Snapshot {
   double requested_rtf = 1.0;
   std::vector<rs_entity> entities;
   std::vector<rs_visual> visuals;
+  std::vector<rs_light> lights;
+  rs_environment environment{};
   std::vector<rs_entity_pose> poses;
 };
 

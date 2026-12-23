@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 3
+#define RS_ABI_VERSION 4
 
 #ifdef __cplusplus
 extern "C" {
@@ -26,7 +26,7 @@ extern "C" {
 typedef struct rs_world rs_world;
 typedef uint64_t rs_id;
 
-typedef enum { RS_MODEL = 1, RS_LINK = 2, RS_VISUAL = 3 } rs_kind;
+typedef enum { RS_MODEL = 1, RS_LINK = 2, RS_VISUAL = 3, RS_LIGHT = 4 } rs_kind;
 
 typedef enum {
   RS_SHAPE_UNSUPPORTED = 0,
@@ -62,6 +62,29 @@ typedef struct {
   char submesh[128];
   int32_t center_submesh;
 } rs_visual;
+
+typedef enum { RS_LIGHT_POINT = 1, RS_LIGHT_SPOT, RS_LIGHT_DIRECTIONAL } rs_light_type;
+
+typedef struct {
+  rs_id id;
+  int32_t type; /* rs_light_type */
+  int32_t on, cast_shadows;
+  float diffuse[3];
+  float intensity;     /* SDF scale factor, 1 = nominal; not a physical unit */
+  double range;        /* metres; point and spot */
+  double direction[3]; /* unit vector in the light's own frame; spot and directional */
+  double inner_angle, outer_angle; /* full cone angles, spot */
+} rs_light;
+
+typedef struct {
+  float ambient[3], background[3];
+  int32_t sky;         /* the world asks for a sky instead of the background colour */
+  double time_of_day;  /* hours, 0 to 24; valid with sky */
+  int32_t has_origin;  /* the fields below place the world origin on Earth */
+  double latitude, longitude; /* degrees */
+  double elevation;           /* metres */
+  double heading;             /* degrees */
+} rs_environment;
 
 /* One drawable part of a mesh. Counter-clockwise triangles, metres, z up. */
 typedef struct {
@@ -137,6 +160,8 @@ RS_API uint64_t rs_scene_version(const rs_world *world);
 /* These copy up to `capacity` items and return the total available. */
 RS_API size_t rs_entities(const rs_world *world, rs_entity *out, size_t capacity);
 RS_API size_t rs_visuals(const rs_world *world, rs_visual *out, size_t capacity);
+RS_API size_t rs_lights(const rs_world *world, rs_light *out, size_t capacity);
+RS_API void rs_get_environment(const rs_world *world, rs_environment *out);
 /* All poses in one call come from the same step; its time goes to sim_time_ns. */
 RS_API size_t rs_poses(const rs_world *world, rs_entity_pose *out, size_t capacity,
                        int64_t *sim_time_ns);

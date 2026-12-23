@@ -115,6 +115,12 @@ size_t rs_entities(const rs_world *w, rs_entity *out, size_t capacity) {
 size_t rs_visuals(const rs_world *w, rs_visual *out, size_t capacity) {
   return Copy(w->backend->Latest()->visuals, out, capacity);
 }
+size_t rs_lights(const rs_world *w, rs_light *out, size_t capacity) {
+  return Copy(w->backend->Latest()->lights, out, capacity);
+}
+void rs_get_environment(const rs_world *w, rs_environment *out) {
+  *out = w->backend->Latest()->environment;
+}
 size_t rs_poses(const rs_world *w, rs_entity_pose *out, size_t capacity, int64_t *time) {
   const auto s = w->backend->Latest();
   if (time) *time = s->sim_time_ns;

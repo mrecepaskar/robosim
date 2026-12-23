@@ -23,12 +23,15 @@
 #include <gz/sim/System.hh>
 #include <gz/sim/Util.hh>
 #include <gz/sim/components/Geometry.hh>
+#include <gz/sim/components/Light.hh>
 #include <gz/sim/components/Link.hh>
 #include <gz/sim/components/Material.hh>
 #include <gz/sim/components/Model.hh>
 #include <gz/sim/components/Name.hh>
 #include <gz/sim/components/ParentEntity.hh>
 #include <gz/sim/components/Physics.hh>
+#include <gz/sim/components/Scene.hh>
+#include <gz/sim/components/SphericalCoordinates.hh>
 #include <gz/sim/components/Visual.hh>
 #include <gz/sim/components/World.hh>
 #include <gz/sim/components/Pose.hh>
@@ -103,6 +106,51 @@ rs_visual ToVisual(Entity id, const sdf::Geometry &g, const sdf::Material *mater
   return v;
 }
 
+rs_light ToLight(Entity id, const sdf::Light &from) {
+  rs_light l{};
+  l.id = id;
+  switch (from.Type()) {
+    case sdf::LightType::POINT: l.type = RS_LIGHT_POINT; break;
+    case sdf::LightType::SPOT: l.type = RS_LIGHT_SPOT; break;
+    case sdf::LightType::DIRECTIONAL: l.type = RS_LIGHT_DIRECTIONAL; break;
+    default: break;
+  }
+  l.on = from.LightOn();
+  l.cast_shadows = from.CastShadows();
+  const auto c = from.Diffuse();
+  l.diffuse[0] = c.R(), l.diffuse[1] = c.G(), l.diffuse[2] = c.B();
+  l.intensity = static_cast<float>(from.Intensity());
+  l.range = from.AttenuationRange();
+  const auto d = from.Direction().Normalized();
+  l.direction[0] = d.X(), l.direction[1] = d.Y(), l.direction[2] = d.Z();
+  l.inner_angle = from.SpotInnerAngle().Radian();
+  l.outer_angle = from.SpotOuterAngle().Radian();
+  return l;
+}
+
+rs_environment ReadEnvironment(const EntityComponentManager &ecm) {
+  rs_environment e{};
+  const Entity world = worldEntity(ecm);
+  if (const auto *scene = ecm.Component<components::Scene>(world)) {
+    const auto a = scene->Data().Ambient(), b = scene->Data().Background();
+    e.ambient[0] = a.R(), e.ambient[1] = a.G(), e.ambient[2] = a.B();
+    e.background[0] = b.R(), e.background[1] = b.G(), e.background[2] = b.B();
+    if (const auto *sky = scene->Data().Sky()) {
+      e.sky = 1;
+      e.time_of_day = sky->Time();
+    }
+  }
+  if (const auto *origin = ecm.Component<components::SphericalCoordinates>(world)) {
+    const auto &o = origin->Data();
+    e.has_origin = 1;
+    e.latitude = o.LatitudeReference().Degree();
+    e.longitude = o.LongitudeReference().Degree();
+    e.elevation = o.ElevationReference();
+    e.heading = o.HeadingOffset().Degree();
+  }
+  return e;
+}
+
 gz::math::Pose3d FromPose(const rs_pose &p) {
   gz::math::Quaterniond q(p.q[0], p.q[1], p.q[2], p.q[3]);
   if (!std::isfinite(p.p[0] + p.p[1] + p.p[2]) || !q.IsFinite() || q == gz::math::Quaterniond::Zero)
@@ -152,6 +200,8 @@ class SceneSystem : public System,
       next->requested_rtf = physics->Data().RealTimeFactor();
     next->entities = entities_;
     next->visuals = visuals_;
+    next->lights = lights_;
+    next->environment = ReadEnvironment(ecm);
     next->poses.reserve(entities_.size());
     for (const auto &e : entities_)
       next->poses.push_back({e.id, ToPose(worldPose(e.id, ecm))});
@@ -169,6 +219,7 @@ class SceneSystem : public System,
   void ReadScene(const EntityComponentManager &ecm) {
     entities_.clear();
     visuals_.clear();
+    lights_.clear();
     // Entities being removed are still visible to Each during this step.
     std::unordered_set<Entity> removed;
     ecm.EachRemoved<components::ParentEntity>([&](const Entity &id, const auto *) {
@@ -204,12 +255,18 @@ class SceneSystem : public System,
           }
           return true;
         });
+    ecm.Each<components::Light, components::Name, components::ParentEntity>(
+        [&](const Entity &id, const auto *l, const auto *n, const auto *p) {
+          if (add(id, n->Data(), p->Data(), RS_LIGHT)) lights_.push_back(ToLight(id, l->Data()));
+          return true;
+        });
     ++version_;
   }
 
   EventManager *events_ = nullptr;
   std::vector<rs_entity> entities_;
   std::vector<rs_visual> visuals_;
+  std::vector<rs_light> lights_;
   uint64_t version_ = 0;
   mutable std::mutex mutex_;
   std::shared_ptr<const Snapshot> latest_ = std::make_shared<Snapshot>();
