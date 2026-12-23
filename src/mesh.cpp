@@ -1,0 +1,149 @@
+#include <cmath>
+#include <cstdio>
+#include <memory>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include <gz/common/Material.hh>
+#include <gz/common/Mesh.hh>
+#include <gz/common/MeshManager.hh>
+#include <gz/common/Pbr.hh>
+#include <gz/common/SubMesh.hh>
+
+#include "robosim/core.h"
+
+namespace {
+
+struct Part {
+  std::vector<float> positions, normals, uvs;
+  std::vector<uint32_t> indices;
+};
+
+// rs_mesh is the first member, so the public pointer is also the owner's.
+struct OwnedMesh {
+  rs_mesh view{};
+  std::vector<rs_submesh> submeshes;
+  std::vector<Part> parts;
+};
+
+void SetMaterial(rs_submesh &out, const gz::common::Material *m) {
+  const gz::math::Color c = m ? m->Diffuse() : gz::math::Color(0.7f, 0.7f, 0.7f, 1);
+  out.diffuse[0] = c.R(), out.diffuse[1] = c.G(), out.diffuse[2] = c.B(), out.diffuse[3] = c.A();
+  out.roughness = 0.5f;
+  std::string texture = m ? m->TextureImage() : "";
+  if (const auto *pbr = m ? m->PbrMaterial() : nullptr) {
+    out.metallic = static_cast<float>(pbr->Metalness());
+    out.roughness = static_cast<float>(pbr->Roughness());
+    if (!pbr->AlbedoMap().empty()) texture = pbr->AlbedoMap();
+  }
+  std::snprintf(out.albedo_map, sizeof out.albedo_map, "%s", texture.c_str());
+}
+
+Part ReadPart(const gz::common::SubMesh &from, const gz::math::Vector3d &offset) {
+  Part p;
+  const unsigned n = from.VertexCount();
+  const bool has_uv = from.TexCoordCount() >= n;
+  const bool has_normals = from.NormalCount() >= n;
+  p.positions.reserve(n * 3);
+  p.normals.assign(n * 3, 0.0f);
+  for (unsigned i = 0; i < n; ++i) {
+    const auto v = from.Vertex(i) + offset;
+    for (int k = 0; k < 3; ++k) p.positions.push_back(static_cast<float>(v[k]));
+    if (has_normals)
+      for (int k = 0; k < 3; ++k) p.normals[i * 3 + k] = static_cast<float>(from.Normal(i)[k]);
+    if (has_uv) {
+      p.uvs.push_back(static_cast<float>(from.TexCoord(i).X()));
+      p.uvs.push_back(static_cast<float>(from.TexCoord(i).Y()));
+    }
+  }
+  const unsigned count = from.IndexCount() / 3 * 3;
+  p.indices.reserve(count);
+  for (unsigned i = 0; i < count; ++i) {
+    const int index = from.Index(i);
+    if (index < 0 || static_cast<unsigned>(index) >= n)
+      throw std::runtime_error("the mesh has an index out of range");
+    p.indices.push_back(static_cast<uint32_t>(index));
+  }
+  if (!has_normals) {  // area-weighted average of the triangles around each vertex
+    const auto at = [&](uint32_t i) {
+      return gz::math::Vector3d(p.positions[i * 3], p.positions[i * 3 + 1], p.positions[i * 3 + 2]);
+    };
+    for (size_t t = 0; t < p.indices.size(); t += 3) {
+      const uint32_t *i = &p.indices[t];
+      const auto normal = (at(i[1]) - at(i[0])).Cross(at(i[2]) - at(i[0]));
+      for (int c = 0; c < 3; ++c)
+        for (int k = 0; k < 3; ++k) p.normals[i[c] * 3 + k] += static_cast<float>(normal[k]);
+    }
+  }
+  for (unsigned i = 0; i < n; ++i) {
+    float *v = &p.normals[i * 3];
+    const float length = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    if (length > 0) v[0] /= length, v[1] /= length, v[2] /= length;
+    else v[2] = 1;
+  }
+  return p;
+}
+
+OwnedMesh *Load(const std::string &file, const std::string &submesh, bool center) {
+  // The manager keeps every file it has read and is not safe to call in parallel.
+  static std::mutex mutex;
+  std::lock_guard lock(mutex);
+  auto *manager = gz::common::MeshManager::Instance();
+  const gz::common::Mesh *mesh = manager->Load(file);
+  if (!mesh) throw std::runtime_error("cannot read mesh: " + file);
+
+  auto owned = std::make_unique<OwnedMesh>();
+  for (unsigned i = 0; i < mesh->SubMeshCount(); ++i) {
+    const auto from = mesh->SubMeshByIndex(i).lock();
+    if (!from || (!submesh.empty() && from->Name() != submesh)) continue;
+    if (from->SubMeshPrimitiveType() != gz::common::SubMesh::TRIANGLES) continue;
+    const bool move = center && !submesh.empty();
+    Part part = ReadPart(*from, move ? (from->Min() + from->Max()) * -0.5 : gz::math::Vector3d::Zero);
+    if (part.indices.empty()) continue;
+    rs_submesh out{};
+    std::snprintf(out.name, sizeof out.name, "%s", from->Name().c_str());
+    const auto material = from->GetMaterialIndex();
+    SetMaterial(out, material ? mesh->MaterialByIndex(*material).get() : nullptr);
+    owned->submeshes.push_back(out);
+    owned->parts.push_back(std::move(part));
+  }
+  if (owned->parts.empty())
+    throw std::runtime_error("no triangles in " + file + (submesh.empty() ? "" : ", submesh " + submesh));
+
+  for (size_t i = 0; i < owned->parts.size(); ++i) {
+    const Part &p = owned->parts[i];
+    rs_submesh &out = owned->submeshes[i];
+    out.vertex_count = p.positions.size() / 3;
+    out.index_count = p.indices.size();
+    out.positions = p.positions.data();
+    out.normals = p.normals.data();
+    out.uvs = p.uvs.empty() ? nullptr : p.uvs.data();
+    out.indices = p.indices.data();
+  }
+  owned->view = {owned->submeshes.size(), owned->submeshes.data()};
+  return owned.release();
+}
+
+}  // namespace
+
+extern "C" {
+
+const rs_mesh *rs_mesh_load(const char *file, const char *submesh, int center, char *err,
+                            size_t err_size) {
+  try {
+    if (!file || !*file) throw std::runtime_error("file is required");
+    return &Load(file, submesh ? submesh : "", center != 0)->view;
+  } catch (const std::exception &e) {
+    if (err && err_size) std::snprintf(err, err_size, "%s", e.what());
+  } catch (...) {
+    if (err && err_size) std::snprintf(err, err_size, "unknown error");
+  }
+  return nullptr;
+}
+
+void rs_mesh_free(const rs_mesh *mesh) {
+  delete reinterpret_cast<const OwnedMesh *>(mesh);
+}
+}

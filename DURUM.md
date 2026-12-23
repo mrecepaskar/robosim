@@ -4,18 +4,19 @@ Son güncelleme: 2026-12-23
 
 ## Şu an
 - 1. aşama (çekirdek, ekransız PX4 uçuşu) çalışıyor. Son test: robosim 3/3, standart Gazebo 3/3 uçuş geçti.
-- `robosim` geçici ad.
+- Ad: robosim (şimdilik). Depo: mrecepaskar/robosim (private).
+- Claude'un Chrome eklentisi bağlanmadı (muhtemelen eklentide oturum yok), Epic hesabı bu yüzden otomatik açılamadı.
 
 ## Açık işler
-- [ ] Düzenleme arayüzü: model ekle, taşı, sil, dünyayı kaydet
-- [ ] Mesh hattı: x500 dosyaları .dae ve .stl; Unreal için glTF'ye çevrilecek
+- [x] Düzenleme arayüzü: model ekle, taşı, sil, dünyayı kaydet
+- [x] Mesh hattı: glTF'ye çevirmek yerine çekirdek ham geometri veriyor (`rs_mesh_load`); gömülü dokular (glb) henüz yok
+- [ ] Işıklar ve gökyüzü bilgisini arayüze eklemek
+- [ ] ros_gz_bridge poz mesajlarında boş çıkan adlar
 - [ ] Unreal içinde yükleme denemesi (sembol çakışması ve gz'nin SIGINT/SIGTERM yakalaması kontrol edilecek)
 - [ ] Kamera, derinlik, LiDAR (Unreal)
 
 ## Kullanıcı kararı bekleyenler
-- Unreal 5.9 Linux indirmesi (Epic hesabı)
-- GitHub'da private depo açılması
-- Asıl ad
+- Epic hesabı + GitHub bağlantısı (telefondan). Sonra ghcr.io/epicgames/unreal-engine imajı indirilip motor konteynerden dışarı alınacak
 
 ## Bulgular
 - PX4 v1.18 açılıştan sonra barometreyi GNSS'e göre bir kez hizalıyor; okuma dünya rakımı kadar (488 m) sıçrıyor. Bu sırada kalkılırsa yükseklik kestirimi metrelerce kayabiliyor ya da arm reddediliyor. Standart Gazebo'da da oluyor. Test, kestirimin durulmasını bekliyor.
@@ -24,4 +25,5 @@ Son güncelleme: 2026-12-23
 - Referans kaynak: ~/projects/robosim-reference/gz-sim (gz-sim8_8.16.0)
 
 ## Son değişiklikler (en yeni üstte)
+- 2026-12-23: Düzenleme arayüzü (ekle, taşı, sil, kaydet) ve mesh okuma; 3 birim testi ve PX4 uçuşu geçti.
 - 2026-12-23: Çekirdek, C arayüzü, birim testi, PX4 uçuş testi, ROS 2 kontrolü.

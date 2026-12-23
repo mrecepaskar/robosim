@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 1
+#define RS_ABI_VERSION 3
 
 #ifdef __cplusplus
 extern "C" {
@@ -53,10 +53,33 @@ typedef struct {
   rs_id id;
   int32_t shape; /* rs_shape */
   double size[3];
+  /* When has_material is 0, a mesh keeps the materials of its file. */
+  int32_t has_material;
   float diffuse[4];
+  float metallic, roughness;
+  char albedo_map[1024]; /* image file, may be empty */
   char mesh[1024];
   char submesh[128];
+  int32_t center_submesh;
 } rs_visual;
+
+/* One drawable part of a mesh. Counter-clockwise triangles, metres, z up. */
+typedef struct {
+  char name[128];
+  size_t vertex_count, index_count;
+  const float *positions; /* 3 per vertex */
+  const float *normals;   /* 3 per vertex */
+  const float *uvs;       /* 2 per vertex, NULL when the file has none */
+  const uint32_t *indices;
+  float diffuse[4];
+  float metallic, roughness;
+  char albedo_map[1024];
+} rs_submesh;
+
+typedef struct {
+  size_t submesh_count;
+  const rs_submesh *submeshes;
+} rs_mesh;
 
 typedef struct {
   rs_id id;
@@ -92,6 +115,22 @@ RS_API const char *rs_world_name(const rs_world *world);
 RS_API int64_t rs_sim_time_ns(const rs_world *world);
 RS_API int64_t rs_step_size_ns(const rs_world *world);
 
+/* Editing. Call these from the thread that calls rs_step, between steps. Each
+ * one is applied before it returns, without advancing time, and works while
+ * paused. Only top-level models can be edited. On failure the reason is
+ * written to err. */
+
+/* `source` is SDF text or a URI: model://x500, file:///a/model.sdf, /a/model.sdf.
+ * `name` may be NULL to keep the model's own; a number is added if it is taken.
+ * `pose` may be NULL for the origin. Returns the new model's id, 0 on failure. */
+RS_API rs_id rs_spawn(rs_world *world, const char *source, const char *name,
+                      const rs_pose *pose, char *err, size_t err_size);
+RS_API int rs_remove(rs_world *world, rs_id model, char *err, size_t err_size);
+RS_API int rs_set_pose(rs_world *world, rs_id model, const rs_pose *pose, char *err,
+                       size_t err_size);
+/* Writes the world as it is now, edits included, to an SDF file. */
+RS_API int rs_save(rs_world *world, const char *path, char *err, size_t err_size);
+
 /* Increases whenever an entity is added or removed. */
 RS_API uint64_t rs_scene_version(const rs_world *world);
 
@@ -101,6 +140,14 @@ RS_API size_t rs_visuals(const rs_world *world, rs_visual *out, size_t capacity)
 /* All poses in one call come from the same step; its time goes to sim_time_ns. */
 RS_API size_t rs_poses(const rs_world *world, rs_entity_pose *out, size_t capacity,
                        int64_t *sim_time_ns);
+
+/* Reads a mesh file (dae, stl, obj, glb, ...) so that the host needs no importer.
+ * Pass the mesh, submesh and center_submesh fields of an rs_visual; submesh may
+ * be NULL or empty for the whole file. May be called from any thread.
+ * Returns NULL on failure. The scale in rs_visual is not applied. */
+RS_API const rs_mesh *rs_mesh_load(const char *file, const char *submesh, int center_submesh,
+                                   char *err, size_t err_size);
+RS_API void rs_mesh_free(const rs_mesh *mesh);
 
 #ifdef __cplusplus
 }

@@ -9,10 +9,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_compile_options(-Wall -Wextra)
 
 find_package(gz-sim8 REQUIRED)
+find_package(gz-common5 REQUIRED COMPONENTS graphics)
 
-add_library(robosim_core SHARED src/core.cpp src/gz_backend.cpp)
+add_library(robosim_core SHARED src/core.cpp src/gz_backend.cpp src/mesh.cpp)
 target_include_directories(robosim_core PUBLIC include)
-target_link_libraries(robosim_core PRIVATE gz-sim8::core)
+target_link_libraries(robosim_core PRIVATE gz-sim8::core gz-common5::graphics)
 # Only the C interface is exported.
 target_link_options(robosim_core PRIVATE
   "LINKER:--version-script=${CMAKE_SOURCE_DIR}/src/exports.map")
@@ -27,5 +28,18 @@ add_executable(core_test tests/core_test.c)
 target_link_libraries(core_test robosim_core m)
 add_test(NAME core COMMAND core_test ${CMAKE_SOURCE_DIR}/tests/drop.sdf
   ${CMAKE_SOURCE_DIR}/config/server.config)
-set_tests_properties(core PROPERTIES TIMEOUT 60
+set_tests_properties(core PROPERTIES TIMEOUT 40
   ENVIRONMENT "GZ_PARTITION=robosim_core_test;GZ_IP=127.0.0.1")
+
+add_executable(edit_test tests/edit_test.c)
+target_link_libraries(edit_test robosim_core m)
+add_test(NAME edit COMMAND edit_test ${CMAKE_SOURCE_DIR}/tests/drop.sdf
+  ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR}/saved.sdf)
+set_tests_properties(edit PROPERTIES TIMEOUT 40
+  ENVIRONMENT "GZ_PARTITION=robosim_edit_test;GZ_IP=127.0.0.1")
+
+add_executable(mesh_test tests/mesh_test.c)
+target_link_libraries(mesh_test robosim_core m)
+add_test(NAME mesh COMMAND mesh_test ${CMAKE_SOURCE_DIR}/tests/drop.sdf
+  ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_SOURCE_DIR}/tests/cube.obj)
+set_tests_properties(mesh PROPERTIES TIMEOUT 40)

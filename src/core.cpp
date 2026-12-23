@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <exception>
+#include <stdexcept>
 
 #include "backend.hpp"
 
@@ -17,6 +18,20 @@ size_t Copy(const std::vector<T> &from, T *out, size_t capacity) {
 
 void SetError(char *err, size_t size, const char *text) {
   if (err && size) std::snprintf(err, size, "%s", text);
+}
+
+// Runs an edit; returns false and fills err when it throws.
+template <typename F>
+bool Try(char *err, size_t size, F &&edit) {
+  try {
+    edit();
+    return true;
+  } catch (const std::exception &e) {
+    SetError(err, size, e.what());
+  } catch (...) {
+    SetError(err, size, "unknown error");
+  }
+  return false;
 }
 }  // namespace
 
@@ -58,6 +73,32 @@ int rs_step(rs_world *world, uint32_t steps) {
     std::fprintf(stderr, "[robosim] step failed\n");
   }
   return -1;
+}
+
+rs_id rs_spawn(rs_world *w, const char *source, const char *name, const rs_pose *pose,
+               char *err, size_t size) {
+  const rs_pose origin{{0, 0, 0}, {1, 0, 0, 0}};
+  rs_id id = 0;
+  Try(err, size, [&] {
+    if (!source) throw std::runtime_error("source is required");
+    id = w->backend->Spawn(source, name ? name : "", pose ? *pose : origin);
+  });
+  return id;
+}
+int rs_remove(rs_world *w, rs_id model, char *err, size_t size) {
+  return Try(err, size, [&] { w->backend->Remove(model); }) ? 0 : -1;
+}
+int rs_set_pose(rs_world *w, rs_id model, const rs_pose *pose, char *err, size_t size) {
+  return Try(err, size, [&] {
+    if (!pose) throw std::runtime_error("pose is required");
+    w->backend->SetPose(model, *pose);
+  }) ? 0 : -1;
+}
+int rs_save(rs_world *w, const char *path, char *err, size_t size) {
+  return Try(err, size, [&] {
+    if (!path) throw std::runtime_error("path is required");
+    w->backend->Save(path);
+  }) ? 0 : -1;
 }
 
 void rs_set_paused(rs_world *w, int paused) { w->backend->SetPaused(paused != 0); }

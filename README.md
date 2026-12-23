@@ -4,8 +4,8 @@ A robot simulator built as one application: Unreal Engine for the picture and th
 world editor, an independent C++ core for the simulation, and the interfaces robotics
 already uses (SDF, gz-transport, ROS 2, PX4).
 
-**Status: early.** The core runs headless and flies an unmodified PX4 x500. There is
-no Unreal application yet.
+**Status: early.** The core runs headless, flies an unmodified PX4 x500, and can
+add, move, remove and save models. There is no Unreal application yet.
 
 ## Design
 
@@ -15,6 +15,7 @@ no Unreal application yet.
 | `src/core.cpp` | C interface over the engine |
 | `src/backend.hpp` | What an engine must provide |
 | `src/gz_backend.cpp` | First engine: gz-sim, in-process. To be replaced part by part |
+| `src/mesh.cpp` | Reads mesh files into plain arrays, so the host needs no importer |
 | `apps/headless.c` | Host without a window |
 | `config/server.config` | Systems loaded into every world. No camera sensors: Unreal will render those |
 

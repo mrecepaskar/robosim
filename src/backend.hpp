@@ -26,6 +26,12 @@ class Backend {
   virtual void Step(uint32_t steps) = 0;
   virtual void SetPaused(bool paused) = 0;
   virtual bool Paused() const = 0;
+  // Edits throw std::runtime_error with a message meant for the user.
+  virtual rs_id Spawn(const std::string &source, const std::string &name,
+                      const rs_pose &pose) = 0;
+  virtual void Remove(rs_id model) = 0;
+  virtual void SetPose(rs_id model, const rs_pose &pose) = 0;
+  virtual void Save(const std::string &path) = 0;
   // The snapshot is immutable; a new one is published after every step.
   virtual std::shared_ptr<const Snapshot> Latest() const = 0;
   virtual const std::string &WorldName() const = 0;

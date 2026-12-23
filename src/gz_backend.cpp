@@ -4,11 +4,20 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <functional>
 #include <mutex>
 #include <stdexcept>
 #include <unordered_set>
 
+#include <gz/common/Util.hh>
+#include <gz/msgs/sdf_generator_config.pb.h>
+#include <gz/msgs/stringmsg.pb.h>
 #include <gz/sim/EntityComponentManager.hh>
+#include <gz/sim/Model.hh>
+#include <gz/sim/SdfEntityCreator.hh>
 #include <gz/sim/Server.hh>
 #include <gz/sim/ServerConfig.hh>
 #include <gz/sim/System.hh>
@@ -22,6 +31,9 @@
 #include <gz/sim/components/Physics.hh>
 #include <gz/sim/components/Visual.hh>
 #include <gz/sim/components/World.hh>
+#include <gz/sim/components/Pose.hh>
+#include <gz/transport/Node.hh>
+#include <sdf/Pbr.hh>
 #include <sdf/sdf.hh>
 
 #include "backend.hpp"
@@ -69,8 +81,9 @@ rs_visual ToVisual(Entity id, const sdf::Geometry &g, const sdf::Material *mater
       const auto *m = g.MeshShape();
       v.shape = RS_SHAPE_MESH;
       v.size[0] = m->Scale().X(), v.size[1] = m->Scale().Y(), v.size[2] = m->Scale().Z();
-      SetText(v.mesh, asFullPath(m->Uri(), m->FilePath()));
+      SetText(v.mesh, gz::common::findFile(asFullPath(m->Uri(), m->FilePath())));
       SetText(v.submesh, m->Submesh());
+      v.center_submesh = m->CenterSubmesh();
       break;
     }
     default:
@@ -78,12 +91,55 @@ rs_visual ToVisual(Entity id, const sdf::Geometry &g, const sdf::Material *mater
   }
   const gz::math::Color c = material ? material->Diffuse() : gz::math::Color(0.7f, 0.7f, 0.7f, 1);
   v.diffuse[0] = c.R(), v.diffuse[1] = c.G(), v.diffuse[2] = c.B(), v.diffuse[3] = c.A();
+  v.has_material = material != nullptr;
+  v.roughness = 0.5f;
+  const sdf::Pbr *pbr = material ? material->PbrMaterial() : nullptr;
+  if (const auto *metal = pbr ? pbr->Workflow(sdf::PbrWorkflowType::METAL) : nullptr) {
+    v.metallic = static_cast<float>(metal->Metalness());
+    v.roughness = static_cast<float>(metal->Roughness());
+    if (!metal->AlbedoMap().empty())
+      SetText(v.albedo_map, gz::common::findFile(asFullPath(metal->AlbedoMap(), material->FilePath())));
+  }
   return v;
 }
 
-// Copies the scene out of the ECM after each step.
-class SnapshotSystem : public System, public ISystemPostUpdate {
+gz::math::Pose3d FromPose(const rs_pose &p) {
+  gz::math::Quaterniond q(p.q[0], p.q[1], p.q[2], p.q[3]);
+  if (!std::isfinite(p.p[0] + p.p[1] + p.p[2]) || !q.IsFinite() || q == gz::math::Quaterniond::Zero)
+    throw std::runtime_error("the pose is not valid");
+  q.Normalize();
+  return {{p.p[0], p.p[1], p.p[2]}, q};
+}
+
+// Runs inside gz-sim: applies the queued edit before each update and copies the
+// scene out of the ECM after it.
+class SceneSystem : public System,
+                    public ISystemConfigure,
+                    public ISystemPreUpdate,
+                    public ISystemPostUpdate {
  public:
+  using Edit = std::function<void(EntityComponentManager &, SdfEntityCreator &)>;
+
+  // Set by the stepping thread between updates, so it needs no lock.
+  Edit edit;
+  std::exception_ptr edit_error;
+
+  void Configure(const Entity &, const std::shared_ptr<const sdf::Element> &,
+                 EntityComponentManager &, EventManager &events) override {
+    events_ = &events;
+  }
+
+  void PreUpdate(const UpdateInfo &, EntityComponentManager &ecm) override {
+    if (!edit) return;
+    try {
+      SdfEntityCreator creator(ecm, *events_);
+      edit(ecm, creator);
+    } catch (...) {
+      edit_error = std::current_exception();
+    }
+    edit = nullptr;
+  }
+
   void PostUpdate(const UpdateInfo &info, const EntityComponentManager &ecm) override {
     if (ecm.HasNewEntities() || ecm.HasEntitiesMarkedForRemoval() || entities_.empty())
       ReadScene(ecm);
@@ -151,6 +207,7 @@ class SnapshotSystem : public System, public ISystemPostUpdate {
     ++version_;
   }
 
+  EventManager *events_ = nullptr;
   std::vector<rs_entity> entities_;
   std::vector<rs_visual> visuals_;
   uint64_t version_ = 0;
@@ -171,8 +228,8 @@ class GzBackend : public Backend {
       for (const auto &p : plugins) config.AddPlugin(p);
     }
     server_ = std::make_unique<Server>(config);
-    snapshot_ = std::make_shared<SnapshotSystem>();
-    if (!server_->AddSystem(snapshot_).value_or(false))
+    scene_ = std::make_shared<SceneSystem>();
+    if (!server_->AddSystem(scene_).value_or(false))
       throw std::runtime_error("gz-sim did not load the world: " + world_file);
 
     Step(0);
@@ -198,11 +255,91 @@ class GzBackend : public Backend {
   void SetPaused(bool paused) override { paused_ = paused; }
   bool Paused() const override { return paused_; }
 
-  std::shared_ptr<const Snapshot> Latest() const override { return snapshot_->Latest(); }
+  std::shared_ptr<const Snapshot> Latest() const override { return scene_->Latest(); }
   const std::string &WorldName() const override { return name_; }
   int64_t StepSizeNs() const override { return step_ns_; }
 
+  rs_id Spawn(const std::string &source, const std::string &name,
+              const rs_pose &pose) override {
+    const auto at = FromPose(pose);
+    const size_t start = source.find_first_not_of(" \t\r\n");
+    if (start == std::string::npos) throw std::runtime_error("the model source is empty");
+    std::string text = source;
+    if (source[start] != '<') {
+      const std::string uri = source[start] == '/' ? "file://" + source : source;
+      if (uri.find_first_of("<>&") != std::string::npos)
+        throw std::runtime_error("not a valid model URI: " + source);
+      text = "<sdf version='1.9'><include><uri>" + uri + "</uri></include></sdf>";
+    }
+    sdf::Root root;
+    const sdf::Errors errors = root.LoadSdfString(text, sdf::ParserConfig::GlobalConfig());
+    if (!errors.empty()) throw std::runtime_error(errors.front().Message());
+    if (!root.Model()) throw std::runtime_error("the source contains no model");
+
+    sdf::Model model = *root.Model();
+    if (!name.empty()) model.SetName(name);
+    rs_id id = 0;
+    Apply([&](EntityComponentManager &ecm, SdfEntityCreator &creator) {
+      const Entity world = worldEntity(ecm);
+      const std::string base = model.Name();
+      for (int i = 1; ecm.EntityByComponents(components::Name(model.Name()),
+                                             components::ParentEntity(world)) != kNullEntity;
+           ++i)
+        model.SetName(base + "_" + std::to_string(i));
+      id = creator.CreateEntities(&model);
+      creator.SetParent(id, world);
+      ecm.SetComponentData<components::Pose>(id, at);
+    });
+    return id;
+  }
+
+  void Remove(rs_id model) override {
+    Apply([&](EntityComponentManager &ecm, SdfEntityCreator &creator) {
+      RequireTopLevelModel(ecm, model);
+      creator.RequestRemoveEntity(model);
+    });
+  }
+
+  void SetPose(rs_id model, const rs_pose &pose) override {
+    const auto to = FromPose(pose);
+    Apply([&](EntityComponentManager &ecm, SdfEntityCreator &) {
+      RequireTopLevelModel(ecm, model);
+      Model(model).SetWorldPoseCmd(ecm, to);
+    });
+  }
+
+  void Save(const std::string &path) override {
+    gz::msgs::SdfGeneratorConfig request;
+    request.mutable_global_entity_gen_config()->mutable_expand_include_tags()->set_data(true);
+    gz::msgs::StringMsg reply;
+    bool ok = false;
+    // gz-sim reads the scene without a lock here, so no step may be running.
+    if (!node_.Request("/world/" + name_ + "/generate_world_sdf", request, 5000, reply, ok) || !ok)
+      throw std::runtime_error("gz-sim could not write out the world");
+    // Written next to the target first: a failed save must not destroy a good file.
+    const std::string part = path + ".part";
+    std::ofstream file(part, std::ios::binary);
+    file << reply.data();
+    file.close();
+    std::error_code error;
+    if (file) std::filesystem::rename(part, path, error);
+    if (!file || error) throw std::runtime_error("cannot write " + path);
+  }
+
  private:
+  static void RequireTopLevelModel(const EntityComponentManager &ecm, Entity id) {
+    if (!ecm.Component<components::Model>(id) ||
+        !ecm.Component<components::World>(ecm.ParentEntity(id)))
+      throw std::runtime_error("entity " + std::to_string(id) + " is not a top-level model");
+  }
+
+  void Apply(SceneSystem::Edit edit) {
+    scene_->edit = std::move(edit);
+    scene_->edit_error = nullptr;
+    Step(0);
+    if (scene_->edit_error) std::rethrow_exception(scene_->edit_error);
+  }
+
   void RunOne(bool paused) {
     // gz-sim would otherwise sleep to hold the world's real_time_factor, and
     // it restores that whenever physics parameters change.
@@ -223,8 +360,9 @@ class GzBackend : public Backend {
     return world->Name();
   }
 
+  gz::transport::Node node_;
   std::unique_ptr<Server> server_;
-  std::shared_ptr<SnapshotSystem> snapshot_;
+  std::shared_ptr<SceneSystem> scene_;
   std::string name_;
   int64_t step_ns_ = 1'000'000;
   std::atomic<bool> paused_{false};
