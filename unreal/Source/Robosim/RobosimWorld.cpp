@@ -8,6 +8,7 @@
 #include "Engine/Texture2D.h"
 #include "ImageUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "RobosimCapture.h"
 #include "MeshDescription.h"
 #include "DynamicRHI.h"
 #include "RHIStats.h"
@@ -71,6 +72,7 @@ void ARobosimWorld::BeginPlay()
 
 void ARobosimWorld::EndPlay(const EEndPlayReason::Type Reason)
 {
+	for (URobosimCapture* Capture : Captures) Capture->Finish(); // they still call the core
 	Runner.Reset();
 	Super::EndPlay(Reason);
 }
@@ -83,9 +85,10 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	WorstFrame = FMath::Max(WorstFrame, DeltaSeconds);
 	if (LogSeconds >= 5 && Runner)
 	{
-		UE_LOG(LogRobosim, Display, TEXT("%.1f fps, worst frame %.1f ms, GPU %.1f ms, real time x%.3f, physics %.3f ms/step"),
+		UE_LOG(LogRobosim, Display, TEXT("%.1f fps, worst frame %.1f ms, GPU %.1f ms, real time x%.3f, physics %.3f ms/step, %.1f images/s"),
 			LogFrames / LogSeconds, WorstFrame * 1e3, FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()),
-			Runner->RealTimeFactor(), Runner->StepMilliseconds());
+			Runner->RealTimeFactor(), Runner->StepMilliseconds(), LogImages / LogSeconds);
+		LogImages = 0;
 		LogFrames = 0;
 		LogSeconds = WorstFrame = 0;
 	}
@@ -102,6 +105,74 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 		PoseOf.Add(P.id, Pose);
 		if (TObjectPtr<USceneComponent>* Part = Parts.Find(P.id))
 			(*Part)->SetWorldLocationAndRotation(Pose.GetLocation(), Pose.GetRotation());
+	}
+	ShootCameras();
+}
+
+void ARobosimWorld::ShootCameras()
+{
+	rs_world* W = Runner->World();
+	for (auto& [Id, Camera] : Cameras)
+	{
+		for (URobosimCapture* Capture : Camera.Captures) Capture->Collect();
+		// The first poses at or after each due time are drawn, and stamped as such.
+		const double Period = Camera.Spec.update_rate > 0 ? 1e9 / Camera.Spec.update_rate : 1;
+		const bool bRewound = SimTime < Camera.LastShot;
+		if (!bRewound && Camera.LastShot >= 0 && FMath::FloorToInt64(SimTime / Period) <= FMath::FloorToInt64(Camera.LastShot / Period))
+			continue;
+		if (!Api.rs_camera_wanted(W, Id)) continue;
+		Camera.LastShot = SimTime;
+		for (URobosimCapture* Capture : Camera.Captures)
+		{
+			Capture->Shoot(SimTime);
+			++LogImages;
+		}
+	}
+}
+
+void ARobosimWorld::BuildCameras()
+{
+	rs_world* W = Runner->World();
+	TSet<uint64> Alive;
+	for (const rs_camera& C : Fetch<rs_camera>([&](rs_camera* Out, size_t N) { return Api.rs_cameras(W, Out, N); }))
+	{
+		Alive.Add(C.id);
+		if (Cameras.Contains(C.id)) continue;
+		USceneComponent* Mount = NewObject<USceneComponent>(this);
+		Mount->SetMobility(EComponentMobility::Movable);
+		Mount->SetupAttachment(RootComponent);
+		Mount->RegisterComponent();
+		Parts.Add(C.id, Mount);
+		FCamera& Camera = Cameras.Add(C.id);
+		Camera.Spec = C;
+		for (const bool bDepth : {false, true})
+		{
+			if (!(bDepth ? C.depth : C.color)) continue;
+			URobosimCapture* Capture = NewObject<URobosimCapture>(this);
+			Capture->SetupImage(C.width, C.height, C.horizontal_fov, bDepth ? C.depth_near : C.near_clip,
+				bDepth ? C.depth_far : C.far_clip, bDepth, [this, W, Id = C.id, bDepth](int64 Time, TArray<uint8>&& Pixels)
+				{
+					char Err[256] = "";
+					if (Api.rs_publish_image(W, Id, bDepth ? RS_IMAGE_DEPTH32F : RS_IMAGE_RGB8, Time, Pixels.GetData(), Pixels.Num(), Err, sizeof Err))
+						UE_LOG(LogRobosim, Warning, TEXT("Image not published: %s"), UTF8_TO_TCHAR(Err));
+				});
+			Capture->SetupAttachment(Mount);
+			Capture->RegisterComponent();
+			Captures.Add(Capture);
+			Camera.Captures.Add(Capture);
+		}
+		UE_LOG(LogRobosim, Display, TEXT("Camera %ux%u at %.0f Hz on %s"), C.width, C.height, C.update_rate, UTF8_TO_TCHAR(C.topic));
+	}
+	for (auto It = Cameras.CreateIterator(); It; ++It)
+	{
+		if (Alive.Contains(It.Key())) continue;
+		for (URobosimCapture* Capture : It.Value().Captures)
+		{
+			Capture->Finish();
+			Captures.Remove(Capture);
+			Capture->DestroyComponent();
+		}
+		It.RemoveCurrent();
 	}
 }
 
@@ -133,14 +204,16 @@ void ARobosimWorld::Rebuild()
 	BuildLights();
 	for (const rs_light& L : Fetch<rs_light>([&](rs_light* Out, size_t N) { return Api.rs_lights(W, Out, N); }))
 		Alive.Add(L.id);
+	BuildCameras();
+	for (const auto& [Id, Camera] : Cameras) Alive.Add(Id);
 	for (auto It = Parts.CreateIterator(); It; ++It)
 	{
 		if (Alive.Contains(It.Key())) continue;
 		if (It.Value()) It.Value()->DestroyComponent();
 		It.RemoveCurrent();
 	}
-	UE_LOG(LogRobosim, Display, TEXT("Scene %llu: %d models, %d drawn parts, %d meshes"),
-		SceneVersion, Models.Num(), Parts.Num(), Meshes.Num());
+	UE_LOG(LogRobosim, Display, TEXT("Scene %llu: %d models, %d parts, %d meshes, %d cameras"),
+		SceneVersion, Models.Num(), Parts.Num(), Meshes.Num(), Cameras.Num());
 }
 
 void ARobosimWorld::BuildLights()

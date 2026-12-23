@@ -8,7 +8,7 @@ public class Robosim : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
 		PrivateDependencyModuleNames.AddRange(new[] {
-			"InputCore", "MeshDescription", "StaticMeshDescription", "ImageCore", "RHI" });
+			"InputCore", "MeshDescription", "StaticMeshDescription", "ImageCore", "RHI", "RenderCore" });
 		// Only the C header. The core itself is loaded at run time, see RobosimCore.cpp.
 		PrivateIncludePaths.Add(Path.GetFullPath(Path.Combine(ModuleDirectory, "../../../include")));
 	}

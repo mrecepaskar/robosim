@@ -15,8 +15,11 @@
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "RobosimCapture.h"
 #include "RobosimWorld.h"
 #include "UnrealClient.h"
+
+namespace { constexpr int64 VideoRate = 60; }
 
 ARobosimGameMode::ARobosimGameMode()
 {
@@ -76,6 +79,17 @@ void ARobosimPawn::BeginPlay()
 	FParse::Value(FCommandLine::Get(), TEXT("RobosimShotEvery="), ShotEvery);
 	FString Text;
 	if (FParse::Value(FCommandLine::Get(), TEXT("RobosimCamera="), Text, false)) Offset.InitFromString(Text);
+	FString File;
+	if (FParse::Value(FCommandLine::Get(), TEXT("RobosimVideo="), File))
+	{
+		Video = MakeShared<FRobosimVideo, ESPMode::ThreadSafe>(File, 1920, 1080, VideoRate);
+		Recorder = NewObject<URobosimCapture>(this);
+		Recorder->SetupImage(1920, 1080, FMath::DegreesToRadians(double(Camera->FieldOfView)), 0.05, 1e6, false,
+			[Out = Video](int64 Time, TArray<uint8>&& Rgb) { Out->Write(Time, Rgb); });
+		Recorder->SetupAttachment(RootComponent);
+		Recorder->SetUsingAbsoluteRotation(true);
+		Recorder->RegisterComponent();
+	}
 	SetActorLocation(Offset);
 	if (Controller) Controller->SetControlRotation((-Offset).Rotation());
 }
@@ -99,12 +113,35 @@ void ARobosimPawn::Tick(float DeltaSeconds)
 		if (Controller) Controller->SetControlRotation((Target - Eye).Rotation());
 	}
 
+	if (Recorder && Robots->SimSeconds() > 0)
+	{
+		Recorder->Collect();
+		const int64 Frame = Robots->SimNanoseconds() * VideoRate / 1'000'000'000;
+		if (Frame != LastVideoFrame)
+		{
+			LastVideoFrame = Frame;
+			Recorder->SetWorldLocationAndRotation(GetActorLocation(), GetControlRotation());
+			Recorder->Shoot(Robots->SimNanoseconds());
+		}
+	}
+
 	const double Now = GetWorld()->GetTimeSeconds();
 	if (!ShotFolder.IsEmpty() && Robots->SimSeconds() > 0 && Now >= NextShot)
 	{
 		NextShot = Now + ShotEvery;
 		FScreenshotRequest::RequestScreenshot(ShotFolder / FString::Printf(TEXT("%05d.png"), Shots++), true, false);
 	}
+}
+
+void ARobosimPawn::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (Recorder)
+	{
+		Recorder->Finish();
+		Video->Close();
+		UE_LOG(LogRobosim, Display, TEXT("Video skipped %d images"), Recorder->NumSkipped());
+	}
+	Super::EndPlay(Reason);
 }
 
 void ARobosimHud::DrawHUD()

@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 # Flies an unmodified PX4 x500: take off, hover, land. Records the true height.
 # usage: px4_flight_test.sh [robosim|gazebo|unreal] [px4 instance] [Unreal arguments]
+# VEHICLE=x500_depth (or x500_mono_cam) flies one with cameras.
 # `unreal` draws offscreen and saves one picture per second to logs/unreal_N/shots.
 set -uo pipefail
 . "$(dirname "$0")/env.sh"
 SIM="${1:-robosim}"; N="${2:-0}"; shift $(( $# < 2 ? $# : 2 ))
 OUT="$ROOT/logs/${SIM}_$N"; rm -rf "$OUT"; mkdir -p "$OUT/px4"
 export GZ_PARTITION="robosim_test_${SIM}_$N"
-WORLD="$PX4_GZ_WORLDS/default.sdf"; MODEL="x500_$N"; BUILD="$PX4_DIR/build/px4_sitl_default"
+WORLD="$PX4_GZ_WORLDS/default.sdf"; VEHICLE="${VEHICLE:-x500}"; MODEL="${VEHICLE}_$N"; BUILD="$PX4_DIR/build/px4_sitl_default"
+AIRFRAME="$(basename "$PX4_DIR"/ROMFS/px4fmu_common/init.d-posix/airframes/*_gz_"$VEHICLE")"
 PIDS=()
-cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done; sleep 1
+cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done
+            # Up to 10 s, so that Unreal can finish a video.
+            for _ in $(seq 20); do sleep 0.5; kill -0 "${PIDS[@]}" 2>/dev/null || break; done
             for p in "${PIDS[@]}"; do kill -9 "$p" 2>/dev/null; done; }
 trap cleanup EXIT
 
@@ -29,8 +33,8 @@ until timeout 2 gz topic -e -t /world/default/stats -n 1 2>/dev/null | grep -q s
   sleep 0.5
 done
 
-( cd "$OUT/px4" && exec env PX4_GZ_STANDALONE=1 PX4_GZ_WORLD=default PX4_SYS_AUTOSTART=4001 \
-    PX4_SIM_MODEL=gz_x500 PX4_GZ_NO_FOLLOW=1 PX4_PARAM_NAV_DLL_ACT=0 PX4_PARAM_COM_RC_IN_MODE=4 \
+( cd "$OUT/px4" && exec env PX4_GZ_STANDALONE=1 PX4_GZ_WORLD=default PX4_SYS_AUTOSTART="${AIRFRAME%%_*}" \
+    PX4_SIM_MODEL="gz_$VEHICLE" PX4_GZ_NO_FOLLOW=1 PX4_PARAM_NAV_DLL_ACT=0 PX4_PARAM_COM_RC_IN_MODE=4 \
     PX4_PARAM_MIS_TAKEOFF_ALT=5 "$BUILD/bin/px4" -i "$N" -d "$BUILD/etc" ) >"$OUT/px4.log" 2>&1 &
 PIDS+=($!)
 

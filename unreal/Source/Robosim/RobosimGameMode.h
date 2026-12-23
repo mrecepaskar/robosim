@@ -8,6 +8,8 @@
 
 class ARobosimWorld;
 class UCameraComponent;
+class URobosimCapture;
+class FRobosimVideo;
 
 /** Puts the simulated world, the sky and the sun into an empty level. */
 UCLASS()
@@ -22,7 +24,7 @@ public:
 	UPROPERTY() TObjectPtr<ARobosimWorld> Robots;
 };
 
-/** Free camera; with -RobosimFollow=MODEL it follows a model instead. */
+/** Free camera; with -RobosimFollow=MODEL it follows a model instead. -RobosimVideo=FILE.mp4 records it. */
 UCLASS()
 class ARobosimPawn : public ADefaultPawn
 {
@@ -32,9 +34,13 @@ public:
 	ARobosimPawn();
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
+	UPROPERTY() TObjectPtr<URobosimCapture> Recorder;
+	TSharedPtr<FRobosimVideo, ESPMode::ThreadSafe> Video;
+	int64 LastVideoFrame = -1;
 	FString Follow, ShotFolder;
 	FVector Offset = FVector(-220, 160, 70); // cm, from the followed model
 	FVector Target = FVector::ZeroVector;

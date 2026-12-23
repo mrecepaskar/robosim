@@ -58,3 +58,10 @@ add_test(NAME embed COMMAND embed_test $<TARGET_FILE:robosim_core> ${CMAKE_SOURC
   ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_SOURCE_DIR}/tests/cube.obj)
 set_tests_properties(embed PROPERTIES TIMEOUT 40
   ENVIRONMENT "GZ_PARTITION=robosim_embed_test;GZ_IP=127.0.0.1")
+
+add_executable(camera_test tests/camera_test.cpp)
+target_link_libraries(camera_test robosim_core gz-sim8::core)
+add_test(NAME camera COMMAND camera_test ${CMAKE_SOURCE_DIR}/tests/cameras.sdf
+  ${CMAKE_SOURCE_DIR}/config/server.config)
+set_tests_properties(camera PROPERTIES TIMEOUT 40
+  ENVIRONMENT "GZ_PARTITION=robosim_camera_test;GZ_IP=127.0.0.1")

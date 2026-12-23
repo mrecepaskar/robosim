@@ -18,6 +18,7 @@ struct Snapshot {
   std::vector<rs_entity> entities;
   std::vector<rs_visual> visuals;
   std::vector<rs_light> lights;
+  std::vector<rs_camera> cameras;
   rs_environment environment{};
   std::vector<rs_entity_pose> poses;
 };
@@ -34,6 +35,10 @@ class Backend {
   virtual void Remove(rs_id model) = 0;
   virtual void SetPose(rs_id model, const rs_pose &pose) = 0;
   virtual void Save(const std::string &path) = 0;
+  // These two may be called from any thread.
+  virtual bool CameraWanted(rs_id camera) const = 0;
+  virtual void PublishImage(rs_id camera, rs_image_format format, int64_t sim_time_ns,
+                            const void *pixels, size_t size) = 0;
   // The snapshot is immutable; a new one is published after every step.
   virtual std::shared_ptr<const Snapshot> Latest() const = 0;
   virtual const std::string &WorldName() const = 0;

@@ -14,7 +14,9 @@
 #include <unordered_set>
 
 #include <gz/common/Util.hh>
+#include <gz/msgs/camera_info.pb.h>
 #include <gz/msgs/convert/Pose.hh>
+#include <gz/msgs/image.pb.h>
 #include <gz/msgs/pose_v.pb.h>
 #include <gz/msgs/sdf_generator_config.pb.h>
 #include <gz/msgs/stringmsg.pb.h>
@@ -25,6 +27,8 @@
 #include <gz/sim/ServerConfig.hh>
 #include <gz/sim/System.hh>
 #include <gz/sim/Util.hh>
+#include <gz/sim/components/Camera.hh>
+#include <gz/sim/components/DepthCamera.hh>
 #include <gz/sim/components/Geometry.hh>
 #include <gz/sim/components/Light.hh>
 #include <gz/sim/components/Link.hh>
@@ -33,13 +37,18 @@
 #include <gz/sim/components/Name.hh>
 #include <gz/sim/components/ParentEntity.hh>
 #include <gz/sim/components/Physics.hh>
+#include <gz/sim/components/RgbdCamera.hh>
 #include <gz/sim/components/Scene.hh>
+#include <gz/sim/components/Sensor.hh>
 #include <gz/sim/components/SphericalCoordinates.hh>
 #include <gz/sim/components/Visual.hh>
 #include <gz/sim/components/World.hh>
 #include <gz/sim/components/Pose.hh>
 #include <gz/transport/Node.hh>
+#include <gz/transport/TopicUtils.hh>
+#include <sdf/Camera.hh>
 #include <sdf/Pbr.hh>
+#include <sdf/Sensor.hh>
 #include <sdf/sdf.hh>
 
 #include "backend.hpp"
@@ -131,6 +140,98 @@ rs_light ToLight(Entity id, const sdf::Light &from) {
   return l;
 }
 
+void SetTime(gz::msgs::Header *header, int64_t ns) {
+  header->mutable_stamp()->set_sec(ns / 1'000'000'000);
+  header->mutable_stamp()->set_nsec(static_cast<int32_t>(ns % 1'000'000'000));
+}
+
+void SetField(gz::msgs::Header *header, const char *key, const std::string &value) {
+  auto *data = header->add_data();
+  data->set_key(key);
+  data->add_value(value);
+}
+
+// The topics of one camera. Names follow gz-sim, so existing bridges keep working.
+struct CameraTopics {
+  using Publisher = gz::transport::Node::Publisher;
+  rs_camera camera{};
+  std::string frame;
+  mutable Publisher color, depth, info;
+  std::atomic<uint32_t> sequence{0};
+
+  CameraTopics(gz::transport::Node &node, const rs_camera &c, const sdf::Sensor &sensor,
+               const std::string &scope, const std::string &tf_name)
+      : camera(c) {
+    const sdf::Camera &lens = *sensor.CameraSensor();
+    const bool both = c.color && c.depth;
+    const char *own = c.color ? "/image" : "/depth_image";
+    std::string base = sensor.Topic();
+    std::string first = both ? (base.empty() ? scope : base) + "/image"
+                             : (base.empty() ? scope + own : base);
+    first = gz::transport::TopicUtils::AsValidTopic(first);
+    if (first.empty()) throw std::runtime_error("not a valid camera topic: " + base);
+    if (first[0] != '/') first = '/' + first;
+    SetText(camera.topic, first);
+    const std::string folder = first.substr(0, first.rfind('/') + 1);
+    std::string about = gz::transport::TopicUtils::AsValidTopic(lens.CameraInfoTopic());
+    if (about.empty()) about = folder + "camera_info";
+    if (c.color) color = node.Advertise<gz::msgs::Image>(first);
+    if (c.depth) depth = node.Advertise<gz::msgs::Image>(both ? folder + "depth_image" : first);
+    info = node.Advertise<gz::msgs::CameraInfo>(about);
+
+    frame = lens.OpticalFrameId();
+    const auto element = sensor.Element();
+    if (frame.empty() && element && element->HasElement("gz_frame_id"))
+      frame = element->Get<std::string>("gz_frame_id");
+    if (frame.empty()) frame = tf_name;
+  }
+
+  bool Wanted() const {
+    return (camera.color && color.HasConnections()) || (camera.depth && depth.HasConnections()) ||
+           info.HasConnections();
+  }
+
+  void Publish(rs_image_format format, int64_t time, const void *pixels, size_t size) {
+    const bool is_color = format == RS_IMAGE_RGB8;
+    if (!is_color && format != RS_IMAGE_DEPTH32F) throw std::runtime_error("unknown image format");
+    if (!(is_color ? camera.color : camera.depth))
+      throw std::runtime_error("the camera does not make this kind of image");
+    const uint32_t step = camera.width * (is_color ? 3 : 4);
+    if (size != size_t{step} * camera.height) throw std::runtime_error("the image has the wrong size");
+
+    gz::msgs::Image image;
+    SetTime(image.mutable_header(), time);
+    SetField(image.mutable_header(), "frame_id", frame);
+    SetField(image.mutable_header(), "seq", std::to_string(sequence++));
+    image.set_width(camera.width);
+    image.set_height(camera.height);
+    image.set_step(step);
+    image.set_pixel_format_type(is_color ? gz::msgs::PixelFormatType::RGB_INT8
+                                         : gz::msgs::PixelFormatType::R_FLOAT32);
+    image.set_data(pixels, size);
+    (is_color ? color : depth).Publish(image);
+    if (is_color || !camera.color) info.Publish(Info(time));
+  }
+
+ private:
+  gz::msgs::CameraInfo Info(int64_t time) const {
+    gz::msgs::CameraInfo m;
+    SetTime(m.mutable_header(), time);
+    SetField(m.mutable_header(), "frame_id", frame);
+    m.set_width(camera.width);
+    m.set_height(camera.height);
+    const double f = camera.width / (2 * std::tan(camera.horizontal_fov / 2));
+    const double cx = camera.width / 2.0, cy = camera.height / 2.0;
+    m.mutable_distortion()->set_model(gz::msgs::CameraInfo::Distortion::PLUMB_BOB);
+    for (int i = 0; i < 5; ++i) m.mutable_distortion()->add_k(0);
+    for (double v : {f, 0.0, cx, 0.0, f, cy, 0.0, 0.0, 1.0}) m.mutable_intrinsics()->add_k(v);
+    for (double v : {f, 0.0, cx, 0.0, 0.0, f, cy, 0.0, 0.0, 0.0, 1.0, 0.0})
+      m.mutable_projection()->add_p(v);
+    for (int i = 0; i < 9; ++i) m.add_rectification_matrix(i % 4 == 0);
+    return m;
+  }
+};
+
 rs_environment ReadEnvironment(const EntityComponentManager &ecm) {
   rs_environment e{};
   const Entity world = worldEntity(ecm);
@@ -207,6 +308,7 @@ class SceneSystem : public System,
     next->entities = entities_;
     next->visuals = visuals_;
     next->lights = lights_;
+    next->cameras = cameras_;
     next->environment = ReadEnvironment(ecm);
     next->poses.reserve(entities_.size());
     for (const auto &e : entities_)
@@ -219,6 +321,13 @@ class SceneSystem : public System,
   std::shared_ptr<const Snapshot> Latest() const {
     std::lock_guard lock(mutex_);
     return latest_;
+  }
+
+  // Null when there is no such camera (any more).
+  std::shared_ptr<CameraTopics> Topics(rs_id camera) const {
+    std::lock_guard lock(mutex_);
+    const auto it = topics_.find(camera);
+    return it == topics_.end() ? nullptr : it->second;
   }
 
  private:
@@ -237,12 +346,8 @@ class SceneSystem : public System,
       return;
     last_tf_ = info.simTime;
     gz::msgs::Pose_V msg;
-    const auto stamp = [&](gz::msgs::Header *header) {
-      const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(info.simTime).count();
-      header->mutable_stamp()->set_sec(ns / 1'000'000'000);
-      header->mutable_stamp()->set_nsec(static_cast<int32_t>(ns % 1'000'000'000));
-    };
-    stamp(msg.mutable_header());
+    const auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(info.simTime).count();
+    SetTime(msg.mutable_header(), time);
     for (const auto &f : frames_) {
       const auto *pose = ecm.Component<components::Pose>(f.id);
       if (!pose) continue;
@@ -250,14 +355,9 @@ class SceneSystem : public System,
       gz::msgs::Set(out, pose->Data());
       out->set_name(f.name);
       out->set_id(static_cast<uint32_t>(f.id));
-      stamp(out->mutable_header());
-      const auto field = [&](const char *key, const std::string &value) {
-        auto *data = out->mutable_header()->add_data();
-        data->set_key(key);
-        data->add_value(value);
-      };
-      field("frame_id", f.parent);
-      field("child_frame_id", f.name);
+      SetTime(out->mutable_header(), time);
+      SetField(out->mutable_header(), "frame_id", f.parent);
+      SetField(out->mutable_header(), "child_frame_id", f.name);
     }
     tf_.Publish(msg);
   }
@@ -273,8 +373,44 @@ class SceneSystem : public System,
     };
     frames_.clear();
     for (const auto &e : entities_)
-      if (e.kind == RS_MODEL || e.kind == RS_LINK)
+      if (e.kind == RS_MODEL || e.kind == RS_LINK || e.kind == RS_SENSOR)
         frames_.push_back({e.id, path(e.id), path(e.parent)});
+  }
+
+  // Cameras keep their publishers while they exist.
+  void ReadCameras(const EntityComponentManager &ecm) {
+    cameras_.clear();
+    std::unordered_map<rs_id, std::shared_ptr<CameraTopics>> topics;
+    for (const auto &f : frames_) {
+      const sdf::Sensor *sensor = nullptr;
+      rs_camera c{};
+      if (const auto *found = ecm.Component<components::Camera>(f.id))
+        sensor = &found->Data(), c.color = 1;
+      else if (const auto *found = ecm.Component<components::DepthCamera>(f.id))
+        sensor = &found->Data(), c.depth = 1;
+      else if (const auto *found = ecm.Component<components::RgbdCamera>(f.id))
+        sensor = &found->Data(), c.color = c.depth = 1;
+      const sdf::Camera *lens = sensor ? sensor->CameraSensor() : nullptr;
+      if (!lens) continue;
+      auto &entry = topics[f.id];
+      if (const auto old = topics_.find(f.id); old != topics_.end()) {
+        entry = old->second;
+      } else {
+        c.id = f.id;
+        c.width = lens->ImageWidth();
+        c.height = lens->ImageHeight();
+        c.horizontal_fov = lens->HorizontalFov().Radian();
+        c.near_clip = lens->NearClip();
+        c.far_clip = lens->FarClip();
+        c.depth_near = lens->HasDepthNearClip() ? lens->DepthNearClip() : c.near_clip;
+        c.depth_far = lens->HasDepthFarClip() ? lens->DepthFarClip() : c.far_clip;
+        c.update_rate = sensor->UpdateRate();
+        entry = std::make_shared<CameraTopics>(node_, c, *sensor, scopedName(f.id, ecm, "/"), f.name);
+      }
+      cameras_.push_back(entry->camera);
+    }
+    std::lock_guard lock(mutex_);
+    topics_ = std::move(topics);
   }
 
   void ReadScene(const EntityComponentManager &ecm) {
@@ -321,7 +457,13 @@ class SceneSystem : public System,
           if (add(id, n->Data(), p->Data(), RS_LIGHT)) lights_.push_back(ToLight(id, l->Data()));
           return true;
         });
+    ecm.Each<components::Sensor, components::Name, components::ParentEntity>(
+        [&](const Entity &id, const auto *, const auto *n, const auto *p) {
+          add(id, n->Data(), p->Data(), RS_SENSOR);
+          return true;
+        });
     ReadFrames();
+    ReadCameras(ecm);
     ++version_;
   }
 
@@ -329,7 +471,9 @@ class SceneSystem : public System,
   std::vector<rs_entity> entities_;
   std::vector<rs_visual> visuals_;
   std::vector<rs_light> lights_;
+  std::vector<rs_camera> cameras_;
   std::vector<Frame> frames_;
+  std::unordered_map<rs_id, std::shared_ptr<CameraTopics>> topics_;  // guarded by mutex_
   gz::transport::Node node_;
   gz::transport::Node::Publisher tf_;
   std::chrono::steady_clock::duration last_tf_{0};
@@ -377,6 +521,18 @@ class GzBackend : public Backend {
 
   void SetPaused(bool paused) override { paused_ = paused; }
   bool Paused() const override { return paused_; }
+
+  bool CameraWanted(rs_id camera) const override {
+    const auto topics = scene_->Topics(camera);
+    return topics && topics->Wanted();
+  }
+
+  void PublishImage(rs_id camera, rs_image_format format, int64_t time, const void *pixels,
+                    size_t size) override {
+    const auto topics = scene_->Topics(camera);
+    if (!topics) throw std::runtime_error("no camera " + std::to_string(camera));
+    topics->Publish(format, time, pixels, size);
+  }
 
   std::shared_ptr<const Snapshot> Latest() const override { return scene_->Latest(); }
   const std::string &WorldName() const override { return name_; }

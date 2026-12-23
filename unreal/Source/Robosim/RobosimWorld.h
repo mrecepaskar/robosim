@@ -6,6 +6,7 @@
 #include "RobosimWorld.generated.h"
 
 class UMaterialInterface;
+class URobosimCapture;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UTexture2D;
@@ -26,10 +27,20 @@ public:
 	bool FindModel(const FString& Name, FTransform& Out) const;
 	const FRobosimRunner* GetRunner() const { return Runner.Get(); }
 	double SimSeconds() const { return SimTime * 1e-9; }
+	int64 SimNanoseconds() const { return SimTime; }
 
 private:
+	struct FCamera
+	{
+		rs_camera Spec;
+		TArray<URobosimCapture*, TInlineAllocator<2>> Captures; // kept alive by Captures below
+		int64 LastShot = -1;
+	};
+
 	void Rebuild();
 	void BuildLights();
+	void BuildCameras();
+	void ShootCameras();
 	UStaticMeshComponent* BuildVisual(const rs_visual& Visual);
 	UStaticMesh* LoadMesh(const rs_visual& Visual);
 	UMaterialInterface* MakeMaterial(const float* Diffuse, float Metallic, float Roughness, const char* Map);
@@ -45,6 +56,10 @@ private:
 	TMap<rs_id, FTransform> PoseOf;
 	TMap<FString, rs_id> Models;
 
+	TMap<uint64, FCamera> Cameras;
+	int32 LogImages = 0;
+
+	UPROPERTY() TArray<TObjectPtr<URobosimCapture>> Captures;
 	UPROPERTY() TMap<uint64, TObjectPtr<USceneComponent>> Parts;
 	UPROPERTY() TMap<FString, TObjectPtr<UStaticMesh>> Meshes;
 	UPROPERTY() TMap<FString, TObjectPtr<UTexture2D>> Textures;

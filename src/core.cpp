@@ -125,6 +125,20 @@ size_t rs_visuals(const rs_world *w, rs_visual *out, size_t capacity) {
 size_t rs_lights(const rs_world *w, rs_light *out, size_t capacity) {
   return Copy(w->backend->Latest()->lights, out, capacity);
 }
+size_t rs_cameras(const rs_world *w, rs_camera *out, size_t capacity) {
+  return Copy(w->backend->Latest()->cameras, out, capacity);
+}
+int rs_camera_wanted(const rs_world *w, rs_id camera) {
+  robosim::PrepareThread();
+  return w->backend->CameraWanted(camera);
+}
+int rs_publish_image(rs_world *w, rs_id camera, int32_t format, int64_t time, const void *pixels,
+                     size_t bytes, char *err, size_t size) {
+  return Try(err, size, [&] {
+    if (!pixels) throw std::runtime_error("pixels are required");
+    w->backend->PublishImage(camera, static_cast<rs_image_format>(format), time, pixels, bytes);
+  }) ? 0 : -1;
+}
 void rs_get_environment(const rs_world *w, rs_environment *out) {
   *out = w->backend->Latest()->environment;
 }

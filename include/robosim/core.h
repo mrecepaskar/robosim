@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 4
+#define RS_ABI_VERSION 5
 
 #ifdef __cplusplus
 extern "C" {
@@ -26,7 +26,7 @@ extern "C" {
 typedef struct rs_world rs_world;
 typedef uint64_t rs_id;
 
-typedef enum { RS_MODEL = 1, RS_LINK = 2, RS_VISUAL = 3, RS_LIGHT = 4 } rs_kind;
+typedef enum { RS_MODEL = 1, RS_LINK = 2, RS_VISUAL = 3, RS_LIGHT = 4, RS_SENSOR = 5 } rs_kind;
 
 typedef enum {
   RS_SHAPE_UNSUPPORTED = 0,
@@ -85,6 +85,24 @@ typedef struct {
   double elevation;           /* metres */
   double heading;             /* degrees */
 } rs_environment;
+
+/* A camera that the host renders. It looks along +x of its own frame, z is up.
+ * An RGB-D camera wants both images. */
+typedef struct {
+  rs_id id;
+  int32_t color, depth; /* which images it wants */
+  uint32_t width, height;
+  double horizontal_fov;       /* radians; pixels are square */
+  double near_clip, far_clip;  /* metres */
+  double depth_near, depth_far; /* metres */
+  double update_rate;          /* Hz, 0 = every rendered frame */
+  char topic[256];             /* where the first image goes */
+} rs_camera;
+
+typedef enum {
+  RS_IMAGE_RGB8 = 1, /* 3 bytes per pixel */
+  RS_IMAGE_DEPTH32F  /* float metres along the viewing axis */
+} rs_image_format;
 
 /* One drawable part of a mesh. Counter-clockwise triangles, metres, z up. */
 typedef struct {
@@ -161,10 +179,19 @@ RS_API uint64_t rs_scene_version(const rs_world *world);
 RS_API size_t rs_entities(const rs_world *world, rs_entity *out, size_t capacity);
 RS_API size_t rs_visuals(const rs_world *world, rs_visual *out, size_t capacity);
 RS_API size_t rs_lights(const rs_world *world, rs_light *out, size_t capacity);
+RS_API size_t rs_cameras(const rs_world *world, rs_camera *out, size_t capacity);
 RS_API void rs_get_environment(const rs_world *world, rs_environment *out);
 /* All poses in one call come from the same step; its time goes to sim_time_ns. */
 RS_API size_t rs_poses(const rs_world *world, rs_entity_pose *out, size_t capacity,
                        int64_t *sim_time_ns);
+
+/* True while somebody listens to one of the camera's topics. */
+RS_API int rs_camera_wanted(const rs_world *world, rs_id camera);
+/* Publishes a rendered image and its camera_info. Rows are tightly packed, top
+ * row first, in the size of the rs_camera. sim_time_ns must be the time of the
+ * poses that were drawn. May be called from any thread. */
+RS_API int rs_publish_image(rs_world *world, rs_id camera, int32_t format, int64_t sim_time_ns,
+                            const void *pixels, size_t size, char *err, size_t err_size);
 
 /* Reads a mesh file (dae, stl, obj, glb, ...) so that the host needs no importer.
  * Pass the mesh, submesh and center_submesh fields of an rs_visual; submesh may
