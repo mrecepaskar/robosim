@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <!-- One shape in each direction from a LiDAR at z = 1, turned by 90 degrees. -->
+  <world name="lidar">
+    <physics name="p" type="ode"><max_step_size>0.001</max_step_size><real_time_factor>1</real_time_factor></physics>
+    <model name="ground"><static>true</static><link name="l"><visual name="v"><geometry><plane><normal>0 0 1</normal><size>100 100</size></plane></geometry></visual></link></model>
+    <model name="box"><static>true</static><pose>5 0 1 0 0 0</pose><link name="l"><visual name="v"><geometry><box><size>2 2 2</size></box></geometry></visual></link></model>
+    <model name="ball"><static>true</static><pose>0 6 1 0 0 0</pose><link name="l"><visual name="v"><geometry><sphere><radius>1</radius></sphere></geometry></visual></link></model>
+    <model name="can"><static>true</static><pose>-7 0 1 0 0 0.3</pose><link name="l"><visual name="v"><geometry><cylinder><radius>1</radius><length>2</length></cylinder></geometry></visual></link></model>
+    <model name="mesh"><static>true</static><pose>0 -8 1 0 0 0</pose><link name="l"><visual name="v"><geometry><mesh><uri>cube.obj</uri><scale>2 2 2</scale></mesh></geometry></visual></link></model>
+    <model name="rig"><static>true</static><pose>0 0 1 0 0 1.5707963267948966</pose><link name="l">
+      <sensor name="around" type="gpu_lidar"><topic>around</topic><update_rate>10</update_rate>
+        <lidar><scan><horizontal><samples>5</samples><min_angle>-3.141592653589793</min_angle><max_angle>3.141592653589793</max_angle></horizontal>
+          <vertical><samples>3</samples><min_angle>-0.7853981633974483</min_angle><max_angle>0.7853981633974483</max_angle></vertical></scan>
+          <range><min>0.1</min><max>30</max></range></lidar></sensor>
+      <sensor name="fast" type="gpu_lidar"><topic>fast</topic><update_rate>10</update_rate>
+        <lidar><scan><horizontal><samples>1800</samples><min_angle>-3.14159</min_angle><max_angle>3.14159</max_angle></horizontal>
+          <vertical><samples>64</samples><min_angle>-0.4</min_angle><max_angle>0.4</max_angle></vertical></scan>
+          <range><min>0.1</min><max>30</max></range><noise><type>gaussian</type><mean>0</mean><stddev>0.02</stddev></noise></lidar></sensor>
+    </link></model>
+  </world>
+</sdf>

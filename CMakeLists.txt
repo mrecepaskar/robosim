@@ -11,7 +11,7 @@ add_compile_options(-Wall -Wextra)
 find_package(gz-sim8 REQUIRED)
 find_package(gz-common5 REQUIRED COMPONENTS graphics)
 
-add_library(robosim_core SHARED src/core.cpp src/gz_backend.cpp src/mesh.cpp)
+add_library(robosim_core SHARED src/core.cpp src/gz_backend.cpp src/lidar.cpp src/mesh.cpp src/rays.cpp)
 target_include_directories(robosim_core PUBLIC include)
 target_link_libraries(robosim_core PRIVATE gz-sim8::core gz-common5::graphics)
 # Only the C interface is exported.
@@ -65,3 +65,10 @@ add_test(NAME camera COMMAND camera_test ${CMAKE_SOURCE_DIR}/tests/cameras.sdf
   ${CMAKE_SOURCE_DIR}/config/server.config)
 set_tests_properties(camera PROPERTIES TIMEOUT 40
   ENVIRONMENT "GZ_PARTITION=robosim_camera_test;GZ_IP=127.0.0.1")
+
+add_executable(lidar_test tests/lidar_test.cpp)
+target_link_libraries(lidar_test robosim_core gz-sim8::core)
+add_test(NAME lidar COMMAND lidar_test ${CMAKE_SOURCE_DIR}/tests/lidar.sdf
+  ${CMAKE_SOURCE_DIR}/config/server.config)
+set_tests_properties(lidar PROPERTIES TIMEOUT 40
+  ENVIRONMENT "GZ_PARTITION=robosim_lidar_test;GZ_IP=127.0.0.1")

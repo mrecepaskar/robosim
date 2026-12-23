@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 5
+#define RS_ABI_VERSION 6
 
 #ifdef __cplusplus
 extern "C" {
@@ -57,7 +57,9 @@ typedef struct {
   int32_t has_material;
   float diffuse[4];
   float metallic, roughness;
-  char albedo_map[1024]; /* image file, may be empty */
+  /* Image files, each may be empty. Normals are in OpenGL style (green up). A
+   * roughness or metalness map replaces the number above. */
+  char albedo_map[1024], normal_map[1024], roughness_map[1024], metalness_map[1024];
   char mesh[1024];
   char submesh[128];
   int32_t center_submesh;

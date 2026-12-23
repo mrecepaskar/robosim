@@ -11,14 +11,19 @@
 
 namespace robosim {
 
-struct Snapshot {
-  int64_t sim_time_ns = 0;
-  uint64_t scene_version = 0;
-  double requested_rtf = 1.0;
+// What changes only when entities come or go; shared by all steps in between.
+struct Scene {
   std::vector<rs_entity> entities;
   std::vector<rs_visual> visuals;
   std::vector<rs_light> lights;
   std::vector<rs_camera> cameras;
+};
+
+struct Snapshot {
+  std::shared_ptr<const Scene> scene = std::make_shared<Scene>();
+  int64_t sim_time_ns = 0;
+  uint64_t scene_version = 0;
+  double requested_rtf = 1.0;
   rs_environment environment{};
   std::vector<rs_entity_pose> poses;
 };

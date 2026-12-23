@@ -30,6 +30,8 @@
 #include <gz/sim/components/Camera.hh>
 #include <gz/sim/components/DepthCamera.hh>
 #include <gz/sim/components/Geometry.hh>
+#include <gz/sim/components/GpuLidar.hh>
+#include <gz/sim/components/Lidar.hh>
 #include <gz/sim/components/Light.hh>
 #include <gz/sim/components/Link.hh>
 #include <gz/sim/components/Material.hh>
@@ -52,6 +54,8 @@
 #include <sdf/sdf.hh>
 
 #include "backend.hpp"
+#include "lidar.hpp"
+#include "messages.hpp"
 
 namespace robosim {
 namespace {
@@ -112,8 +116,13 @@ rs_visual ToVisual(Entity id, const sdf::Geometry &g, const sdf::Material *mater
   if (const auto *metal = pbr ? pbr->Workflow(sdf::PbrWorkflowType::METAL) : nullptr) {
     v.metallic = static_cast<float>(metal->Metalness());
     v.roughness = static_cast<float>(metal->Roughness());
-    if (!metal->AlbedoMap().empty())
-      SetText(v.albedo_map, gz::common::findFile(asFullPath(metal->AlbedoMap(), material->FilePath())));
+    const auto map = [&](auto &to, const std::string &uri) {
+      if (!uri.empty()) SetText(to, gz::common::findFile(asFullPath(uri, material->FilePath())));
+    };
+    map(v.albedo_map, metal->AlbedoMap());
+    map(v.normal_map, metal->NormalMap());
+    map(v.roughness_map, metal->RoughnessMap());
+    map(v.metalness_map, metal->MetalnessMap());
   }
   return v;
 }
@@ -138,17 +147,6 @@ rs_light ToLight(Entity id, const sdf::Light &from) {
   l.inner_angle = from.SpotInnerAngle().Radian();
   l.outer_angle = from.SpotOuterAngle().Radian();
   return l;
-}
-
-void SetTime(gz::msgs::Header *header, int64_t ns) {
-  header->mutable_stamp()->set_sec(ns / 1'000'000'000);
-  header->mutable_stamp()->set_nsec(static_cast<int32_t>(ns % 1'000'000'000));
-}
-
-void SetField(gz::msgs::Header *header, const char *key, const std::string &value) {
-  auto *data = header->add_data();
-  data->set_key(key);
-  data->add_value(value);
 }
 
 // The topics of one camera. Names follow gz-sim, so existing bridges keep working.
@@ -180,10 +178,7 @@ struct CameraTopics {
     info = node.Advertise<gz::msgs::CameraInfo>(about);
 
     frame = lens.OpticalFrameId();
-    const auto element = sensor.Element();
-    if (frame.empty() && element && element->HasElement("gz_frame_id"))
-      frame = element->Get<std::string>("gz_frame_id");
-    if (frame.empty()) frame = tf_name;
+    if (frame.empty()) frame = SensorFrame(sensor, tf_name);
   }
 
   bool Wanted() const {
@@ -305,14 +300,12 @@ class SceneSystem : public System,
     next->scene_version = version_;
     if (const auto *physics = ecm.Component<components::Physics>(worldEntity(ecm)))
       next->requested_rtf = physics->Data().RealTimeFactor();
-    next->entities = entities_;
-    next->visuals = visuals_;
-    next->lights = lights_;
-    next->cameras = cameras_;
+    next->scene = scene_;
     next->environment = ReadEnvironment(ecm);
     next->poses.reserve(entities_.size());
     for (const auto &e : entities_)
       next->poses.push_back({e.id, ToPose(worldPose(e.id, ecm))});
+    if (!info.paused) lidars_.Update(next->sim_time_ns, next->poses);
 
     std::lock_guard lock(mutex_);
     latest_ = std::move(next);
@@ -375,6 +368,18 @@ class SceneSystem : public System,
     for (const auto &e : entities_)
       if (e.kind == RS_MODEL || e.kind == RS_LINK || e.kind == RS_SENSOR)
         frames_.push_back({e.id, path(e.id), path(e.parent)});
+  }
+
+  void ReadLidars(const EntityComponentManager &ecm) {
+    std::vector<LidarSpec> found;
+    for (const auto &f : frames_) {
+      const sdf::Sensor *sensor = nullptr;
+      if (const auto *gpu = ecm.Component<components::GpuLidar>(f.id)) sensor = &gpu->Data();
+      else if (const auto *cpu = ecm.Component<components::Lidar>(f.id)) sensor = &cpu->Data();
+      if (sensor && sensor->LidarSensor())
+        found.push_back({f.id, *sensor, scopedName(f.id, ecm, "/"), f.name});
+    }
+    lidars_.SetScene(found, {scene_, &scene_->visuals});
   }
 
   // Cameras keep their publishers while they exist.
@@ -464,6 +469,8 @@ class SceneSystem : public System,
         });
     ReadFrames();
     ReadCameras(ecm);
+    scene_ = std::make_shared<Scene>(Scene{entities_, visuals_, lights_, cameras_});
+    ReadLidars(ecm);
     ++version_;
   }
 
@@ -476,6 +483,8 @@ class SceneSystem : public System,
   std::unordered_map<rs_id, std::shared_ptr<CameraTopics>> topics_;  // guarded by mutex_
   gz::transport::Node node_;
   gz::transport::Node::Publisher tf_;
+  LidarSystem lidars_{node_};
+  std::shared_ptr<const Scene> scene_ = std::make_shared<Scene>();
   std::chrono::steady_clock::duration last_tf_{0};
   uint64_t version_ = 0;
   mutable std::mutex mutex_;

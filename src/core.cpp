@@ -117,16 +117,16 @@ int64_t rs_step_size_ns(const rs_world *w) { return w->backend->StepSizeNs(); }
 uint64_t rs_scene_version(const rs_world *w) { return w->backend->Latest()->scene_version; }
 
 size_t rs_entities(const rs_world *w, rs_entity *out, size_t capacity) {
-  return Copy(w->backend->Latest()->entities, out, capacity);
+  return Copy(w->backend->Latest()->scene->entities, out, capacity);
 }
 size_t rs_visuals(const rs_world *w, rs_visual *out, size_t capacity) {
-  return Copy(w->backend->Latest()->visuals, out, capacity);
+  return Copy(w->backend->Latest()->scene->visuals, out, capacity);
 }
 size_t rs_lights(const rs_world *w, rs_light *out, size_t capacity) {
-  return Copy(w->backend->Latest()->lights, out, capacity);
+  return Copy(w->backend->Latest()->scene->lights, out, capacity);
 }
 size_t rs_cameras(const rs_world *w, rs_camera *out, size_t capacity) {
-  return Copy(w->backend->Latest()->cameras, out, capacity);
+  return Copy(w->backend->Latest()->scene->cameras, out, capacity);
 }
 int rs_camera_wanted(const rs_world *w, rs_id camera) {
   robosim::PrepareThread();
