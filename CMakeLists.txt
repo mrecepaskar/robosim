@@ -120,3 +120,10 @@ add_test(NAME lens COMMAND lens_test ${CMAKE_SOURCE_DIR}/tests/lens.sdf
   ${CMAKE_SOURCE_DIR}/config/server.config)
 set_tests_properties(lens PROPERTIES TIMEOUT 40
   ENVIRONMENT "GZ_PARTITION=robosim_lens_test;GZ_IP=127.0.0.1")
+
+add_executable(control_test tests/control_test.cpp)
+target_link_libraries(control_test robosim_core gz-sim8::core)
+add_test(NAME control COMMAND control_test ${CMAKE_SOURCE_DIR}/tests/control.sdf
+  ${CMAKE_SOURCE_DIR}/config/server.config)
+set_tests_properties(control PROPERTIES TIMEOUT 60
+  ENVIRONMENT "GZ_PARTITION=robosim_control_test;GZ_IP=127.0.0.1")

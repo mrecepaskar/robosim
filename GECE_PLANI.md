@@ -15,9 +15,16 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 - [x] 8. Sensörler: liste ve testler docs/sensors.md; eklenenler: altimetre, kuvvet-tork, mantıksal kamera, bölütleme, kutu, termal, nokta bulutu, mercek bozulması, gürültü, optik akış; barometre ve hava hızı kendi sistemimiz
 - [x] 9. GPL temizliği: GDAL'ı Poppler/MySQL/rttopo olmadan derle
 - [x] 10. (docs/licensing.md; güncel metni site otomatik okumaya kapattığı için 2022 PDF'inden) Epic lisansını oku, dağıtım için ne gerektiğini yaz
-- [ ] 11. Gazebo'nun kullanımına bak, eksik özelliklerin yol haritasını çıkar
+- [x] 11. (docs/roadmap.md) Gazebo'nun kullanımına bak, eksik özelliklerin yol haritasını çıkar
 - [x] 12. Paketi yeniden üret, konteynerde dene
 
 ## Notlar
 - 1: rc_cessna görüntüsüz PASS (4 kat hızda); Unreal uçuşu havaalanı dünyasıyla yapılacak. FW_LND_USETER=0 gerekiyor (mesafe sensörü yok).
 - 3-6: airfield, alpine_valley, city, factory_hall bitti; x500 dördünde de görüntüsüz PASS, rc_cessna airfield'de Unreal içinde PASS. Betikler: scripts/assets/{airfield,swiss,city,factory}.py. Paketin içinde henüz denenmedi (12).
+
+## Ek işler (12 bitti, sabaha kadar yol haritasının başından)
+- [ ] 13. Sıfırlamadan sonra sensörler; kayıt ve oynatma
+- [ ] 14. ROS 2 simulation_interfaces hizmetleri
+- [ ] 15. Pencerede sensör görüntüsü, LiDAR ışınları
+- [ ] 16. Editör: ışık, renk, çoklu seçim, ölçek
+- [ ] 17. DVL, geniş açılı ve tetiklenen kamera

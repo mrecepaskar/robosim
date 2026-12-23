@@ -47,7 +47,7 @@ template <typename Component, typename Message>
 class AirSensors : public sim::System, public sim::ISystemPreUpdate, public sim::ISystemPostUpdate {
  public:
   void PreUpdate(const sim::UpdateInfo &, sim::EntityComponentManager &ecm) override {
-    ecm.EachNew<Component>([&](const sim::Entity &entity, const Component *component) {
+    const auto add = [&](const sim::Entity &entity, const Component *component) {
       One &one = sensors_[entity];
       one.sensor = component->Data();
       const std::string scoped = sim::scopedName(entity, ecm, "/");
@@ -64,7 +64,11 @@ class AirSensors : public sim::System, public sim::ISystemPreUpdate, public sim:
       one.link.EnableVelocityChecks(ecm, true);
       ecm.SetComponentData<sim::components::SensorTopic>(entity, topic);
       return true;
-    });
+    };
+    // A reset makes this system anew, but the sensors are then no longer new to Gazebo.
+    if (started_) ecm.EachNew<Component>(add);
+    else ecm.Each<Component>(add);
+    started_ = true;
   }
 
   void PostUpdate(const sim::UpdateInfo &info, const sim::EntityComponentManager &ecm) override {
@@ -104,6 +108,7 @@ class AirSensors : public sim::System, public sim::ISystemPreUpdate, public sim:
 
  private:
   std::string suffix_;
+  bool started_ = false;
   std::unordered_map<sim::Entity, One> sensors_;
 };
 

@@ -1,0 +1,57 @@
+# Roadmap
+
+What people do with Gazebo, taken from the 60 systems, 50 window plugins and 128 example worlds of Harmonic that are
+installed here, from its release notes, and from surveys of simulator users, set against what robosim does.
+"Works" was tried here; "comes along" is a system of Gazebo in the package that nobody has tried in robosim yet.
+
+## What is there
+
+| Use | State |
+|---|---|
+| Open, run, pause, step and reset a world, also from other programs | works |
+| Models and worlds in SDF, 123 of the 128 example worlds open | works |
+| ROS 2 through `ros_gz_bridge`; PX4, bundled or your own | works |
+| Multicopters and aeroplanes; other people's plugins | works |
+| Sensors | [sensors.md](sensors.md) |
+| Without a window, faster than real time | works |
+| Add, move, turn, copy, delete, undo, save | works |
+| Wheels, tracks, joints, trajectories, buoyancy, thrusters, wind, battery, radio, lifts | comes along |
+
+## What is missing, in this order
+
+The order is: what stops somebody from using robosim for the work they do today, then what makes it better than Gazebo.
+
+**1. A daily tool**
+- [ ] Sensors keep working after a reset; record a run and play it back
+- [ ] The standard services of ROS 2 for simulators (`simulation_interfaces`: spawn, state, step, reset), as in Gazebo and Isaac Sim
+- [ ] See what the sensors see: camera pictures, LiDAR rays, contacts, frames of the links
+- [ ] Topics in the window: a list, the last message, a plot
+- [ ] Edit lights, colours, mass and the settings of plugins and sensors; select several models; scale
+- [ ] Drive by keyboard, move joints with sliders, push a body with the mouse
+- [ ] Markers (`/marker`), particles (smoke, dust), actors (walking people), which Gazebo's worlds use
+- [ ] Worlds in SDF 1.12, URDF robots, Python systems in the package
+
+**2. Better than Gazebo**
+- [ ] Time of day, clouds, rain, fog, wet ground, night, which also reach cameras and LiDAR
+- [ ] A library of worlds and vehicles with pictures; building a room from walls, doors and windows (Gazebo Classic had it, the new one does not)
+- [ ] Camera effects: motion blur, exposure, rolling shutter, lens flare
+- [ ] Radar, sonar, event cameras, DVL, wide-angle and triggered cameras
+- [ ] Data for training: pictures with labels, depth and boxes, straight to files
+- [ ] Many copies of a world at once, without pictures, for learning
+
+**3. Our own engine**
+- [ ] Physics behind our interface: first rigid bodies and contacts (for example Jolt or MuJoCo), then joints
+- [ ] Our own world state in the place of gz-sim's, with SDF and gz-transport still at the edge
+- [ ] A plugin interface of our own, in C, C++ and Python, next to Gazebo's
+
+**4. For others**
+- [ ] The points of [licensing.md](licensing.md)
+- [ ] Tried on NVIDIA and Intel graphics, Ubuntu 22.04 and 26.04, later Windows
+- [ ] First steps in ten minutes: a guide, example robots, a film
+
+## What we know is wrong
+
+- PX4 leaves the planned path by up to 1.3 m on the 100 m tour. That is its own tuning, and the same in Gazebo.
+- `3k_shapes` and `tunnel`, worlds with thousands of parts, open slowly.
+- Saving pictures every second costs the ROS cameras frames.
+- Only one graphics card (AMD RX 7800 XT) and one system (Ubuntu 24.04) have been tried.
