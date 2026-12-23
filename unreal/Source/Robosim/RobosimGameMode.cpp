@@ -45,7 +45,7 @@ void ARobosimGameMode::StartPlay()
 	APostProcessVolume* Look = W->SpawnActor<APostProcessVolume>();
 	Look->bUnbound = true;
 	Look->Settings.bOverride_AutoExposureMinBrightness = true;
-	Look->Settings.AutoExposureMinBrightness = 8.f; // EV100
+	Look->Settings.AutoExposureMinBrightness = 3.f; // EV100, a hall with few lamps
 	Look->Settings.bOverride_AutoExposureMaxBrightness = true;
 	Look->Settings.AutoExposureMaxBrightness = 16.f;
 	Look->Settings.bOverride_AutoExposureBias = true;

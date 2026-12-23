@@ -5,6 +5,7 @@ usage: city.py"""
 import numpy as np
 from PIL import Image
 
+import copies
 from build import CREDIT, OUT, block, lathe, quad
 from gltf import Gltf, ModelWriter, Part, merge
 from ground import maps
@@ -276,20 +277,8 @@ for (kit, tint, node), rows in placed.items():
 w = ModelWriter(OUT, "city_facades")
 
 
-def many(name, near, rows, levels=(), **look):
-    from gltf import write_obj
-    w.add(name, near, **look)
-    folder = w.folder / "meshes"
-    (folder / f"{name}.obj.instances").write_text("".join("%.2f %.2f %.2f %.4f %.3f\n" % tuple(r) for r in rows))
-    text = ""
-    for k, (metres, part) in enumerate(levels):
-        text += f"{metres} " + (f"{name}_far{k}.obj" if part else "-") + "\n"
-        if part:
-            write_obj(folder / f"{name}_far{k}.obj", [part])
-    if text:
-        (folder / f"{name}.obj.levels").write_text(text)
-
-
+many = lambda *a, **k: copies.many(w, *a, **k)
+thing = lambda *a, **k: copies.thing(w, *a, **k)
 count = 0
 for (kit, tint, material, node), (q, hole, rows) in kinds.items():
     look = {"diffuse": TINTS[kit].get(tint, (1, 1, 1))}
@@ -407,18 +396,6 @@ for x, y, z, t, _ in c[close]:
 lamp_rows = np.array([(x, y, z, t, 1.35) for x, y, z, t in lamps])
 
 
-def thing(asset, nodes, rows, triangles, far, scale=1.0, turn=0.0):
-    g = Gltf(asset, "1k")
-    parts = [q for node in nodes for q in g.parts(node, keep_place=len(nodes) > 1)]
-    for material in sorted({q.material for q in parts}):
-        q = merge([v for v in parts if v.material == material]).moved((0, 0, 0), turn)
-        q.p = q.p * scale
-        glass = material.endswith(("_glass", "_bulb"))
-        look = {"diffuse": (0.9, 0.88, 0.8), "roughness": 0.2} if glass else {"maps": g.maps(material)}
-        n = triangles // (4 if glass else 1)
-        many(material, [simplify(q, n, hard=False)], rows, [(25, simplify(q, n // 5, hard=False)), (far, None)], **look)
-
-
 thing("street_lamp_01", ["street_lamp_01"], lamp_rows, 5000, 260)
 for x, y, z, t, _ in lamp_rows[np.hypot(lamp_rows[:, 0], lamp_rows[:, 1]) < 220]:
     w.collisions.append(f'<collision name="c{len(w.collisions)}"><pose>{x:.2f} {y:.2f} {z + 2.6:.2f} 0 0 0</pose><geometry><cylinder><radius>0.09</radius><length>5.2</length></cylinder></geometry></collision>')
@@ -454,5 +431,5 @@ scatter(OUT, "city_trees", forest, CREDIT, trunks)
 
 world = World("city", "city.py", CREDIT, sun=(0.55, 0.62, -0.72))
 for name in ("city_streets", "city_houses", "city_facades", "city_things", "city_trees"):
-    world.put(name)
+    world.put(name, z=-0.15)  # robots start on the plaza, at height 0
 world.save()
