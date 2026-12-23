@@ -1,0 +1,98 @@
+# Licence under which the package uses each library (names of the Ubuntu packages, * allowed).
+# package.sh stops at a library that is not listed here: read its licence first. The full
+# texts are in licenses/. "Exception" means the GPL's runtime library exception.
+# The LGPL ones are separate files in lib/ that anyone may replace, as that licence asks.
+PX4                       BSD-3-Clause
+PX4-gazebo-models         BSD-3-Clause
+gdal                      MIT
+libassimp5                BSD-3-Clause
+libblas3                  BSD-3-Clause
+libbrotli1                MIT
+libbsd0                   BSD-3-Clause
+libbullet*                Zlib
+libbz2-1.0                bzip2 (BSD-like)
+libccd2                   BSD-3-Clause
+libcom-err2               MIT (the library alone; e2fsprogs is GPL-2)
+libcurl*                  curl (MIT-like)
+libdart*                  BSD-2-Clause
+libdeflate0               MIT
+libdraco8                 Apache-2.0
+libdw1t64                 LGPL-3+ (the library alone; the elfutils programs are GPL-3+)
+libelf1t64                LGPL-3+ (the library alone; the elfutils programs are GPL-3+)
+libexpat1                 MIT
+libfcl0.7                 BSD-3-Clause
+libffi8                   MIT
+libfreeimage3             FreeImage Public License 1.0 (the choice beside GPL)
+libgcc-s1                 GPL-3+ with Exception
+libgfortran5              GPL-3+ with Exception
+libgomp1                  GPL-3+ with Exception
+libstdc++6                GPL-3+ with Exception
+libglib2.0-0t64           LGPL-2.1+
+libglvnd0                 MIT
+libglx0                   MIT
+libgmp10                  LGPL-3+
+libgnutls30t64            LGPL-2.1+
+libgssapi-krb5-2          MIT
+libgstreamer*             LGPL-2.1+
+libgts-0.7-5t64           LGPL-2+
+libgz-*                   Apache-2.0
+libhogweed6t64            LGPL-3+
+libidn2-0                 LGPL-3+
+libimath*                 BSD-3-Clause
+libjpeg-turbo8            IJG and BSD-3-Clause
+libjsoncpp25              MIT
+libjxr0t64                BSD-2-Clause
+libk5crypto3              MIT
+libkeyutils1              LGPL-2+
+libkrb5*                  MIT
+liblapack3                BSD-3-Clause
+liblcms2-2                MIT
+libldap2                  OpenLDAP-2.8
+liblzma5                  Public domain
+libmd0                    BSD-3-Clause
+libminizip1t64            Zlib
+libnettle8t64             LGPL-3+
+libnghttp2-14             MIT
+libnorm1t64               NRL (BSD-like)
+liboctomap1.9t64          BSD-3-Clause (the viewer, GPL-2, is not here)
+libode8t64                BSD-3-Clause
+libopenexr*               BSD-3-Clause
+libopenjp2-7              BSD-2-Clause
+libp11-kit0               BSD-3-Clause
+libpcre2-8-0              BSD-3-Clause
+libpgm-5.3-0t64           LGPL-2.1
+libpng16-16t64            libpng
+libproj25                 MIT
+libprotobuf32t64          BSD-3-Clause
+libpsl5t64                MIT
+libpugixml1v5             MIT
+libpython3.12t64          PSF-2.0
+libraw23t64               LGPL-2.1
+librtmp1                  LGPL-2.1+ (the library alone; rtmpdump is GPL-2)
+libsasl2-2                BSD-3-Clause-Attribution
+libsdformat14             Apache-2.0
+libsharpyuv0              BSD-3-Clause
+libsodium23               ISC
+libsqlite3-0              Public domain
+libssh-4                  LGPL-2.1+
+libssl3t64                Apache-2.0
+libtasn1-6                LGPL-2.1+
+libtbb12                  Apache-2.0
+libtiff                   libtiff (BSD-like)
+libtinyxml2-10            Zlib
+libunistring5             LGPL-3+
+libunwind8                MIT
+liburdfdom*               BSD-3-Clause
+libconsole-bridge1.0      BSD-3-Clause
+libuuid1                  BSD-3-Clause (the library alone; util-linux is GPL-2+)
+libwebp7                  BSD-3-Clause
+libwebpmux3               BSD-3-Clause
+libx11-6                  MIT
+libxau6                   MIT
+libxcb1                   MIT
+libxdmcp6                 MIT
+libyaml-0-2               MIT
+libzip4t64                BSD-3-Clause
+libzmq5                   MPL-2.0
+libzstd1                  BSD-3-Clause
+zlib1g                    Zlib

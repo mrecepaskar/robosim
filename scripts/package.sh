@@ -46,12 +46,15 @@ tar -C "/usr/lib/$PY" -c --exclude=__pycache__ --exclude=lib-dynload --exclude='
 
 cp -a "$PX4_BUILD/bin" "$PX4_BUILD/etc" "$PX4_GZ_MODELS" "$PX4_GZ_WORLDS" "$OUT/px4/"
 mkdir "$OUT/px4/plugins"; cp "$PX4_BUILD"/src/modules/simulation/gz_plugins/*.so "$OUT/px4/plugins/"
-rm "$OUT/px4/plugins/libTemplatePlugin.so"
+# Not needed: a template, and an optical flow that brings OpenCV (src/flow.cpp does its work).
+rm "$OUT"/px4/plugins/lib{TemplatePlugin,OpticalFlow,OpticalFlowSystem}.so
 cp "$PX4_DIR/LICENSE" "$OUT/licenses/PX4"; cp "$PX4_DIR/Tools/simulation/gz/LICENSE" "$OUT/licenses/PX4-gazebo-models"
 
-# The libraries all of these need. glibc has to be the one of the host.
+# The libraries all of these need, our own builds first, then Ubuntu's (PX4's plugins may name ROS's copies). glibc has to be the one of the host.
+"$ROOT/scripts/build_libraries.sh"; OWN="$ROOT/build/libraries"
+cp "$OWN/src/gdal-3.8.4/LICENSE.TXT" "$OUT/licenses/gdal"; cp "$OWN/src/tiff-4.5.1/LICENSE.md" "$OUT/licenses/libtiff"
 mapfile -t BINARIES < <(find "$OUT/bin" "$OUT/lib" "$OUT/px4/bin" "$OUT/px4/plugins" -type f -exec sh -c 'head -c4 "$1" | grep -q ELF' _ {} \; -print)
-for f in "${BINARIES[@]}"; do ldd "$f"; done | awk '/not found/ {print "MISSING", $1} $2=="=>" && $3 ~ /^\// {print $1, $3}' | sort -u >"$OUT/.libs"
+for f in "${BINARIES[@]}"; do LD_LIBRARY_PATH="$OWN/lib:$SYS" ldd "$f"; done | awk '/not found/ {print "MISSING", $1} $2=="=>" && $3 ~ /^\// {print $1, $3}' | sort -u >"$OUT/.libs"
 ! grep MISSING "$OUT/.libs" || exit 1
 while read -r name path; do
   case "$name" in libc.so.*|libm.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libresolv.so.*|libutil.so.*|ld-linux*|librobosim_core.so) continue ;; esac
@@ -61,6 +64,12 @@ while read -r name path; do
   if [ -n "$pkg" ]; then [ -e "$OUT/licenses/$pkg" ] || cp -L "/usr/share/doc/$pkg/copyright" "$OUT/licenses/$pkg" || echo "package: no licence text for $pkg"
   else case "$path" in "$ROOT"/*|"$PX4_DIR"/*) ;; *) echo "package: $path belongs to no Ubuntu package" ;; esac; fi
 done <"$OUT/.libs"
+for f in "$OUT"/licenses/*; do
+  known=; while read -r pattern licence; do [[ $pattern != \#* && ${f##*/} == $pattern ]] && known=1; done <"$ROOT/packaging/licenses.txt"
+  [ -n "$known" ] || { echo "package: read the licence of ${f##*/} and list it in packaging/licenses.txt"; exit 1; }
+done
+cp "$ROOT/packaging/licenses.txt" "$OUT/licenses/README.txt"
+mkdir "$OUT/lib/proj"; cp /usr/share/proj/proj.db "$OUT/lib/proj/"
 ln -s . "$OUT/lib/x86_64-linux-gnu"  # where Gazebo looks below its install prefix
 rm "$OUT/.libs"; chmod -R u+w "$OUT/lib" "$OUT/bin" "$OUT/px4"
 

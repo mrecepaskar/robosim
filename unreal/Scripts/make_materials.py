@@ -234,7 +234,9 @@ float far = saturate((D / 100.0 - 25) / 180);
 float height = q.z - Base;
 float3 color = 0.3, bend = 0;
 L.Colored = Place.z > 0;
-float3 photo = L.Colored > 0 ? Photo.Sample(C0Sampler, (q.xy - Place.xy) / Place.zw).rgb : 0;
+// With gradients: the shaders for ray hits, which a package holds too, cannot find them.
+float2 across = max(Place.zw, 1);
+float3 photo = L.Colored > 0 ? Photo.SampleGrad(C0Sampler, (q.xy - Place.xy) / across, qx.xy / across, qy.xy / across).rgb : 0;
 #define AMOUNT(H) (H.w > 0 ? smoothstep(H.w - 7, H.w + 7, steep + 14 * rough) : smoothstep(H.y - H.z / 2, H.y + H.z / 2 + 0.01, height + rough * max(H.z, 1)))
 L.Add(C0, B0, C0Sampler, H0.w, photo, q, qx, qy, H0.x, N0.r, side, far, 1, color, bend);
 if (Count > 1.5) L.Add(C1, B1, C0Sampler, H1.w, photo, q, qx, qy, H1.x, N0.g, side, far, AMOUNT(H1), color, bend);

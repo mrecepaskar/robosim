@@ -68,6 +68,7 @@ export GZ_SIM_SYSTEM_PLUGIN_PATH="${GZ_SIM_SYSTEM_PLUGIN_PATH:+$GZ_SIM_SYSTEM_PL
 export GZ_SIM_PHYSICS_ENGINE_PATH="$HERE/lib/gz-physics-7/engine-plugins"
 # Otherwise an installed Gazebo, maybe another version, lends its plugins first.
 export GZ_SIM_INSTALL_PREFIX="$HERE" GZ_PHYSICS_INSTALL_PREFIX="$HERE"
+export PROJ_DATA="$HERE/lib/proj"  # map projections, for height maps
 
 if [ -n "$HEADLESS" ]; then
   SIM=(env PYTHONHOME="$HERE/python" "$HERE/bin/robosim-headless" "$WORLD" --config "$HERE/config/server.config" "${EXTRA[@]}")
