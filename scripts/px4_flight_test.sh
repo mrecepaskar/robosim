@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Flies an unmodified PX4 x500: take off, hover, land. Records the true height.
+# usage: px4_flight_test.sh [robosim|gazebo] [px4 instance]
+set -uo pipefail
+. "$(dirname "$0")/env.sh"
+SIM="${1:-robosim}"; N="${2:-0}"
+OUT="$ROOT/logs/${SIM}_$N"; rm -rf "$OUT"; mkdir -p "$OUT/px4"
+export GZ_PARTITION="robosim_test_${SIM}_$N"
+WORLD="$PX4_GZ_WORLDS/default.sdf"; MODEL="x500_$N"; BUILD="$PX4_DIR/build/px4_sitl_default"
+PIDS=()
+cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done; sleep 1
+            for p in "${PIDS[@]}"; do kill -9 "$p" 2>/dev/null; done; }
+trap cleanup EXIT
+
+if [ "$SIM" = gazebo ]; then
+  GZ_SIM_SERVER_CONFIG_PATH="$ROOT/config/server.config" gz sim -s -r "$WORLD" >"$OUT/sim.log" 2>&1 &
+else
+  "$ROOT/build/robosim-headless" "$WORLD" --config "$ROOT/config/server.config" >"$OUT/sim.log" 2>&1 &
+fi
+PIDS+=($!)
+
+( cd "$OUT/px4" && exec env PX4_GZ_STANDALONE=1 PX4_GZ_WORLD=default PX4_SYS_AUTOSTART=4001 \
+    PX4_SIM_MODEL=gz_x500 PX4_GZ_NO_FOLLOW=1 PX4_PARAM_NAV_DLL_ACT=0 PX4_PARAM_COM_RC_IN_MODE=4 \
+    PX4_PARAM_MIS_TAKEOFF_ALT=5 "$BUILD/bin/px4" -i "$N" -d "$BUILD/etc" ) >"$OUT/px4.log" 2>&1 &
+PIDS+=($!)
+
+for _ in $(seq 40); do grep -q "Ready for takeoff" "$OUT/px4.log" && break; sleep 0.5; done
+grep -q "Ready for takeoff" "$OUT/px4.log" || { echo "$SIM: FAIL, PX4 never became ready"; tail -15 "$OUT/px4.log"; exit 1; }
+
+# PX4 1.18 aligns the barometer with GNSS once, a few seconds after start. The
+# reading jumps by the world's altitude (488 m here). Taking off across that jump
+# can leave the height estimate metres off, on stock Gazebo as well.
+field() { "$BUILD/bin/px4-listener" --instance "$N" "$1" 2>/dev/null | awk -v k="$2:" '$1==k {print $2; exit}'; }
+near() { awk -v a="$1" -v b="$2" -v d="$3" 'BEGIN {exit !(a != "" && b != "" && a-b < d && b-a < d)}'; }
+settled() {
+  near "$(field vehicle_air_data baro_alt_meter)" "$(field vehicle_gps_position altitude_msl_m)" 5 &&
+  near "$(field vehicle_local_position z)" 0 0.3 && near "$(field vehicle_local_position vz)" 0 0.1 &&
+  [ "$(field vehicle_status pre_flight_checks_pass)" = True ]
+}
+streak=0
+for _ in $(seq 80); do
+  if settled; then streak=$((streak + 1)); else streak=0; fi
+  [ $streak -ge 6 ] && break
+  sleep 0.5
+done
+[ $streak -ge 6 ] || { echo "$SIM: FAIL, the height estimate never settled"; exit 1; }
+
+gz topic -e -t /world/default/pose/info --json-output >"$OUT/pose.jsonl" 2>/dev/null &
+PIDS+=($!)
+sleep 1
+"$BUILD/bin/px4-commander" --instance "$N" takeoff >>"$OUT/cmd.log" 2>&1; sleep 14
+"$BUILD/bin/px4-commander" --instance "$N" land >>"$OUT/cmd.log" 2>&1
+for _ in $(seq 40); do grep -q "Disarmed" "$OUT/px4.log" && break; sleep 0.5; done
+python3 "$ROOT/scripts/check_flight.py" "$SIM" "$MODEL" "$OUT"

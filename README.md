@@ -1,0 +1,37 @@
+# robosim (working name)
+
+A robot simulator built as one application: Unreal Engine for the picture and the
+world editor, an independent C++ core for the simulation, and the interfaces robotics
+already uses (SDF, gz-transport, ROS 2, PX4).
+
+**Status: early.** The core runs headless and flies an unmodified PX4 x500. There is
+no Unreal application yet.
+
+## Design
+
+| Part | Role |
+|---|---|
+| `include/robosim/core.h` | The only interface a host sees. Plain C, because Unreal uses libc++ and the robotics stack uses libstdc++ |
+| `src/core.cpp` | C interface over the engine |
+| `src/backend.hpp` | What an engine must provide |
+| `src/gz_backend.cpp` | First engine: gz-sim, in-process. To be replaced part by part |
+| `apps/headless.c` | Host without a window |
+| `config/server.config` | Systems loaded into every world. No camera sensors: Unreal will render those |
+
+The host controls time. The core never sleeps, and a pause request from another program
+cannot block it.
+
+## Build and test
+
+Needs Ubuntu 24.04 and Gazebo Harmonic. The flight test also needs a built PX4 in
+`~/PX4-Autopilot` (or `PX4_DIR`), the ROS check needs ROS 2 Jazzy.
+
+Use a shell that has not sourced ROS, otherwise CMake may pick up its Gazebo build.
+
+```bash
+cmake -B build && cmake --build build -j
+ctest --test-dir build --output-on-failure
+scripts/px4_flight_test.sh robosim 0   # take off, hover, land; about a minute
+scripts/px4_flight_test.sh gazebo 1    # the same flight on stock Gazebo
+scripts/ros2_check.sh
+```

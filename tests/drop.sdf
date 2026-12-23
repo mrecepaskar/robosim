@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <world name="drop">
+    <physics name="p" type="dart"><max_step_size>0.001</max_step_size><real_time_factor>1.0</real_time_factor></physics>
+    <gravity>0 0 -9.8</gravity>
+    <model name="ground"><static>true</static><link name="l">
+      <collision name="c"><geometry><plane><normal>0 0 1</normal></plane></geometry></collision>
+      <visual name="v"><geometry><plane><normal>0 0 1</normal><size>10 10</size></plane></geometry></visual>
+    </link></model>
+    <model name="box"><pose>1 2 5 0 0 0</pose><link name="l">
+      <inertial><mass>1</mass></inertial>
+      <collision name="c"><geometry><box><size>1 1 1</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0.25 0 0 0</pose><geometry><box><size>1 1 0.5</size></box></geometry>
+        <material><diffuse>1 0 0 1</diffuse></material></visual>
+    </link></model>
+  </world>
+</sdf>

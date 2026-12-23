@@ -1,0 +1,108 @@
+/* robosim core: C interface.
+ *
+ * This header is the only thing a host (Unreal, a headless runner, a test)
+ * may include. It has no C++ types on purpose: Unreal ships libc++ while the
+ * robotics stack uses libstdc++, and the two cannot share C++ objects.
+ *
+ * Units: metres, seconds, radians. Frames: ENU world, FLU bodies.
+ * Quaternions: w, x, y, z.
+ *
+ * Threading: call rs_step from one thread at a time. The query functions may
+ * be called from any thread; they read the snapshot of the last finished step.
+ */
+#ifndef ROBOSIM_CORE_H
+#define ROBOSIM_CORE_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define RS_API __attribute__((visibility("default")))
+#define RS_ABI_VERSION 1
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct rs_world rs_world;
+typedef uint64_t rs_id;
+
+typedef enum { RS_MODEL = 1, RS_LINK = 2, RS_VISUAL = 3 } rs_kind;
+
+typedef enum {
+  RS_SHAPE_UNSUPPORTED = 0,
+  RS_SHAPE_BOX,      /* size = x, y, z            */
+  RS_SHAPE_SPHERE,   /* size = radius             */
+  RS_SHAPE_CYLINDER, /* size = radius, length     */
+  RS_SHAPE_PLANE,    /* size = x, y; normal = +z  */
+  RS_SHAPE_MESH      /* mesh = file, size = scale */
+} rs_shape;
+
+typedef struct {
+  double p[3];
+  double q[4];
+} rs_pose;
+
+typedef struct {
+  rs_id id;
+  rs_id parent; /* 0 when the parent is the world */
+  int32_t kind; /* rs_kind */
+  char name[128];
+} rs_entity;
+
+typedef struct {
+  rs_id id;
+  int32_t shape; /* rs_shape */
+  double size[3];
+  float diffuse[4];
+  char mesh[1024];
+  char submesh[128];
+} rs_visual;
+
+typedef struct {
+  rs_id id;
+  rs_pose pose; /* world frame */
+} rs_entity_pose;
+
+typedef struct {
+  uint32_t abi_version;      /* set to RS_ABI_VERSION */
+  const char *world_file;    /* SDF world, required */
+  const char *server_config; /* system plugin list, NULL for the default */
+} rs_config;
+
+RS_API uint32_t rs_abi_version(void);
+
+/* Returns NULL on failure; the reason is written to err. */
+RS_API rs_world *rs_open(const rs_config *config, char *err, size_t err_size);
+RS_API void rs_close(rs_world *world);
+
+/* Advances the simulation by `steps` physics steps and blocks until done.
+ * It never sleeps: pacing against the wall clock is the host's job.
+ * While paused, or with steps = 0, one update runs with the clock stopped so
+ * that edits still take effect. Returns 0 on success. */
+RS_API int rs_step(rs_world *world, uint32_t steps);
+
+/* Other programs can also pause through the /world/<name>/control service. */
+RS_API void rs_set_paused(rs_world *world, int paused);
+RS_API int rs_paused(const rs_world *world);
+
+/* Speed asked for by the world file or a set_physics call; the host paces to it. */
+RS_API double rs_requested_rtf(const rs_world *world);
+
+RS_API const char *rs_world_name(const rs_world *world);
+RS_API int64_t rs_sim_time_ns(const rs_world *world);
+RS_API int64_t rs_step_size_ns(const rs_world *world);
+
+/* Increases whenever an entity is added or removed. */
+RS_API uint64_t rs_scene_version(const rs_world *world);
+
+/* These copy up to `capacity` items and return the total available. */
+RS_API size_t rs_entities(const rs_world *world, rs_entity *out, size_t capacity);
+RS_API size_t rs_visuals(const rs_world *world, rs_visual *out, size_t capacity);
+/* All poses in one call come from the same step; its time goes to sim_time_ns. */
+RS_API size_t rs_poses(const rs_world *world, rs_entity_pose *out, size_t capacity,
+                       int64_t *sim_time_ns);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
