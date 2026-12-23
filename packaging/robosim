@@ -8,6 +8,8 @@ usage: robosim [WORLD] [options] [-- Unreal arguments]
 
   WORLD             a name from --list, or a path to an .sdf file (default: industrial_yard)
   --px4 [VEHICLE]   also start the bundled PX4 and fly VEHICLE (default: x500); this terminal becomes its console
+  --px4-dir FOLDER  use your own PX4 source tree instead of the bundled PX4: its build, airframes and models.
+                    Build it first with: make px4_sitl_default. After a change: build, then start again
   --at X,Y,Z,R,P,Y  where the vehicle starts (metres, radians)
   --no-gcs          let PX4 fly without QGroundControl or a radio (it refuses to arm otherwise)
   --headless        physics and sensors other than cameras, without a window
@@ -20,17 +22,30 @@ For Gazebo topics from other PCs, set GZ_IP to the address of this PC, here and 
 The bundled PX4, from another terminal: px4/bin/px4-commander takeoff
 END
 }
-airframes() { for f in "$HERE"/px4/etc/init.d-posix/airframes/*_gz_*; do f="${f##*/}"; [[ $f == *.post ]] || echo "${f#*_gz_}"; done | sort; }
+airframes() { for f in "$PX4_ETC"/init.d-posix/airframes/*_gz_*; do f="${f##*/}"; [[ $f == *.post ]] || echo "${f#*_gz_}"; done | sort; }
 fail() { echo "robosim: $*" >&2; exit 1; }
+
+PX4_BIN="$HERE/px4/bin/px4"; PX4_ETC="$HERE/px4/etc"; PX4_MODELS="$HERE/px4/models"; PX4_WORLDS="$HERE/px4/worlds"; PX4_PLUGINS="$HERE/px4/plugins"
+use_px4_tree() {  # everything from the user's PX4, so that changed models and airframes count too
+  local t b; t="$(realpath -e "$1" 2>/dev/null)" && [ -d "$t/ROMFS" ] || fail "$1 is not a PX4 source tree"
+  b="$t/build/px4_sitl_default"
+  [ -x "$b/bin/px4" ] || fail "PX4 is not built there yet: cd $t && make px4_sitl_default"
+  PX4_BIN="$b/bin/px4"; PX4_ETC="$b/etc"; PX4_MODELS="$t/Tools/simulation/gz/models"; PX4_WORLDS="$t/Tools/simulation/gz/worlds"
+  # The user's plugins were built against an installed Gazebo; without one PX4 has none and ours serve.
+  local p="$b/src/modules/simulation/gz_plugins"; ls "$p"/*.so >/dev/null 2>&1 && PX4_PLUGINS="$p:$PX4_PLUGINS"
+}
+# --px4-dir counts for --list and for the vehicle names wherever it stands.
+for ((i = 1; i < $#; i++)); do [ "${!i}" = -- ] && break; [ "${!i}" = --px4-dir ] && { j=$((i + 1)); use_px4_tree "${!j}"; }; done
 
 WORLD=industrial_yard; VEHICLE=; POSE=; HEADLESS=; NO_GCS=; EXTRA=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --px4) VEHICLE=x500; if [ $# -gt 1 ] && airframes | grep -qx -- "$2"; then VEHICLE="$2"; shift; fi ;;
+    --px4-dir) [ $# -gt 1 ] || fail "--px4-dir needs a folder"; VEHICLE="${VEHICLE:-x500}"; shift ;;
     --at) [ $# -gt 1 ] || fail "--at needs a pose"; POSE="$2"; shift ;;
     --no-gcs) NO_GCS=1 ;;
     --headless) HEADLESS=1 ;;
-    --list) echo "worlds:"; for w in "$HERE"/worlds/*.sdf "$HERE"/px4/worlds/*.sdf; do echo "  $(basename "$w" .sdf)"; done
+    --list) echo "worlds:"; for w in "$HERE"/worlds/*.sdf "$PX4_WORLDS"/*.sdf; do echo "  $(basename "$w" .sdf)"; done
             echo "vehicles:"; airframes | sed 's/^/  /'; exit ;;
     -h|--help) usage; exit ;;
     --) shift; EXTRA=("$@"); break ;;
@@ -39,7 +54,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-for w in "$WORLD" "$HERE/worlds/$WORLD.sdf" "$HERE/px4/worlds/$WORLD.sdf"; do [ -f "$w" ] && break; done
+for w in "$WORLD" "$HERE/worlds/$WORLD.sdf" "$PX4_WORLDS/$WORLD.sdf"; do [ -f "$w" ] && break; done
 [ -f "$w" ] || fail "no world called $WORLD (see --list)"
 WORLD="$(realpath "$w")"
 
@@ -47,8 +62,8 @@ WORLD="$(realpath "$w")"
 # Gazebo's discovery on the network card, even between programs of one PC.
 export GZ_IP="${GZ_IP:-127.0.0.1}"
 # Folders the user added stay in front.
-export GZ_SIM_RESOURCE_PATH="${GZ_SIM_RESOURCE_PATH:+$GZ_SIM_RESOURCE_PATH:}$HERE/assets/models:$HERE/px4/models:$HERE/worlds:$HERE/px4/worlds"
-export GZ_SIM_SYSTEM_PLUGIN_PATH="${GZ_SIM_SYSTEM_PLUGIN_PATH:+$GZ_SIM_SYSTEM_PLUGIN_PATH:}$HERE/px4/plugins:$HERE/lib/gz-sim-8/plugins"
+export GZ_SIM_RESOURCE_PATH="${GZ_SIM_RESOURCE_PATH:+$GZ_SIM_RESOURCE_PATH:}$HERE/assets/models:$PX4_MODELS:$HERE/worlds:$PX4_WORLDS"
+export GZ_SIM_SYSTEM_PLUGIN_PATH="${GZ_SIM_SYSTEM_PLUGIN_PATH:+$GZ_SIM_SYSTEM_PLUGIN_PATH:}$PX4_PLUGINS:$HERE/lib/gz-sim-8/plugins"
 export GZ_SIM_PHYSICS_ENGINE_PATH="$HERE/lib/gz-physics-7/engine-plugins"
 # Otherwise an installed Gazebo, maybe another version, lends its plugins first.
 export GZ_SIM_INSTALL_PREFIX="$HERE" GZ_PHYSICS_INSTALL_PREFIX="$HERE"
@@ -75,15 +90,17 @@ until timeout 2 gz topic -e -t "/world/$NAME/stats" -n 1 2>/dev/null | grep -q s
   kill -0 $SIM_PID 2>/dev/null || { tail -5 "$STATE/simulator.log" >&2; fail "the simulator stopped"; }
   sleep 0.5
 done
-FRAME="$(cd "$HERE/px4/etc/init.d-posix/airframes" && ls | grep -E "^[0-9]+_gz_$VEHICLE\$")"
+FRAME="$(cd "$PX4_ETC/init.d-posix/airframes" && ls | grep -E "^[0-9]+_gz_$VEHICLE\$")"
 cd "$STATE/px4"
-export PX4_GZ_STANDALONE=1 PX4_GZ_WORLD="$NAME" PX4_GZ_MODELS="$HERE/px4/models" PX4_GZ_WORLDS="$HERE/px4/worlds" \
+export PX4_GZ_STANDALONE=1 PX4_GZ_WORLD="$NAME" PX4_GZ_MODELS="$PX4_MODELS" PX4_GZ_WORLDS="$PX4_WORLDS" \
        PX4_SYS_AUTOSTART="${FRAME%%_*}" PX4_SIM_MODEL="gz_$VEHICLE" PX4_GZ_NO_FOLLOW=1
 [ -n "$POSE" ] && export PX4_GZ_MODEL_POSE="$POSE"
 [ -n "$NO_GCS" ] && export PX4_PARAM_NAV_DLL_ACT=0 PX4_PARAM_COM_RC_IN_MODE=4
+# An aeroplane without a distance sensor would give up every landing.
+grep -q 'type=.*\(lidar\|ray\)' "$PX4_MODELS/$VEHICLE/model.sdf" 2>/dev/null || export PX4_PARAM_FW_LND_USETER="${PX4_PARAM_FW_LND_USETER:-0}"
 # Without a terminal PX4 runs without its console.
 ( while kill -0 $SIM_PID 2>/dev/null; do sleep 1; done; kill $$ 2>/dev/null ) &
 WATCH=$!
-if [ -t 0 ]; then "$HERE/px4/bin/px4" "$HERE/px4/etc"
-else "$HERE/px4/bin/px4" -d "$HERE/px4/etc" & PX4_PID=$!; wait $PX4_PID; fi
+if [ -t 0 ]; then "$PX4_BIN" "$PX4_ETC"
+else "$PX4_BIN" -d "$PX4_ETC" & PX4_PID=$!; wait $PX4_PID; fi
 kill $WATCH 2>/dev/null

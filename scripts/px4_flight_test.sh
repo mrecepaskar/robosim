@@ -3,6 +3,8 @@
 # usage: px4_flight_test.sh [robosim|gazebo|unreal] [px4 instance] [Unreal arguments]
 # VEHICLE=x500_depth (or x500_mono_cam) flies one with cameras.
 # WORLD=worlds/industrial_yard.sdf flies there; the file must have the name of its world.
+# VEHICLE=rc_cessna or another aeroplane takes off from the runway, flies a circuit and lands (fly_plane.py).
+# SPEED=4 runs that many times faster than real time (only `robosim`).
 # TOUR=1 flies a round through the industrial yard instead, under offboard control.
 # `unreal` draws offscreen and saves one picture per second to logs/unreal_N/shots.
 set -uo pipefail
@@ -11,7 +13,7 @@ SIM="${1:-robosim}"; N="${2:-0}"; shift $(( $# < 2 ? $# : 2 ))
 OUT="$ROOT/logs/${SIM}_$N"; rm -rf "$OUT"; mkdir -p "$OUT/px4"
 export GZ_PARTITION="robosim_test_${SIM}_$N"
 WORLD="${WORLD:-$PX4_GZ_WORLDS/default.sdf}"; NAME="$(basename "$WORLD" .sdf)"; VEHICLE="${VEHICLE:-x500}"; MODEL="${VEHICLE}_$N"; BUILD="$PX4_DIR/build/px4_sitl_default"
-AIRFRAME="$(basename "$PX4_DIR"/ROMFS/px4fmu_common/init.d-posix/airframes/*_gz_"$VEHICLE")"
+AIRFRAME_FILE="$(ls "$PX4_DIR"/ROMFS/px4fmu_common/init.d-posix/airframes/*_gz_"$VEHICLE")"; AIRFRAME="$(basename "$AIRFRAME_FILE")"
 PIDS=()
 cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done
             # Up to 10 s, so that Unreal can finish a video.
@@ -25,7 +27,7 @@ elif [ "$SIM" = unreal ]; then
   "$ROOT/scripts/run_unreal.sh" "$WORLD" -RenderOffscreen -ResX=1920 -ResY=1080 -nosound \
     -RobosimFollow="$MODEL" -RobosimShots="$OUT/shots" "$@" >"$OUT/sim.log" 2>&1 &
 else
-  "$ROOT/build/robosim-headless" "$WORLD" --config "$ROOT/config/server.config" >"$OUT/sim.log" 2>&1 &
+  "$ROOT/build/robosim-headless" "$WORLD" --config "$ROOT/config/server.config" --speed "${SPEED:-1}" >"$OUT/sim.log" 2>&1 &
 fi
 SIM_PID=$!; PIDS+=($SIM_PID)
 
@@ -35,9 +37,11 @@ until timeout 2 gz topic -e -t /world/$NAME/stats -n 1 2>/dev/null | grep -q sim
   sleep 0.5
 done
 
+# PX4 gives up a runway landing without a distance sensor unless told not to need one.
+LAND_PARAM=; grep -q 'type=.*\(lidar\|ray\)' "$PX4_GZ_MODELS/$VEHICLE/model.sdf" || LAND_PARAM=PX4_PARAM_FW_LND_USETER=0
 ( cd "$OUT/px4" && exec env PX4_GZ_STANDALONE=1 PX4_GZ_WORLD="$NAME" PX4_SYS_AUTOSTART="${AIRFRAME%%_*}" \
     PX4_SIM_MODEL="gz_$VEHICLE" PX4_GZ_NO_FOLLOW=1 PX4_PARAM_NAV_DLL_ACT=0 PX4_PARAM_COM_RC_IN_MODE=4 \
-    PX4_PARAM_MIS_TAKEOFF_ALT=5 "$BUILD/bin/px4" -i "$N" -d "$BUILD/etc" ) >"$OUT/px4.log" 2>&1 &
+    PX4_PARAM_MIS_TAKEOFF_ALT=5 ${LAND_PARAM:-} "$BUILD/bin/px4" -i "$N" -d "$BUILD/etc" ) >"$OUT/px4.log" 2>&1 &
 PIDS+=($!)
 
 for _ in $(seq 40); do grep -q "Ready for takeoff" "$OUT/px4.log" && break; sleep 0.5; done
@@ -64,6 +68,9 @@ done
 gz topic -e -t /world/$NAME/pose/info --json-output >"$OUT/pose.jsonl" 2>/dev/null &
 PIDS+=($!)
 sleep 1
+if grep -q "rc.fw_defaults" "$AIRFRAME_FILE"; then
+  python3 "$ROOT/scripts/fly_plane.py" "$N" "$MODEL" "$OUT/pose.jsonl"; exit
+fi
 if [ -n "${TOUR:-}" ]; then
   python3 "$ROOT/scripts/fly_tour.py" "$N" "$MODEL" "$OUT/pose.jsonl"; exit
 fi
