@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stands in for Gazebo's `gz` command: the parts PX4's start script and people at a terminal need.
+HERE="$(dirname "$(readlink -f "$0")")"
+case "${1:-}" in
+  topic|service) TOOL="gz-transport-$1"; shift; exec "$HERE/$TOOL" "$@" ;;
+  sim) [ "${2:-}" = --versions ] && exec cat "$HERE/gz-sim-version" ;;
+esac
+echo "robosim's gz knows only: gz topic, gz service, gz sim --versions" >&2; exit 2

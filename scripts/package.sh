@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Puts everything robosim needs into one folder that runs on a PC with neither Unreal, Gazebo nor PX4.
+# usage: package.sh [OUTPUT_FOLDER]   (default: dist/robosim; an older package there is replaced)
+# UNREAL_STAGE=FOLDER takes a finished package_unreal.sh result instead of building it.
+# The result is for our own machines: read the Unreal licence before giving it to anyone.
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+OUT="$(realpath -m "${1:-$ROOT/dist/robosim}")"; SYS=/usr/lib/x86_64-linux-gnu; PX4_BUILD="$PX4_DIR/build/px4_sitl_default"
+command -v patchelf >/dev/null || { echo "package: patchelf is missing"; exit 1; }
+[ -d "$ROOT/assets/models" ] || { echo "package: run scripts/assets/build.py first"; exit 1; }
+if [ -e "$OUT" ] && [ ! -f "$OUT/.robosim-package" ]; then echo "package: $OUT is not a robosim package, not replacing it"; exit 1; fi
+if [ -z "${UNREAL_STAGE:-}" ]; then
+  UNREAL_STAGE="$ROOT/logs/stage"; "$ROOT/scripts/package_unreal.sh" "$UNREAL_STAGE"
+fi
+rm -rf "$OUT"; mkdir -p "$OUT"/{bin,lib/gz-sim-8/plugins,lib/gz-physics-7/engine-plugins,assets,px4,licenses}; touch "$OUT/.robosim-package"
+
+# Unreal, without debug symbols and Vulkan's developer layers.
+cp -a "$UNREAL_STAGE/Linux" "$OUT/engine"
+find "$OUT/engine" \( -name '*.debug' -o -name '*.sym' -o -name 'libVkLayer_*' -o -name 'VkLayer_*' \) -delete
+# Without any certificate file Unreal crashes in OpenSSL when it closes, on a system without ca-certificates.
+mkdir -p "$OUT/engine/Robosim/Content/Certificates"
+cp "${UE_ROOT:-$HOME/UnrealEngine-5.9}/Engine/Content/Certificates/ThirdParty/cacert.pem" "$OUT/engine/Robosim/Content/Certificates/"
+
+cp -a "$ROOT/config" "$ROOT/worlds" "$OUT/"; cp -a "$ROOT/assets/models" "$OUT/assets/"
+cp "$ROOT/packaging/robosim" "$OUT/"; cp "$ROOT/packaging/gz" /usr/libexec/gz/transport13/gz-transport-{topic,service} "$OUT/bin/"
+cp "$ROOT/build/robosim-headless" "$OUT/bin/"; cp -L "$ROOT/build/librobosim_core.so" "$OUT/lib/"
+basename "$(readlink -f $SYS/libgz-sim8.so.8)" | sed 's/.*\.so\.//' >"$OUT/bin/gz-sim-version"
+
+# All of Gazebo's systems, so that other people's models work. Left out: its own
+# renderer (Unreal draws) and Python systems (they would need a whole Python).
+for f in $SYS/gz-sim-8/plugins/libgz-sim*.so; do
+  case "$f" in *-sensors-system.so|*python*|*rendering*|*camera-video*) continue ;; esac
+  cp -L "$f" "$OUT/lib/gz-sim-8/plugins/"
+done
+cp -L $SYS/gz-physics-7/engine-plugins/libgz-physics*-plugin.so "$OUT/lib/gz-physics-7/engine-plugins/"
+
+# libgz-sim starts a Python interpreter in any case, and that needs its standard library.
+PY="$(ldd $SYS/libgz-sim8.so.8 | grep -om1 'python3\.[0-9]*' | head -1)"
+[ -f "/usr/lib/${PY:-none}/os.py" ] || { echo "package: no Python library found"; exit 1; }
+mkdir -p "$OUT/python/lib/$PY/lib-dynload"
+tar -C "/usr/lib/$PY" -c --exclude=__pycache__ --exclude=lib-dynload --exclude='config-*' --exclude=test --exclude=idlelib \
+  --exclude=ensurepip --exclude=turtledemo --exclude=tkinter --exclude=lib2to3 --exclude=EXTERNALLY-MANAGED \
+  --exclude=sitecustomize.py --exclude=_sysconfigdata* . | tar -C "$OUT/python/lib/$PY" -x
+
+cp -a "$PX4_BUILD/bin" "$PX4_BUILD/etc" "$PX4_GZ_MODELS" "$PX4_GZ_WORLDS" "$OUT/px4/"
+mkdir "$OUT/px4/plugins"; cp "$PX4_BUILD"/src/modules/simulation/gz_plugins/*.so "$OUT/px4/plugins/"
+rm "$OUT/px4/plugins/libTemplatePlugin.so"
+cp "$PX4_DIR/LICENSE" "$OUT/licenses/PX4"; cp "$PX4_DIR/Tools/simulation/gz/LICENSE" "$OUT/licenses/PX4-gazebo-models"
+
+# The libraries all of these need. glibc has to be the one of the host.
+mapfile -t BINARIES < <(find "$OUT/bin" "$OUT/lib" "$OUT/px4/bin" "$OUT/px4/plugins" -type f -exec sh -c 'head -c4 "$1" | grep -q ELF' _ {} \; -print)
+for f in "${BINARIES[@]}"; do ldd "$f"; done | awk '/not found/ {print "MISSING", $1} $2=="=>" && $3 ~ /^\// {print $1, $3}' | sort -u >"$OUT/.libs"
+! grep MISSING "$OUT/.libs" || exit 1
+while read -r name path; do
+  case "$name" in libc.so.*|libm.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libresolv.so.*|libutil.so.*|ld-linux*|librobosim_core.so) continue ;; esac
+  [ -e "$OUT/lib/$name" ] || cp -L "$path" "$OUT/lib/$name"
+  real="$(readlink -f "$path")"
+  pkg="$( (dpkg -S "$real" || dpkg -S "/${real#/usr/}") 2>/dev/null | head -1 | cut -d: -f1)" || true
+  if [ -n "$pkg" ]; then [ -e "$OUT/licenses/$pkg" ] || cp -L "/usr/share/doc/$pkg/copyright" "$OUT/licenses/$pkg" || echo "package: no licence text for $pkg"
+  else case "$path" in "$ROOT"/*|"$PX4_DIR"/*) ;; *) echo "package: $path belongs to no Ubuntu package" ;; esac; fi
+done <"$OUT/.libs"
+ln -s . "$OUT/lib/x86_64-linux-gnu"  # where Gazebo looks below its install prefix
+rm "$OUT/.libs"; chmod -R u+w "$OUT/lib" "$OUT/bin" "$OUT/px4"
+
+# Every file finds lib/ from where it lies. DT_RPATH, unlike RUNPATH, wins over an
+# LD_LIBRARY_PATH, which a sourced ROS 2 fills with other builds of these libraries.
+find "$OUT/bin" "$OUT/lib" "$OUT/px4/bin" "$OUT/px4/plugins" -type f | while read -r f; do
+  head -c4 "$f" | grep -q ELF || continue
+  patchelf --force-rpath --set-rpath "\$ORIGIN/$(realpath --relative-to="$(dirname "$f")" "$OUT/lib")" "$f"
+done
+strip --strip-debug "$OUT"/px4/plugins/*.so "$OUT/px4/bin/px4" "$OUT/lib/librobosim_core.so" "$OUT/bin/robosim-headless"
+chmod +x "$OUT/robosim" "$OUT/bin/"*
+echo "package: ok, $OUT, $(du -sh "$OUT" | cut -f1)"

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Builds the Unreal side without the editor and cooks its content. usage: package_unreal.sh OUTPUT_FOLDER
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+UE="${UE_ROOT:-$HOME/UnrealEngine-5.9}/Engine"
+mkdir -p "$1" "$ROOT/logs"; OUT="$(realpath "$1")"
+env -i HOME="$HOME" PATH=/usr/bin:/bin LANG=C.UTF-8 "$UE/Build/BatchFiles/RunUAT.sh" BuildCookRun \
+  -project="$ROOT/unreal/Robosim.uproject" -target=Robosim -platform=Linux -clientconfig=Development \
+  -build -cook -stage -pak -archive -archivedirectory="$OUT" -installed -nop4 -unattended -utf8output -NoUBA \
+  -MaxParallelActions="${JOBS:-4}" -AdditionalCookerOptions="-nullrhi" >"$ROOT/logs/ue_package.log" 2>&1 ||
+  { grep -aE "error:|Error:|ERROR:" "$ROOT/logs/ue_package.log" | head -20; exit 1; }
+echo "unreal package: ok, $(du -sh "$OUT" | cut -f1)"

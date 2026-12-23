@@ -437,7 +437,8 @@ UStaticMesh* ARobosimWorld::LoadMesh(const rs_visual& V)
 		const rs_submesh& Sub = Source->submeshes[S];
 		const FName Slot(*FString::Printf(TEXT("Slot%d"), int32(S)));
 		Mesh->GetStaticMaterials().Add(FStaticMaterial(
-			MakeMaterial(Sub.diffuse, Sub.metallic, Sub.roughness, Sub.albedo_map), Slot, Slot));
+			MakeMaterial(Sub.diffuse, Sub.metallic, Sub.roughness, Sub.albedo_map), Slot));
+		Mesh->GetStaticMaterials().Last().UVChannelData = FMeshUVChannelInfo(1.f); // textures are not streamed
 		const FPolygonGroupID Group = Description.CreatePolygonGroup();
 		Slots[Group] = Slot;
 

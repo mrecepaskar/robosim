@@ -2,3 +2,5 @@ build/
 logs/
 /assets/
 __pycache__/
+/dist/
+unreal/Build/Linux/FileOpenOrder/

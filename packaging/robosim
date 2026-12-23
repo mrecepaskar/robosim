@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# robosim: opens the simulator. Everything it needs is in this folder.
+set -uo pipefail
+HERE="$(dirname "$(readlink -f "$0")")"
+
+usage() { cat <<END
+usage: robosim [WORLD] [options] [-- Unreal arguments]
+
+  WORLD             a name from --list, or a path to an .sdf file (default: industrial_yard)
+  --px4 [VEHICLE]   also start the bundled PX4 and fly VEHICLE (default: x500); this terminal becomes its console
+  --at X,Y,Z,R,P,Y  where the vehicle starts (metres, radians)
+  --no-gcs          let PX4 fly without QGroundControl or a radio (it refuses to arm otherwise)
+  --headless        physics and sensors other than cameras, without a window
+  --list            show the worlds and the vehicles
+  --help
+
+A PX4 of your own connects as it does to Gazebo:
+  GZ_IP=127.0.0.1 PX4_GZ_STANDALONE=1 make px4_sitl gz_x500
+For Gazebo topics from other PCs, set GZ_IP to the address of this PC, here and there.
+The bundled PX4, from another terminal: px4/bin/px4-commander takeoff
+END
+}
+airframes() { for f in "$HERE"/px4/etc/init.d-posix/airframes/*_gz_*; do f="${f##*/}"; [[ $f == *.post ]] || echo "${f#*_gz_}"; done | sort; }
+fail() { echo "robosim: $*" >&2; exit 1; }
+
+WORLD=industrial_yard; VEHICLE=; POSE=; HEADLESS=; NO_GCS=; EXTRA=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --px4) VEHICLE=x500; if [ $# -gt 1 ] && airframes | grep -qx -- "$2"; then VEHICLE="$2"; shift; fi ;;
+    --at) [ $# -gt 1 ] || fail "--at needs a pose"; POSE="$2"; shift ;;
+    --no-gcs) NO_GCS=1 ;;
+    --headless) HEADLESS=1 ;;
+    --list) echo "worlds:"; for w in "$HERE"/worlds/*.sdf "$HERE"/px4/worlds/*.sdf; do echo "  $(basename "$w" .sdf)"; done
+            echo "vehicles:"; airframes | sed 's/^/  /'; exit ;;
+    -h|--help) usage; exit ;;
+    --) shift; EXTRA=("$@"); break ;;
+    -*) usage >&2; fail "unknown option $1" ;;
+    *) WORLD="$1" ;;
+  esac
+  shift
+done
+for w in "$WORLD" "$HERE/worlds/$WORLD.sdf" "$HERE/px4/worlds/$WORLD.sdf"; do [ -f "$w" ] && break; done
+[ -f "$w" ] || fail "no world called $WORLD (see --list)"
+WORLD="$(realpath "$w")"
+
+# Stay on this PC unless told otherwise. A firewall such as ufw also blocks
+# Gazebo's discovery on the network card, even between programs of one PC.
+export GZ_IP="${GZ_IP:-127.0.0.1}"
+# Folders the user added stay in front.
+export GZ_SIM_RESOURCE_PATH="${GZ_SIM_RESOURCE_PATH:+$GZ_SIM_RESOURCE_PATH:}$HERE/assets/models:$HERE/px4/models:$HERE/worlds:$HERE/px4/worlds"
+export GZ_SIM_SYSTEM_PLUGIN_PATH="${GZ_SIM_SYSTEM_PLUGIN_PATH:+$GZ_SIM_SYSTEM_PLUGIN_PATH:}$HERE/px4/plugins:$HERE/lib/gz-sim-8/plugins"
+export GZ_SIM_PHYSICS_ENGINE_PATH="$HERE/lib/gz-physics-7/engine-plugins"
+# Otherwise an installed Gazebo, maybe another version, lends its plugins first.
+export GZ_SIM_INSTALL_PREFIX="$HERE" GZ_PHYSICS_INSTALL_PREFIX="$HERE"
+
+if [ -n "$HEADLESS" ]; then
+  SIM=(env PYTHONHOME="$HERE/python" "$HERE/bin/robosim-headless" "$WORLD" --config "$HERE/config/server.config" "${EXTRA[@]}")
+else
+  SIM=(env PYTHONHOME="$HERE/python" "$HERE/engine/Robosim/Binaries/Linux/Robosim" Robosim -RobosimCore="$HERE/lib/librobosim_core.so"
+       -RobosimConfig="$HERE/config/server.config" -RobosimWorld="$WORLD" -nosplash "${EXTRA[@]}")
+fi
+[ -n "$VEHICLE" ] || exec "${SIM[@]}"
+
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/robosim"; mkdir -p "$STATE/px4"
+"${SIM[@]}" >"$STATE/simulator.log" 2>&1 & SIM_PID=$!
+PX4_PID=
+stop() { trap - EXIT; kill $PX4_PID $SIM_PID 2>/dev/null
+         for _ in $(seq 20); do kill -0 $SIM_PID 2>/dev/null || break; sleep 0.5; done; kill -9 $SIM_PID 2>/dev/null; }
+trap stop EXIT; trap exit INT TERM
+export PATH="$HERE/bin:$PATH"
+
+NAME="$(grep -om1 '<world[^>]*name=["'\''][^"'\'']*' "$WORLD" | sed "s/.*name=[\"']//")"
+echo "robosim: opening $NAME, log in $STATE/simulator.log"
+until timeout 2 gz topic -e -t "/world/$NAME/stats" -n 1 2>/dev/null | grep -q sim_time; do
+  kill -0 $SIM_PID 2>/dev/null || { tail -5 "$STATE/simulator.log" >&2; fail "the simulator stopped"; }
+  sleep 0.5
+done
+FRAME="$(cd "$HERE/px4/etc/init.d-posix/airframes" && ls | grep -E "^[0-9]+_gz_$VEHICLE\$")"
+cd "$STATE/px4"
+export PX4_GZ_STANDALONE=1 PX4_GZ_WORLD="$NAME" PX4_GZ_MODELS="$HERE/px4/models" PX4_GZ_WORLDS="$HERE/px4/worlds" \
+       PX4_SYS_AUTOSTART="${FRAME%%_*}" PX4_SIM_MODEL="gz_$VEHICLE" PX4_GZ_NO_FOLLOW=1
+[ -n "$POSE" ] && export PX4_GZ_MODEL_POSE="$POSE"
+[ -n "$NO_GCS" ] && export PX4_PARAM_NAV_DLL_ACT=0 PX4_PARAM_COM_RC_IN_MODE=4
+# Without a terminal PX4 runs without its console.
+( while kill -0 $SIM_PID 2>/dev/null; do sleep 1; done; kill $$ 2>/dev/null ) &
+WATCH=$!
+if [ -t 0 ]; then "$HERE/px4/bin/px4" "$HERE/px4/etc"
+else "$HERE/px4/bin/px4" -d "$HERE/px4/etc" & PX4_PID=$!; wait $PX4_PID; fi
+kill $WATCH 2>/dev/null

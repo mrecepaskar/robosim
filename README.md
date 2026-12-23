@@ -73,6 +73,24 @@ checks rate, time stamps and depth over ROS 2. Subscribe to large images with re
 It is off while the camera follows a model or records. `scripts/editor_test.sh` works it with
 simulated mouse and keys and checks the result; it needs a graphics card but no screen.
 
+## The package
+
+`scripts/package.sh` (needs patchelf) puts everything into `dist/robosim`, about 1.3 GB, which runs on
+Ubuntu 24.04 with a Vulkan driver and without Unreal, Gazebo, ROS or PX4 installed:
+
+```bash
+dist/robosim/robosim                       # opens the yard with the editor
+dist/robosim/robosim --px4 x500 --no-gcs   # also starts PX4; the terminal is its console: commander takeoff
+dist/robosim/robosim --list                # worlds and vehicles; --help shows the rest
+```
+
+A PX4 or ROS 2 bridge of your own connects as to Gazebo, with `GZ_IP=127.0.0.1`.
+`scripts/package_test.sh headless` and `scripts/package_test.sh picture` fly PX4 from the package in a bare
+Ubuntu container without network; `PACKAGE=$PWD/dist/robosim scripts/editor_test.sh` tests its editor.
+
+**Not for distribution yet**: the Unreal licence has to be checked, and GDAL, which Gazebo uses for
+height maps, brings GPL libraries (Poppler, the MySQL client, rttopo).
+
 ## The industrial yard
 
 ```bash
