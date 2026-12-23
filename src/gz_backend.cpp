@@ -10,9 +10,12 @@
 #include <functional>
 #include <mutex>
 #include <stdexcept>
+#include <unordered_map>
 #include <unordered_set>
 
 #include <gz/common/Util.hh>
+#include <gz/msgs/convert/Pose.hh>
+#include <gz/msgs/pose_v.pb.h>
 #include <gz/msgs/sdf_generator_config.pb.h>
 #include <gz/msgs/stringmsg.pb.h>
 #include <gz/sim/EntityComponentManager.hh>
@@ -172,9 +175,11 @@ class SceneSystem : public System,
   Edit edit;
   std::exception_ptr edit_error;
 
-  void Configure(const Entity &, const std::shared_ptr<const sdf::Element> &,
-                 EntityComponentManager &, EventManager &events) override {
+  void Configure(const Entity &world, const std::shared_ptr<const sdf::Element> &,
+                 EntityComponentManager &ecm, EventManager &events) override {
     events_ = &events;
+    if (const auto *name = ecm.Component<components::Name>(world))
+      tf_ = node_.Advertise<gz::msgs::Pose_V>("/world/" + name->Data() + "/tf");
   }
 
   void PreUpdate(const UpdateInfo &, EntityComponentManager &ecm) override {
@@ -191,6 +196,7 @@ class SceneSystem : public System,
   void PostUpdate(const UpdateInfo &info, const EntityComponentManager &ecm) override {
     if (ecm.HasNewEntities() || ecm.HasEntitiesMarkedForRemoval() || entities_.empty())
       ReadScene(ecm);
+    PublishTf(info, ecm);
 
     auto next = std::make_shared<Snapshot>();
     next->sim_time_ns =
@@ -216,6 +222,61 @@ class SceneSystem : public System,
   }
 
  private:
+  struct Frame {
+    Entity id;
+    std::string name, parent;
+  };
+
+  // A transform tree with frame names, ready for ROS 2: world -> x500_0 ->
+  // x500_0/base_link. gz-sim's own pose/info has its names where ros_gz_bridge
+  // does not look, so they arrive empty in ROS.
+  void PublishTf(const UpdateInfo &info, const EntityComponentManager &ecm) {
+    constexpr auto kPeriod = std::chrono::milliseconds(20);
+    const bool rewound = info.simTime < last_tf_;
+    if (info.paused || !tf_.HasConnections() || (!rewound && info.simTime - last_tf_ < kPeriod))
+      return;
+    last_tf_ = info.simTime;
+    gz::msgs::Pose_V msg;
+    const auto stamp = [&](gz::msgs::Header *header) {
+      const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(info.simTime).count();
+      header->mutable_stamp()->set_sec(ns / 1'000'000'000);
+      header->mutable_stamp()->set_nsec(static_cast<int32_t>(ns % 1'000'000'000));
+    };
+    stamp(msg.mutable_header());
+    for (const auto &f : frames_) {
+      const auto *pose = ecm.Component<components::Pose>(f.id);
+      if (!pose) continue;
+      auto *out = msg.add_pose();
+      gz::msgs::Set(out, pose->Data());
+      out->set_name(f.name);
+      out->set_id(static_cast<uint32_t>(f.id));
+      stamp(out->mutable_header());
+      const auto field = [&](const char *key, const std::string &value) {
+        auto *data = out->mutable_header()->add_data();
+        data->set_key(key);
+        data->add_value(value);
+      };
+      field("frame_id", f.parent);
+      field("child_frame_id", f.name);
+    }
+    tf_.Publish(msg);
+  }
+
+  void ReadFrames() {
+    std::unordered_map<uint64_t, const rs_entity *> by_id;
+    for (const auto &e : entities_) by_id[e.id] = &e;
+    const std::function<std::string(uint64_t)> path = [&](uint64_t id) -> std::string {
+      const auto it = by_id.find(id);
+      if (it == by_id.end()) return "world";
+      const std::string name = it->second->name;
+      return it->second->parent ? path(it->second->parent) + "/" + name : name;
+    };
+    frames_.clear();
+    for (const auto &e : entities_)
+      if (e.kind == RS_MODEL || e.kind == RS_LINK)
+        frames_.push_back({e.id, path(e.id), path(e.parent)});
+  }
+
   void ReadScene(const EntityComponentManager &ecm) {
     entities_.clear();
     visuals_.clear();
@@ -260,6 +321,7 @@ class SceneSystem : public System,
           if (add(id, n->Data(), p->Data(), RS_LIGHT)) lights_.push_back(ToLight(id, l->Data()));
           return true;
         });
+    ReadFrames();
     ++version_;
   }
 
@@ -267,6 +329,10 @@ class SceneSystem : public System,
   std::vector<rs_entity> entities_;
   std::vector<rs_visual> visuals_;
   std::vector<rs_light> lights_;
+  std::vector<Frame> frames_;
+  gz::transport::Node node_;
+  gz::transport::Node::Publisher tf_;
+  std::chrono::steady_clock::duration last_tf_{0};
   uint64_t version_ = 0;
   mutable std::mutex mutex_;
   std::shared_ptr<const Snapshot> latest_ = std::make_shared<Snapshot>();
