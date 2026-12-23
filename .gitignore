@@ -1,2 +1,4 @@
 build/
 logs/
+/assets/
+__pycache__/

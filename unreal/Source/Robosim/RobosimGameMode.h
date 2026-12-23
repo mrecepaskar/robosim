@@ -45,6 +45,8 @@ private:
 	FVector Offset = FVector(-220, 160, 70); // cm, from the followed model
 	FVector Target = FVector::ZeroVector;
 	bool bHasTarget = false;
+	bool bChase = false;
+	FQuat Turn = FQuat::Identity;
 	double ShotEvery = 1, NextShot = 0;
 	int32 Shots = 0;
 };

@@ -1,0 +1,99 @@
+<?xml version="1.0"?>
+<!-- Written by scripts/assets/make_world.py. The models are made by scripts/assets/build.py
+     from assets of polyhaven.com (CC0). Steps, field and place are those of PX4's default
+     world, so that PX4 flies here without any change. -->
+<sdf version="1.9">
+  <world name="industrial_yard">
+    <physics type="ode">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>250</real_time_update_rate>
+    </physics>
+    <gravity>0 0 -9.8</gravity>
+    <magnetic_field>6e-06 2.3e-05 -4.2e-05</magnetic_field>
+    <atmosphere type="adiabatic"/>
+    <scene><grid>false</grid><ambient>0.4 0.4 0.4 1</ambient><background>0.7 0.7 0.7 1</background><shadows>true</shadows></scene>
+    <light name="sun" type="directional">
+      <pose>0 0 100 0 0 0</pose>
+      <cast_shadows>true</cast_shadows>
+      <direction>0.8 0.38 -0.42</direction>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.3 0.3 0.3 1</specular>
+    </light>
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>47.397971057728974</latitude_deg>
+      <longitude_deg>8.546163739800146</longitude_deg>
+      <elevation>488</elevation>
+    </spherical_coordinates>
+    <include><uri>model://yard_ground</uri><name>yard_ground_0</name><pose>0 0 0 0 0 0</pose></include>
+    <include><uri>model://factory_large</uri><name>factory_large_0</name><pose>0 30 0 0 0 0</pose></include>
+    <include><uri>model://factory_small</uri><name>factory_small_0</name><pose>36 -2 0 0 0 -1.5708</pose></include>
+    <include><uri>model://factory_small</uri><name>factory_small_1</name><pose>-36 6 0 0 0 1.5708</pose></include>
+    <include><uri>model://container_red</uri><name>container_red_0</name><pose>16.5 14.5 0 0 0 0</pose></include>
+    <include><uri>model://container_blue</uri><name>container_blue_0</name><pose>16.4 11.7 0 0 0 0.02</pose></include>
+    <include><uri>model://container_grey</uri><name>container_grey_0</name><pose>16.55 13.1 2.59 0 0 -0.01</pose></include>
+    <include><uri>model://container_green</uri><name>container_green_0</name><pose>22.9 14.2 0 0 0 0.03</pose></include>
+    <include><uri>model://container_red</uri><name>container_red_1</name><pose>22.8 11.5 0 0 0 3.13</pose></include>
+    <include><uri>model://container_blue</uri><name>container_blue_1</name><pose>22.8 14.2 2.59 0 0 0</pose></include>
+    <include><uri>model://container_grey</uri><name>container_grey_1</name><pose>9.2 15.2 0 0 0 0.35</pose></include>
+    <include><uri>model://container_green</uri><name>container_green_1</name><pose>-20.5 13.6 0 0 0 1.62</pose></include>
+    <include><uri>model://container_blue</uri><name>container_blue_2</name><pose>-17.7 13.4 0 0 0 1.55</pose></include>
+    <include><uri>model://container_red</uri><name>container_red_2</name><pose>-20.4 13.5 2.59 0 0 1.57</pose></include>
+    <include><uri>model://container_grey</uri><name>container_grey_2</name><pose>-21.5 -13 0 0 0 0.2</pose></include>
+    <include><uri>model://container_red</uri><name>container_red_3</name><pose>20 -19 0 0 0 1.2</pose></include>
+    <include><uri>model://concrete_road_barrier</uri><name>concrete_road_barrier_0</name><pose>-9.6 9.5 0 0 0 0</pose></include>
+    <include><uri>model://concrete_road_barrier</uri><name>concrete_road_barrier_1</name><pose>-7.85 9.56 0 0 0 0.03</pose></include>
+    <include><uri>model://concrete_road_barrier</uri><name>concrete_road_barrier_2</name><pose>-6.1 9.62 0 0 0 0</pose></include>
+    <include><uri>model://concrete_road_barrier</uri><name>concrete_road_barrier_3</name><pose>-4.35 9.5 0 0 0 0.03</pose></include>
+    <include><uri>model://concrete_road_barrier</uri><name>concrete_road_barrier_4</name><pose>-2.6 9.56 0 0 0 0</pose></include>
+    <include><uri>model://concrete_road_barrier</uri><name>concrete_road_barrier_5</name><pose>-0.85 9.62 0 0 0 0.03</pose></include>
+    <include><uri>model://concrete_road_barrier_02</uri><name>concrete_road_barrier_02_0</name><pose>11.5 -3 0 0 0 1.57</pose></include>
+    <include><uri>model://concrete_road_barrier_02</uri><name>concrete_road_barrier_02_1</name><pose>11.5 -5.2 0 0 0 1.61</pose></include>
+    <include><uri>model://concrete_road_barrier_02</uri><name>concrete_road_barrier_02_2</name><pose>11.5 -7.4 0 0 0 1.57</pose></include>
+    <include><uri>model://concrete_road_barrier_02</uri><name>concrete_road_barrier_02_3</name><pose>11.5 -9.6 0 0 0 1.61</pose></include>
+    <include><uri>model://covered_car</uri><name>covered_car_0</name><pose>-8.5 14.5 0 0 0 1.35</pose></include>
+    <include><uri>model://covered_car</uri><name>covered_car_1</name><pose>27 4.5 0 0 0 0.1</pose></include>
+    <include><uri>model://barrel_01</uri><name>barrel_01_0</name><pose>5.2 13.2 0 0 0 15.6</pose></include>
+    <include><uri>model://barrel_01</uri><name>barrel_01_1</name><pose>5.85 13.5 0 0 0 17.55</pose></include>
+    <include><uri>model://barrel_02</uri><name>barrel_02_0</name><pose>5.4 13.95 0 0 0 16.2</pose></include>
+    <include><uri>model://barrel_03</uri><name>barrel_03_0</name><pose>6.1 12.8 0 0 0 18.3</pose></include>
+    <include><uri>model://barrel_02</uri><name>barrel_02_1</name><pose>12.6 9.2 0 0 0 37.8</pose></include>
+    <include><uri>model://barrel_01</uri><name>barrel_01_2</name><pose>13.25 9 0 0 0 39.75</pose></include>
+    <include><uri>model://barrel_03</uri><name>barrel_03_1</name><pose>-14.6 11.2 0 0 0 -43.8</pose></include>
+    <include><uri>model://barrel_01</uri><name>barrel_01_3</name><pose>-14.9 11.9 0 0 0 -44.7</pose></include>
+    <include><uri>model://barrel_02</uri><name>barrel_02_2</name><pose>-14.2 11.8 0 0 0 -42.6</pose></include>
+    <include><uri>model://barrel_01</uri><name>barrel_01_4</name><pose>28.6 -9.5 0 0 0 85.8</pose></include>
+    <include><uri>model://barrel_03</uri><name>barrel_03_2</name><pose>28.8 -10.2 0 0 0 86.4</pose></include>
+    <include><uri>model://wooden_crate</uri><name>wooden_crate_0</name><pose>-3.4 13.2 0 0 0 0.1</pose></include>
+    <include><uri>model://wooden_crate</uri><name>wooden_crate_1</name><pose>-2.3 13.5 0 0 0 -0.2</pose></include>
+    <include><uri>model://wooden_crate</uri><name>wooden_crate_2</name><pose>7.6 11.9 0 0 0 0.5</pose></include>
+    <include><uri>model://wooden_crate</uri><name>wooden_crate_3</name><pose>-13 9.4 0 0 0 0.3</pose></include>
+    <include><uri>model://industrial_storage_cart</uri><name>industrial_storage_cart_0</name><pose>-4.8 15.6 0 0 0 0.4</pose></include>
+    <include><uri>model://hand_truck</uri><name>hand_truck_0</name><pose>3.6 14.6 0 0 0 2.2</pose></include>
+    <include><uri>model://propane_tank</uri><name>propane_tank_0</name><pose>4.3 21.4 0 0 0 0</pose></include>
+    <include><uri>model://propane_tank</uri><name>propane_tank_1</name><pose>4.75 21.5 0 0 0 0.6</pose></include>
+    <include><uri>model://utility_box_01</uri><name>utility_box_01_0</name><pose>-13.6 22.1 0 0 0 0</pose></include>
+    <include><uri>model://utility_box_02</uri><name>utility_box_02_0</name><pose>14.3 22.1 0 0 0 0</pose></include>
+    <include><uri>model://old_tyre</uri><name>old_tyre_0</name><pose>-11.8 10.3 0 0 0 0</pose></include>
+    <include><uri>model://old_tyre</uri><name>old_tyre_1</name><pose>8.2 9.9 0 0 0 0.6</pose></include>
+    <include><uri>model://old_tyre</uri><name>old_tyre_2</name><pose>29 7.6 0 0 0 1</pose></include>
+    <include><uri>model://electricity_pole</uri><name>electricity_pole_0</name><pose>-27 -24 0 0 0 0</pose></include>
+    <include><uri>model://electricity_pole</uri><name>electricity_pole_1</name><pose>-9 -24 0 0 0 0</pose></include>
+    <include><uri>model://electricity_pole</uri><name>electricity_pole_2</name><pose>9 -24 0 0 0 0</pose></include>
+    <include><uri>model://electricity_pole</uri><name>electricity_pole_3</name><pose>27 -24 0 0 0 0</pose></include>
+    <include><uri>model://chimney</uri><name>chimney_0</name><pose>-10 43 0 0 0 0</pose></include>
+    <include><uri>model://chimney</uri><name>chimney_1</name><pose>47 6 0 0 0 0</pose></include>
+    <include><uri>model://storage_tank</uri><name>storage_tank_0</name><pose>27 27 0 0 0 0</pose></include>
+    <include><uri>model://storage_tank</uri><name>storage_tank_1</name><pose>35 27 0 0 0 0.5</pose></include>
+    <include><uri>model://storage_tank</uri><name>storage_tank_2</name><pose>43 27 0 0 0 1</pose></include>
+    <include><uri>model://factory_large</uri><name>factory_large_1</name><pose>-46 40 0 0 0 0</pose></include>
+    <include><uri>model://factory_large</uri><name>factory_large_2</name><pose>12 66 0 0 0 0</pose></include>
+    <include><uri>model://factory_large</uri><name>factory_large_3</name><pose>62 52 0 0 0 0</pose></include>
+    <include><uri>model://factory_large</uri><name>factory_large_4</name><pose>-66 -2 0 0 0 1.5708</pose></include>
+    <include><uri>model://factory_large</uri><name>factory_large_5</name><pose>72 -20 0 0 0 -1.5708</pose></include>
+    <include><uri>model://factory_large</uri><name>factory_large_6</name><pose>-20 -56 0 0 0 3.1416</pose></include>
+    <include><uri>model://factory_large</uri><name>factory_large_7</name><pose>32 -58 0 0 0 3.1416</pose></include>
+  </world>
+</sdf>

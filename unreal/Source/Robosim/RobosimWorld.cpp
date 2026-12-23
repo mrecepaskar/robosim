@@ -7,6 +7,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "ImageCore.h"
 #include "ImageUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "RobosimCapture.h"
@@ -17,6 +18,8 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "StaticMeshAttributes.h"
+#include "StaticMeshOperations.h"
+#include "TextureResource.h"
 
 namespace
 {
@@ -49,7 +52,7 @@ void ARobosimWorld::BeginPlay()
 	Super::BeginPlay();
 	SurfaceMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Surface.M_Surface"));
 	GroundMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Ground.M_Ground"));
-	WhiteTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/WhiteSquareTexture.WhiteSquareTexture"));
+	GroundMapMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_GroundMap.M_GroundMap"));
 	Shapes = {nullptr}; // by rs_shape
 	for (const TCHAR* Name : {TEXT("Cube"), TEXT("Sphere"), TEXT("Cylinder"), TEXT("Plane")})
 		Shapes.Add(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Engine/BasicShapes/%s.%s"), Name, Name)));
@@ -223,7 +226,15 @@ void ARobosimWorld::BuildLights()
 	{
 		// The level's own sun stands in for directional lights: SDF gives no
 		// physical unit, and the sky needs exactly one sun.
-		if (!L.on || L.type == RS_LIGHT_DIRECTIONAL || Parts.Contains(L.id)) continue;
+		if (!L.on || Parts.Contains(L.id)) continue;
+		if (L.type == RS_LIGHT_DIRECTIONAL)
+		{
+			// `Poses` is still of the last frame here, so ask again.
+			for (const rs_entity_pose& P : Fetch<rs_entity_pose>([&](rs_entity_pose* Out, size_t N) { return Api.rs_poses(W, Out, N, nullptr); }))
+				if (P.id == L.id && Sun)
+					Sun->SetWorldRotation(RobosimFrames::Rotation(P.pose.q).RotateVector(RobosimFrames::Direction(L.direction)).Rotation());
+			continue;
+		}
 		UPointLightComponent* Light = L.type == RS_LIGHT_SPOT
 			? NewObject<USpotLightComponent>(this) : NewObject<UPointLightComponent>(this);
 		Light->SetMobility(EComponentMobility::Movable);
@@ -269,13 +280,15 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 	{
 		// Planes are endless in the physics, so the ground reaches the horizon.
 		Part->SetWorldScale3D(FVector(FMath::Max(V.size[0], 20000.0), FMath::Max(V.size[1], 20000.0), 1));
-		Part->SetMaterial(0, GroundMaterial);
+		Part->SetMaterial(0, V.has_material && V.albedo_map[0]
+			? MakeMaterial(V.diffuse, 0, V.roughness, V.albedo_map, V.normal_map, V.roughness_map, "", true) : GroundMaterial.Get());
 	}
 	else if (V.has_material || V.shape != RS_SHAPE_MESH)
 	{
 		static const float Grey[4] = {0.7f, 0.7f, 0.7f, 1.f};
 		UMaterialInterface* Material = V.has_material
-			? MakeMaterial(V.diffuse, V.metallic, V.roughness, V.albedo_map) : MakeMaterial(Grey, 0, 0.6f, "");
+			? MakeMaterial(V.diffuse, V.metallic, V.roughness, V.albedo_map, V.normal_map, V.roughness_map, V.metalness_map)
+			: MakeMaterial(Grey, 0, 0.6f, "");
 		for (int32 I = 0; I < Mesh->GetStaticMaterials().Num(); ++I) Part->SetMaterial(I, Material);
 	}
 	Part->RegisterComponent();
@@ -336,30 +349,80 @@ UStaticMesh* ARobosimWorld::LoadMesh(const rs_visual& V)
 	}
 	Api.rs_mesh_free(Source);
 
+	FStaticMeshOperations::ComputeTriangleTangentsAndNormals(Description);
+	FStaticMeshOperations::ComputeTangentsAndNormals(Description, EComputeNTBsFlags::Tangents | EComputeNTBsFlags::UseMikkTSpace);
+
 	UStaticMesh::FBuildMeshDescriptionsParams Params;
-	Params.bFastBuild = true;
 	Params.bBuildSimpleCollision = false;
+#if WITH_EDITOR
+	// The full build also makes the distance fields and cards that Lumen needs.
+	Params.bFastBuild = false;
+	Params.bCommitMeshDescription = true;
+	Params.bMarkPackageDirty = false;
+	Mesh->SetNumSourceModels(1);
+	FMeshBuildSettings& Settings = Mesh->GetSourceModel(0).BuildSettings;
+	Settings.bRecomputeNormals = false;
+	Settings.bRecomputeTangents = false;
+	Settings.bGenerateLightmapUVs = false;
+	Settings.bUseFullPrecisionUVs = true;
+#else
+	Params.bFastBuild = true;
 	Params.bCommitMeshDescription = false;
+#endif
 	Mesh->BuildFromMeshDescriptions({&Description}, Params);
 	Meshes.Add(Key, Mesh);
 	return Mesh;
 }
 
-UMaterialInterface* ARobosimWorld::MakeMaterial(const float* Diffuse, float Metallic, float Roughness, const char* Map)
+UMaterialInterface* ARobosimWorld::MakeMaterial(const float* Diffuse, float Metallic, float Roughness, const char* ColorMap,
+	const char* NormalMap, const char* RoughnessMap, const char* MetalnessMap, bool bGround)
 {
-	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(SurfaceMaterial, this);
+	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(bGround ? GroundMapMaterial : SurfaceMaterial, this);
+	auto Map = [&](const TCHAR* Name, const char* File, bool bColor)
+	{
+		UTexture2D* Texture = File && *File ? LoadTexture(Text(File), bColor) : nullptr;
+		if (Texture) Material->SetTextureParameterValue(Name, Texture);
+		return Texture != nullptr;
+	};
+	Map(TEXT("BaseColorMap"), ColorMap, true);
+	Map(TEXT("NormalMap"), NormalMap, false);
+	// A map replaces the number.
+	if (Map(TEXT("RoughnessMap"), RoughnessMap, false)) Roughness = 1;
+	if (Map(TEXT("MetallicMap"), MetalnessMap, false)) Metallic = 1;
 	Material->SetVectorParameterValue(TEXT("BaseColor"), FLinearColor(Diffuse[0], Diffuse[1], Diffuse[2]));
 	Material->SetScalarParameterValue(TEXT("Metallic"), Metallic);
 	Material->SetScalarParameterValue(TEXT("Roughness"), Roughness);
-	UTexture2D* Texture = Map && *Map ? LoadTexture(Text(Map)) : nullptr;
-	Material->SetTextureParameterValue(TEXT("BaseColorMap"), Texture ? Texture : WhiteTexture.Get());
 	return Material;
 }
 
-UTexture2D* ARobosimWorld::LoadTexture(const FString& File)
+UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
 {
-	if (TObjectPtr<UTexture2D>* Known = Textures.Find(File)) return *Known;
-	UTexture2D* Texture = FImageUtils::ImportFileAsTexture2D(File);
-	if (!Texture) UE_LOG(LogRobosim, Warning, TEXT("Cannot read image %s"), *File);
-	return Textures.Add(File, Texture);
+	const FString Key = (bColor ? TEXT("c|") : TEXT("l|")) + File;
+	if (TObjectPtr<UTexture2D>* Known = Textures.Find(Key)) return *Known;
+	FImage Image;
+	if (!FImageUtils::LoadImage(*File, Image))
+	{
+		UE_LOG(LogRobosim, Warning, TEXT("Cannot read image %s"), *File);
+		return Textures.Add(Key, nullptr);
+	}
+	const EGammaSpace Gamma = bColor ? EGammaSpace::sRGB : EGammaSpace::Linear;
+	if (!bColor) Image.GammaSpace = EGammaSpace::Linear; // take the numbers as they are
+	Image.ChangeFormat(ERawImageFormat::BGRA8, Gamma);
+	UTexture2D* Texture = UTexture2D::CreateTransient(Image.SizeX, Image.SizeY, PF_B8G8R8A8, NAME_None,
+		TConstArrayView64<uint8>(Image.RawData.GetData(), Image.RawData.Num()));
+	Texture->SRGB = bColor;
+	// Without the smaller copies, surfaces flicker in the distance.
+	while (Image.SizeX > 1 || Image.SizeY > 1)
+	{
+		FImage Half;
+		Image.ResizeTo(Half, FMath::Max(Image.SizeX / 2, 1), FMath::Max(Image.SizeY / 2, 1), ERawImageFormat::BGRA8, Gamma);
+		FTexture2DMipMap* Mip = new FTexture2DMipMap(Half.SizeX, Half.SizeY, 1);
+		Texture->GetPlatformData()->Mips.Add(Mip);
+		Mip->BulkData.Lock(LOCK_READ_WRITE);
+		FMemory::Memcpy(Mip->BulkData.Realloc(Half.RawData.Num()), Half.RawData.GetData(), Half.RawData.Num());
+		Mip->BulkData.Unlock();
+		Image = MoveTemp(Half);
+	}
+	Texture->UpdateResource();
+	return Textures.Add(Key, Texture);
 }

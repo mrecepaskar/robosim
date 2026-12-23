@@ -47,10 +47,17 @@ void ARobosimGameMode::StartPlay()
 	Look->Settings.AutoExposureMinBrightness = 8.f; // EV100
 	Look->Settings.bOverride_AutoExposureMaxBrightness = true;
 	Look->Settings.AutoExposureMaxBrightness = 16.f;
+	Look->Settings.bOverride_AutoExposureBias = true;
+	Look->Settings.AutoExposureBias = -0.3f; // keeps white parts from burning out in the sun
+	Look->Settings.bOverride_LocalExposureShadowContrastScale = true;
+	Look->Settings.LocalExposureShadowContrastScale = 0.6f; // the eye sees into shadows, too
+	Look->Settings.bOverride_LocalExposureHighlightContrastScale = true;
+	Look->Settings.LocalExposureHighlightContrastScale = 0.8f;
 	Look->Settings.bOverride_MotionBlurAmount = true;
 	Look->Settings.MotionBlurAmount = 0.25f;
 
 	Robots = W->SpawnActor<ARobosimWorld>();
+	Robots->Sun = SunLight;
 	Super::StartPlay();
 }
 
@@ -70,10 +77,12 @@ void ARobosimPawn::BeginPlay()
 {
 	Super::BeginPlay();
 	FParse::Value(FCommandLine::Get(), TEXT("RobosimFollow="), Follow);
+	bChase = FParse::Param(FCommandLine::Get(), TEXT("RobosimChase"));
 	FParse::Value(FCommandLine::Get(), TEXT("RobosimShots="), ShotFolder);
 	FParse::Value(FCommandLine::Get(), TEXT("RobosimShotEvery="), ShotEvery);
 	FString Text;
 	if (FParse::Value(FCommandLine::Get(), TEXT("RobosimCamera="), Text, false)) Offset.InitFromString(Text);
+	if (FParse::Value(FCommandLine::Get(), TEXT("RobosimTarget="), Text, false)) Target.InitFromString(Text);
 	FString File;
 	if (FParse::Value(FCommandLine::Get(), TEXT("RobosimVideo="), File))
 	{
@@ -86,7 +95,7 @@ void ARobosimPawn::BeginPlay()
 		Recorder->RegisterComponent();
 	}
 	SetActorLocation(Offset);
-	if (Controller) Controller->SetControlRotation((-Offset).Rotation());
+	if (Controller) Controller->SetControlRotation((Target - Offset).Rotation());
 }
 
 void ARobosimPawn::Tick(float DeltaSeconds)
@@ -103,6 +112,12 @@ void ARobosimPawn::Tick(float DeltaSeconds)
 		Target = bHasTarget ? FMath::VInterpTo(Target, Model.GetLocation(), DeltaSeconds, 5.f) : Model.GetLocation();
 		bHasTarget = true;
 		FVector Eye = Target + Offset;
+		if (bChase)
+		{
+			// Stays behind the model, and turns with it softly.
+			Turn = FMath::QInterpTo(Turn, FRotator(0, Model.Rotator().Yaw, 0).Quaternion(), DeltaSeconds, 1.6f);
+			Eye = Target + Turn.RotateVector(Offset);
+		}
 		Eye.Z = FMath::Max(Eye.Z, 15.0);
 		SetActorLocation(Eye);
 		if (Controller) Controller->SetControlRotation((Target - Eye).Rotation());

@@ -5,6 +5,7 @@ Son güncelleme: 2026-12-23
 ## Şu an
 - 1. aşama (çekirdek, ekransız PX4 uçuşu) çalışıyor. Son test: robosim 3/3, standart Gazebo 3/3 uçuş geçti.
 - 2. aşama sürüyor: çekirdek Unreal 5.9.0 içinde çalışıyor (`-nullrhi`, gerçek zaman x1.00), x500 yükleniyor, PX4 uçuş testi görüntüsüz kipte geçti (durma 4,86 m). Görüntülü uçuş RX 7800 XT'de geçti: 1920x1080, 117-127 fps, GPU 5-7 ms, gerçek zaman x1.00, durma 4,87 m.
+- İlk gerçekçi sahne hazır: `worlds/industrial_yard.sdf` (68 model). PX4 x500 içinde offboard 102 m tur attı: görüntüsüz ve Unreal'da geçti, yoldan en çok 1,3 m sapma, başlangıca 0,3 m kala iniş; 1080p video kaydıyla birlikte 79-143 fps.
 - Motor: ~/UnrealEngine-5.9 (56 GB, konteyner imajından alındı).
 - Ad: robosim (şimdilik). Depo: mrecepaskar/robosim (private).
 
@@ -17,9 +18,11 @@ Son güncelleme: 2026-12-23
 - [x] Unreal'ın RX 7800 XT'de görüntü ve hız denemesi, ilk x500 görüntüsü
 - [x] Zemin, ufuk ve pozlama düzeltmesi
 - [x] Video kaydı: `-RobosimVideo=DOSYA.mp4` (1080p60)
-- [ ] Gerçekçi sahne: şu an yalnız boş beton zemin ve gökyüzü
+- [x] Gerçekçi sahne: endüstriyel saha (Poly Haven, CC0); modeller `scripts/assets/build.py` ile üretiliyor, depoda değil
+- [ ] Sahnede: güneşe ters bakan cepheler hâlâ koyu, zemin ufka kadar boş, bitki yok
 - [x] Renkli ve derinlik kamerası (Unreal çiziyor, çekirdek yayınlıyor); gürültü ve mercek bozulması henüz yok
-- [ ] LiDAR
+- [x] LiDAR: çekirdekte ışın izleme, ROS 2'ye LaserScan ve PointCloud2; Unreal içindeki uçuşta da okundu
+- [ ] 1,3 m'lik tur sapmasının nedeni araştırılmadı (izleme gecikmesi mi, kestirim mi)
 - [ ] Editör arayüzü
 
 ## Kullanıcı kararı bekleyenler
@@ -37,6 +40,8 @@ Son güncelleme: 2026-12-23
 - Referans kaynak: ~/projects/robosim-reference/gz-sim (gz-sim8_8.16.0)
 
 ## Son değişiklikler (en yeni üstte)
+- 2026-12-23: Endüstriyel saha, PBR dokular (normal, pürüzlülük, metal), mipmap, güneş yönü SDF'den, takip kamerası, tur uçuşu.
+- 2026-12-23: LiDAR.
 - 2026-12-23: Kameralar ROS 2'ye, video kaydı; `x500_depth` Unreal içinde uçtu.
 - 2026-12-23: İlk görüntülü uçuş Unreal içinde.
 - 2026-12-23: Adları dolu TF yayını; tf2 ağacı kabul ediyor (`scripts/ros2_check.sh`).

@@ -2,13 +2,15 @@
 # Flies an unmodified PX4 x500: take off, hover, land. Records the true height.
 # usage: px4_flight_test.sh [robosim|gazebo|unreal] [px4 instance] [Unreal arguments]
 # VEHICLE=x500_depth (or x500_mono_cam) flies one with cameras.
+# WORLD=worlds/industrial_yard.sdf flies there; the file must have the name of its world.
+# TOUR=1 flies a round through the industrial yard instead, under offboard control.
 # `unreal` draws offscreen and saves one picture per second to logs/unreal_N/shots.
 set -uo pipefail
 . "$(dirname "$0")/env.sh"
 SIM="${1:-robosim}"; N="${2:-0}"; shift $(( $# < 2 ? $# : 2 ))
 OUT="$ROOT/logs/${SIM}_$N"; rm -rf "$OUT"; mkdir -p "$OUT/px4"
 export GZ_PARTITION="robosim_test_${SIM}_$N"
-WORLD="$PX4_GZ_WORLDS/default.sdf"; VEHICLE="${VEHICLE:-x500}"; MODEL="${VEHICLE}_$N"; BUILD="$PX4_DIR/build/px4_sitl_default"
+WORLD="${WORLD:-$PX4_GZ_WORLDS/default.sdf}"; NAME="$(basename "$WORLD" .sdf)"; VEHICLE="${VEHICLE:-x500}"; MODEL="${VEHICLE}_$N"; BUILD="$PX4_DIR/build/px4_sitl_default"
 AIRFRAME="$(basename "$PX4_DIR"/ROMFS/px4fmu_common/init.d-posix/airframes/*_gz_"$VEHICLE")"
 PIDS=()
 cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done
@@ -28,12 +30,12 @@ fi
 SIM_PID=$!; PIDS+=($SIM_PID)
 
 # Unreal may compile shaders first, which can take minutes.
-until timeout 2 gz topic -e -t /world/default/stats -n 1 2>/dev/null | grep -q sim_time; do
+until timeout 2 gz topic -e -t /world/$NAME/stats -n 1 2>/dev/null | grep -q sim_time; do
   kill -0 $SIM_PID 2>/dev/null || { echo "$SIM: FAIL, the simulator exited"; tail -5 "$OUT/sim.log"; exit 1; }
   sleep 0.5
 done
 
-( cd "$OUT/px4" && exec env PX4_GZ_STANDALONE=1 PX4_GZ_WORLD=default PX4_SYS_AUTOSTART="${AIRFRAME%%_*}" \
+( cd "$OUT/px4" && exec env PX4_GZ_STANDALONE=1 PX4_GZ_WORLD="$NAME" PX4_SYS_AUTOSTART="${AIRFRAME%%_*}" \
     PX4_SIM_MODEL="gz_$VEHICLE" PX4_GZ_NO_FOLLOW=1 PX4_PARAM_NAV_DLL_ACT=0 PX4_PARAM_COM_RC_IN_MODE=4 \
     PX4_PARAM_MIS_TAKEOFF_ALT=5 "$BUILD/bin/px4" -i "$N" -d "$BUILD/etc" ) >"$OUT/px4.log" 2>&1 &
 PIDS+=($!)
@@ -59,9 +61,12 @@ for _ in $(seq 80); do
 done
 [ $streak -ge 6 ] || { echo "$SIM: FAIL, the height estimate never settled"; exit 1; }
 
-gz topic -e -t /world/default/pose/info --json-output >"$OUT/pose.jsonl" 2>/dev/null &
+gz topic -e -t /world/$NAME/pose/info --json-output >"$OUT/pose.jsonl" 2>/dev/null &
 PIDS+=($!)
 sleep 1
+if [ -n "${TOUR:-}" ]; then
+  python3 "$ROOT/scripts/fly_tour.py" "$N" "$MODEL" "$OUT/pose.jsonl"; exit
+fi
 "$BUILD/bin/px4-commander" --instance "$N" takeoff >>"$OUT/cmd.log" 2>&1; sleep 14
 "$BUILD/bin/px4-commander" --instance "$N" land >>"$OUT/cmd.log" 2>&1
 for _ in $(seq 40); do grep -q "Disarmed" "$OUT/px4.log" && break; sleep 0.5; done

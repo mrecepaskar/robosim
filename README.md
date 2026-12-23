@@ -6,8 +6,8 @@ already uses (SDF, gz-transport, ROS 2, PX4).
 
 **Status: early.** The core runs headless, flies an unmodified PX4 x500, and can
 add, move, remove and save models. It also runs inside Unreal Engine 5.9, where the same
-PX4 x500 flies and its colour and depth cameras reach ROS 2. There is no editor interface
-and no realistic scene yet.
+PX4 x500 flies and its colour and depth cameras reach ROS 2. LiDARs are ray cast in the
+core. `worlds/industrial_yard.sdf` is a first realistic scene. There is no editor interface yet.
 
 ## Design
 
@@ -54,5 +54,19 @@ With cameras: `VEHICLE=x500_depth scripts/px4_flight_test.sh unreal 0`, and mean
 `GZ_PARTITION=robosim_test_unreal_0 scripts/camera_check.sh x500_depth_0 logs/camera`, which
 checks rate, time stamps and depth over ROS 2. Subscribe to large images with reliable QoS.
 
+## The industrial yard
+
+```bash
+python3 scripts/assets/build.py        # makes the models in assets/models; needs numpy and Pillow
+TOUR=1 WORLD=$PWD/worlds/industrial_yard.sdf scripts/px4_flight_test.sh unreal 0 -RobosimChase
+```
+
+The first command downloads models and textures of [Poly Haven](https://polyhaven.com) (CC0) and
+builds the factory, containers and tanks from them. The second flies a 100 m round between them
+under offboard control (needs pymavlink and SciPy) and compares the true path with the plan.
+The puddles are part of the ground material, not of the SDF world.
+
+`-RobosimChase` keeps the camera behind the model, `"-RobosimCamera=X=.. Y=.. Z=.."` (cm) places it and
+`-RobosimTarget` is what it looks at when it follows nothing.
 `-RobosimVideo=FILE.mp4` records what the camera sees (needs ffmpeg). `-RobosimFollow=MODEL` makes the camera follow a model. The first start compiles shaders
 and can take several minutes.

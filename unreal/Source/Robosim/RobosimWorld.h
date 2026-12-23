@@ -6,6 +6,7 @@
 #include "RobosimWorld.generated.h"
 
 class UMaterialInterface;
+class UDirectionalLightComponent;
 class URobosimCapture;
 class UStaticMesh;
 class UStaticMeshComponent;
@@ -29,6 +30,9 @@ public:
 	double SimSeconds() const { return SimTime * 1e-9; }
 	int64 SimNanoseconds() const { return SimTime; }
 
+	// The one sun of the level. Takes its direction from the world's directional light.
+	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
+
 private:
 	struct FCamera
 	{
@@ -43,8 +47,9 @@ private:
 	void ShootCameras();
 	UStaticMeshComponent* BuildVisual(const rs_visual& Visual);
 	UStaticMesh* LoadMesh(const rs_visual& Visual);
-	UMaterialInterface* MakeMaterial(const float* Diffuse, float Metallic, float Roughness, const char* Map);
-	UTexture2D* LoadTexture(const FString& File);
+	UMaterialInterface* MakeMaterial(const float* Diffuse, float Metallic, float Roughness, const char* ColorMap,
+		const char* NormalMap = "", const char* RoughnessMap = "", const char* MetalnessMap = "", bool bGround = false);
+	UTexture2D* LoadTexture(const FString& File, bool bColor);
 
 	FRobosimApi Api;
 	TUniquePtr<FRobosimRunner> Runner;
@@ -64,6 +69,6 @@ private:
 	UPROPERTY() TMap<FString, TObjectPtr<UTexture2D>> Textures;
 	UPROPERTY() TObjectPtr<UMaterialInterface> SurfaceMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GroundMaterial;
-	UPROPERTY() TObjectPtr<UTexture2D> WhiteTexture;
+	UPROPERTY() TObjectPtr<UMaterialInterface> GroundMapMaterial;
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Shapes;
 };
