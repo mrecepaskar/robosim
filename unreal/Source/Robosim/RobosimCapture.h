@@ -28,6 +28,7 @@ public:
 	void Collect();
 	/** Blocks until every image has been handed over. */
 	void Finish();
+	int32 NumDelivered() const;
 	int32 NumSkipped() const { return Skipped; }
 
 private:

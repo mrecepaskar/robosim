@@ -8,11 +8,11 @@ import time
 import numpy as np
 import rclpy
 from PIL import Image as Picture
-from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import CameraInfo, Image
 from tf2_msgs.msg import TFMessage
 
 model, out = sys.argv[1:3]
+# Reliable: best effort drops parts of 6 MB images on a busy computer.
 color, depth, infos, height = [], [], [], {}
 rclpy.init()
 node = rclpy.create_node("check_cameras")
@@ -23,9 +23,9 @@ def tf(msg):
         height[t.child_frame_id] = t.transform.translation.z
 
 
-node.create_subscription(Image, "/color", color.append, qos_profile_sensor_data)
-node.create_subscription(Image, "/depth", depth.append, qos_profile_sensor_data)
-node.create_subscription(CameraInfo, "/depth_info", infos.append, qos_profile_sensor_data)
+node.create_subscription(Image, "/color", color.append, 5)
+node.create_subscription(Image, "/depth", depth.append, 5)
+node.create_subscription(CameraInfo, "/depth_info", infos.append, 5)
 node.create_subscription(TFMessage, "/tf_in", tf, 10)
 end = time.time() + 60
 while time.time() < end and (len(color) < 20 or len(depth) < 20 or not infos):

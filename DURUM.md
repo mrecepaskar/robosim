@@ -15,14 +15,19 @@ Son güncelleme: 2026-12-23
 - [x] ROS 2'ye adları dolu TF yayını: `/world/<ad>/tf` (50 Hz)
 - [x] Unreal içinde yükleme (ayrı bağlama alanı, bkz. bulgular)
 - [x] Unreal'ın RX 7800 XT'de görüntü ve hız denemesi, ilk x500 görüntüsü
-- [ ] Zemin, ufuk ve pozlama düzeltmesini gerçek görüntüyle doğrula
-- [ ] Kesintisiz video kaydı (ekran görüntüsü almak kareyi ~250 ms donduruyor)
-- [ ] Kamera, derinlik, LiDAR (Unreal)
+- [x] Zemin, ufuk ve pozlama düzeltmesi
+- [x] Video kaydı: `-RobosimVideo=DOSYA.mp4` (1080p60)
+- [ ] Gerçekçi sahne: şu an yalnız boş beton zemin ve gökyüzü
+- [x] Renkli ve derinlik kamerası (Unreal çiziyor, çekirdek yayınlıyor); gürültü ve mercek bozulması henüz yok
+- [ ] LiDAR
+- [ ] Editör arayüzü
 
 ## Kullanıcı kararı bekleyenler
 - Yok
 
 ## Bulgular
+- Kameralar (x500_depth, 1080p renkli + 640x480 derinlik) ROS 2'de 29,9-30,0 Hz, atlanan kare yok; derinlikten bulunan kamera yüksekliği gerçekle aynı (0,248 m). Kameralar ve video birlikteyken kare hızı 41-60 fps; video olmadan ölçülmedi.
+- 1080p görüntüde ROS aboneliği "best effort" olunca yük altında kareler kayboluyor (10 Hz ölçüldü); "reliable" ile kayıp yok.
 - Donanımsal ışın izleme kapalı: Unreal 5.9, Mesa 25.2.8'de AMD uyumluluk kipiyle kendisi kapatıyor. Yeni Mesa ile açılabilir. Kipi zorla kapatmak bilinen sürücü sorunları yüzünden denenmedi. Lumen yazılımsal izlemeyle çalışıyor.
 - Çekirdek Unreal'a `dlmopen` ile ayrı bağlama alanında yükleniyor: Unreal kendi `operator new`'unu dışa açıyor, aynı alanda karışırdı. Bedeli: ikinci glibc'nin karakter tabloları Unreal'ın iş parçacıklarında boş kalıyor ve çöküyor; `src/thread.hpp` her girişte dolduruyor, `embed` testi bunu koruyor.
 - PX4 v1.18 açılıştan sonra barometreyi GNSS'e göre bir kez hizalıyor; okuma dünya rakımı kadar (488 m) sıçrıyor. Bu sırada kalkılırsa yükseklik kestirimi metrelerce kayabiliyor ya da arm reddediliyor. Standart Gazebo'da da oluyor. Test, kestirimin durulmasını bekliyor.
@@ -32,6 +37,7 @@ Son güncelleme: 2026-12-23
 - Referans kaynak: ~/projects/robosim-reference/gz-sim (gz-sim8_8.16.0)
 
 ## Son değişiklikler (en yeni üstte)
+- 2026-12-23: Kameralar ROS 2'ye, video kaydı; `x500_depth` Unreal içinde uçtu.
 - 2026-12-23: İlk görüntülü uçuş Unreal içinde.
 - 2026-12-23: Adları dolu TF yayını; tf2 ağacı kabul ediyor (`scripts/ros2_check.sh`).
 - 2026-12-23: Unreal projesi (`unreal/`), çekirdeği yükleyen ve sahneyi çizen kod, derleme ve çalıştırma betikleri.

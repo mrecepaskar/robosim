@@ -2,14 +2,12 @@
 
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
-#include "Components/ExponentialHeightFogComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
-#include "Engine/ExponentialHeightFog.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
@@ -43,9 +41,6 @@ void ARobosimGameMode::StartPlay()
 	ASkyLight* Sky = W->SpawnActor<ASkyLight>();
 	Sky->GetLightComponent()->SetMobility(EComponentMobility::Movable);
 	Sky->GetLightComponent()->SetRealTimeCaptureEnabled(true);
-	AExponentialHeightFog* Fog = W->SpawnActor<AExponentialHeightFog>();
-	Fog->GetComponent()->SetFogDensity(0.004f);
-
 	APostProcessVolume* Look = W->SpawnActor<APostProcessVolume>();
 	Look->bUnbound = true;
 	Look->Settings.bOverride_AutoExposureMinBrightness = true;

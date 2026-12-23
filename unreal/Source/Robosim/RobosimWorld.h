@@ -57,7 +57,6 @@ private:
 	TMap<FString, rs_id> Models;
 
 	TMap<uint64, FCamera> Cameras;
-	int32 LogImages = 0;
 
 	UPROPERTY() TArray<TObjectPtr<URobosimCapture>> Captures;
 	UPROPERTY() TMap<uint64, TObjectPtr<USceneComponent>> Parts;

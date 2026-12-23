@@ -6,7 +6,8 @@ already uses (SDF, gz-transport, ROS 2, PX4).
 
 **Status: early.** The core runs headless, flies an unmodified PX4 x500, and can
 add, move, remove and save models. It also runs inside Unreal Engine 5.9, where the same
-PX4 x500 loads and is ready to fly. There is no editor interface yet.
+PX4 x500 flies and its colour and depth cameras reach ROS 2. There is no editor interface
+and no realistic scene yet.
 
 ## Design
 
@@ -49,5 +50,9 @@ scripts/run_unreal.sh tests/drop.sdf
 scripts/px4_flight_test.sh unreal 0    # the flight test, drawn offscreen
 ```
 
-`-RobosimFollow=MODEL` makes the camera follow a model. The first start compiles shaders
+With cameras: `VEHICLE=x500_depth scripts/px4_flight_test.sh unreal 0`, and meanwhile
+`GZ_PARTITION=robosim_test_unreal_0 scripts/camera_check.sh x500_depth_0 logs/camera`, which
+checks rate, time stamps and depth over ROS 2. Subscribe to large images with reliable QoS.
+
+`-RobosimVideo=FILE.mp4` records what the camera sees (needs ffmpeg). `-RobosimFollow=MODEL` makes the camera follow a model. The first start compiles shaders
 and can take several minutes.

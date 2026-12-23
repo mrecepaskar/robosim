@@ -6,6 +6,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "ImageUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "RobosimCapture.h"
@@ -85,10 +86,12 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	WorstFrame = FMath::Max(WorstFrame, DeltaSeconds);
 	if (LogSeconds >= 5 && Runner)
 	{
-		UE_LOG(LogRobosim, Display, TEXT("%.1f fps, worst frame %.1f ms, GPU %.1f ms, real time x%.3f, physics %.3f ms/step, %.1f images/s"),
+		UE_LOG(LogRobosim, Display, TEXT("%.1f fps, worst frame %.1f ms, GPU %.1f ms, real time x%.3f, physics %.3f ms/step"),
 			LogFrames / LogSeconds, WorstFrame * 1e3, FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()),
-			Runner->RealTimeFactor(), Runner->StepMilliseconds(), LogImages / LogSeconds);
-		LogImages = 0;
+			Runner->RealTimeFactor(), Runner->StepMilliseconds());
+		for (URobosimCapture* Capture : Captures)
+			UE_LOG(LogRobosim, Display, TEXT("  camera %ux%u: %d images so far, %d skipped"), Capture->TextureTarget->SizeX,
+				Capture->TextureTarget->SizeY, Capture->NumDelivered(), Capture->NumSkipped());
 		LogFrames = 0;
 		LogSeconds = WorstFrame = 0;
 	}
@@ -123,10 +126,7 @@ void ARobosimWorld::ShootCameras()
 		if (!Api.rs_camera_wanted(W, Id)) continue;
 		Camera.LastShot = SimTime;
 		for (URobosimCapture* Capture : Camera.Captures)
-		{
 			Capture->Shoot(SimTime);
-			++LogImages;
-		}
 	}
 }
 

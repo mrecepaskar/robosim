@@ -24,7 +24,7 @@ struct FRobosimCaptureState
 	bool bDepth = false;
 	URobosimCapture::FOnImage OnImage;
 	UE::Tasks::FPipe Pipe{TEXT("RobosimImages")};
-	std::atomic<int32> InFlight{0};
+	std::atomic<int32> InFlight{0}, Delivered{0};
 	// Render thread only.
 	TArray<FShot> Pending;
 	TArray<TUniquePtr<FRHIGPUTextureReadback>> Free;
@@ -83,6 +83,7 @@ struct FRobosimCaptureState
 			State->Free.Add(MoveTemp(Shot.Readback));
 			State->Pipe.Launch(TEXT("RobosimImage"), [State, Time = Shot.Time, RowPixels, Raw = MoveTemp(Raw)]
 			{
+				if (Raw.Num() > 0) ++State->Delivered;
 				if (Raw.Num() > 0) State->OnImage(Time, State->Unpack(Raw.GetData(), RowPixels));
 				--State->InFlight;
 			});
@@ -102,7 +103,18 @@ void URobosimCapture::SetupImage(uint32 Width, uint32 Height, double HorizontalF
 	State->OnImage = MoveTemp(OnImage);
 
 	TextureTarget = NewObject<UTextureRenderTarget2D>(this);
-	TextureTarget->InitCustomFormat(Width, Height, bInDepth ? PF_R32_FLOAT : PF_B8G8R8A8, bInDepth);
+	if (bInDepth)
+	{
+		TextureTarget->InitCustomFormat(Width, Height, PF_R32_FLOAT, true);
+	}
+	else
+	{
+		// The tone mapper encodes sRGB, if not told to stay linear. An sRGB target
+		// would encode a second time.
+		TextureTarget->RenderTargetFormat = RTF_RGBA8;
+		TextureTarget->bForceLinearGamma = false;
+		TextureTarget->InitAutoFormat(Width, Height);
+	}
 	FOVAngle = FMath::RadiansToDegrees(HorizontalFov);
 	bCaptureEveryFrame = false;
 	bCaptureOnMovement = false;
@@ -161,6 +173,11 @@ void URobosimCapture::Collect()
 	{
 		FRobosimCaptureState::CollectReady(State, false, RHICmdList);
 	});
+}
+
+int32 URobosimCapture::NumDelivered() const
+{
+	return State ? State->Delivered.load() : 0;
 }
 
 void URobosimCapture::Finish()
