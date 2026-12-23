@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<!-- Written by scripts/assets/city.py. Made from assets of polyhaven.com, which are CC0 -->
+<sdf version="1.9">
+  <world name="city">
+    <physics type="ode">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>250</real_time_update_rate>
+    </physics>
+    <gravity>0 0 -9.8</gravity>
+    <magnetic_field>6e-06 2.3e-05 -4.2e-05</magnetic_field>
+    <atmosphere type="adiabatic"/>
+    <scene><grid>false</grid><ambient>0.4 0.4 0.4 1</ambient><background>0.7 0.7 0.7 1</background><shadows>true</shadows></scene>
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>47.397971057728974</latitude_deg>
+      <longitude_deg>8.546163739800146</longitude_deg>
+      <elevation>488</elevation>
+    </spherical_coordinates>
+    <light name="sun" type="directional">
+      <pose>0 0 100 0 0 0</pose>
+      <cast_shadows>true</cast_shadows>
+      <direction>0.55 0.62 -0.72</direction>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.3 0.3 0.3 1</specular>
+    </light>
+    <include><uri>model://city_streets</uri><name>city_streets_0</name><pose>0 0 0 0 0 0</pose></include>
+    <include><uri>model://city_houses</uri><name>city_houses_0</name><pose>0 0 0 0 0 0</pose></include>
+    <include><uri>model://city_facades</uri><name>city_facades_0</name><pose>0 0 0 0 0 0</pose></include>
+    <include><uri>model://city_things</uri><name>city_things_0</name><pose>0 0 0 0 0 0</pose></include>
+    <include><uri>model://city_trees</uri><name>city_trees_0</name><pose>0 0 0 0 0 0</pose></include>
+  </world>
+</sdf>

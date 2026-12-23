@@ -99,7 +99,7 @@ def cards(groups, tiles, size, seed=0, fluffy=0.75, thin=1.0):
         ok = (x >= 0) & (x < fine) & (y >= 0) & (y < fine)
         tile = np.zeros((fine, fine, 4), np.float32)
         # What lies deep in the bundle gets less light.
-        light = 0.32 + 0.75 * np.clip((at[back, 2] - lo[2]) / max(hi[2] - lo[2], 1e-6), 0, 1)
+        light = 0.5 + 0.6 * np.clip((at[back, 2] - lo[2]) / max(hi[2] - lo[2], 1e-6), 0, 1)
         tile[y[ok], x[ok], :3] = (rgba[back][:, :3] * light[:, None])[ok]
         tile[y[ok], x[ok], 3] = 255
         a = tile[..., 3:] / 255

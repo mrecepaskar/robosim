@@ -71,7 +71,7 @@ def tree(name):
     bark = g.maps(asset + ("_bark" if asset == "fir_tree_01" else wood))
     if not (file.exists() and picture.exists()):
         parts = g.parts(node)
-        crown, image = cards([([q for q in parts if q.material == asset + m], leaf_image(asset, asset + m)) for m in bundled], tiles, size, thin=0.3 if name == "broadleaf" else 1)
+        crown, image = cards([([q for q in parts if q.material == asset + m], leaf_image(asset, asset + m)) for m in bundled], tiles, size, thin=0.55 if name == "broadleaf" else 1)
         stem, rings = trunk([q for q in parts if q.material == asset + wood], share=12 if wood in bundled else 22 if name == "broadleaf" else 60)
         shift = [-rings[0][0], -rings[0][1], 0]
         image.save(picture)
