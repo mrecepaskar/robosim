@@ -13,6 +13,7 @@
 #include <gz/common/SubMesh.hh>
 
 #include "robosim/core.h"
+#include "thread.hpp"
 
 namespace {
 
@@ -132,6 +133,7 @@ extern "C" {
 
 const rs_mesh *rs_mesh_load(const char *file, const char *submesh, int center, char *err,
                             size_t err_size) {
+  robosim::PrepareThread();
   try {
     if (!file || !*file) throw std::runtime_error("file is required");
     return &Load(file, submesh ? submesh : "", center != 0)->view;

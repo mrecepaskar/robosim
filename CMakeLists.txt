@@ -50,3 +50,11 @@ add_test(NAME light COMMAND light_test ${CMAKE_SOURCE_DIR}/tests/lights.sdf
   ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR}/saved_lights.sdf)
 set_tests_properties(light PROPERTIES TIMEOUT 40
   ENVIRONMENT "GZ_PARTITION=robosim_light_test;GZ_IP=127.0.0.1")
+
+add_executable(embed_test tests/embed_test.c)
+target_include_directories(embed_test PRIVATE include)
+target_link_libraries(embed_test ${CMAKE_DL_LIBS} pthread)
+add_test(NAME embed COMMAND embed_test $<TARGET_FILE:robosim_core> ${CMAKE_SOURCE_DIR}/tests/drop.sdf
+  ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_SOURCE_DIR}/tests/cube.obj)
+set_tests_properties(embed PROPERTIES TIMEOUT 40
+  ENVIRONMENT "GZ_PARTITION=robosim_embed_test;GZ_IP=127.0.0.1")

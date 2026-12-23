@@ -4,6 +4,7 @@
 #include <stdexcept>
 
 #include "backend.hpp"
+#include "thread.hpp"
 
 struct rs_world {
   std::unique_ptr<robosim::Backend> backend;
@@ -23,6 +24,7 @@ void SetError(char *err, size_t size, const char *text) {
 // Runs an edit; returns false and fills err when it throws.
 template <typename F>
 bool Try(char *err, size_t size, F &&edit) {
+  robosim::PrepareThread();
   try {
     edit();
     return true;
@@ -41,6 +43,7 @@ extern "C" {
 uint32_t rs_abi_version(void) { return RS_ABI_VERSION; }
 
 rs_world *rs_open(const rs_config *config, char *err, size_t err_size) {
+  robosim::PrepareThread();
   if (!config || config->abi_version != RS_ABI_VERSION) {
     SetError(err, err_size, "ABI version mismatch between host and core");
     return nullptr;
@@ -61,9 +64,13 @@ rs_world *rs_open(const rs_config *config, char *err, size_t err_size) {
   return nullptr;
 }
 
-void rs_close(rs_world *world) { delete world; }
+void rs_close(rs_world *world) {
+  robosim::PrepareThread();
+  delete world;
+}
 
 int rs_step(rs_world *world, uint32_t steps) {
+  robosim::PrepareThread();
   try {
     world->backend->Step(steps);
     return 0;

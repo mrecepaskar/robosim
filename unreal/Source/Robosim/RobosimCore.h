@@ -1,0 +1,58 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "HAL/Runnable.h"
+#include "HAL/ThreadSafeBool.h"
+#include "robosim/core.h"
+
+DECLARE_LOG_CATEGORY_EXTERN(LogRobosim, Log, All);
+
+/** The core's functions, looked up in its shared library. */
+struct FRobosimApi
+{
+#define ROBOSIM_FUNCTIONS(X) \
+	X(rs_abi_version) X(rs_open) X(rs_close) X(rs_step) X(rs_set_paused) X(rs_paused) \
+	X(rs_requested_rtf) X(rs_world_name) X(rs_sim_time_ns) X(rs_step_size_ns) X(rs_scene_version) \
+	X(rs_entities) X(rs_visuals) X(rs_lights) X(rs_get_environment) X(rs_poses) \
+	X(rs_mesh_load) X(rs_mesh_free) X(rs_spawn) X(rs_remove) X(rs_set_pose) X(rs_save)
+#define X(Name) decltype(&::Name) Name = nullptr;
+	ROBOSIM_FUNCTIONS(X)
+#undef X
+
+	bool Load(const FString& Path, FString& Error);
+};
+
+/** Owns the world and steps it on its own thread, paced to the wall clock. */
+class FRobosimRunner : public FRunnable
+{
+public:
+	FRobosimRunner(const FRobosimApi& InApi, FString InWorldFile, FString InConfigFile);
+	virtual ~FRobosimRunner() override;
+
+	/** Null until the world is open. Queries on it are safe from any thread. */
+	rs_world* World() const { return Opened.load(); }
+	bool HasFailed() const { return bFailed; }
+	/** Seconds of simulation per second of wall time, over the last second. */
+	double RealTimeFactor() const { return Rtf; }
+	double StepMilliseconds() const { return StepMs; }
+
+	virtual uint32 Run() override;
+	virtual void Stop() override { bStop = true; }
+
+private:
+	const FRobosimApi& Api;
+	FString WorldFile, ConfigFile;
+	std::atomic<rs_world*> Opened{nullptr};
+	std::atomic<bool> bStop{false}, bFailed{false};
+	std::atomic<double> Rtf{0}, StepMs{0};
+	FRunnableThread* Thread = nullptr;
+};
+
+/** ENU metres, right handed -> Unreal centimetres, left handed (y is mirrored). */
+namespace RobosimFrames
+{
+	inline FVector Direction(const double* V) { return FVector(V[0], -V[1], V[2]); }
+	inline FVector Position(const double* P) { return Direction(P) * 100.0; }
+	inline FQuat Rotation(const double* Q) { return FQuat(-Q[1], Q[2], -Q[3], Q[0]); }
+	inline FTransform Pose(const rs_pose& P) { return FTransform(Rotation(P.q), Position(P.p)); }
+}
