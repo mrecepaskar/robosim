@@ -1,5 +1,7 @@
 // Runs gz-sim in-process. gz-transport topics and services stay available to
 // other programs, which is what lets an unmodified PX4 connect.
+#include <dlfcn.h>
+
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -8,29 +10,35 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
 
+#include <tinyxml2.h>
+
 #include <gz/common/Util.hh>
-#include <gz/msgs/camera_info.pb.h>
 #include <gz/msgs/convert/Pose.hh>
-#include <gz/msgs/image.pb.h>
 #include <gz/msgs/pose_v.pb.h>
 #include <gz/msgs/sdf_generator_config.pb.h>
 #include <gz/msgs/stringmsg.pb.h>
 #include <gz/sim/EntityComponentManager.hh>
+#include <gz/sim/InstallationDirectories.hh>
 #include <gz/sim/Model.hh>
 #include <gz/sim/SdfEntityCreator.hh>
 #include <gz/sim/Server.hh>
 #include <gz/sim/ServerConfig.hh>
 #include <gz/sim/System.hh>
 #include <gz/sim/Util.hh>
+#include <gz/sim/components/Atmosphere.hh>
+#include <gz/sim/components/BoundingBoxCamera.hh>
 #include <gz/sim/components/Camera.hh>
+#include <gz/sim/components/CustomSensor.hh>
 #include <gz/sim/components/DepthCamera.hh>
 #include <gz/sim/components/Geometry.hh>
 #include <gz/sim/components/GpuLidar.hh>
+#include <gz/sim/components/LaserRetro.hh>
 #include <gz/sim/components/Lidar.hh>
 #include <gz/sim/components/Light.hh>
 #include <gz/sim/components/Link.hh>
@@ -41,8 +49,13 @@
 #include <gz/sim/components/Physics.hh>
 #include <gz/sim/components/RgbdCamera.hh>
 #include <gz/sim/components/Scene.hh>
+#include <gz/sim/components/SegmentationCamera.hh>
+#include <gz/sim/components/SemanticLabel.hh>
 #include <gz/sim/components/Sensor.hh>
 #include <gz/sim/components/SphericalCoordinates.hh>
+#include <gz/sim/components/Temperature.hh>
+#include <gz/sim/components/TemperatureRange.hh>
+#include <gz/sim/components/ThermalCamera.hh>
 #include <gz/sim/components/Visual.hh>
 #include <gz/sim/components/World.hh>
 #include <gz/sim/components/Pose.hh>
@@ -55,7 +68,8 @@
 #include <sdf/sdf.hh>
 
 #include "backend.hpp"
-#include "lidar.hpp"
+#include "camera.hpp"
+#include "ray_sensors.hpp"
 #include "messages.hpp"
 
 namespace robosim {
@@ -184,84 +198,6 @@ rs_light ToLight(Entity id, const sdf::Light &from) {
   return l;
 }
 
-// The topics of one camera. Names follow gz-sim, so existing bridges keep working.
-struct CameraTopics {
-  using Publisher = gz::transport::Node::Publisher;
-  rs_camera camera{};
-  std::string frame;
-  mutable Publisher color, depth, info;
-  std::atomic<uint32_t> sequence{0};
-
-  CameraTopics(gz::transport::Node &node, const rs_camera &c, const sdf::Sensor &sensor,
-               const std::string &scope, const std::string &tf_name)
-      : camera(c) {
-    const sdf::Camera &lens = *sensor.CameraSensor();
-    const bool both = c.color && c.depth;
-    const char *own = c.color ? "/image" : "/depth_image";
-    std::string base = sensor.Topic();
-    std::string first = both ? (base.empty() ? scope : base) + "/image"
-                             : (base.empty() ? scope + own : base);
-    first = gz::transport::TopicUtils::AsValidTopic(first);
-    if (first.empty()) throw std::runtime_error("not a valid camera topic: " + base);
-    if (first[0] != '/') first = '/' + first;
-    SetText(camera.topic, first);
-    const std::string folder = first.substr(0, first.rfind('/') + 1);
-    std::string about = gz::transport::TopicUtils::AsValidTopic(lens.CameraInfoTopic());
-    if (about.empty()) about = folder + "camera_info";
-    if (c.color) color = node.Advertise<gz::msgs::Image>(first);
-    if (c.depth) depth = node.Advertise<gz::msgs::Image>(both ? folder + "depth_image" : first);
-    info = node.Advertise<gz::msgs::CameraInfo>(about);
-
-    frame = lens.OpticalFrameId();
-    if (frame.empty()) frame = SensorFrame(sensor, tf_name);
-  }
-
-  bool Wanted() const {
-    return (camera.color && color.HasConnections()) || (camera.depth && depth.HasConnections()) ||
-           info.HasConnections();
-  }
-
-  void Publish(rs_image_format format, int64_t time, const void *pixels, size_t size) {
-    const bool is_color = format == RS_IMAGE_RGB8;
-    if (!is_color && format != RS_IMAGE_DEPTH32F) throw std::runtime_error("unknown image format");
-    if (!(is_color ? camera.color : camera.depth))
-      throw std::runtime_error("the camera does not make this kind of image");
-    const uint32_t step = camera.width * (is_color ? 3 : 4);
-    if (size != size_t{step} * camera.height) throw std::runtime_error("the image has the wrong size");
-
-    gz::msgs::Image image;
-    SetTime(image.mutable_header(), time);
-    SetField(image.mutable_header(), "frame_id", frame);
-    SetField(image.mutable_header(), "seq", std::to_string(sequence++));
-    image.set_width(camera.width);
-    image.set_height(camera.height);
-    image.set_step(step);
-    image.set_pixel_format_type(is_color ? gz::msgs::PixelFormatType::RGB_INT8
-                                         : gz::msgs::PixelFormatType::R_FLOAT32);
-    image.set_data(pixels, size);
-    (is_color ? color : depth).Publish(image);
-    if (is_color || !camera.color) info.Publish(Info(time));
-  }
-
- private:
-  gz::msgs::CameraInfo Info(int64_t time) const {
-    gz::msgs::CameraInfo m;
-    SetTime(m.mutable_header(), time);
-    SetField(m.mutable_header(), "frame_id", frame);
-    m.set_width(camera.width);
-    m.set_height(camera.height);
-    const double f = camera.width / (2 * std::tan(camera.horizontal_fov / 2));
-    const double cx = camera.width / 2.0, cy = camera.height / 2.0;
-    m.mutable_distortion()->set_model(gz::msgs::CameraInfo::Distortion::PLUMB_BOB);
-    for (int i = 0; i < 5; ++i) m.mutable_distortion()->add_k(0);
-    for (double v : {f, 0.0, cx, 0.0, f, cy, 0.0, 0.0, 1.0}) m.mutable_intrinsics()->add_k(v);
-    for (double v : {f, 0.0, cx, 0.0, 0.0, f, cy, 0.0, 0.0, 0.0, 1.0, 0.0})
-      m.mutable_projection()->add_p(v);
-    for (int i = 0; i < 9; ++i) m.add_rectification_matrix(i % 4 == 0);
-    return m;
-  }
-};
-
 rs_environment ReadEnvironment(const EntityComponentManager &ecm) {
   rs_environment e{};
   const Entity world = worldEntity(ecm);
@@ -340,7 +276,7 @@ class SceneSystem : public System,
     next->poses.reserve(entities_.size());
     for (const auto &e : entities_)
       next->poses.push_back({e.id, ToPose(worldPose(e.id, ecm))});
-    if (!info.paused) lidars_.Update(next->sim_time_ns, next->poses);
+    if (!info.paused) rays_.Update(next->sim_time_ns, next->poses);
 
     std::lock_guard lock(mutex_);
     latest_ = std::move(next);
@@ -405,16 +341,49 @@ class SceneSystem : public System,
         frames_.push_back({e.id, path(e.id), path(e.parent)});
   }
 
-  void ReadLidars(const EntityComponentManager &ecm) {
-    std::vector<LidarSpec> found;
+  void ReadRaySensors(const EntityComponentManager &ecm) {
+    std::vector<RaySensorSpec> found;
     for (const auto &f : frames_) {
       const sdf::Sensor *sensor = nullptr;
       if (const auto *gpu = ecm.Component<components::GpuLidar>(f.id)) sensor = &gpu->Data();
       else if (const auto *cpu = ecm.Component<components::Lidar>(f.id)) sensor = &cpu->Data();
-      if (sensor && sensor->LidarSensor())
-        found.push_back({f.id, *sensor, scopedName(f.id, ecm, "/"), f.name});
+      else if (const auto *c = ecm.Component<components::SegmentationCamera>(f.id)) sensor = &c->Data();
+      else if (const auto *c = ecm.Component<components::BoundingBoxCamera>(f.id)) sensor = &c->Data();
+      else if (const auto *c = ecm.Component<components::ThermalCamera>(f.id)) sensor = &c->Data();
+      else if (const auto *c = ecm.Component<components::CustomSensor>(f.id); c && IsFlowSensor(c->Data())) sensor = &c->Data();
+      if (!sensor || (!sensor->LidarSensor() && !sensor->CameraSensor() && sensor->Type() != sdf::SensorType::CUSTOM)) continue;
+      const auto *step = ecm.Component<components::TemperatureLinearResolution>(f.id);
+      found.push_back({f.id, *sensor, scopedName(f.id, ecm, "/"), f.name, step ? step->Data() : 0});
     }
-    lidars_.SetScene(found, {scene_, &scene_->visuals});
+    rays_.SetScene(found, ReadMarks(ecm));
+  }
+
+  // Labels and temperatures stand at a visual or at something that holds it.
+  std::shared_ptr<const Marks> ReadMarks(const EntityComponentManager &ecm) const {
+    auto out = std::make_shared<Marks>();
+    out->visuals = visuals_;
+    if (const auto *air = ecm.Component<components::Atmosphere>(worldEntity(ecm))) out->temperature = air->Data().Temperature().Kelvin();
+    std::map<uint32_t, uint32_t> count;  // of the instances with a label
+    std::unordered_map<rs_id, uint32_t> instance;
+    for (uint32_t i = 0; i < visuals_.size(); ++i) {
+      Mark mark;
+      if (const auto *retro = ecm.Component<components::LaserRetro>(visuals_[i].id)) mark.retro = retro->Data();
+      for (Entity at = visuals_[i].id; at != kNullEntity; at = ecm.ParentEntity(at)) {
+        if (const auto *label = ecm.Component<components::SemanticLabel>(at); label && !mark.owner && label->Data() < 256) {
+          mark.owner = at, mark.label = static_cast<uint8_t>(label->Data());
+          auto &n = instance[at];
+          if (!n) n = ++count[mark.label];
+          mark.instance = n;
+        }
+        if (mark.temperature > 0) continue;
+        if (const auto *heat = ecm.Component<components::Temperature>(at)) mark.temperature = heat->Data().Kelvin();
+        else if (const auto *range = ecm.Component<components::TemperatureRange>(at))
+          mark.temperature = (range->Data().min.Kelvin() + range->Data().max.Kelvin()) / 2;
+      }
+      out->marks.push_back(mark);
+      out->index[visuals_[i].id] = i;
+    }
+    return out;
   }
 
   // Cameras keep their publishers while they exist.
@@ -437,15 +406,7 @@ class SceneSystem : public System,
         entry = old->second;
       } else {
         c.id = f.id;
-        c.width = lens->ImageWidth();
-        c.height = lens->ImageHeight();
-        c.horizontal_fov = lens->HorizontalFov().Radian();
-        c.near_clip = lens->NearClip();
-        c.far_clip = lens->FarClip();
-        c.depth_near = lens->HasDepthNearClip() ? lens->DepthNearClip() : c.near_clip;
-        c.depth_far = lens->HasDepthFarClip() ? lens->DepthFarClip() : c.far_clip;
-        c.update_rate = sensor->UpdateRate();
-        entry = std::make_shared<CameraTopics>(node_, c, *sensor, scopedName(f.id, ecm, "/"), f.name);
+        entry = std::make_shared<CameraTopics>(c, *sensor, scopedName(f.id, ecm, "/"), f.name);
       }
       cameras_.push_back(entry->camera);
     }
@@ -507,7 +468,7 @@ class SceneSystem : public System,
     ReadFrames();
     ReadCameras(ecm);
     scene_ = std::make_shared<Scene>(Scene{entities_, visuals_, lights_, cameras_, grounds_});
-    ReadLidars(ecm);
+    ReadRaySensors(ecm);
     ++version_;
   }
 
@@ -521,7 +482,7 @@ class SceneSystem : public System,
   std::unordered_map<rs_id, std::shared_ptr<CameraTopics>> topics_;  // guarded by mutex_
   gz::transport::Node node_;
   gz::transport::Node::Publisher tf_;
-  LidarSystem lidars_{node_};
+  RaySensorSystem rays_;
   std::shared_ptr<const Scene> scene_ = std::make_shared<Scene>();
   std::chrono::steady_clock::duration last_tf_{0};
   uint64_t version_ = 0;
@@ -529,9 +490,46 @@ class SceneSystem : public System,
   std::shared_ptr<const Snapshot> latest_ = std::make_shared<Snapshot>();
 };
 
+// The systems that a world file loads itself. Loading them again would run them twice.
+std::unordered_set<std::string> SystemsOf(const std::string &world_file) {
+  std::unordered_set<std::string> found;
+  tinyxml2::XMLDocument file;
+  if (file.LoadFile(world_file.c_str()) != tinyxml2::XML_SUCCESS) {
+    const std::string path = gz::sim::resolveSdfWorldFile(world_file);
+    if (path.empty() || file.LoadFile(path.c_str()) != tinyxml2::XML_SUCCESS) return found;  // gz-sim will complain
+  }
+  const auto *root = file.RootElement();
+  const auto *world = root ? root->FirstChildElement("world") : nullptr;
+  for (const auto *p = world ? world->FirstChildElement("plugin") : nullptr; p; p = p->NextSiblingElement("plugin")) {
+    std::string name = p->Attribute("name") ? p->Attribute("name") : "";
+    const std::string old = "ignition::gazebo::";
+    if (name.compare(0, old.size(), old) == 0) name = "gz::sim::" + name.substr(old.size());
+    found.insert(name);
+  }
+  return found;
+}
+
+// Systems of ours with the names of Gazebo's lie in a folder beside this library that looks like an
+// installed Gazebo. That is searched before GZ_SIM_SYSTEM_PLUGIN_PATH, where the real one goes.
+void UseOwnSystems() {
+  Dl_info self;
+  if (std::getenv("GZ_SIM_INSTALL_PREFIX") || !dladdr(reinterpret_cast<void *>(&UseOwnSystems), &self) || !self.dli_fname) return;
+  std::error_code none;
+  const auto folder = std::filesystem::weakly_canonical(self.dli_fname, none).parent_path() / "gazebo";
+  if (!std::filesystem::is_directory(folder, none)) return;
+  const auto append = [](const char *name, const std::string &path) {
+    const char *before = std::getenv(name);
+    setenv(name, ((before && *before ? std::string(before) + ":" : "") + path).c_str(), 1);
+  };
+  append("GZ_SIM_SYSTEM_PLUGIN_PATH", gz::sim::getPluginInstallDir());
+  append("GZ_SIM_RESOURCE_PATH", gz::sim::getWorldInstallDir());  // for worlds by name, such as shapes.sdf
+  setenv("GZ_SIM_INSTALL_PREFIX", folder.c_str(), 1);
+}
+
 class GzBackend : public Backend {
  public:
   GzBackend(const std::string &world_file, const std::string &server_config) {
+    UseOwnSystems();
     ServerConfig config;
     if (!config.SetSdfFile(world_file))
       throw std::runtime_error("cannot use world file: " + world_file);
@@ -539,7 +537,9 @@ class GzBackend : public Backend {
       const auto plugins = parsePluginsFromFile(server_config);
       if (plugins.empty())
         throw std::runtime_error("no plugins found in server config: " + server_config);
-      for (const auto &p : plugins) config.AddPlugin(p);
+      const auto known = SystemsOf(world_file);
+      for (const auto &p : plugins)
+        if (!known.count(p.Plugin().Name())) config.AddPlugin(p);
     }
     server_ = std::make_unique<Server>(config);
     scene_ = std::make_shared<SceneSystem>();

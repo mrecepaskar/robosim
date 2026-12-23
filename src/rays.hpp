@@ -52,6 +52,8 @@ class RayScene {
   // Distance to the first surface between tmin and tmax, or infinity. dir is a unit vector.
   // `hit` gets the visual, when there is one.
   double Cast(const Vec3 &origin, const Vec3 &dir, double tmin, double tmax, rs_id *hit = nullptr) const;
+  // Points on the outside of a visual, in the world. None for the ground and for endless planes.
+  std::vector<Vec3> Outline(rs_id visual) const;
 
  private:
   struct Item {

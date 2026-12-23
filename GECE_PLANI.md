@@ -12,7 +12,7 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 - [x] 5. Dünya: şehir
 - [x] 6. Dünya: fabrika içi (iç mekân ışığı: pakette mesafe alanı sorunu burada görünür)
 - [x] 7. Kendi uçak modelimiz (robosim_trainer) ve uçuş eklentisi (src/flight, docs/aircraft.md): kaldırma, sürükleme, pervane, motor; PX4 ile kalkış-tur-iniş PASS
-- [ ] 8. Sensörler: hepsinin listesi, her birinin gerçek değere karşı testi, eksiklerin eklenmesi
+- [x] 8. Sensörler: liste ve testler docs/sensors.md; eklenenler: altimetre, kuvvet-tork, mantıksal kamera, bölütleme, kutu, termal, nokta bulutu, mercek bozulması, gürültü, optik akış; barometre ve hava hızı kendi sistemimiz
 - [ ] 9. GPL temizliği: GDAL'ı Poppler/MySQL/rttopo olmadan derle
 - [ ] 10. Epic lisansını oku, dağıtım için ne gerektiğini yaz
 - [ ] 11. Gazebo'nun kullanımına bak, eksik özelliklerin yol haritasını çıkar

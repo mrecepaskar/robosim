@@ -13,7 +13,7 @@ from tf2_msgs.msg import TFMessage
 
 model, out = sys.argv[1:3]
 # Reliable: best effort drops parts of 6 MB images on a busy computer.
-color, depth, infos, height = [], [], [], {}
+color, depth, infos, height, flown = [], [], [], {}, []
 rclpy.init()
 node = rclpy.create_node("check_cameras")
 
@@ -21,6 +21,9 @@ node = rclpy.create_node("check_cameras")
 def tf(msg):
     for t in msg.transforms:
         height[t.child_frame_id] = t.transform.translation.z
+        if t.child_frame_id == model:
+            q = t.transform.rotation
+            flown.append((t.header.stamp.sec + t.header.stamp.nanosec * 1e-9, t.transform.translation.z, q.w, q.x, q.y, q.z))
 
 
 node.create_subscription(Image, "/color", color.append, 5)
@@ -66,16 +69,18 @@ if color:
 if depth and infos:
     m, k = depth[-1], infos[-1].k
     d = np.frombuffer(m.data, np.float32).reshape(m.height, m.width)
-    # Level camera over flat ground: height = depth * (row - cy) / f, for every row.
-    rows = np.arange(m.height)[:, None] + 0.5 - k[5]
-    h = np.where(np.isfinite(d) & (rows > 20), d * rows / k[4], np.nan)
-    h = h[:, m.width // 2 - 40:m.width // 2 + 40]
+    # Where was the drone at the time of the image, and where do its pixels put the flat ground?
+    track, at = np.array(flown), m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
+    base, w, x, y, z = (np.interp(at, track[:, 0], track[:, i]) for i in range(1, 6))
+    left, up = (k[2] - np.arange(m.width) - 0.5)[None] / k[0], (k[5] - np.arange(m.height) - 0.5)[:, None] / k[4]
+    fall = -(2 * (x * z - w * y) + 2 * (y * z + w * x) * left + (1 - 2 * (x * x + y * y)) * up)
+    h = np.where(np.isfinite(d) & (fall > 0.05), d * fall, np.nan)
     got, spread = np.nanmedian(h), np.nanpercentile(h, 95) - np.nanpercentile(h, 5)
     links = {n: z for n, z in height.items() if n.startswith(model)}
     np.save(f"{out}/depth.npy", d)
     show = np.nan_to_num(d, posinf=20, neginf=0).clip(0, 20) / 20
     Picture.fromarray((255 * (1 - show)).astype(np.uint8)).save(f"{out}/depth.png")
-    true = sum(links.get(n, 0) for n in TRUE) if (TRUE := [
+    true = base + sum(links.get(n, 0) for n in TRUE if n != model) if (TRUE := [
         n for n in links if n == model or n.endswith("/camera_link") or n.endswith("/StereoOV7251")
         or n.endswith("/OakD-Lite")]) else float("nan")
     check("depth against true height", abs(got - true) < 0.02, f"{got:.3f} m, true {true:.3f} m, 5-95% spread {spread:.3f} m")

@@ -24,7 +24,6 @@ cp "${UE_ROOT:-$HOME/UnrealEngine-5.9}/Engine/Content/Certificates/ThirdParty/ca
 cp -a "$ROOT/config" "$ROOT/worlds" "$ROOT/vehicles" "$OUT/"; cp -a "$ROOT/assets/models" "$OUT/assets/"
 cp "$ROOT/packaging/robosim" "$OUT/"; cp "$ROOT/packaging/gz" /usr/libexec/gz/transport13/gz-transport-{topic,service} "$OUT/bin/"
 cp "$ROOT/build/robosim-headless" "$OUT/bin/"; cp -L "$ROOT/build/librobosim_core.so" "$OUT/lib/"
-mkdir "$OUT/lib/robosim"; cp "$ROOT"/build/plugins/*.so "$OUT/lib/robosim/"
 basename "$(readlink -f $SYS/libgz-sim8.so.8)" | sed 's/.*\.so\.//' >"$OUT/bin/gz-sim-version"
 
 # All of Gazebo's systems, so that other people's models work. Left out: its own
@@ -33,6 +32,8 @@ for f in $SYS/gz-sim-8/plugins/libgz-sim*.so; do
   case "$f" in *-sensors-system.so|*python*|*rendering*|*camera-video*) continue ;; esac
   cp -L "$f" "$OUT/lib/gz-sim-8/plugins/"
 done
+# Ours, some of them in the place of Gazebo's.
+cp "$ROOT"/build/gazebo/lib/*/gz-sim-8/plugins/*.so "$OUT/lib/gz-sim-8/plugins/"
 cp -L $SYS/gz-physics-7/engine-plugins/libgz-physics*-plugin.so "$OUT/lib/gz-physics-7/engine-plugins/"
 
 # libgz-sim starts a Python interpreter in any case, and that needs its standard library.

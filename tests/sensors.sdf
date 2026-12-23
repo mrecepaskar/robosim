@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<!-- Every sensor that is no camera and no LiDAR, where its true value is known; see sensor_test.cpp. -->
+<sdf version="1.9">
+  <world name="sensors">
+    <physics name="p" type="ode"><max_step_size>0.001</max_step_size><real_time_factor>1</real_time_factor></physics>
+    <gravity>0 0 -9.8</gravity>
+    <!-- Systems that robosim loads anyway must not run twice. The last one would open a renderer in Gazebo. -->
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="ignition-gazebo-imu-system" name="ignition::gazebo::systems::Imu"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors"><render_engine>ogre2</render_engine></plugin>
+    <wind><linear_velocity>-3 0 0</linear_velocity></wind>
+    <spherical_coordinates><surface_model>EARTH_WGS84</surface_model><world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>47.397971</latitude_deg><longitude_deg>8.546164</longitude_deg><elevation>488</elevation><heading_deg>0</heading_deg></spherical_coordinates>
+    <model name="ground"><static>true</static><link name="l"><collision name="c"><geometry><plane><normal>0 0 1</normal><size>100 100</size></plane></geometry></collision></link></model>
+    <!-- At rest, turned by 90 degrees to the left: its x looks north. -->
+    <model name="still"><pose>0 0 0.2 0 0 1.5707963267948966</pose>
+      <link name="l"><inertial><mass>3</mass><inertia><ixx>0.05</ixx><iyy>0.05</iyy><izz>0.05</izz></inertia></inertial><collision name="c"><geometry><box><size>0.4 0.4 0.4</size></box></geometry></collision>
+        <sensor name="imu" type="imu"><topic>still/imu</topic><update_rate>100</update_rate><always_on>1</always_on></sensor><sensor name="air_pressure" type="air_pressure"><topic>still/air_pressure</topic><update_rate>100</update_rate><always_on>1</always_on></sensor><sensor name="magnetometer" type="magnetometer"><topic>still/magnetometer</topic><update_rate>100</update_rate><always_on>1</always_on></sensor><sensor name="altimeter" type="altimeter"><topic>still/altimeter</topic><update_rate>100</update_rate><always_on>1</always_on></sensor><sensor name="navsat" type="navsat"><topic>still/navsat</topic><update_rate>100</update_rate><always_on>1</always_on></sensor>
+        <sensor name="touch" type="contact"><contact><collision>c</collision><topic>still/contact</topic></contact><update_rate>100</update_rate><always_on>1</always_on></sensor></link>
+      <!-- Two kilograms on an arm half a metre to the side. -->
+      <link name="arm"><pose>0 0 0.5 0 0 0</pose><inertial><pose>0.05 0 0 0 0 0</pose><mass>2</mass><inertia><ixx>0.05</ixx><iyy>0.05</iyy><izz>0.05</izz></inertia></inertial></link>
+      <joint name="j" type="fixed"><parent>l</parent><child>arm</child>
+        <sensor name="force_torque" type="force_torque"><topic>still/force_torque</topic><update_rate>100</update_rate><always_on>1</always_on><force_torque><frame>sensor</frame><measure_direction>child_to_parent</measure_direction></force_torque></sensor></joint></model>
+    <model name="falling"><pose>20 0 500 0 0 0</pose><link name="l"><inertial><mass>1</mass><inertia><ixx>0.05</ixx><iyy>0.05</iyy><izz>0.05</izz></inertia></inertial>
+        <sensor name="imu" type="imu"><topic>falling/imu</topic><update_rate>100</update_rate><always_on>1</always_on></sensor><sensor name="air_pressure" type="air_pressure"><topic>falling/air_pressure</topic><update_rate>100</update_rate><always_on>1</always_on></sensor><sensor name="magnetometer" type="magnetometer"><topic>falling/magnetometer</topic><update_rate>100</update_rate><always_on>1</always_on></sensor><sensor name="altimeter" type="altimeter"><topic>falling/altimeter</topic><update_rate>100</update_rate><always_on>1</always_on></sensor><sensor name="navsat" type="navsat"><topic>falling/navsat</topic><update_rate>100</update_rate><always_on>1</always_on></sensor></link></model>
+    <!-- Flies a circle to the left: 10 m/s, 0.5 rad/s. -->
+    <model name="circling"><pose>0 40 100 0 0 0</pose><link name="l"><gravity>false</gravity><inertial><mass>1</mass><inertia><ixx>0.05</ixx><iyy>0.05</iyy><izz>0.05</izz></inertia></inertial>
+        <sensor name="imu" type="imu"><topic>circling/imu</topic><update_rate>100</update_rate><always_on>1</always_on></sensor><sensor name="air_pressure" type="air_pressure"><topic>circling/air_pressure</topic><update_rate>100</update_rate><always_on>1</always_on></sensor><sensor name="magnetometer" type="magnetometer"><topic>circling/magnetometer</topic><update_rate>100</update_rate><always_on>1</always_on></sensor><sensor name="altimeter" type="altimeter"><topic>circling/altimeter</topic><update_rate>100</update_rate><always_on>1</always_on></sensor><sensor name="navsat" type="navsat"><topic>circling/navsat</topic><update_rate>100</update_rate><always_on>1</always_on></sensor><sensor name="air_speed" type="air_speed"><topic>circling/air_speed</topic><update_rate>100</update_rate><always_on>1</always_on></sensor></link>
+      <plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl"><initial_linear>10 0 0</initial_linear><initial_angular>0 0 0.5</initial_angular></plugin></model>
+    <!-- Turns at 2 rad/s with the IMU one metre from the axis, and a pitot tube there. -->
+    <model name="arm"><pose>-30 0 1 0 0 0</pose><link name="base"/><joint name="fix" type="fixed"><parent>world</parent><child>base</child></joint>
+      <link name="l"><pose>1 0 0 0 0 0</pose><inertial><mass>1</mass><inertia><ixx>0.05</ixx><iyy>0.05</iyy><izz>0.05</izz></inertia></inertial>
+        <sensor name="imu" type="imu"><topic>arm/imu</topic><update_rate>100</update_rate><always_on>1</always_on></sensor>
+        <sensor name="air_speed" type="air_speed"><pose>1 0 0 0 0 1.5707963267948966</pose><topic>arm/air_speed</topic><update_rate>100</update_rate><always_on>1</always_on></sensor></link>
+      <joint name="turn" type="revolute"><parent>base</parent><child>l</child><pose>-1 0 0 0 0 0</pose><axis><xyz>0 0 1</xyz></axis></joint>
+      <plugin filename="gz-sim-joint-controller-system" name="gz::sim::systems::JointController"><joint_name>turn</joint_name><initial_velocity>2</initial_velocity></plugin></model>
+    <model name="watcher"><static>true</static><pose>-5 0 0.2 0 0 0</pose><link name="l">
+        <sensor name="logical_camera" type="logical_camera"><topic>watcher/logical_camera</topic><update_rate>10</update_rate><always_on>1</always_on>
+          <logical_camera><near>0.5</near><far>10</far><horizontal_fov>1</horizontal_fov><aspect_ratio>1</aspect_ratio></logical_camera></sensor></link></model>
+    <!-- One metre of noise, half a metre of bias. -->
+    <model name="noisy"><static>true</static><pose>0 -5 10 0 0 0</pose><link name="l"><sensor name="altimeter" type="altimeter"><topic>noisy/altimeter</topic><update_rate>1000</update_rate><always_on>1</always_on>
+        <altimeter><vertical_position><noise type="gaussian"><mean>0.5</mean><stddev>1</stddev></noise></vertical_position></altimeter></sensor></link></model>
+  </world>
+</sdf>

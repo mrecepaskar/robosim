@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<!-- What the label, box and heat cameras see; compared with Gazebo's own in labels_test.cpp. -->
+<sdf version="1.9">
+  <world name="labels">
+    <physics name="p" type="ode"><max_step_size>0.001</max_step_size><real_time_factor>1</real_time_factor></physics>
+    <atmosphere type="adiabatic"><temperature>290</temperature></atmosphere>
+    <model name="near"><static>true</static><pose>6 1 0 0 0 0.5</pose><link name="l"><visual name="v"><geometry><box><size>1 1 1</size></box></geometry><plugin filename="gz-sim-thermal-system" name="gz::sim::systems::Thermal"><temperature>310</temperature></plugin></visual></link><plugin filename="gz-sim-label-system" name="gz::sim::systems::Label"><label>40</label></plugin></model>
+    <model name="behind"><static>true</static><pose>9 0.4 0.3 0 0 0</pose><link name="l"><visual name="v"><geometry><box><size>1 1 1</size></box></geometry></visual></link><plugin filename="gz-sim-label-system" name="gz::sim::systems::Label"><label>40</label></plugin></model>
+    <model name="ball"><static>true</static><pose>7 -1.5 0.5 0 0 0</pose><link name="l"><visual name="v"><geometry><sphere><radius>0.6</radius></sphere></geometry><plugin filename="gz-sim-thermal-system" name="gz::sim::systems::Thermal"><temperature>350.5</temperature></plugin></visual></link><plugin filename="gz-sim-label-system" name="gz::sim::systems::Label"><label>7</label></plugin></model>
+    <model name="plain"><static>true</static><pose>7 -0.2 -1.2 0 0 0</pose><link name="l"><visual name="v"><geometry><cylinder><radius>0.3</radius><length>0.8</length></cylinder></geometry></visual></link></model>
+    
+    <model name="rig"><static>true</static><link name="l">
+      <sensor name="semantic" type="segmentation"><topic>semantic</topic><update_rate>10</update_rate><always_on>1</always_on><camera><horizontal_fov>1.0</horizontal_fov><image><width>160</width><height>120</height></image><clip><near>0.1</near><far>50</far></clip><segmentation_type>semantic</segmentation_type></camera></sensor>
+      <sensor name="instance" type="segmentation"><topic>instance</topic><update_rate>10</update_rate><always_on>1</always_on><camera><horizontal_fov>1.0</horizontal_fov><image><width>160</width><height>120</height></image><clip><near>0.1</near><far>50</far></clip><segmentation_type>instance</segmentation_type></camera></sensor>
+      <sensor name="visible" type="boundingbox_camera"><topic>visible</topic><update_rate>10</update_rate><always_on>1</always_on><camera><horizontal_fov>1.0</horizontal_fov><image><width>160</width><height>120</height></image><clip><near>0.1</near><far>50</far></clip><box_type>2d</box_type></camera></sensor>
+      <sensor name="full" type="boundingbox_camera"><topic>full</topic><update_rate>10</update_rate><always_on>1</always_on><camera><horizontal_fov>1.0</horizontal_fov><image><width>160</width><height>120</height></image><clip><near>0.1</near><far>50</far></clip><box_type>full_2d</box_type></camera></sensor>
+      <sensor name="solid" type="boundingbox_camera"><topic>solid</topic><update_rate>10</update_rate><always_on>1</always_on><camera><horizontal_fov>1.0</horizontal_fov><image><width>160</width><height>120</height></image><clip><near>0.1</near><far>50</far></clip><box_type>3d</box_type></camera></sensor>
+      <sensor name="heat" type="thermal"><topic>heat</topic><update_rate>10</update_rate><always_on>1</always_on><camera><horizontal_fov>1.0</horizontal_fov><clip><near>0.1</near><far>50</far></clip><image><width>160</width><height>120</height><format>L16</format></image></camera></sensor>
+      <sensor name="depth" type="depth_camera"><topic>depth</topic><update_rate>10</update_rate><always_on>1</always_on><camera><horizontal_fov>1.0</horizontal_fov><image><width>160</width><height>120</height></image><clip><near>0.1</near><far>50</far></clip></camera></sensor>
+      </link></model>
+  </world>
+</sdf>

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks the cameras of a running x500_depth over ROS 2.
 # usage: camera_check.sh MODEL OUTPUT_FOLDER   (same GZ_PARTITION as the simulator)
+# Run the simulator with -RobosimShotEvery=1000: its own pictures cost camera images.
 . "$(dirname "$0")/env.sh"
 export ROS_DOMAIN_ID=77
 MODEL="$1"; OUT="$2"; mkdir -p "$OUT"

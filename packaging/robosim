@@ -64,7 +64,7 @@ WORLD="$(realpath "$w")"
 export GZ_IP="${GZ_IP:-127.0.0.1}"
 # Folders the user added stay in front.
 export GZ_SIM_RESOURCE_PATH="${GZ_SIM_RESOURCE_PATH:+$GZ_SIM_RESOURCE_PATH:}$HERE/assets/models:$HERE/vehicles:$PX4_MODELS:$HERE/worlds:$PX4_WORLDS"
-export GZ_SIM_SYSTEM_PLUGIN_PATH="${GZ_SIM_SYSTEM_PLUGIN_PATH:+$GZ_SIM_SYSTEM_PLUGIN_PATH:}$HERE/lib/robosim:$PX4_PLUGINS:$HERE/lib/gz-sim-8/plugins"
+export GZ_SIM_SYSTEM_PLUGIN_PATH="${GZ_SIM_SYSTEM_PLUGIN_PATH:+$GZ_SIM_SYSTEM_PLUGIN_PATH:}$PX4_PLUGINS:$HERE/lib/gz-sim-8/plugins"
 export GZ_SIM_PHYSICS_ENGINE_PATH="$HERE/lib/gz-physics-7/engine-plugins"
 # Otherwise an installed Gazebo, maybe another version, lends its plugins first.
 export GZ_SIM_INSTALL_PREFIX="$HERE" GZ_PHYSICS_INSTALL_PREFIX="$HERE"

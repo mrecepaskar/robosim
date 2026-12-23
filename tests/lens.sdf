@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <world name="lens">
+    <physics name="p" type="ode"><max_step_size>0.001</max_step_size><real_time_factor>1</real_time_factor></physics>
+    <model name="rig"><static>true</static><link name="l">
+      <sensor name="bent" type="rgbd_camera"><topic>bent</topic><update_rate>10</update_rate>
+        <camera><horizontal_fov>1.2</horizontal_fov><image><width>320</width><height>240</height><format>R8G8B8</format></image><distortion><k1>-0.3</k1><k2>0.1</k2><k3>-0.01</k3><p1>0.002</p1><p2>-0.001</p2></distortion><clip><near>0.1</near><far>100</far></clip></camera></sensor>
+      <sensor name="shifted" type="camera"><topic>shifted/image</topic><update_rate>10</update_rate>
+        <camera><horizontal_fov>1.2</horizontal_fov><image><width>200</width><height>100</height><format>R8G8B8</format></image><lens><intrinsics><fx>150</fx><fy>160</fy><cx>90</cx><cy>55</cy><s>0</s></intrinsics></lens><clip><near>0.1</near><far>100</far></clip></camera></sensor>
+      <sensor name="grey" type="camera"><topic>grey/image</topic><update_rate>10</update_rate>
+        <camera><horizontal_fov>1.2</horizontal_fov><image><width>160</width><height>120</height><format>L8</format></image><noise><type>gaussian</type><mean>0.1</mean><stddev>0.02</stddev></noise><clip><near>0.1</near><far>100</far></clip></camera></sensor>
+    </link></model>
+  </world>
+</sdf>

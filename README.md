@@ -21,7 +21,8 @@ world editor runs inside the picture.
 | `src/mesh.cpp` | Reads mesh files into plain arrays, so the host needs no importer |
 | `apps/headless.c` | Host without a window |
 | `unreal/` | Unreal project: loads the core, builds the scene from it and moves it every frame |
-| `config/server.config` | Systems loaded into every world. No camera sensors: Unreal will render those |
+| `src/systems` | Our own Gazebo systems, some in the place of Gazebo's |
+| `config/server.config` | Systems loaded into every world, unless the world file loads them itself. The sensors are listed in [docs/sensors.md](docs/sensors.md) |
 
 The host controls time. The core never sleeps, and a pause request from another program
 cannot block it.

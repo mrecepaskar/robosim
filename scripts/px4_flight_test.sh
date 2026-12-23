@@ -59,10 +59,11 @@ grep -q "Ready for takeoff" "$OUT/px4.log" || { echo "$SIM: FAIL, PX4 never beca
 # can leave the height estimate metres off, on stock Gazebo as well.
 field() { "$BUILD/bin/px4-listener" --instance "$N" "$1" 2>/dev/null | awk -v k="$2:" '$1==k {print $2; exit}'; }
 near() { awk -v a="$1" -v b="$2" -v d="$3" 'BEGIN {exit !(a != "" && b != "" && a-b < d && b-a < d)}'; }
+NO_GPS="$(grep -s "SIM_GPS_USED 0" "$AIRFRAME_FILE")"
 settled() {
-  near "$(field vehicle_air_data baro_alt_meter)" "$(field vehicle_gps_position altitude_msl_m)" 5 &&
+  { [ -n "$NO_GPS" ] || near "$(field vehicle_air_data baro_alt_meter)" "$(field vehicle_gps_position altitude_msl_m)" 5; } &&
   near "$(field vehicle_local_position z)" 0 0.3 && near "$(field vehicle_local_position vz)" 0 0.1 &&
-  [ "$(field vehicle_status pre_flight_checks_pass)" = True ]
+  { [ -n "$NO_GPS" ] || [ "$(field vehicle_status pre_flight_checks_pass)" = True ]; }
 }
 streak=0
 for _ in $(seq 80); do

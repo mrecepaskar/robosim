@@ -367,6 +367,46 @@ double RayScene::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, rs
   return best < tmax ? best : kInf;
 }
 
+std::vector<Vec3> RayScene::Outline(rs_id visual) const {
+  std::vector<Vec3> out;
+  for (const Group &group : groups_) {
+    if (!group.present || visuals_[items_[group.first].visual].id != visual || items_[group.first].endless) continue;
+    for (uint32_t i = group.first; i < group.first + group.count; ++i) {
+      const Item &item = items_[i];
+      const auto &s = item.size;
+      const auto add = [&](double x, double y, double z) {
+        const Vec3 p = Rotate(item.rotation, {x, y, z});
+        out.push_back({p[0] + item.position[0], p[1] + item.position[1], p[2] + item.position[2]});
+      };
+      constexpr int kRound = 32;
+      switch (visuals_[item.visual].shape) {
+        case RS_SHAPE_HEIGHTMAP: break;
+        case RS_SHAPE_BOX:
+        case RS_SHAPE_PLANE: {
+          const double z = visuals_[item.visual].shape == RS_SHAPE_BOX ? s[2] / 2 : 0;
+          for (int c = 0; c < 8; ++c) add(c & 1 ? s[0] / 2 : -s[0] / 2, c & 2 ? s[1] / 2 : -s[1] / 2, c & 4 ? z : -z);
+          break;
+        }
+        case RS_SHAPE_CYLINDER:
+          for (int a = 0; a < kRound; ++a)
+            for (const double z : {-s[1] / 2, s[1] / 2}) add(s[0] * std::cos(2 * M_PI * a / kRound), s[0] * std::sin(2 * M_PI * a / kRound), z);
+          break;
+        case RS_SHAPE_SPHERE:
+          for (int b = 0; b <= kRound / 2; ++b)
+            for (int a = 0; a < kRound; ++a) {
+              const double up = M_PI * (static_cast<double>(b) / (kRound / 2) - 0.5), turn = 2 * M_PI * a / kRound;
+              add(s[0] * std::cos(up) * std::cos(turn), s[0] * std::cos(up) * std::sin(turn), s[0] * std::sin(up));
+            }
+          break;
+        default:
+          for (const auto &t : item.mesh->triangles)
+            for (const Vec3 &p : t) add(p[0] * s[0], p[1] * s[1], p[2] * s[2]);
+      }
+    }
+  }
+  return out;
+}
+
 namespace {
 // Walks from cell to cell of the grid; o is relative to the middle of the ground.
 double CastGround(const Heights &h, const Vec3 &size, Vec3 o, const Vec3 &d, double tmin, double tmax) {
