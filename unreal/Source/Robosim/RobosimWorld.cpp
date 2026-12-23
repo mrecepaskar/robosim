@@ -9,6 +9,8 @@
 #include "ImageUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MeshDescription.h"
+#include "DynamicRHI.h"
+#include "RHIStats.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -76,6 +78,17 @@ void ARobosimWorld::EndPlay(const EEndPlayReason::Type Reason)
 void ARobosimWorld::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	++LogFrames;
+	LogSeconds += DeltaSeconds;
+	WorstFrame = FMath::Max(WorstFrame, DeltaSeconds);
+	if (LogSeconds >= 5 && Runner)
+	{
+		UE_LOG(LogRobosim, Display, TEXT("%.1f fps, worst frame %.1f ms, GPU %.1f ms, real time x%.3f, physics %.3f ms/step"),
+			LogFrames / LogSeconds, WorstFrame * 1e3, FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()),
+			Runner->RealTimeFactor(), Runner->StepMilliseconds());
+		LogFrames = 0;
+		LogSeconds = WorstFrame = 0;
+	}
 	rs_world* W = Runner ? Runner->World() : nullptr;
 	if (!W) return;
 

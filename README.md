@@ -5,7 +5,8 @@ world editor, an independent C++ core for the simulation, and the interfaces rob
 already uses (SDF, gz-transport, ROS 2, PX4).
 
 **Status: early.** The core runs headless, flies an unmodified PX4 x500, and can
-add, move, remove and save models. There is no Unreal application yet.
+add, move, remove and save models. It also runs inside Unreal Engine 5.9, where the same
+PX4 x500 loads and is ready to fly. There is no editor interface yet.
 
 ## Design
 
@@ -17,6 +18,7 @@ add, move, remove and save models. There is no Unreal application yet.
 | `src/gz_backend.cpp` | First engine: gz-sim, in-process. To be replaced part by part |
 | `src/mesh.cpp` | Reads mesh files into plain arrays, so the host needs no importer |
 | `apps/headless.c` | Host without a window |
+| `unreal/` | Unreal project: loads the core, builds the scene from it and moves it every frame |
 | `config/server.config` | Systems loaded into every world. No camera sensors: Unreal will render those |
 
 The host controls time. The core never sleeps, and a pause request from another program
@@ -36,3 +38,16 @@ scripts/px4_flight_test.sh robosim 0   # take off, hover, land; about a minute
 scripts/px4_flight_test.sh gazebo 1    # the same flight on stock Gazebo
 scripts/ros2_check.sh
 ```
+
+## Unreal
+
+Needs Unreal Engine 5.9 in `~/UnrealEngine-5.9` (or `UE_ROOT`) and the core built as above.
+
+```bash
+scripts/build_unreal.sh
+scripts/run_unreal.sh tests/drop.sdf
+scripts/px4_flight_test.sh unreal 0    # the flight test, drawn offscreen
+```
+
+`-RobosimFollow=MODEL` makes the camera follow a model. The first start compiles shaders
+and can take several minutes.

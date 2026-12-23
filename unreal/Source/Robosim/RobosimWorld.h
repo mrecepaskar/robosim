@@ -39,6 +39,8 @@ private:
 	TUniquePtr<FRobosimRunner> Runner;
 	uint64 SceneVersion = 0;
 	int64_t SimTime = 0;
+	int32 LogFrames = 0;
+	float LogSeconds = 0, WorstFrame = 0;
 	TArray<rs_entity_pose> Poses;
 	TMap<rs_id, FTransform> PoseOf;
 	TMap<FString, rs_id> Models;

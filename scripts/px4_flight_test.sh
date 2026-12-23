@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Flies an unmodified PX4 x500: take off, hover, land. Records the true height.
-# usage: px4_flight_test.sh [robosim|gazebo] [px4 instance]
+# usage: px4_flight_test.sh [robosim|gazebo|unreal] [px4 instance] [Unreal arguments]
+# `unreal` draws offscreen and saves one picture per second to logs/unreal_N/shots.
 set -uo pipefail
 . "$(dirname "$0")/env.sh"
-SIM="${1:-robosim}"; N="${2:-0}"
+SIM="${1:-robosim}"; N="${2:-0}"; shift $(( $# < 2 ? $# : 2 ))
 OUT="$ROOT/logs/${SIM}_$N"; rm -rf "$OUT"; mkdir -p "$OUT/px4"
 export GZ_PARTITION="robosim_test_${SIM}_$N"
 WORLD="$PX4_GZ_WORLDS/default.sdf"; MODEL="x500_$N"; BUILD="$PX4_DIR/build/px4_sitl_default"
@@ -14,10 +15,19 @@ trap cleanup EXIT
 
 if [ "$SIM" = gazebo ]; then
   GZ_SIM_SERVER_CONFIG_PATH="$ROOT/config/server.config" gz sim -s -r "$WORLD" >"$OUT/sim.log" 2>&1 &
+elif [ "$SIM" = unreal ]; then
+  "$ROOT/scripts/run_unreal.sh" "$WORLD" -RenderOffscreen -ResX=1920 -ResY=1080 -nosound \
+    -RobosimFollow="$MODEL" -RobosimShots="$OUT/shots" "$@" >"$OUT/sim.log" 2>&1 &
 else
   "$ROOT/build/robosim-headless" "$WORLD" --config "$ROOT/config/server.config" >"$OUT/sim.log" 2>&1 &
 fi
-PIDS+=($!)
+SIM_PID=$!; PIDS+=($SIM_PID)
+
+# Unreal may compile shaders first, which can take minutes.
+until timeout 2 gz topic -e -t /world/default/stats -n 1 2>/dev/null | grep -q sim_time; do
+  kill -0 $SIM_PID 2>/dev/null || { echo "$SIM: FAIL, the simulator exited"; tail -5 "$OUT/sim.log"; exit 1; }
+  sleep 0.5
+done
 
 ( cd "$OUT/px4" && exec env PX4_GZ_STANDALONE=1 PX4_GZ_WORLD=default PX4_SYS_AUTOSTART=4001 \
     PX4_SIM_MODEL=gz_x500 PX4_GZ_NO_FOLLOW=1 PX4_PARAM_NAV_DLL_ACT=0 PX4_PARAM_COM_RC_IN_MODE=4 \
