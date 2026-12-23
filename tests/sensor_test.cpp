@@ -64,7 +64,7 @@ double StandardPressure(double height) { return 101325 * std::pow(1 - 0.0065 * h
 int main(int argc, char **argv) {
   if (argc != 3) return 2;
   char err[512] = "";
-  rs_config config{RS_ABI_VERSION, argv[1], argv[2]};
+  rs_config config{RS_ABI_VERSION, argv[1], argv[2], nullptr};
   rs_world *w = rs_open(&config, err, sizeof err);
   if (!w) return std::fprintf(stderr, "%s\n", err), 1;
 

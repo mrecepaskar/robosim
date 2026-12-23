@@ -41,7 +41,7 @@ double Height(const rs_world *world) {
 int main(int argc, char **argv) {
   if (argc < 3) return 2;
   char err[512] = "";
-  rs_config config{RS_ABI_VERSION, argv[1], argv[2]};
+  rs_config config{RS_ABI_VERSION, argv[1], argv[2], nullptr};
   rs_world *world = rs_open(&config, err, sizeof err);
   if (!world) return std::printf("%s\n", err), 1;
 

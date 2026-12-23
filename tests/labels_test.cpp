@@ -44,7 +44,7 @@ bool Near(double a, double b, double by) { return std::fabs(a - b) <= by; }
 int main(int argc, char **argv) {
   CHECK(argc == 3);
   char err[512] = "";
-  rs_config config{RS_ABI_VERSION, argv[1], argv[2]};
+  rs_config config{RS_ABI_VERSION, argv[1], argv[2], nullptr};
   rs_world *w = rs_open(&config, err, sizeof err);
   if (!w) std::fprintf(stderr, "%s\n", err);
   CHECK(w);

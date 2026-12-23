@@ -38,7 +38,7 @@ void Draw(rs_world *w, const rs_camera &c, bool flat) {
 int main(int argc, char **argv) {
   CHECK(argc == 3);
   char err[512] = "";
-  rs_config config{RS_ABI_VERSION, argv[1], argv[2]};
+  rs_config config{RS_ABI_VERSION, argv[1], argv[2], nullptr};
   rs_world *w = rs_open(&config, err, sizeof err);
   if (!w) std::fprintf(stderr, "%s\n", err);
   CHECK(w);

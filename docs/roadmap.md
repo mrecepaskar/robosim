@@ -22,7 +22,7 @@ installed here, from its release notes, and from surveys of simulator users, set
 The order is: what stops somebody from using robosim for the work they do today, then what makes it better than Gazebo.
 
 **1. A daily tool**
-- [ ] Sensors keep working after a reset; record a run and play it back
+- [x] Sensors keep working after a reset; record a run and play it back
 - [ ] The standard services of ROS 2 for simulators (`simulation_interfaces`: spawn, state, step, reset), as in Gazebo and Isaac Sim
 - [ ] See what the sensors see: camera pictures, LiDAR rays, contacts, frames of the links
 - [ ] Topics in the window: a list, the last message, a plot

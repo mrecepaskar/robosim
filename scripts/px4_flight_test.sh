@@ -5,6 +5,7 @@
 # WORLD=worlds/industrial_yard.sdf flies there; the file must have the name of its world.
 # VEHICLE=rc_cessna or another aeroplane takes off from the runway, flies a circuit and lands (fly_plane.py).
 # SPEED=4 runs that many times faster than real time (only `robosim`).
+# RECORD=1 records the run in logs/SIM_N/recording, which opens like a world.
 # TOUR=1 flies a round through the industrial yard instead, under offboard control.
 # `unreal` draws offscreen and saves one picture per second to logs/unreal_N/shots.
 set -uo pipefail
@@ -32,9 +33,9 @@ if [ "$SIM" = gazebo ]; then
   GZ_SIM_SERVER_CONFIG_PATH="$ROOT/config/server.config" gz sim -s -r "$WORLD" >"$OUT/sim.log" 2>&1 &
 elif [ "$SIM" = unreal ]; then
   "$ROOT/scripts/run_unreal.sh" "$WORLD" -RenderOffscreen -ResX=1920 -ResY=1080 -nosound \
-    -RobosimFollow="$MODEL" -RobosimShots="$OUT/shots" "$@" >"$OUT/sim.log" 2>&1 &
+    -RobosimFollow="$MODEL" -RobosimShots="$OUT/shots" ${RECORD:+-RobosimRecord="$OUT/recording"} "$@" >"$OUT/sim.log" 2>&1 &
 else
-  "$ROOT/build/robosim-headless" "$WORLD" --config "$ROOT/config/server.config" --speed "${SPEED:-1}" >"$OUT/sim.log" 2>&1 &
+  "$ROOT/build/robosim-headless" "$WORLD" --config "$ROOT/config/server.config" --speed "${SPEED:-1}" ${RECORD:+--record "$OUT/recording"} >"$OUT/sim.log" 2>&1 &
 fi
 SIM_PID=$!; PIDS+=($SIM_PID)
 

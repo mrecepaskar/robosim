@@ -8,9 +8,10 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
-#include <fstream>
 #include <functional>
 #include <map>
+#include <regex>
+#include <fstream>
 #include <mutex>
 #include <stdexcept>
 #include <unordered_map>
@@ -29,6 +30,7 @@
 #include <gz/sim/SdfEntityCreator.hh>
 #include <gz/sim/Server.hh>
 #include <gz/sim/ServerConfig.hh>
+#include <gz/transport/log/Log.hh>
 #include <gz/sim/System.hh>
 #include <gz/sim/Util.hh>
 #include <gz/sim/components/Atmosphere.hh>
@@ -176,6 +178,46 @@ Ground ToGround(const sdf::Heightmap &h) {
   return ground;
 }
 
+// The states of a recording hold no elements of our own, but its first message is the whole
+// world as text. This gives the heightmaps in it.
+std::vector<sdf::Heightmap> RecordedGrounds(const std::string &recording) {
+  std::vector<sdf::Heightmap> grounds;
+  gz::transport::log::Log log;
+  if (!log.Open(recording, std::ios_base::in)) throw std::runtime_error("cannot read the recording: " + recording);
+  for (const auto &m : log.QueryMessages(gz::transport::log::TopicPattern(std::regex(".*/sdf")))) {
+    gz::msgs::StringMsg text;
+    sdf::Root root;
+    if (!text.ParseFromString(m.Data())) continue;
+    root.LoadSdfString("<sdf version='" SDF_PROTOCOL_VERSION "'>" + text.data() + "</sdf>");  // errors, too, may leave a usable world
+    const std::function<void(const sdf::Model &)> look = [&](const sdf::Model &model) {
+      for (uint64_t i = 0; i < model.ModelCount(); ++i) look(*model.ModelByIndex(i));
+      for (uint64_t i = 0; i < model.LinkCount(); ++i)
+        for (uint64_t j = 0; j < model.LinkByIndex(i)->VisualCount(); ++j) {
+          const auto *g = model.LinkByIndex(i)->VisualByIndex(j)->Geom();
+          if (const auto *h = g ? g->HeightmapShape() : nullptr) grounds.push_back(*h);
+        }
+    };
+    const auto *world = root.WorldByIndex(0);
+    for (uint64_t i = 0; world && i < world->ModelCount(); ++i) look(*world->ModelByIndex(i));
+  }
+  return grounds;
+}
+
+Ground ToGround(const sdf::Heightmap &played, const std::vector<sdf::Heightmap> &recorded) {
+  const std::string path = asFullPath(played.Uri(), played.FilePath());
+  for (sdf::Heightmap h : recorded) {
+    const bool same = h.Uri() == played.Uri() ||
+        (h.Uri().find("://") != std::string::npos && gz::common::findFile(h.Uri()) == gz::common::findFile(path));
+    if (!same) {
+      // The text has the path as it was written, relative to a folder that only the state knows.
+      if (path.size() <= h.Uri().size() || path.compare(path.size() - h.Uri().size(), std::string::npos, h.Uri())) continue;
+      h.SetFilePath(path.substr(0, path.size() - h.Uri().size()) + "world.sdf");
+    }
+    return ToGround(h);
+  }
+  return ToGround(played);
+}
+
 rs_light ToLight(Entity id, const sdf::Light &from) {
   rs_light l{};
   l.id = id;
@@ -241,12 +283,17 @@ class SceneSystem : public System,
   // Set by the stepping thread between updates, so it needs no lock.
   Edit edit;
   std::exception_ptr edit_error;
+  std::string world_name;  // these two from the start on
+  double step = 0.001;
+  std::vector<sdf::Heightmap> recorded_grounds;  // when a recording plays
 
   void Configure(const Entity &world, const std::shared_ptr<const sdf::Element> &,
                  EntityComponentManager &ecm, EventManager &events) override {
     events_ = &events;
-    if (const auto *name = ecm.Component<components::Name>(world))
-      tf_ = node_.Advertise<gz::msgs::Pose_V>("/world/" + name->Data() + "/tf");
+    if (const auto *physics = ecm.Component<components::Physics>(world)) step = physics->Data().MaxStepSize();
+    if (const auto *name = ecm.Component<components::Name>(world)) world_name = name->Data();
+    if (!world_name.empty())
+      tf_ = node_.Advertise<gz::msgs::Pose_V>("/world/" + world_name + "/tf");
   }
 
   void PreUpdate(const UpdateInfo &, EntityComponentManager &ecm) override {
@@ -451,7 +498,7 @@ class SceneSystem : public System,
           if (add(id, n->Data(), p->Data(), RS_VISUAL)) {
             const auto *m = ecm.Component<components::Material>(id);
             visuals_.push_back(ToVisual(id, g->Data(), m ? &m->Data() : nullptr));
-            if (const auto *h = g->Data().HeightmapShape()) grounds_[id] = ToGround(*h);
+            if (const auto *h = g->Data().HeightmapShape()) grounds_[id] = ToGround(*h, recorded_grounds);
           }
           return true;
         });
@@ -528,26 +575,41 @@ void UseOwnSystems() {
 
 class GzBackend : public Backend {
  public:
-  GzBackend(const std::string &world_file, const std::string &server_config) {
+  GzBackend(const std::string &world_file, const std::string &server_config, const std::string &record_folder) {
     UseOwnSystems();
     ServerConfig config;
-    if (!config.SetSdfFile(world_file))
-      throw std::runtime_error("cannot use world file: " + world_file);
+    const std::filesystem::path recording = std::filesystem::path(world_file) / "state.tlog";
+    const bool plays = std::filesystem::exists(recording);
+    if (plays) {
+      if (!record_folder.empty()) throw std::runtime_error("cannot record while a recording plays");
+      // Nothing but the recorded states moves the world. LiDARs and cameras see it anew.
+      config.SetLogPlaybackPath(std::filesystem::absolute(world_file).string());
+    } else {
+      if (!config.SetSdfFile(world_file)) throw std::runtime_error("cannot use world file: " + world_file);
+      if (!record_folder.empty()) {
+        if (std::filesystem::exists(record_folder)) throw std::runtime_error("the folder for the recording exists already: " + record_folder);
+        config.SetUseLogRecord(true);
+        config.SetLogRecordPeriod(std::chrono::milliseconds(4));
+        config.SetLogRecordPath(std::filesystem::absolute(record_folder).string());
+      }
+    }
     if (!server_config.empty()) {
       const auto plugins = parsePluginsFromFile(server_config);
       if (plugins.empty())
         throw std::runtime_error("no plugins found in server config: " + server_config);
-      const auto known = SystemsOf(world_file);
+      const auto known = plays ? std::unordered_set<std::string>() : SystemsOf(world_file);
       for (const auto &p : plugins)
-        if (!known.count(p.Plugin().Name())) config.AddPlugin(p);
+        if (!known.count(p.Plugin().Name()) && (!plays || p.Plugin().Name() == "gz::sim::systems::SceneBroadcaster")) config.AddPlugin(p);
     }
     server_ = std::make_unique<Server>(config);
     scene_ = std::make_shared<SceneSystem>();
+    if (plays) scene_->recorded_grounds = RecordedGrounds(recording.string());
     if (!server_->AddSystem(scene_).value_or(false))
       throw std::runtime_error("gz-sim did not load the world: " + world_file);
 
     Step(0);
-    name_ = ReadWorld(world_file);
+    name_ = scene_->world_name;
+    if (!plays) step_ns_ = std::llround(scene_->step * 1e9);  // a recording plays in steps of 1 ms
   }
 
   void Step(uint32_t steps) override {
@@ -689,16 +751,6 @@ class GzBackend : public Backend {
     paused_ = server_->Paused().value_or(paused);
   }
 
-  std::string ReadWorld(const std::string &file) {
-    sdf::Root root;
-    root.Load(file);
-    const auto *world = root.WorldByIndex(0);
-    if (!world) throw std::runtime_error("no <world> in " + file);
-    if (const auto *physics = world->PhysicsDefault())
-      step_ns_ = std::llround(physics->MaxStepSize() * 1e9);
-    return world->Name();
-  }
-
   gz::transport::Node node_;
   std::unique_ptr<Server> server_;
   std::shared_ptr<SceneSystem> scene_;
@@ -710,8 +762,8 @@ class GzBackend : public Backend {
 }  // namespace
 
 std::unique_ptr<Backend> MakeGzBackend(const std::string &world_file,
-                                       const std::string &server_config) {
-  return std::make_unique<GzBackend>(world_file, server_config);
+                                       const std::string &server_config, const std::string &record_folder) {
+  return std::make_unique<GzBackend>(world_file, server_config, record_folder);
 }
 
 }  // namespace robosim

@@ -23,7 +23,7 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 - 3-6: airfield, alpine_valley, city, factory_hall bitti; x500 dördünde de görüntüsüz PASS, rc_cessna airfield'de Unreal içinde PASS. Betikler: scripts/assets/{airfield,swiss,city,factory}.py. Paketin içinde henüz denenmedi (12).
 
 ## Ek işler (12 bitti, sabaha kadar yol haritasının başından)
-- [ ] 13. Sıfırlamadan sonra sensörler; kayıt ve oynatma
+- [x] 13. Sıfırlamadan sonra sensörler; kayıt ve oynatma
 - [ ] 14. ROS 2 simulation_interfaces hizmetleri
 - [ ] 15. Pencerede sensör görüntüsü, LiDAR ışınları
 - [ ] 16. Editör: ışık, renk, çoklu seçim, ölçek

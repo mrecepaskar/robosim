@@ -10,11 +10,12 @@ add_compile_options(-Wall -Wextra)
 
 find_package(gz-sim8 REQUIRED)
 find_package(gz-common5 REQUIRED COMPONENTS graphics geospatial)
+find_package(gz-transport13 REQUIRED COMPONENTS log)
 
 add_library(robosim_core SHARED src/core.cpp src/gz_backend.cpp src/camera.cpp src/flow.cpp src/lidar.cpp src/mesh.cpp
   src/ray_cameras.cpp src/ray_sensors.cpp src/rays.cpp src/terrain.cpp)
 target_include_directories(robosim_core PUBLIC include)
-target_link_libraries(robosim_core PRIVATE gz-sim8::core gz-common5::graphics gz-common5::geospatial tinyxml2 ${CMAKE_DL_LIBS})
+target_link_libraries(robosim_core PRIVATE gz-sim8::core gz-common5::graphics gz-common5::geospatial gz-transport13::log tinyxml2 ${CMAKE_DL_LIBS})
 # Only the C interface is exported.
 target_link_options(robosim_core PRIVATE
   "LINKER:--version-script=${CMAKE_SOURCE_DIR}/src/exports.map")
@@ -127,3 +128,10 @@ add_test(NAME control COMMAND control_test ${CMAKE_SOURCE_DIR}/tests/control.sdf
   ${CMAKE_SOURCE_DIR}/config/server.config)
 set_tests_properties(control PROPERTIES TIMEOUT 60
   ENVIRONMENT "GZ_PARTITION=robosim_control_test;GZ_IP=127.0.0.1")
+
+add_executable(record_test tests/record_test.cpp)
+target_link_libraries(record_test robosim_core)
+add_test(NAME record COMMAND record_test ${CMAKE_SOURCE_DIR}/tests/ground.sdf
+  ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR}/recording)
+set_tests_properties(record PROPERTIES TIMEOUT 60
+  ENVIRONMENT "GZ_PARTITION=robosim_record_test;GZ_IP=127.0.0.1")

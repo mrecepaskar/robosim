@@ -18,7 +18,7 @@ static rs_world *world;
 
 static void *simulate(void *unused) {
   char err[512] = "";
-  rs_config config = {RS_ABI_VERSION, args[2], args[3]};
+  rs_config config = {RS_ABI_VERSION, args[2], args[3], NULL};
   world = FN(rs_open)(&config, err, sizeof err);
   if (!world) fprintf(stderr, "%s\n", err);
   CHECK(world);

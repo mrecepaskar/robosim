@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 8
+#define RS_ABI_VERSION 9
 
 #ifdef __cplusplus
 extern "C" {
@@ -176,8 +176,9 @@ typedef struct {
 
 typedef struct {
   uint32_t abi_version;      /* set to RS_ABI_VERSION */
-  const char *world_file;    /* SDF world, required */
+  const char *world_file;    /* SDF world, or the folder of a recording, which then plays; required */
   const char *server_config; /* system plugin list, NULL for the default */
+  const char *record_folder; /* a new folder to record the run in, or NULL */
 } rs_config;
 
 RS_API uint32_t rs_abi_version(void);

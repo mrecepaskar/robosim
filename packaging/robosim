@@ -13,6 +13,7 @@ usage: robosim [WORLD] [options] [-- Unreal arguments]
   --at X,Y,Z,R,P,Y  where the vehicle starts (metres, radians)
   --no-gcs          let PX4 fly without QGroundControl or a radio (it refuses to arm otherwise)
   --headless        physics and sensors other than cameras, without a window
+  --record FOLDER   record the run in a new folder. Give that folder in the place of WORLD to play it again
   --list            show the worlds and the vehicles
   --help
 
@@ -38,12 +39,13 @@ use_px4_tree() {  # everything from the user's PX4, so that changed models and a
 # --px4-dir counts for --list and for the vehicle names wherever it stands.
 for ((i = 1; i < $#; i++)); do [ "${!i}" = -- ] && break; [ "${!i}" = --px4-dir ] && { j=$((i + 1)); use_px4_tree "${!j}"; }; done
 
-WORLD=industrial_yard; VEHICLE=; POSE=; HEADLESS=; NO_GCS=; EXTRA=()
+WORLD=industrial_yard; VEHICLE=; POSE=; HEADLESS=; NO_GCS=; RECORD=; EXTRA=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --px4) VEHICLE=x500; if [ $# -gt 1 ] && airframes | grep -qx -- "$2"; then VEHICLE="$2"; shift; fi ;;
     --px4-dir) [ $# -gt 1 ] || fail "--px4-dir needs a folder"; VEHICLE="${VEHICLE:-x500}"; shift ;;
     --at) [ $# -gt 1 ] || fail "--at needs a pose"; POSE="$2"; shift ;;
+    --record) [ $# -gt 1 ] || fail "--record needs a folder"; [ -e "$2" ] && fail "$2 exists already"; RECORD="$(realpath -m "$2")"; shift ;;
     --no-gcs) NO_GCS=1 ;;
     --headless) HEADLESS=1 ;;
     --list) echo "worlds:"; for w in "$HERE"/worlds/*.sdf "$PX4_WORLDS"/*.sdf; do echo "  $(basename "$w" .sdf)"; done
@@ -55,8 +57,9 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-for w in "$WORLD" "$HERE/worlds/$WORLD.sdf" "$PX4_WORLDS/$WORLD.sdf"; do [ -f "$w" ] && break; done
-[ -f "$w" ] || fail "no world called $WORLD (see --list)"
+for w in "$WORLD" "$HERE/worlds/$WORLD.sdf" "$PX4_WORLDS/$WORLD.sdf"; do [ -f "$w" ] || [ -f "$w/state.tlog" ] && break; done
+[ -d "$w" ] && [ -n "$VEHICLE$RECORD" ] && fail "a recording only plays: neither --px4 nor --record go with it"
+[ -f "$w" ] || [ -f "$w/state.tlog" ] || fail "no world called $WORLD (see --list)"
 WORLD="$(realpath "$w")"
 
 # Stay on this PC unless told otherwise. A firewall such as ufw also blocks
@@ -71,10 +74,10 @@ export GZ_SIM_INSTALL_PREFIX="$HERE" GZ_PHYSICS_INSTALL_PREFIX="$HERE"
 export PROJ_DATA="$HERE/lib/proj"  # map projections, for height maps
 
 if [ -n "$HEADLESS" ]; then
-  SIM=(env PYTHONHOME="$HERE/python" "$HERE/bin/robosim-headless" "$WORLD" --config "$HERE/config/server.config" "${EXTRA[@]}")
+  SIM=(env PYTHONHOME="$HERE/python" "$HERE/bin/robosim-headless" "$WORLD" --config "$HERE/config/server.config" ${RECORD:+--record "$RECORD"} "${EXTRA[@]}")
 else
   SIM=(env PYTHONHOME="$HERE/python" "$HERE/engine/Robosim/Binaries/Linux/Robosim" Robosim -RobosimCore="$HERE/lib/librobosim_core.so"
-       -RobosimConfig="$HERE/config/server.config" -RobosimWorld="$WORLD" -nosplash "${EXTRA[@]}")
+       -RobosimConfig="$HERE/config/server.config" -RobosimWorld="$WORLD" ${RECORD:+-RobosimRecord="$RECORD"} -nosplash "${EXTRA[@]}")
 fi
 [ -n "$VEHICLE" ] || exec "${SIM[@]}"
 

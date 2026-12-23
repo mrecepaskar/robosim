@@ -43,7 +43,7 @@ int main(int argc, char **argv) {
   char err[512] = "";
   const char *stage = "save";
   for (int pass = 0; pass < 2; pass++) {
-    rs_config c = {RS_ABI_VERSION, pass ? argv[3] : argv[1], argv[2]};
+    rs_config c = {RS_ABI_VERSION, pass ? argv[3] : argv[1], argv[2], NULL};
     rs_world *w = rs_open(&c, err, sizeof err);
     if (!w) return printf("open failed: %s\n", err), 1;
     check(w, pass ? "reopened" : "original");

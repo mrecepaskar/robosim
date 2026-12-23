@@ -38,7 +38,7 @@ static int at(const rs_pose *p, double x, double y, double z) {
 int main(int argc, char **argv) {
   if (argc != 4) return 2;
   char err[512] = "";
-  rs_config c = {RS_ABI_VERSION, argv[1], argv[2]};
+  rs_config c = {RS_ABI_VERSION, argv[1], argv[2], NULL};
   rs_world *w = rs_open(&c, err, sizeof err);
   if (!w) return printf("open failed: %s\n", err), 1;
   rs_set_paused(w, 1);

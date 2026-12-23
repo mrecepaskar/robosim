@@ -20,11 +20,12 @@ static double now(void) {
 }
 
 int main(int argc, char **argv) {
-  const char *world = NULL, *config = NULL, *track = NULL;
+  const char *world = NULL, *config = NULL, *track = NULL, *record = NULL;
   double speed = -1, duration = INFINITY;
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--config") && i + 1 < argc) config = argv[++i];
     else if (!strcmp(argv[i], "--track") && i + 1 < argc) track = argv[++i];
+    else if (!strcmp(argv[i], "--record") && i + 1 < argc) record = argv[++i];
     else if (!strcmp(argv[i], "--speed") && i + 1 < argc) speed = atof(argv[++i]);
     else if (!strcmp(argv[i], "--duration") && i + 1 < argc) duration = atof(argv[++i]);
     else if (argv[i][0] != '-') world = argv[i];
@@ -33,6 +34,8 @@ int main(int argc, char **argv) {
   if (!world) {
     fprintf(stderr, "usage: robosim-headless WORLD.sdf [--config FILE] [--speed X]\n"
                     "                        [--duration SIM_SECONDS] [--track MODEL]\n"
+                    "                        [--record NEW_FOLDER]\n"
+                    "A folder with a recording in the place of the world plays it.\n"
                     "--speed 0 runs without a limit; the default follows the world.\n");
     return 2;
   }
@@ -40,7 +43,7 @@ int main(int argc, char **argv) {
   signal(SIGTERM, on_signal);
 
   char err[512] = "";
-  rs_config c = {RS_ABI_VERSION, world, config};
+  rs_config c = {RS_ABI_VERSION, world, config, record};
   rs_world *w = rs_open(&c, err, sizeof err);
   if (!w) {
     fprintf(stderr, "robosim: %s\n", err);

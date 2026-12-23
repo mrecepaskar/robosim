@@ -18,7 +18,7 @@ static double ray(rs_world *w, double x, double y, double z, double dx, double d
 int main(int argc, char **argv) {
   CHECK(argc == 3);
   char err[512] = "";
-  rs_config c = {RS_ABI_VERSION, argv[1], argv[2]};
+  rs_config c = {RS_ABI_VERSION, argv[1], argv[2], NULL};
   rs_world *w = rs_open(&c, err, sizeof err);
   if (!w) fprintf(stderr, "%s\n", err);
   CHECK(w);

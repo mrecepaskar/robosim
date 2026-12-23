@@ -60,6 +60,6 @@ class Backend {
 
 // Throws std::runtime_error when the world cannot be loaded.
 std::unique_ptr<Backend> MakeGzBackend(const std::string &world_file,
-                                       const std::string &server_config);
+                                       const std::string &server_config, const std::string &record_folder);
 
 }  // namespace robosim

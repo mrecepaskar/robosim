@@ -74,6 +74,17 @@ checks rate, time stamps and depth over ROS 2. Subscribe to large images with re
 It is off while the camera follows a model or records. `scripts/editor_test.sh` works it with
 simulated mouse and keys and checks the result; it needs a graphics card but no screen.
 
+## Recordings
+
+`-RobosimRecord=FOLDER` in Unreal, `--record FOLDER` with `robosim-headless` and in the package, or `RECORD=1` for the
+flight test keep every movement in a new folder, about 1 MB per second. Opened in the place of a world, such a folder plays without PX4 and
+without physics, so a flight can be filmed again from another place, or its cameras and LiDARs computed anew:
+
+```bash
+RECORD=1 scripts/px4_flight_test.sh robosim 0
+scripts/run_unreal.sh logs/robosim_0/recording -RobosimFollow=x500_0 -RobosimChase -RobosimVideo=$PWD/flight.mp4
+```
+
 ## Aeroplanes
 
 `robosim_trainer` in `vehicles/` is an aeroplane of our own, 2 m of span, for PX4. Its wings, tail and

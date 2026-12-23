@@ -71,7 +71,8 @@ rs_world *rs_open(const rs_config *config, char *err, size_t err_size) {
   }
   try {
     auto backend = robosim::MakeGzBackend(
-        config->world_file, config->server_config ? config->server_config : "");
+        config->world_file, config->server_config ? config->server_config : "",
+        config->record_folder ? config->record_folder : "");
     return new rs_world{std::move(backend)};
   } catch (const std::exception &e) {
     SetError(err, err_size, e.what());

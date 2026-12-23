@@ -58,8 +58,12 @@ uint32 FRobosimRunner::Run()
 	sigaction(SIGINT, nullptr, &OldInt);
 	sigaction(SIGTERM, nullptr, &OldTerm);
 	const FTCHARToUTF8 WorldUtf8(*WorldFile), ConfigUtf8(*ConfigFile);
+	// -RobosimRecord=FOLDER records the run; such a folder opens like a world and plays.
+	FString Record;
+	FParse::Value(FCommandLine::Get(), TEXT("RobosimRecord="), Record);
+	const FTCHARToUTF8 RecordUtf8(*Record);
 	char Err[512] = "";
-	rs_config Config = {RS_ABI_VERSION, WorldUtf8.Get(), ConfigFile.IsEmpty() ? nullptr : ConfigUtf8.Get()};
+	rs_config Config = {RS_ABI_VERSION, WorldUtf8.Get(), ConfigFile.IsEmpty() ? nullptr : ConfigUtf8.Get(), Record.IsEmpty() ? nullptr : RecordUtf8.Get()};
 	rs_world* W = Api.rs_open(&Config, Err, sizeof Err);
 	sigaction(SIGINT, &OldInt, nullptr);
 	sigaction(SIGTERM, &OldTerm, nullptr);

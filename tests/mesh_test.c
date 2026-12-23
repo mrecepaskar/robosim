@@ -53,7 +53,7 @@ int main(int argc, char **argv) {
   CHECK(!rs_mesh_load(argv[3], "no_such_part", 0, err, sizeof err));
 
   if (argc > 4) {
-    rs_config c = {RS_ABI_VERSION, argv[1], argv[2]};
+    rs_config c = {RS_ABI_VERSION, argv[1], argv[2], NULL};
     rs_world *w = rs_open(&c, err, sizeof err);
     if (!w) return printf("open failed: %s\n", err), 1;
     size_t before = rs_visuals(w, NULL, 0);

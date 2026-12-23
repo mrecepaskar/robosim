@@ -23,12 +23,12 @@ static const rs_pose *find(const rs_world *w, const char *name, int kind) {
 int main(int argc, char **argv) {
   if (argc != 3) return 2;
   char err[256] = "";
-  rs_config bad_abi = {999, argv[1], argv[2]}, bad_file = {RS_ABI_VERSION, "/nope.sdf", argv[2]};
+  rs_config bad_abi = {999, argv[1], argv[2], NULL}, bad_file = {RS_ABI_VERSION, "/nope.sdf", argv[2], NULL};
   CHECK(!rs_open(&bad_abi, err, sizeof err) && err[0]);
   err[0] = 0;
   CHECK(!rs_open(&bad_file, err, sizeof err) && err[0]);
 
-  rs_config c = {RS_ABI_VERSION, argv[1], argv[2]};
+  rs_config c = {RS_ABI_VERSION, argv[1], argv[2], NULL};
   rs_world *w = rs_open(&c, err, sizeof err);
   if (!w) return printf("open failed: %s\n", err), 1;
 
