@@ -194,6 +194,8 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	if (V.shape == RS_SHAPE_PLANE && FMath::Min(V.size[0], V.size[1]) >= LargePlane)
 	{
+		// Planes are endless in the physics, so the ground reaches the horizon.
+		Part->SetWorldScale3D(FVector(FMath::Max(V.size[0], 20000.0), FMath::Max(V.size[1], 20000.0), 1));
 		Part->SetMaterial(0, GroundMaterial);
 	}
 	else if (V.has_material || V.shape != RS_SHAPE_MESH)

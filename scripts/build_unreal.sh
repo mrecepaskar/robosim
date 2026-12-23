@@ -14,7 +14,7 @@ if [ "${1:-}" = --materials ] || [ ! -f "$ROOT/unreal/Content/Robosim/M_Ground.u
   "$UE/Binaries/Linux/UnrealEditor-Cmd" "$PROJECT" -run=pythonscript \
     -script="$ROOT/unreal/Scripts/make_materials.py" -nullrhi -unattended -nosplash -stdout \
     >"$ROOT/logs/ue_materials.log" 2>&1 || true
-  grep -q "robosim materials written" "$ROOT/logs/ue_materials.log" ||
+  grep -q "Python script executed successfully" "$ROOT/logs/ue_materials.log" ||
     { grep -E "LogPython: Error|Error:" "$ROOT/logs/ue_materials.log" | head -20; exit 1; }
 fi
 echo "unreal: ok"

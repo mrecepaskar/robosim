@@ -4,7 +4,7 @@ Son güncelleme: 2026-12-23
 
 ## Şu an
 - 1. aşama (çekirdek, ekransız PX4 uçuşu) çalışıyor. Son test: robosim 3/3, standart Gazebo 3/3 uçuş geçti.
-- 2. aşama sürüyor: çekirdek Unreal 5.9.0 içinde çalışıyor (`-nullrhi`, gerçek zaman x1.00), x500 yükleniyor, PX4 uçuş testi görüntüsüz kipte geçti (durma 4,86 m). Ekran kartıyla görüntü henüz denenmedi (GPU kilidi kıyas testinde).
+- 2. aşama sürüyor: çekirdek Unreal 5.9.0 içinde çalışıyor (`-nullrhi`, gerçek zaman x1.00), x500 yükleniyor, PX4 uçuş testi görüntüsüz kipte geçti (durma 4,86 m). Görüntülü uçuş RX 7800 XT'de geçti: 1920x1080, 117-127 fps, GPU 5-7 ms, gerçek zaman x1.00, durma 4,87 m.
 - Motor: ~/UnrealEngine-5.9 (56 GB, konteyner imajından alındı).
 - Ad: robosim (şimdilik). Depo: mrecepaskar/robosim (private).
 
@@ -14,13 +14,16 @@ Son güncelleme: 2026-12-23
 - [x] Işık, gökyüzü ve coğrafi konum bilgisi (çalışırken değişen ışıklar henüz izlenmiyor)
 - [x] ROS 2'ye adları dolu TF yayını: `/world/<ad>/tf` (50 Hz)
 - [x] Unreal içinde yükleme (ayrı bağlama alanı, bkz. bulgular)
-- [ ] Unreal'ın RX 7800 XT'de görüntü ve hız denemesi, ilk x500 görüntüsü
+- [x] Unreal'ın RX 7800 XT'de görüntü ve hız denemesi, ilk x500 görüntüsü
+- [ ] Zemin, ufuk ve pozlama düzeltmesini gerçek görüntüyle doğrula
+- [ ] Kesintisiz video kaydı (ekran görüntüsü almak kareyi ~250 ms donduruyor)
 - [ ] Kamera, derinlik, LiDAR (Unreal)
 
 ## Kullanıcı kararı bekleyenler
 - Yok
 
 ## Bulgular
+- Donanımsal ışın izleme kapalı: Unreal 5.9, Mesa 25.2.8'de AMD uyumluluk kipiyle kendisi kapatıyor. Yeni Mesa ile açılabilir. Kipi zorla kapatmak bilinen sürücü sorunları yüzünden denenmedi. Lumen yazılımsal izlemeyle çalışıyor.
 - Çekirdek Unreal'a `dlmopen` ile ayrı bağlama alanında yükleniyor: Unreal kendi `operator new`'unu dışa açıyor, aynı alanda karışırdı. Bedeli: ikinci glibc'nin karakter tabloları Unreal'ın iş parçacıklarında boş kalıyor ve çöküyor; `src/thread.hpp` her girişte dolduruyor, `embed` testi bunu koruyor.
 - PX4 v1.18 açılıştan sonra barometreyi GNSS'e göre bir kez hizalıyor; okuma dünya rakımı kadar (488 m) sıçrıyor. Bu sırada kalkılırsa yükseklik kestirimi metrelerce kayabiliyor ya da arm reddediliyor. Standart Gazebo'da da oluyor. Test, kestirimin durulmasını bekliyor.
 - gz-sim çok adımlı `Run` sırasında dışarıdan duraklatılırsa dönmüyor; adımlar tek tek atılıyor.
@@ -29,6 +32,7 @@ Son güncelleme: 2026-12-23
 - Referans kaynak: ~/projects/robosim-reference/gz-sim (gz-sim8_8.16.0)
 
 ## Son değişiklikler (en yeni üstte)
+- 2026-12-23: İlk görüntülü uçuş Unreal içinde.
 - 2026-12-23: Adları dolu TF yayını; tf2 ağacı kabul ediyor (`scripts/ros2_check.sh`).
 - 2026-12-23: Unreal projesi (`unreal/`), çekirdeği yükleyen ve sahneyi çizen kod, derleme ve çalıştırma betikleri.
 - 2026-12-23: Düzenleme arayüzü (ekle, taşı, sil, kaydet) ve mesh okuma; 3 birim testi ve PX4 uçuşu geçti.

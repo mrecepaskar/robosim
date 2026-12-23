@@ -47,36 +47,43 @@ def surface():
 
 
 GROUND = """
-// Concrete slabs, 4 m each, from world position in centimetres.
-float2 p = P.xy / 100.0;
+// Concrete slabs, 4 m each, from world position in centimetres. Detail that is
+// finer than a pixel fades out instead of flickering.
+struct Value
+{
+    float Hash(float2 c) { c = frac(c * float2(0.1031, 0.1030)); c += dot(c, c.yx + 33.33); return frac((c.x + c.y) * c.x); }
+    float At(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        f = f * f * (3 - 2 * f);
+        return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + 1), f.x), f.y) - 0.5;
+    }
+    // One octave of `size` metres, seen with pixels of `w` metres.
+    float Octave(float2 p, float size, float w) { return At(p / size) * saturate(size / max(2 * w, 1e-5) - 0.5); }
+} N;
+float2 p = P.xy / 100.0 + 5000.0;
+float w = max(length(ddx(p)), length(ddy(p)));
 float2 cell = floor(p / 4.0);
 float2 f = abs(frac(p / 4.0) - 0.5) * 4.0;
-float w = max(fwidth(p.x), fwidth(p.y));
-float joint = smoothstep(1.985 - w, 1.992 + w, max(f.x, f.y)) * saturate(0.03 / max(w, 1e-4));
-float slab = frac(sin(dot(cell, float2(12.9898, 78.233))) * 43758.5453);
-float shade = 0.27 + 0.035 * (slab - 0.5) + 0.07 * Large + 0.05 * Small;
-float3 c = shade * float3(1.0, 0.975, 0.93);
-c = lerp(c, c * 0.35, joint);
-return float4(c, saturate(0.78 + 0.18 * Large - 0.1 * Small));
+float joint = smoothstep(1.990 - w, 1.994 + w, max(f.x, f.y)) * saturate(0.02 / max(w, 1e-4));
+float slab = N.Hash(cell) - 0.5;
+float stain = N.Octave(p, 2.7, w) + 0.5 * N.Octave(p + 17, 0.9, w) + 0.3 * N.Octave(p + 41, 0.31, w);
+float grain = 0.6 * N.Octave(p, 0.012, w) + 0.6 * N.Octave(p + 7, 0.004, w) + 0.3 * N.Octave(p + 3, 0.05, w);
+float far = N.Octave(p, 61, w) + N.Octave(p + 9, 23, w);
+float shade = 0.25 * (1 + 0.10 * slab + 0.10 * stain + 0.16 * grain + 0.10 * far);
+float3 c = shade * float3(1.0, 0.985, 0.95) * lerp(1.0, 0.45, joint);
+return float4(c, saturate(0.82 + 0.10 * stain - 0.12 * grain));
 """
 
 
 def ground():
     m = new_material("M_Ground")
     where = node(m, "WorldPosition", -1100, 0)
-    large = node(m, "Noise", -800, 150, scale=0.004, levels=5, output_min=-1.0, output_max=1.0)
-    small = node(m, "Noise", -800, 400, scale=0.15, levels=3, output_min=-1.0, output_max=1.0)
-    lib.connect_material_expressions(where, "", large, "")
-    lib.connect_material_expressions(where, "", small, "")
-    inputs = []
-    for name in ("P", "Large", "Small"):
-        i = unreal.CustomInput()
-        i.set_editor_property("input_name", name)
-        inputs.append(i)
-    code = node(m, "Custom", -450, 100, code=GROUND, inputs=inputs,
+    slot = unreal.CustomInput()
+    slot.set_editor_property("input_name", "P")
+    code = node(m, "Custom", -450, 100, code=GROUND, inputs=[slot],
                 output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT4)
-    for source, name in ((where, "P"), (large, "Large"), (small, "Small")):
-        lib.connect_material_expressions(source, "", code, name)
+    lib.connect_material_expressions(where, "", code, "P")
     rgb = node(m, "ComponentMask", -150, 0, r=True, g=True, b=True, a=False)
     rough = node(m, "ComponentMask", -150, 200, r=False, g=False, b=False, a=True)
     lib.connect_material_expressions(code, "", rgb, "")
@@ -88,4 +95,3 @@ def ground():
 
 surface()
 ground()
-print("robosim materials written")
