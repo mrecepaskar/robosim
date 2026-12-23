@@ -1,5 +1,6 @@
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -143,6 +144,22 @@ const rs_mesh *rs_mesh_load(const char *file, const char *submesh, int center, c
     if (err && err_size) std::snprintf(err, err_size, "unknown error");
   }
   return nullptr;
+}
+
+size_t rs_mesh_instances(const char *file, rs_instance *out, size_t capacity) {
+  robosim::PrepareThread();
+  size_t count = 0;
+  try {
+    if (!file || !*file) return 0;
+    std::ifstream in(std::string(file) + ".instances");
+    rs_instance i;
+    while (in >> i.x >> i.y >> i.z >> i.yaw >> i.scale) {
+      if (out && count < capacity) out[count] = i;
+      ++count;
+    }
+  } catch (...) {
+  }
+  return count;
 }
 
 void rs_mesh_free(const rs_mesh *mesh) {

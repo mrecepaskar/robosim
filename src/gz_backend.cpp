@@ -48,6 +48,7 @@
 #include <gz/sim/components/Pose.hh>
 #include <gz/transport/Node.hh>
 #include <gz/transport/TopicUtils.hh>
+#include <sdf/Heightmap.hh>
 #include <sdf/Camera.hh>
 #include <sdf/Pbr.hh>
 #include <sdf/Sensor.hh>
@@ -105,6 +106,14 @@ rs_visual ToVisual(Entity id, const sdf::Geometry &g, const sdf::Material *mater
       v.center_submesh = m->CenterSubmesh();
       break;
     }
+    case sdf::GeometryType::HEIGHTMAP: {
+      const auto *h = g.HeightmapShape();
+      v.shape = RS_SHAPE_HEIGHTMAP;
+      SetText(v.mesh, gz::common::findFile(asFullPath(h->Uri(), h->FilePath())));
+      v.sampling = static_cast<int32_t>(h->Sampling());
+      for (int k = 0; k < 3; ++k) v.size[k] = h->Size()[k], v.offset[k] = h->Position()[k];
+      break;
+    }
     default:
       v.shape = RS_SHAPE_UNSUPPORTED;
   }
@@ -125,6 +134,28 @@ rs_visual ToVisual(Entity id, const sdf::Geometry &g, const sdf::Material *mater
     map(v.metalness_map, metal->MetalnessMap());
   }
   return v;
+}
+
+std::vector<rs_ground_layer> ToLayers(const sdf::Heightmap &h) {
+  std::vector<rs_ground_layer> layers;
+  uint64_t blend = 0;
+  for (uint64_t i = 0; i < h.TextureCount(); ++i) {
+    const auto *t = h.TextureByIndex(i);
+    rs_ground_layer l{};
+    l.size = t->Size();
+    const auto find = [&](auto &to, const std::string &uri) {
+      if (!uri.empty()) SetText(to, gz::common::findFile(asFullPath(uri, h.FilePath())));
+    };
+    find(l.diffuse, t->Diffuse());
+    find(l.normal, t->Normal());
+    // Our addition to SDF: rock that shows on steep ground at any height. It takes no <blend>.
+    if (const auto e = t->Element(); e && e->HasElement("robosim:slope")) l.slope = e->Get<double>("robosim:slope");
+    if (i && l.slope == 0) {
+      if (const auto *b = h.BlendByIndex(blend++)) l.min_height = b->MinHeight(), l.fade = b->FadeDistance();
+    }
+    layers.push_back(l);
+  }
+  return layers;
 }
 
 rs_light ToLight(Entity id, const sdf::Light &from) {
@@ -422,6 +453,7 @@ class SceneSystem : public System,
     entities_.clear();
     visuals_.clear();
     lights_.clear();
+    grounds_.clear();
     // Entities being removed are still visible to Each during this step.
     std::unordered_set<Entity> removed;
     ecm.EachRemoved<components::ParentEntity>([&](const Entity &id, const auto *) {
@@ -454,6 +486,7 @@ class SceneSystem : public System,
           if (add(id, n->Data(), p->Data(), RS_VISUAL)) {
             const auto *m = ecm.Component<components::Material>(id);
             visuals_.push_back(ToVisual(id, g->Data(), m ? &m->Data() : nullptr));
+            if (const auto *h = g->Data().HeightmapShape()) grounds_[id] = ToLayers(*h);
           }
           return true;
         });
@@ -469,7 +502,7 @@ class SceneSystem : public System,
         });
     ReadFrames();
     ReadCameras(ecm);
-    scene_ = std::make_shared<Scene>(Scene{entities_, visuals_, lights_, cameras_});
+    scene_ = std::make_shared<Scene>(Scene{entities_, visuals_, lights_, cameras_, grounds_});
     ReadLidars(ecm);
     ++version_;
   }
@@ -478,6 +511,7 @@ class SceneSystem : public System,
   std::vector<rs_entity> entities_;
   std::vector<rs_visual> visuals_;
   std::vector<rs_light> lights_;
+  std::map<rs_id, std::vector<rs_ground_layer>> grounds_;
   std::vector<rs_camera> cameras_;
   std::vector<Frame> frames_;
   std::unordered_map<rs_id, std::shared_ptr<CameraTopics>> topics_;  // guarded by mutex_

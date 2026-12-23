@@ -7,6 +7,7 @@
 
 #include "backend.hpp"
 #include "rays.hpp"
+#include "terrain.hpp"
 #include "thread.hpp"
 
 struct rs_world {
@@ -20,6 +21,13 @@ struct rs_world {
 };
 
 namespace {
+// rs_heightmap is the first member, so the public pointer is also the owner's.
+struct OwnedHeightmap {
+  rs_heightmap view{};
+  std::shared_ptr<const robosim::Heights> heights;
+  std::vector<rs_ground_layer> layers;
+};
+
 template <typename T>
 size_t Copy(const std::vector<T> &from, T *out, size_t capacity) {
   if (out) std::copy_n(from.begin(), std::min(capacity, from.size()), out);
@@ -189,6 +197,26 @@ int rs_raycast(const rs_world *w, const double origin[3], const double direction
   });
   return found;
 }
+const rs_heightmap *rs_heightmap_load(const rs_world *w, rs_id visual, char *err, size_t size) {
+  const rs_heightmap *out = nullptr;
+  Try(err, size, [&] {
+    const auto scene = w->backend->Latest()->scene;
+    const auto at = std::find_if(scene->visuals.begin(), scene->visuals.end(), [&](const rs_visual &v) { return v.id == visual; });
+    if (at == scene->visuals.end() || at->shape != RS_SHAPE_HEIGHTMAP) throw std::runtime_error("no heightmap with this id");
+    auto owned = std::make_unique<OwnedHeightmap>();
+    owned->heights = robosim::ReadHeights(*at);
+    if (const auto g = scene->grounds.find(visual); g != scene->grounds.end()) owned->layers = g->second;
+    rs_heightmap &v = owned->view;
+    v.columns = owned->heights->columns, v.rows = owned->heights->rows;
+    v.heights = owned->heights->values.data();
+    v.size[0] = owned->heights->size[0], v.size[1] = owned->heights->size[1];
+    std::copy_n(at->offset, 3, v.offset);
+    v.layer_count = owned->layers.size(), v.layers = owned->layers.data();
+    out = &owned.release()->view;
+  });
+  return out;
+}
+void rs_heightmap_free(const rs_heightmap *h) { delete reinterpret_cast<const OwnedHeightmap *>(h); }
 void rs_get_environment(const rs_world *w, rs_environment *out) {
   *out = w->backend->Latest()->environment;
 }

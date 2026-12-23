@@ -10,6 +10,10 @@
 #include <unordered_map>
 #include <utility>
 
+#include <gz/common/Image.hh>
+
+#include "terrain.hpp"
+
 namespace robosim {
 namespace {
 
@@ -147,10 +151,45 @@ double Bvh::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, F &&hit
 
 struct TriangleMesh {
   std::vector<std::array<Vec3, 3>> triangles;
+  std::vector<std::array<float, 6>> uvs;  // empty when the file has none
   Bvh bvh;
 };
 
+struct Alpha {
+  uint32_t width = 0, height = 0;
+  std::vector<uint8_t> values;
+  bool Solid(double u, double v) const {
+    u -= std::floor(u), v -= std::floor(v);
+    const auto x = std::min(static_cast<uint32_t>(u * width), width - 1), y = std::min(static_cast<uint32_t>(v * height), height - 1);
+    return values[size_t{y} * width + x] >= 85;  // a third, as in the picture
+  }
+};
+
 namespace {
+// NULL when the image has no holes.
+std::shared_ptr<const Alpha> ReadAlpha(const std::string &file) {
+  if (file.size() < 4 || file.substr(file.size() - 4) != ".png") return nullptr;
+  static std::mutex mutex;
+  static std::map<std::string, std::shared_ptr<const Alpha>> cache;
+  std::lock_guard lock(mutex);
+  const auto [at, fresh] = cache.try_emplace(file);
+  if (!fresh) return at->second;
+  const gz::common::Image image(file);
+  if (!image.Valid() || image.PixelFormat() != gz::common::Image::RGBA_INT8) return nullptr;
+  const auto data = image.Data();
+  auto out = std::make_shared<Alpha>();
+  out->width = image.Width(), out->height = image.Height();
+  const size_t pitch = data.size() / std::max(1u, out->height);
+  bool holes = false;
+  for (uint32_t y = 0; y < out->height; ++y)
+    for (uint32_t x = 0; x < out->width; ++x) {
+      out->values.push_back(data[y * pitch + 4 * size_t{x} + 3]);
+      holes |= out->values.back() < 85;
+    }
+  if (holes) at->second = out;
+  return at->second;
+}
+
 std::shared_ptr<const TriangleMesh> ReadMesh(const rs_visual &v) {
   static std::mutex mutex;
   static std::map<std::string, std::weak_ptr<const TriangleMesh>> cache;
@@ -169,13 +208,16 @@ std::shared_ptr<const TriangleMesh> ReadMesh(const rs_visual &v) {
     const rs_submesh &part = source->submeshes[s];
     for (size_t i = 0; i + 2 < part.index_count; i += 3) {
       std::array<Vec3, 3> t;
+      std::array<float, 6> uv{};
       Box3 box;
       for (int c = 0; c < 3; ++c) {
         const float *p = part.positions + 3 * size_t{part.indices[i + c]};
         t[c] = {p[0], p[1], p[2]};
         box.Add(t[c]);
+        if (part.uvs) uv[2 * c] = part.uvs[2 * size_t{part.indices[i + c]}], uv[2 * c + 1] = part.uvs[2 * size_t{part.indices[i + c]} + 1];
       }
       mesh->triangles.push_back(t);
+      mesh->uvs.push_back(uv);
       boxes.push_back(box);
     }
   }
@@ -197,12 +239,38 @@ Vec3 Rotate(const std::array<double, 9> &r, const Vec3 &v) {
           r[6] * v[0] + r[7] * v[1] + r[8] * v[2]};
 }
 
-RayScene::RayScene(const std::vector<rs_visual> &visuals) {
-  for (const auto &v : visuals) {
+RayScene::RayScene(const std::vector<rs_visual> &visuals) : visuals_(visuals) {
+  for (uint32_t i = 0; i < visuals_.size(); ++i) {
+    const rs_visual &v = visuals_[i];
     Item item;
-    item.visual = v;
+    item.visual = i;
+    item.size = {v.size[0], v.size[1], v.size[2]};
     if (v.shape == RS_SHAPE_UNSUPPORTED) continue;
-    if (v.shape == RS_SHAPE_MESH && !(item.mesh = ReadMesh(v))) continue;
+    if (v.shape == RS_SHAPE_HEIGHTMAP) {
+      try {
+        item.ground = ReadHeights(v);
+        item.size = {item.ground->size[0], item.ground->size[1], 0};
+      } catch (const std::exception &e) {
+        std::fprintf(stderr, "[robosim] rays pass through the ground: %s\n", e.what());
+        continue;
+      }
+    }
+    if (v.shape == RS_SHAPE_MESH) {
+      if (!(item.mesh = ReadMesh(v))) continue;
+      item.alpha = ReadAlpha(v.albedo_map);
+      std::vector<rs_instance> copies(rs_mesh_instances(v.mesh, nullptr, 0));
+      if (!copies.empty()) {
+        rs_mesh_instances(v.mesh, copies.data(), copies.size());
+        item.copy = true;
+        for (const auto &c : copies) {
+          item.local = {c.x, c.y, c.z};
+          item.yaw = c.yaw;
+          for (int k = 0; k < 3; ++k) item.size[k] = v.size[k] * c.scale;
+          items_.push_back(item);
+        }
+        continue;
+      }
+    }
     item.endless = v.shape == RS_SHAPE_PLANE && std::min(v.size[0], v.size[1]) >= kEndlessPlane;
     items_.push_back(std::move(item));
   }
@@ -216,21 +284,34 @@ void RayScene::Move(const std::vector<rs_entity_pose> &poses) {
   std::vector<Box3> boxes;
   for (uint32_t i = 0; i < items_.size(); ++i) {
     Item &item = items_[i];
-    const auto found = at.find(item.visual.id);
+    const auto found = at.find(visuals_[item.visual].id);
     if (found == at.end()) continue;
     item.position = {found->second->p[0], found->second->p[1], found->second->p[2]};
     item.rotation = RotationOf(found->second->q);
+    if (item.copy) {
+      const Vec3 p = Rotate(item.rotation, item.local);
+      for (int k = 0; k < 3; ++k) item.position[k] += p[k];
+      const auto r = item.rotation;
+      const double c = std::cos(item.yaw), n = std::sin(item.yaw);
+      for (int k = 0; k < 9; k += 3) item.rotation[k] = r[k] * c + r[k + 1] * n, item.rotation[k + 1] = r[k + 1] * c - r[k] * n;
+    }
     if (item.endless) {
       endless_.push_back(i);
       continue;
     }
-    const double *s = item.visual.size;
+    const auto &s = item.size;
     Box3 local;
-    switch (item.visual.shape) {
+    switch (visuals_[item.visual].shape) {
       case RS_SHAPE_BOX: local = {{-s[0] / 2, -s[1] / 2, -s[2] / 2}, {s[0] / 2, s[1] / 2, s[2] / 2}}; break;
       case RS_SHAPE_SPHERE: local = {{-s[0], -s[0], -s[0]}, {s[0], s[0], s[0]}}; break;
       case RS_SHAPE_CYLINDER: local = {{-s[0], -s[0], -s[1] / 2}, {s[0], s[0], s[1] / 2}}; break;
       case RS_SHAPE_PLANE: local = {{-s[0] / 2, -s[1] / 2, 0}, {s[0] / 2, s[1] / 2, 0}}; break;
+      case RS_SHAPE_HEIGHTMAP: {
+        const double *at0 = visuals_[item.visual].offset;
+        local = {{at0[0] - s[0] / 2, at0[1] - s[1] / 2, at0[2] + item.ground->lowest},
+                 {at0[0] + s[0] / 2, at0[1] + s[1] / 2, at0[2] + item.ground->highest}};
+        break;
+      }
       default: {
         const Box3 b = item.mesh->bvh.Bounds();
         local.Add(Vec3{b.lo[0] * s[0], b.lo[1] * s[1], b.lo[2] * s[2]});
@@ -253,7 +334,7 @@ double RayScene::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, rs
   const auto nearer = [&](const Item &item, double limit) {
     const double t = CastItem(item, o, d, tmin, limit);
     if (t >= limit) return limit;
-    if (hit) *hit = item.visual.id;
+    if (hit) *hit = visuals_[item.visual].id;
     return t;
   };
   double best = bvh_.Cast(o, d, tmin, tmax, [&](uint32_t i, double t) { return nearer(items_[bounded_[i]], t); });
@@ -261,13 +342,57 @@ double RayScene::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, rs
   return best < tmax ? best : kInf;
 }
 
+namespace {
+// Walks from cell to cell of the grid; o is relative to the middle of the ground.
+double CastGround(const Heights &h, const Vec3 &size, Vec3 o, const Vec3 &d, double tmin, double tmax) {
+  double near = tmin, far = tmax;
+  if (!Clip({-size[0] / 2, -size[1] / 2, h.lowest - 1e-3}, {size[0] / 2, size[1] / 2, h.highest + 1e-3}, o, d, near, far)) return kInf;
+  const double cell[2] = {size[0] / (h.columns - 1), size[1] / (h.rows - 1)};
+  const int64_t last[2] = {int64_t{h.columns} - 2, int64_t{h.rows} - 2};
+  int64_t at[2];
+  int step[2];
+  double next[2], across[2];
+  for (int k = 0; k < 2; ++k) {
+    o[k] += size[k] / 2;
+    at[k] = std::clamp(static_cast<int64_t>(std::floor((o[k] + near * d[k]) / cell[k])), int64_t{0}, last[k]);
+    step[k] = d[k] > 0 ? 1 : -1;
+    across[k] = d[k] != 0 ? cell[k] / std::fabs(d[k]) : kInf;
+    next[k] = d[k] != 0 ? (static_cast<double>(at[k] + (d[k] > 0)) * cell[k] - o[k]) / d[k] : kInf;
+  }
+  while (true) {
+    const double x = static_cast<double>(at[0]) * cell[0], y = static_cast<double>(at[1]) * cell[1];
+    const auto i = static_cast<uint32_t>(at[0]), j = static_cast<uint32_t>(at[1]);
+    const double z00 = h.At(i, j), z10 = h.At(i + 1, j), z01 = h.At(i, j + 1), z11 = h.At(i + 1, j + 1);
+    double best = kInf;
+    for (int half = 0; half < 2; ++half) {
+      // Heights over the plane of this half of the cell, in cell units.
+      const double u0 = (o[0] - x) / cell[0], v0 = (o[1] - y) / cell[1], du = d[0] / cell[0], dv = d[1] / cell[1];
+      // Half 0 has the corner (1, 0), half 1 the corner (0, 1).
+      const double base = z00, gu = half ? z11 - z01 : z10 - z00, gv = half ? z01 - z00 : z11 - z10;
+      const double fall = d[2] - gu * du - gv * dv;
+      if (fall == 0) continue;
+      const double t = (base + gu * u0 + gv * v0 - o[2]) / fall, u = u0 + t * du, v = v0 + t * dv;
+      constexpr double e = 1e-9;
+      if (t < tmin || t >= std::min(best, tmax) || u < -e || v < -e || u > 1 + e || v > 1 + e) continue;
+      if (half ? v >= u - e : u >= v - e) best = t;
+    }
+    if (best < kInf) return best;
+    const int k = next[0] < next[1] ? 0 : 1;
+    if (next[k] > far) return kInf;
+    at[k] += step[k];
+    if (at[k] < 0 || at[k] > last[k]) return kInf;
+    next[k] += across[k];
+  }
+}
+}  // namespace
+
 double RayScene::CastItem(const Item &item, const Vec3 &origin, const Vec3 &dir, double tmin, double tmax) const {
   // Into the frame of the shape; distances along the ray stay the same.
   const auto &r = item.rotation;
   const std::array<double, 9> inverse{r[0], r[3], r[6], r[1], r[4], r[7], r[2], r[5], r[8]};
   Vec3 o = Rotate(inverse, Sub(origin, item.position)), d = Rotate(inverse, dir);
-  const double *s = item.visual.size;
-  switch (item.visual.shape) {
+  const auto &s = item.size;
+  switch (visuals_[item.visual].shape) {
     case RS_SHAPE_BOX: {
       double near = -kInf, far = kInf;
       if (!Clip({-s[0] / 2, -s[1] / 2, -s[2] / 2}, {s[0] / 2, s[1] / 2, s[2] / 2}, o, d, near, far)) return kInf;
@@ -304,6 +429,11 @@ double RayScene::CastItem(const Item &item, const Vec3 &origin, const Vec3 &dir,
       if (!item.endless && (std::fabs(o[0] + t * d[0]) > s[0] / 2 || std::fabs(o[1] + t * d[1]) > s[1] / 2)) return kInf;
       return t;
     }
+    case RS_SHAPE_HEIGHTMAP: {
+      const double *offset = visuals_[item.visual].offset;
+      for (int k = 0; k < 3; ++k) o[k] -= offset[k];
+      return CastGround(*item.ground, s, o, d, tmin, tmax);
+    }
     default: break;
   }
   for (int k = 0; k < 3; ++k) {
@@ -317,7 +447,12 @@ double RayScene::CastItem(const Item &item, const Vec3 &origin, const Vec3 &dir,
     if (det == 0) return limit;
     const Vec3 from = Sub(o, tri[0]), q = Cross(from, e1);
     const double u = Dot(from, p) / det, v = Dot(d, q) / det, hit = Dot(e2, q) / det;
-    return u >= 0 && v >= 0 && u + v <= 1 && hit >= tmin && hit < limit ? hit : limit;
+    if (!(u >= 0 && v >= 0 && u + v <= 1 && hit >= tmin && hit < limit)) return limit;
+    if (item.alpha) {
+      const auto &uv = item.mesh->uvs[i];
+      if (!item.alpha->Solid(uv[0] + u * (uv[2] - uv[0]) + v * (uv[4] - uv[0]), uv[1] + u * (uv[3] - uv[1]) + v * (uv[5] - uv[1]))) return limit;
+    }
+    return hit;
   });
   return t < tmax ? t : kInf;
 }

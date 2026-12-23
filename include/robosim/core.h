@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 7
+#define RS_ABI_VERSION 8
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,7 +34,8 @@ typedef enum {
   RS_SHAPE_SPHERE,   /* size = radius             */
   RS_SHAPE_CYLINDER, /* size = radius, length     */
   RS_SHAPE_PLANE,    /* size = x, y; normal = +z  */
-  RS_SHAPE_MESH      /* mesh = file, size = scale */
+  RS_SHAPE_MESH,     /* mesh = file, size = scale */
+  RS_SHAPE_HEIGHTMAP /* mesh = image, size = x, y, highest; see rs_heightmap_load */
 } rs_shape;
 
 typedef struct {
@@ -63,6 +64,9 @@ typedef struct {
   char mesh[1024];
   char submesh[128];
   int32_t center_submesh;
+  /* Heightmap only: points between the pixels, and where its centre lies in the visual. */
+  int32_t sampling;
+  double offset[3];
 } rs_visual;
 
 typedef enum { RS_LIGHT_POINT = 1, RS_LIGHT_SPOT, RS_LIGHT_DIRECTIONAL } rs_light_type;
@@ -123,6 +127,34 @@ typedef struct {
   size_t submesh_count;
   const rs_submesh *submeshes;
 } rs_mesh;
+
+/* One of many copies of a mesh; see rs_mesh_instances. */
+typedef struct {
+  float x, y, z; /* metres, in the frame of the visual */
+  float yaw;     /* radians */
+  float scale;
+} rs_instance;
+
+/* A ground texture. Each layer covers the ones before it where it applies: above
+ * min_height (metres in the frame of the visual; the first applies everywhere), or,
+ * when slope is not 0, where the ground is steeper than that. */
+typedef struct {
+  char diffuse[1024], normal[1024];
+  double size; /* metres that one image covers */
+  double min_height, fade;
+  double slope; /* degrees */
+} rs_ground_layer;
+
+/* A regular grid of heights over size[0] x size[1] metres, centred on the visual's origin
+ * plus offset. Row 0 lies at the lowest y, column 0 at the lowest x. The cell between
+ * (x, y) and (x + 1, y + 1) is split along the line from (x, y) to (x + 1, y + 1). */
+typedef struct {
+  uint32_t columns, rows;
+  const float *heights; /* metres */
+  double size[2], offset[3];
+  size_t layer_count;
+  const rs_ground_layer *layers;
+} rs_heightmap;
 
 typedef struct {
   rs_id id;
@@ -219,6 +251,17 @@ RS_API int rs_publish_image(rs_world *world, rs_id camera, int32_t format, int64
 RS_API const rs_mesh *rs_mesh_load(const char *file, const char *submesh, int center_submesh,
                                    char *err, size_t err_size);
 RS_API void rs_mesh_free(const rs_mesh *mesh);
+
+/* A forest is one mesh drawn many times: when a text file with the name of the mesh
+ * plus ".instances" lies beside it, each line of it (x y z yaw scale) stands for one
+ * copy, and the mesh is not drawn at the origin. Copies up to `capacity` items and
+ * returns the total; 0 means a usual mesh. LiDARs see the copies too. */
+RS_API size_t rs_mesh_instances(const char *mesh_file, rs_instance *out, size_t capacity);
+
+/* The ground of a visual with RS_SHAPE_HEIGHTMAP. Returns NULL on failure. */
+RS_API const rs_heightmap *rs_heightmap_load(const rs_world *world, rs_id visual, char *err,
+                                             size_t err_size);
+RS_API void rs_heightmap_free(const rs_heightmap *heightmap);
 
 #ifdef __cplusplus
 }

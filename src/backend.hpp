@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -17,6 +18,7 @@ struct Scene {
   std::vector<rs_visual> visuals;
   std::vector<rs_light> lights;
   std::vector<rs_camera> cameras;
+  std::map<rs_id, std::vector<rs_ground_layer>> grounds;  // of the heightmaps
 };
 
 struct Snapshot {

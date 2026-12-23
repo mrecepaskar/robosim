@@ -40,6 +40,8 @@ class Bvh {
 };
 
 struct TriangleMesh;
+struct Alpha;
+struct Heights;
 
 class RayScene {
  public:
@@ -53,14 +55,21 @@ class RayScene {
 
  private:
   struct Item {
-    rs_visual visual;
+    uint32_t visual = 0;  // index in visuals_
+    Vec3 size{};
     std::shared_ptr<const TriangleMesh> mesh;
+    std::shared_ptr<const Alpha> alpha;  // leaves: only this part of the surface is there
+    std::shared_ptr<const Heights> ground;
+    bool copy = false;  // one of many, standing at `local` in the visual, turned by `yaw`
+    Vec3 local{};
+    double yaw = 0;
     Vec3 position{};
     std::array<double, 9> rotation{};  // rows; body to world
     bool endless = false;              // a ground plane, which has no bounds
     bool placed = false;
   };
   double CastItem(const Item &item, const Vec3 &origin, const Vec3 &dir, double tmin, double tmax) const;
+  std::vector<rs_visual> visuals_;
   std::vector<Item> items_;
   std::vector<uint32_t> bounded_, endless_;
   Bvh bvh_;
