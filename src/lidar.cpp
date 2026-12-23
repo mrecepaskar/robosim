@@ -15,6 +15,7 @@
 
 #include <gz/msgs/laserscan.pb.h>
 #include <gz/msgs/pointcloud_packed.pb.h>
+#include <gz/msgs/convert/Pose.hh>
 #include <gz/transport/TopicUtils.hh>
 #include <sdf/Lidar.hh>
 #include <sdf/Noise.hh>
@@ -28,6 +29,7 @@ namespace {
 struct Lidar {
   rs_id id = 0;
   std::string frame;
+  gz::math::Pose3d mount;  // on the link
   gz::transport::Node::Publisher scan, points;
   uint32_t columns = 1, rows = 1;
   double left = 0, right = 0, low = 0, high = 0;  // radians
@@ -60,6 +62,7 @@ struct Lidar {
     scan = node.Advertise<gz::msgs::LaserScan>(topic);
     points = node.Advertise<gz::msgs::PointCloudPacked>(topic + "/points");
     frame = SensorFrame(spec.sensor, spec.tf_name);
+    mount = spec.sensor.RawPose();
   }
 
   double Step(double from, double to, uint32_t n) const { return n > 1 ? (to - from) / (n - 1) : 0; }
@@ -88,19 +91,18 @@ struct Lidar {
       for (double &r : ranges)
         if (std::isfinite(r)) r = std::clamp(r + bias + stddev * noise(random), range_min, range_max);
     }
-    if (scan.HasConnections()) PublishScan(ranges, pose, time, turn, tilt);
+    if (scan.HasConnections()) PublishScan(ranges, time, turn, tilt);
     if (points.HasConnections()) PublishPoints(ranges, rays, time);
   }
 
-  void PublishScan(const std::vector<double> &ranges, const rs_pose &pose, int64_t time, double turn, double tilt) {
+  void PublishScan(const std::vector<double> &ranges, int64_t time, double turn, double tilt) {
     gz::msgs::LaserScan m;
     SetTime(m.mutable_header(), time);
     SetField(m.mutable_header(), "frame_id", frame);
     m.set_frame(frame);
-    auto *p = m.mutable_world_pose()->mutable_position();
-    p->set_x(pose.p[0]), p->set_y(pose.p[1]), p->set_z(pose.p[2]);
-    auto *q = m.mutable_world_pose()->mutable_orientation();
-    q->set_w(pose.q[0]), q->set_x(pose.q[1]), q->set_y(pose.q[2]), q->set_z(pose.q[3]);
+    // As in Gazebo this is the pose on the link, in spite of the name. PX4 finds out from it
+    // which way a distance sensor looks.
+    gz::msgs::Set(m.mutable_world_pose(), mount);
     m.set_angle_min(left), m.set_angle_max(right), m.set_angle_step(turn), m.set_count(columns);
     m.set_vertical_angle_min(low), m.set_vertical_angle_max(high);
     m.set_vertical_angle_step(tilt), m.set_vertical_count(rows);

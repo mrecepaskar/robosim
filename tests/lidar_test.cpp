@@ -40,6 +40,7 @@ int main(int argc, char **argv) {
     CHECK(scans.size() == 11 && clouds.size() == 11);  // now, then every 100 ms
     CHECK(scans[4].header().stamp().sec() == 0 && scans[4].header().stamp().nsec() == 400000000);
     const auto &s = scans.back();
+    CHECK(s.world_pose().orientation().w() == 1);  // on the link, as in Gazebo, though the rig is turned
     CHECK(s.count() == 5 && s.vertical_count() == 3 && s.ranges_size() == 15);
     // The rig faces +y, so its angles -180, -90, 0, 90, 180 degrees look along -y, +x, +y, -x, -y.
     // The mesh is 4 m deep and 6 m high before its scale of 2, so its face is at 4 m

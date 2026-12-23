@@ -274,60 +274,83 @@ RayScene::RayScene(const std::vector<rs_visual> &visuals) : visuals_(visuals) {
     item.endless = v.shape == RS_SHAPE_PLANE && std::min(v.size[0], v.size[1]) >= kEndlessPlane;
     items_.push_back(std::move(item));
   }
+  for (uint32_t i = 0; i < items_.size(); ++i) {
+    if (!i || items_[i].visual != items_[i - 1].visual) groups_.push_back({i, 0, {}, false, false});
+    ++groups_.back().count;
+  }
 }
 
 void RayScene::Move(const std::vector<rs_entity_pose> &poses) {
   std::unordered_map<rs_id, const rs_pose *> at;
   for (const auto &p : poses) at[p.id] = &p.pose;
-  bounded_.clear();
-  endless_.clear();
-  std::vector<Box3> boxes;
-  for (uint32_t i = 0; i < items_.size(); ++i) {
-    Item &item = items_[i];
-    const auto found = at.find(visuals_[item.visual].id);
-    if (found == at.end()) continue;
-    item.position = {found->second->p[0], found->second->p[1], found->second->p[2]};
-    item.rotation = RotationOf(found->second->q);
-    if (item.copy) {
-      const Vec3 p = Rotate(item.rotation, item.local);
-      for (int k = 0; k < 3; ++k) item.position[k] += p[k];
-      const auto r = item.rotation;
-      const double c = std::cos(item.yaw), n = std::sin(item.yaw);
-      for (int k = 0; k < 9; k += 3) item.rotation[k] = r[k] * c + r[k + 1] * n, item.rotation[k + 1] = r[k + 1] * c - r[k] * n;
-    }
-    if (item.endless) {
-      endless_.push_back(i);
-      continue;
-    }
-    const auto &s = item.size;
-    Box3 local;
-    switch (visuals_[item.visual].shape) {
-      case RS_SHAPE_BOX: local = {{-s[0] / 2, -s[1] / 2, -s[2] / 2}, {s[0] / 2, s[1] / 2, s[2] / 2}}; break;
-      case RS_SHAPE_SPHERE: local = {{-s[0], -s[0], -s[0]}, {s[0], s[0], s[0]}}; break;
-      case RS_SHAPE_CYLINDER: local = {{-s[0], -s[0], -s[1] / 2}, {s[0], s[0], s[1] / 2}}; break;
-      case RS_SHAPE_PLANE: local = {{-s[0] / 2, -s[1] / 2, 0}, {s[0] / 2, s[1] / 2, 0}}; break;
-      case RS_SHAPE_HEIGHTMAP: {
-        const double *at0 = visuals_[item.visual].offset;
-        local = {{at0[0] - s[0] / 2, at0[1] - s[1] / 2, at0[2] + item.ground->lowest},
-                 {at0[0] + s[0] / 2, at0[1] + s[1] / 2, at0[2] + item.ground->highest}};
-        break;
-      }
-      default: {
-        const Box3 b = item.mesh->bvh.Bounds();
-        local.Add(Vec3{b.lo[0] * s[0], b.lo[1] * s[1], b.lo[2] * s[2]});
-        local.Add(Vec3{b.hi[0] * s[0], b.hi[1] * s[1], b.hi[2] * s[2]});
-      }
-    }
-    Box3 world;
-    for (int c = 0; c < 8; ++c) {
-      const Vec3 corner = Rotate(item.rotation, {c & 1 ? local.hi[0] : local.lo[0], c & 2 ? local.hi[1] : local.lo[1],
-                                                 c & 4 ? local.hi[2] : local.lo[2]});
-      world.Add(Vec3{corner[0] + item.position[0], corner[1] + item.position[1], corner[2] + item.position[2]});
-    }
-    bounded_.push_back(i);
-    boxes.push_back(world);
+  bool sort = false;
+  for (Group &group : groups_) {
+    const auto found = at.find(visuals_[items_[group.first].visual].id);
+    const bool present = found != at.end();
+    const bool moved = present && !(std::equal(group.pose.p, group.pose.p + 3, found->second->p) &&
+                                    std::equal(group.pose.q, group.pose.q + 4, found->second->q));
+    if (present != group.present) sort = true;
+    else if (moved && !group.moves) sort = group.moves = true;
+    group.present = present;
+    if (!moved) continue;
+    group.pose = *found->second;
+    for (uint32_t i = group.first; i < group.first + group.count; ++i) Place(items_[i], group.pose);
   }
-  bvh_.Build(boxes);
+  if (sort) {
+    endless_.clear();
+    for (const Group &group : groups_)
+      if (group.present && items_[group.first].endless) endless_.push_back(group.first);
+    Collect(still_, false);
+  }
+  Collect(moving_, true);
+}
+
+void RayScene::Collect(Set &set, bool moving) const {
+  set.items.clear();
+  std::vector<Box3> boxes;
+  for (const Group &group : groups_) {
+    if (!group.present || group.moves != moving || items_[group.first].endless) continue;
+    for (uint32_t i = group.first; i < group.first + group.count; ++i) set.items.push_back(i), boxes.push_back(items_[i].box);
+  }
+  set.bvh.Build(boxes);
+}
+
+void RayScene::Place(Item &item, const rs_pose &pose) const {
+  item.position = {pose.p[0], pose.p[1], pose.p[2]};
+  item.rotation = RotationOf(pose.q);
+  if (item.copy) {
+    const Vec3 p = Rotate(item.rotation, item.local);
+    for (int k = 0; k < 3; ++k) item.position[k] += p[k];
+    const auto r = item.rotation;
+    const double c = std::cos(item.yaw), n = std::sin(item.yaw);
+    for (int k = 0; k < 9; k += 3) item.rotation[k] = r[k] * c + r[k + 1] * n, item.rotation[k + 1] = r[k + 1] * c - r[k] * n;
+  }
+  if (item.endless) return;
+  const auto &s = item.size;
+  Box3 local;
+  switch (visuals_[item.visual].shape) {
+    case RS_SHAPE_BOX: local = {{-s[0] / 2, -s[1] / 2, -s[2] / 2}, {s[0] / 2, s[1] / 2, s[2] / 2}}; break;
+    case RS_SHAPE_SPHERE: local = {{-s[0], -s[0], -s[0]}, {s[0], s[0], s[0]}}; break;
+    case RS_SHAPE_CYLINDER: local = {{-s[0], -s[0], -s[1] / 2}, {s[0], s[0], s[1] / 2}}; break;
+    case RS_SHAPE_PLANE: local = {{-s[0] / 2, -s[1] / 2, 0}, {s[0] / 2, s[1] / 2, 0}}; break;
+    case RS_SHAPE_HEIGHTMAP: {
+      const double *at0 = visuals_[item.visual].offset;
+      local = {{at0[0] - s[0] / 2, at0[1] - s[1] / 2, at0[2] + item.ground->lowest},
+               {at0[0] + s[0] / 2, at0[1] + s[1] / 2, at0[2] + item.ground->highest}};
+      break;
+    }
+    default: {
+      const Box3 b = item.mesh->bvh.Bounds();
+      local.Add(Vec3{b.lo[0] * s[0], b.lo[1] * s[1], b.lo[2] * s[2]});
+      local.Add(Vec3{b.hi[0] * s[0], b.hi[1] * s[1], b.hi[2] * s[2]});
+    }
+  }
+  Box3 &world = item.box = {};
+  for (int c = 0; c < 8; ++c) {
+    const Vec3 corner = Rotate(item.rotation, {c & 1 ? local.hi[0] : local.lo[0], c & 2 ? local.hi[1] : local.lo[1],
+                                               c & 4 ? local.hi[2] : local.lo[2]});
+    world.Add(Vec3{corner[0] + item.position[0], corner[1] + item.position[1], corner[2] + item.position[2]});
+  }
 }
 
 double RayScene::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, rs_id *hit) const {
@@ -337,7 +360,9 @@ double RayScene::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, rs
     if (hit) *hit = visuals_[item.visual].id;
     return t;
   };
-  double best = bvh_.Cast(o, d, tmin, tmax, [&](uint32_t i, double t) { return nearer(items_[bounded_[i]], t); });
+  double best = tmax;
+  for (const Set *set : {&still_, &moving_})
+    best = set->bvh.Cast(o, d, tmin, best, [&](uint32_t i, double t) { return nearer(items_[set->items[i]], t); });
   for (uint32_t i : endless_) best = nearer(items_[i], best);
   return best < tmax ? best : kInf;
 }

@@ -66,13 +66,27 @@ class RayScene {
     Vec3 position{};
     std::array<double, 9> rotation{};  // rows; body to world
     bool endless = false;              // a ground plane, which has no bounds
-    bool placed = false;
+    Box3 box;                          // in the world
   };
+  // What belongs to one visual: items_[first ... first + count).
+  struct Group {
+    uint32_t first = 0, count = 0;
+    rs_pose pose{};
+    bool present = false, moves = false;
+  };
+  // Bounded shapes that are searched together. Those that never moved are sorted only once.
+  struct Set {
+    std::vector<uint32_t> items;
+    Bvh bvh;
+  };
+  void Place(Item &item, const rs_pose &pose) const;
+  void Collect(Set &set, bool moving) const;
   double CastItem(const Item &item, const Vec3 &origin, const Vec3 &dir, double tmin, double tmax) const;
   std::vector<rs_visual> visuals_;
   std::vector<Item> items_;
-  std::vector<uint32_t> bounded_, endless_;
-  Bvh bvh_;
+  std::vector<Group> groups_;
+  Set still_, moving_;
+  std::vector<uint32_t> endless_;
 };
 
 std::array<double, 9> RotationOf(const double q[4]);

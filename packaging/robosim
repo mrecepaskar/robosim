@@ -22,7 +22,8 @@ For Gazebo topics from other PCs, set GZ_IP to the address of this PC, here and 
 The bundled PX4, from another terminal: px4/bin/px4-commander takeoff
 END
 }
-airframes() { for f in "$PX4_ETC"/init.d-posix/airframes/*_gz_*; do f="${f##*/}"; [[ $f == *.post ]] || echo "${f#*_gz_}"; done | sort; }
+airframes() { for f in "$HERE"/vehicles/*/px4.params; do f="${f%/px4.params}"; echo "${f##*/}"; done
+  for f in "$PX4_ETC"/init.d-posix/airframes/*_gz_*; do f="${f##*/}"; [[ $f == *.post ]] || echo "${f#*_gz_}"; done | sort; }
 fail() { echo "robosim: $*" >&2; exit 1; }
 
 PX4_BIN="$HERE/px4/bin/px4"; PX4_ETC="$HERE/px4/etc"; PX4_MODELS="$HERE/px4/models"; PX4_WORLDS="$HERE/px4/worlds"; PX4_PLUGINS="$HERE/px4/plugins"
@@ -62,8 +63,8 @@ WORLD="$(realpath "$w")"
 # Gazebo's discovery on the network card, even between programs of one PC.
 export GZ_IP="${GZ_IP:-127.0.0.1}"
 # Folders the user added stay in front.
-export GZ_SIM_RESOURCE_PATH="${GZ_SIM_RESOURCE_PATH:+$GZ_SIM_RESOURCE_PATH:}$HERE/assets/models:$PX4_MODELS:$HERE/worlds:$PX4_WORLDS"
-export GZ_SIM_SYSTEM_PLUGIN_PATH="${GZ_SIM_SYSTEM_PLUGIN_PATH:+$GZ_SIM_SYSTEM_PLUGIN_PATH:}$PX4_PLUGINS:$HERE/lib/gz-sim-8/plugins"
+export GZ_SIM_RESOURCE_PATH="${GZ_SIM_RESOURCE_PATH:+$GZ_SIM_RESOURCE_PATH:}$HERE/assets/models:$HERE/vehicles:$PX4_MODELS:$HERE/worlds:$PX4_WORLDS"
+export GZ_SIM_SYSTEM_PLUGIN_PATH="${GZ_SIM_SYSTEM_PLUGIN_PATH:+$GZ_SIM_SYSTEM_PLUGIN_PATH:}$HERE/lib/robosim:$PX4_PLUGINS:$HERE/lib/gz-sim-8/plugins"
 export GZ_SIM_PHYSICS_ENGINE_PATH="$HERE/lib/gz-physics-7/engine-plugins"
 # Otherwise an installed Gazebo, maybe another version, lends its plugins first.
 export GZ_SIM_INSTALL_PREFIX="$HERE" GZ_PHYSICS_INSTALL_PREFIX="$HERE"
@@ -90,7 +91,12 @@ until timeout 2 gz topic -e -t "/world/$NAME/stats" -n 1 2>/dev/null | grep -q s
   kill -0 $SIM_PID 2>/dev/null || { tail -5 "$STATE/simulator.log" >&2; fail "the simulator stopped"; }
   sleep 0.5
 done
-FRAME="$(cd "$PX4_ETC/init.d-posix/airframes" && ls | grep -E "^[0-9]+_gz_$VEHICLE\$")"
+if [ -f "$HERE/vehicles/$VEHICLE/px4.params" ]; then  # one of ours: a PX4 airframe with other values
+  PX4_MODELS="$HERE/vehicles"
+  while IFS='= ' read -r key value _; do
+    case "$key" in ''|\#*) ;; AIRFRAME) FRAME="$value" ;; *) p="PX4_PARAM_$key"; export "$p=${!p:-$value}" ;; esac
+  done <"$HERE/vehicles/$VEHICLE/px4.params"
+else FRAME="$(cd "$PX4_ETC/init.d-posix/airframes" && ls | grep -E "^[0-9]+_gz_$VEHICLE\$")"; fi
 cd "$STATE/px4"
 export PX4_GZ_STANDALONE=1 PX4_GZ_WORLD="$NAME" PX4_GZ_MODELS="$PX4_MODELS" PX4_GZ_WORLDS="$PX4_WORLDS" \
        PX4_SYS_AUTOSTART="${FRAME%%_*}" PX4_SIM_MODEL="gz_$VEHICLE" PX4_GZ_NO_FOLLOW=1

@@ -13,7 +13,14 @@ SIM="${1:-robosim}"; N="${2:-0}"; shift $(( $# < 2 ? $# : 2 ))
 OUT="$ROOT/logs/${SIM}_$N"; rm -rf "$OUT"; mkdir -p "$OUT/px4"
 export GZ_PARTITION="robosim_test_${SIM}_$N"
 WORLD="${WORLD:-$PX4_GZ_WORLDS/default.sdf}"; NAME="$(basename "$WORLD" .sdf)"; VEHICLE="${VEHICLE:-x500}"; MODEL="${VEHICLE}_$N"; BUILD="$PX4_DIR/build/px4_sitl_default"
-AIRFRAME_FILE="$(ls "$PX4_DIR"/ROMFS/px4fmu_common/init.d-posix/airframes/*_gz_"$VEHICLE")"; AIRFRAME="$(basename "$AIRFRAME_FILE")"
+MODELS="$PX4_GZ_MODELS"; FRAMES="$PX4_DIR/ROMFS/px4fmu_common/init.d-posix/airframes"
+if [ -f "$ROOT/vehicles/$VEHICLE/px4.params" ]; then  # one of ours: a PX4 airframe with other values
+  MODELS="$ROOT/vehicles"
+  while IFS='= ' read -r key value _; do
+    case "$key" in ''|\#*) ;; AIRFRAME) AIRFRAME_FILE="$(ls "$FRAMES/$value"_*)" ;; *) name="PX4_PARAM_$key"; export "$name=${!name:-$value}" ;; esac
+  done <"$ROOT/vehicles/$VEHICLE/px4.params"
+else AIRFRAME_FILE="$(ls "$FRAMES"/*_gz_"$VEHICLE")"; fi
+AIRFRAME="$(basename "$AIRFRAME_FILE")"
 PIDS=()
 cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done
             # Up to 10 s, so that Unreal can finish a video.
@@ -38,8 +45,8 @@ until timeout 2 gz topic -e -t /world/$NAME/stats -n 1 2>/dev/null | grep -q sim
 done
 
 # PX4 gives up a runway landing without a distance sensor unless told not to need one.
-LAND_PARAM=; grep -q 'type=.*\(lidar\|ray\)' "$PX4_GZ_MODELS/$VEHICLE/model.sdf" || LAND_PARAM=PX4_PARAM_FW_LND_USETER=0
-( cd "$OUT/px4" && exec env PX4_GZ_STANDALONE=1 PX4_GZ_WORLD="$NAME" PX4_SYS_AUTOSTART="${AIRFRAME%%_*}" \
+LAND_PARAM=; grep -q 'type=.*\(lidar\|ray\)' "$MODELS/$VEHICLE/model.sdf" || LAND_PARAM=PX4_PARAM_FW_LND_USETER=0
+( cd "$OUT/px4" && exec env PX4_GZ_STANDALONE=1 PX4_GZ_WORLD="$NAME" PX4_GZ_MODELS="$MODELS" PX4_SYS_AUTOSTART="${AIRFRAME%%_*}" \
     PX4_SIM_MODEL="gz_$VEHICLE" PX4_GZ_NO_FOLLOW=1 PX4_PARAM_NAV_DLL_ACT=0 PX4_PARAM_COM_RC_IN_MODE=4 \
     PX4_PARAM_MIS_TAKEOFF_ALT=5 ${LAND_PARAM:-} "$BUILD/bin/px4" -i "$N" -d "$BUILD/etc" ) >"$OUT/px4.log" 2>&1 &
 PIDS+=($!)

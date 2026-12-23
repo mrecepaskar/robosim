@@ -7,11 +7,11 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 ## İşler (sırayla)
 - [x] 1. Sabit kanat: PX4 rc_cessna uçuş testi (kalkış, tur, iniş) görüntüsüz ve Unreal'da
 - [x] 2. Kendi PX4'ünü bağlama: başlatıcıda `--px4-dir KLASÖR`; paketteki PX4 varsayılan kalır
-- [ ] 3. Dünya: havaalanı (sabit kanat için pist)
-- [ ] 4. Dünya: dağlık arazi
-- [ ] 5. Dünya: şehir
-- [ ] 6. Dünya: fabrika içi (iç mekân ışığı: pakette mesafe alanı sorunu burada görünür)
-- [ ] 7. Kendi uçak modelimiz: motor itkisi, kaldırma/sürükleme, kumanda yüzeyleri
+- [x] 3. Dünya: havaalanı (sabit kanat için pist)
+- [x] 4. Dünya: dağlık arazi
+- [x] 5. Dünya: şehir
+- [x] 6. Dünya: fabrika içi (iç mekân ışığı: pakette mesafe alanı sorunu burada görünür)
+- [x] 7. Kendi uçak modelimiz (robosim_trainer) ve uçuş eklentisi (src/flight, docs/aircraft.md): kaldırma, sürükleme, pervane, motor; PX4 ile kalkış-tur-iniş PASS
 - [ ] 8. Sensörler: hepsinin listesi, her birinin gerçek değere karşı testi, eksiklerin eklenmesi
 - [ ] 9. GPL temizliği: GDAL'ı Poppler/MySQL/rttopo olmadan derle
 - [ ] 10. Epic lisansını oku, dağıtım için ne gerektiğini yaz
@@ -20,3 +20,4 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 
 ## Notlar
 - 1: rc_cessna görüntüsüz PASS (4 kat hızda); Unreal uçuşu havaalanı dünyasıyla yapılacak. FW_LND_USETER=0 gerekiyor (mesafe sensörü yok).
+- 3-6: airfield, alpine_valley, city, factory_hall bitti; x500 dördünde de görüntüsüz PASS, rc_cessna airfield'de Unreal içinde PASS. Betikler: scripts/assets/{airfield,swiss,city,factory}.py. Paketin içinde henüz denenmedi (12).

@@ -20,6 +20,12 @@ target_link_options(robosim_core PRIVATE
 set_target_properties(robosim_core PROPERTIES
   CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 
+# Systems for models, loaded by the name in their SDF.
+find_package(gz-plugin2 REQUIRED COMPONENTS register)
+add_library(robosim-aircraft SHARED src/flight/aircraft.cpp)
+target_link_libraries(robosim-aircraft PRIVATE gz-sim8::core gz-plugin2::register)
+set_target_properties(robosim-aircraft PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins)
+
 add_executable(robosim-headless apps/headless.c)
 target_link_libraries(robosim-headless robosim_core m)
 
@@ -79,3 +85,6 @@ add_test(NAME ground COMMAND ground_test ${CMAKE_SOURCE_DIR}/tests/ground.sdf
   ${CMAKE_SOURCE_DIR}/config/server.config)
 set_tests_properties(ground PROPERTIES TIMEOUT 40 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
   ENVIRONMENT "GZ_PARTITION=robosim_ground_test;GZ_IP=127.0.0.1")
+
+add_executable(flight_test tests/flight_test.cpp)
+add_test(NAME flight COMMAND flight_test)

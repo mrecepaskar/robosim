@@ -21,9 +21,10 @@ find "$OUT/engine" \( -name '*.debug' -o -name '*.sym' -o -name 'libVkLayer_*' -
 mkdir -p "$OUT/engine/Robosim/Content/Certificates"
 cp "${UE_ROOT:-$HOME/UnrealEngine-5.9}/Engine/Content/Certificates/ThirdParty/cacert.pem" "$OUT/engine/Robosim/Content/Certificates/"
 
-cp -a "$ROOT/config" "$ROOT/worlds" "$OUT/"; cp -a "$ROOT/assets/models" "$OUT/assets/"
+cp -a "$ROOT/config" "$ROOT/worlds" "$ROOT/vehicles" "$OUT/"; cp -a "$ROOT/assets/models" "$OUT/assets/"
 cp "$ROOT/packaging/robosim" "$OUT/"; cp "$ROOT/packaging/gz" /usr/libexec/gz/transport13/gz-transport-{topic,service} "$OUT/bin/"
 cp "$ROOT/build/robosim-headless" "$OUT/bin/"; cp -L "$ROOT/build/librobosim_core.so" "$OUT/lib/"
+mkdir "$OUT/lib/robosim"; cp "$ROOT"/build/plugins/*.so "$OUT/lib/robosim/"
 basename "$(readlink -f $SYS/libgz-sim8.so.8)" | sed 's/.*\.so\.//' >"$OUT/bin/gz-sim-version"
 
 # All of Gazebo's systems, so that other people's models work. Left out: its own

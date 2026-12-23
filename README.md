@@ -73,6 +73,19 @@ checks rate, time stamps and depth over ROS 2. Subscribe to large images with re
 It is off while the camera follows a model or records. `scripts/editor_test.sh` works it with
 simulated mouse and keys and checks the result; it needs a graphics card but no screen.
 
+## Aeroplanes
+
+`robosim_trainer` in `vehicles/` is an aeroplane of our own, 2 m of span, for PX4. Its wings, tail and
+propeller are computed from their shape by the system in `src/flight`, which any Gazebo model can use:
+[docs/aircraft.md](docs/aircraft.md). A take-off, a circuit and a landing on the runway:
+
+```bash
+VEHICLE=robosim_trainer WORLD=$PWD/worlds/airfield.sdf scripts/px4_flight_test.sh robosim 0
+```
+
+A folder in `vehicles/` holds a model and `px4.params`: the PX4 airframe to start from and the parameters
+that differ. PX4 itself stays as it is.
+
 ## The package
 
 `scripts/package.sh` (needs patchelf) puts everything into `dist/robosim`, about 1.3 GB, which runs on

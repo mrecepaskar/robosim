@@ -72,6 +72,13 @@ int main(int argc, char **argv) {
 
   /* Cards at x = 30 and 36, two metres wide, with a hole for y > 0. */
   CHECK(rs_mesh_instances(argv[1], NULL, 0) == 0);
+  for (size_t k = 0; k < n; ++k)
+    if (v[k].shape == RS_SHAPE_MESH) {
+      rs_mesh_level level[4];
+      CHECK(rs_mesh_levels(v[k].mesh, level, 4) == 2 && level[0].distance == 40 && strstr(level[0].mesh, "ground/card.obj"));
+      CHECK(level[1].distance == 90 && !level[1].mesh[0]);
+    }
+  CHECK(rs_mesh_levels(argv[1], NULL, 0) == 0);
   CHECK(fabs(ray(w, 0, -0.5, 21, 1, 0, 0) - 30) < 1e-6);
   CHECK(isinf(ray(w, 0, 0.5, 21, 1, 0, 0)));
   CHECK(fabs(ray(w, 33, -0.5, 21, 1, 0, 0) - 3) < 1e-6);

@@ -48,7 +48,14 @@ int main(int argc, char **argv) {
   /* 0.5 s of free fall: z = 5 - g t^2 / 2 */
   struct timespec a, b;
   clock_gettime(CLOCK_MONOTONIC, &a);
-  CHECK(rs_step(w, 500) == 0);
+  for (int i = 0; i < 10; i++) {
+    CHECK(rs_step(w, 50) == 0);
+    /* A ray from above meets the top of the box where it is now. */
+    const rs_pose *now = find(w, "box", RS_MODEL);
+    const double from[3] = {1, 2, 10}, down[3] = {0, 0, -1};
+    rs_hit hit;
+    CHECK(now && rs_raycast(w, from, down, 100, &hit) && fabs(hit.point[2] - now->p[2] - 0.5) < 1e-6);
+  }
   CHECK(rs_sim_time_ns(w) == 500000000);
   const rs_pose *p = find(w, "box", RS_MODEL);
   CHECK(p && fabs(p->p[2] - (5 - 9.8 * 0.125)) < 0.03 && fabs(p->p[0] - 1) < 1e-6);
