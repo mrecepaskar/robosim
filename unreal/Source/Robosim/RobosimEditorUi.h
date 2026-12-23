@@ -1,0 +1,50 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Input/DragAndDrop.h"
+#include "RobosimEditor.h"
+#include "Widgets/SCompoundWidget.h"
+#include "Widgets/Views/SListView.h"
+
+class SEditableTextBox;
+
+/** The panels of the world editor around and over the picture. */
+class SRobosimEditor : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SRobosimEditor) {}
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& Args, TSharedRef<FRobosimEditor> InEditor);
+	virtual void Tick(const FGeometry& Geometry, const double Time, const float DeltaSeconds) override;
+	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
+	virtual FReply OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event) override;
+	virtual bool SupportsKeyboardFocus() const override { return true; }
+
+private:
+	using FAsset = TSharedPtr<FRobosimEditor::FAsset>;
+	using FName_ = TSharedPtr<FString>;
+	TSharedRef<SWidget> Toolbar();
+	TSharedRef<SWidget> LibraryPanel();
+	TSharedRef<SWidget> ScenePanel();
+	TSharedRef<SWidget> Details();
+	TSharedRef<SWidget> DialogBox();
+	TSharedRef<SWidget> StatusLine();
+	TSharedRef<SWidget> Number(const FText& Label, int32 Index, const FLinearColor& Color);
+	void Filter(const FText& Text);
+	void DialogOpened();
+
+	TWeakPtr<FRobosimEditor> Editor;
+	TArray<FAsset> Shown;
+	TArray<FName_> Models, Files;
+	TArray<FString> LastNames;
+	FString LastSelected;
+	FRobosimEditor::EDialog LastDialog = FRobosimEditor::EDialog::None;
+	double Values[6] = {}; // x y z in metres, roll pitch yaw in degrees
+	bool bHasValues = false;
+	int32 Typed = -1; // the number that is being edited
+	double FrameMs = 0;
+	TSharedPtr<SListView<FAsset>> AssetList;
+	TSharedPtr<SListView<FName_>> ModelList, FileList;
+	TSharedPtr<SEditableTextBox> PathBox;
+};

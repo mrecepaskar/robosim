@@ -1,0 +1,243 @@
+#include "RobosimScript.h"
+
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "Engine/World.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "RobosimEditor.h"
+#include "RobosimEditorUi.h"
+#include "UnrealClient.h"
+#include "Widgets/Text/STextBlock.h"
+
+FRobosimScript::FRobosimScript(FRobosimEditor& InEditor, const FString& File) : Editor(InEditor)
+{
+	if (!FFileHelper::LoadFileToStringArray(Lines, *File)) Fail(TEXT("cannot read ") + File);
+}
+
+void FRobosimScript::Fail(const FString& Why)
+{
+	++Failures;
+	UE_LOG(LogRobosim, Error, TEXT("Script: line %d: %s"), Next + 1, *Why);
+}
+
+void FRobosimScript::Tick(float DeltaSeconds)
+{
+	if (bOver) return;
+	const FRobosimRunner* Runner = Editor.World() ? Editor.World()->GetRunner() : nullptr;
+	if (!Runner || (!Runner->World() && !Runner->HasFailed()) || Editor.World()->ModelNames().IsEmpty()) return; // still opening
+	if (Steps.Num())
+	{
+		TFunction<void()> Step = MoveTemp(Steps[0]);
+		Steps.RemoveAt(0);
+		Step();
+		return;
+	}
+	if ((Wait -= DeltaSeconds) > 0) return;
+	if (Next >= Lines.Num())
+	{
+		bOver = true;
+		UE_LOG(LogRobosim, Display, TEXT("Script: %s, %d checks, %d failures"), Failures ? TEXT("FAIL") : TEXT("PASS"), Checks, Failures);
+		FPlatformMisc::RequestExit(false);
+		return;
+	}
+	const FString Line = Lines[Next].TrimStartAndEnd();
+	if (Line.IsEmpty() || Line.StartsWith(TEXT("#")) || Run(Line))
+	{
+		if (!Line.IsEmpty() && !Line.StartsWith(TEXT("#"))) UE_LOG(LogRobosim, Display, TEXT("Script: %s"), *Line);
+		++Next;
+		Patience = 0;
+	}
+	else if ((Patience += DeltaSeconds) > 5)
+	{
+		FTransform At;
+		TArray<FString> Words;
+		Line.ParseIntoArrayWS(Words);
+		if (Words.Num() > 2 && Editor.Pose(Words[2], At)) Fail(Line + TEXT(", but it is at ") + FString::Printf(TEXT("%.3f %.3f %.3f, yaw %.2f"),
+			At.GetLocation().X / 100, -At.GetLocation().Y / 100, At.GetLocation().Z / 100, -At.Rotator().Yaw));
+		else Fail(Line + TEXT(", selected: ") + Editor.Selected);
+		++Next;
+		Patience = 0;
+	}
+}
+
+bool FRobosimScript::ToScreen(const FVector& Point, FVector2D& Out) const
+{
+	FVector2D At;
+	if (!Editor.Project(Point, At)) return false;
+	const FGeometry& G = Editor.Widget->GetTickSpaceGeometry();
+	Out = FVector2D(G.LocalToAbsolute(At * FVector2D(G.GetLocalSize())));
+	return At.X > 0 && At.X < 1 && At.Y > 0 && At.Y < 1;
+}
+
+TSharedPtr<SWidget> FRobosimScript::Find(const FString& What) const
+{
+	TFunction<TSharedPtr<SWidget>(const TSharedRef<SWidget>&)> Search = [&](const TSharedRef<SWidget>& W) -> TSharedPtr<SWidget>
+	{
+		if (!W->GetVisibility().IsVisible()) return nullptr;
+		if (What[0] == '@' ? W->GetTag() == FName(*What.Mid(1))
+			: W->GetTypeAsString() == TEXT("STextBlock") && StaticCastSharedRef<STextBlock>(W)->GetText().ToString().Equals(What)) return W;
+		// Last drawn first: a dialog lies over the rest.
+		FChildren* Children = W->GetChildren();
+		for (int32 I = Children->Num() - 1; I >= 0; --I)
+			if (const TSharedPtr<SWidget> Found = Search(Children->GetChildAt(I))) return Found;
+		return nullptr;
+	};
+	return Search(Editor.Widget.ToSharedRef());
+}
+
+void FRobosimScript::MouseTo(const FVector2D& Screen)
+{
+	const FVector2D Last = Mouse;
+	Mouse = Screen;
+	FSlateApplication::Get().SetCursorPos(Screen); // Slate repeats this position by itself between events
+	FSlateApplication::Get().ProcessMouseMoveEvent(FPointerEvent(0u, 0u, Screen, Last, Down, EKeys::Invalid, 0.f, FModifierKeysState()));
+}
+
+void FRobosimScript::Button(const FKey& Key, bool bDown)
+{
+	if (bDown) Down.Add(Key);
+	else Down.Remove(Key);
+	const FPointerEvent Event(0u, 0u, Mouse, Mouse, Down, Key, 0.f, FModifierKeysState());
+	if (bDown) FSlateApplication::Get().ProcessMouseButtonDownEvent(nullptr, Event);
+	else FSlateApplication::Get().ProcessMouseButtonUpEvent(Event);
+}
+
+void FRobosimScript::ClickAt(const FVector2D& Screen)
+{
+	Queue([=, this] { MouseTo(Screen); });
+	Queue([this] { Button(EKeys::LeftMouseButton, true); });
+	Queue([this] { Button(EKeys::LeftMouseButton, false); });
+	Queue([] {});
+}
+
+void FRobosimScript::DragPath(const FVector2D& From, const FVector2D& To, const FKey& Key)
+{
+	Queue([=, this] { MouseTo(From); });
+	Queue([this, Key] { Button(Key, true); });
+	for (int32 I = 1; I <= 40; ++I) Queue([=, this] { MouseTo(FMath::Lerp(From, To, I / 40.0)); });
+	Queue([this, Key] { Button(Key, false); });
+	Queue([] {});
+}
+
+bool FRobosimScript::Run(const FString& Line)
+{
+	TArray<FString> W;
+	Line.ParseIntoArrayWS(W);
+	const FString Rest = Line.Mid(W[0].Len()).TrimStart();
+	auto N = [&](int32 I) { return W.IsValidIndex(I) ? FCString::Atod(*W[I]) : 0; };
+	auto Ground = [&](int32 I) { return FVector(N(I) * 100, -N(I + 1) * 100, 0); };
+	FSlateApplication& Slate = FSlateApplication::Get();
+	FVector2D At;
+
+	if (W[0] == TEXT("wait")) Wait = N(1);
+	else if (W[0] == TEXT("click"))
+	{
+		const TSharedPtr<SWidget> Target = Find(Rest);
+		if (!Target) return false;
+		const FGeometry& G = Target->GetTickSpaceGeometry();
+		ClickAt(FVector2D(G.LocalToAbsolute(FVector2D(G.GetLocalSize()) / 2)));
+	}
+	else if (W[0] == TEXT("model"))
+	{
+		FTransform Pose;
+		if (!Editor.Pose(Rest, Pose) || !ToScreen(Pose.TransformPosition(Editor.World()->ModelBox(Rest).GetCenter()), At)) return false;
+		ClickAt(At);
+	}
+	else if (W[0] == TEXT("ground"))
+	{
+		if (!ToScreen(Ground(1), At)) return false;
+		ClickAt(At);
+	}
+	else if (W[0] == TEXT("drag"))
+	{
+		using EHandle = FRobosimEditor::EHandle;
+		const EHandle Handle = W[1] == TEXT("X") ? EHandle::X : W[1] == TEXT("Y") ? EHandle::Y : W[1] == TEXT("Z") ? EHandle::Z : EHandle::Ground;
+		const TArray<FVector> Points = Editor.HandleLine(Handle);
+		if (Points.IsEmpty()) return false;
+		const FVector Grip = Points.Num() == 2 ? FMath::Lerp(Points[0], Points[1], 0.8) : Points.Num() == 5 ? (Points[0] + Points[2]) / 2 : Points[5];
+		if (!ToScreen(Grip, At)) return false;
+		DragPath(At, At + FVector2D(N(2), N(3)), EKeys::LeftMouseButton);
+	}
+	else if (W[0] == TEXT("drop"))
+	{
+		const TSharedPtr<SWidget> Item = Find(W[1]);
+		if (!Item || !ToScreen(Ground(2), At)) return false;
+		const FGeometry& G = Item->GetTickSpaceGeometry();
+		DragPath(FVector2D(G.LocalToAbsolute(FVector2D(G.GetLocalSize()) / 2)), At, EKeys::LeftMouseButton);
+	}
+	else if (W[0] == TEXT("rightdrag"))
+	{
+		const FGeometry& G = Editor.Widget->GetTickSpaceGeometry();
+		At = FVector2D(G.LocalToAbsolute(FVector2D(G.GetLocalSize()) / 2));
+		DragPath(At, At + FVector2D(N(1), N(2)), EKeys::RightMouseButton);
+	}
+	else if (W[0] == TEXT("wheel"))
+	{
+		const FGeometry& G = Editor.Widget->GetTickSpaceGeometry();
+		MouseTo(FVector2D(G.LocalToAbsolute(FVector2D(G.GetLocalSize()) / 2)));
+		Slate.ProcessMouseWheelOrGestureEvent(FPointerEvent(0u, 0u, Mouse, Mouse, Down, EKeys::Invalid, float(N(1)), FModifierKeysState()), nullptr);
+	}
+	else if (W[0] == TEXT("key"))
+	{
+		FString Name = Rest;
+		const bool bCtrl = Name.RemoveFromStart(TEXT("ctrl+")), bShift = Name.RemoveFromStart(TEXT("shift+"));
+		const FModifierKeysState Mods(bShift, false, bCtrl, false, false, false, false, false, false);
+		const FKeyEvent Event(FKey(*Name), Mods, 0u, false, 0, 0);
+		if (!Event.GetKey().IsValid()) { Fail(TEXT("no key ") + Name); return true; }
+		Queue([Event] { FSlateApplication::Get().ProcessKeyDownEvent(Event); });
+		Queue([Event] { FSlateApplication::Get().ProcessKeyUpEvent(Event); });
+	}
+	else if (W[0] == TEXT("type"))
+	{
+		// Replaces what the focused field holds.
+		const FModifierKeysState Ctrl(false, false, true, false, false, false, false, false, false);
+		Queue([Ctrl] { FSlateApplication::Get().ProcessKeyDownEvent(FKeyEvent(EKeys::A, Ctrl, 0u, false, 'A', 'A')); });
+		for (const TCHAR C : Rest) Queue([C] { FSlateApplication::Get().ProcessKeyCharEvent(FCharacterEvent(C, FModifierKeysState(), 0, false)); });
+	}
+	else if (W[0] == TEXT("shot"))
+	{
+		FScreenshotRequest::RequestScreenshot(Rest, true, false);
+		Wait = 1;
+	}
+	else if (W[0] == TEXT("look"))
+	{
+		APlayerController* Player = Editor.World()->GetWorld()->GetFirstPlayerController();
+		const FVector From(N(1) * 100, -N(2) * 100, N(3) * 100), To(N(4) * 100, -N(5) * 100, N(6) * 100);
+		Player->GetPawn()->SetActorLocation(From);
+		Player->SetControlRotation((To - From).Rotation());
+		Wait = 0.3;
+	}
+	else if (W[0] == TEXT("expect"))
+	{
+		if (!Expect(W)) return false;
+		++Checks;
+	}
+	else Fail(TEXT("unknown command ") + W[0]);
+	return true;
+}
+
+bool FRobosimScript::Expect(const TArray<FString>& W)
+{
+	const FString What = W.IsValidIndex(1) ? W[1] : FString(), Name = W.IsValidIndex(2) ? W[2] : FString();
+	auto N = [&](int32 I) { return W.IsValidIndex(I) ? FCString::Atod(*W[I]) : 0; };
+	const ARobosimWorld& World = *Editor.World();
+	FTransform At;
+	const bool bThere = Editor.Pose(Name, At);
+	const rs_pose P = RobosimFrames::Pose(At);
+	if (What == TEXT("pose") || What == TEXT("yaw"))
+	{
+		const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(2 * (P.q[0] * P.q[3] + P.q[1] * P.q[2]), 1 - 2 * (P.q[2] * P.q[2] + P.q[3] * P.q[3])));
+		return bThere && (What == TEXT("yaw") ? FMath::Abs(FRotator::NormalizeAxis(Yaw - N(3))) <= N(4)
+			: FMath::Abs(P.p[0] - N(3)) <= N(6) && FMath::Abs(P.p[1] - N(4)) <= N(6) && FMath::Abs(P.p[2] - N(5)) <= N(6));
+	}
+	if (What == TEXT("selected")) return Editor.Selected == Name;
+	if (What == TEXT("model")) return bThere;
+	if (What == TEXT("gone")) return !World.ModelNames().Contains(Name);
+	if (What == TEXT("paused")) return World.IsPaused();
+	if (What == TEXT("running")) return !World.IsPaused();
+	if (What == TEXT("file")) return FPaths::FileExists(Name);
+	if (What == TEXT("world")) return FPaths::GetBaseFilename(World.GetWorldFile()) == Name;
+	return false;
+}

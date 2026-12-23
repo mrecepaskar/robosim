@@ -6,6 +6,7 @@ Son güncelleme: 2026-12-23
 - 1. aşama (çekirdek, ekransız PX4 uçuşu) çalışıyor. Son test: robosim 3/3, standart Gazebo 3/3 uçuş geçti.
 - 2. aşama sürüyor: çekirdek Unreal 5.9.0 içinde çalışıyor (`-nullrhi`, gerçek zaman x1.00), x500 yükleniyor, PX4 uçuş testi görüntüsüz kipte geçti (durma 4,86 m). Görüntülü uçuş RX 7800 XT'de geçti: 1920x1080, 117-127 fps, GPU 5-7 ms, gerçek zaman x1.00, durma 4,87 m.
 - İlk gerçekçi sahne hazır: `worlds/industrial_yard.sdf` (68 model). PX4 x500 içinde offboard 102 m tur attı: görüntüsüz ve Unreal'da geçti, yoldan en çok 1,3 m sapma, başlangıca 0,3 m kala iniş; 1080p video kaydıyla birlikte 79-143 fps.
+- 4. aşamanın ilk sürümü hazır: Unreal içinde editör (kütüphaneden sürükleyip bırakma, seçme, taşıma/döndürme tutamaçları, sayı girme, kopyala, sil, geri al, SDF aç/kaydet, oynat/duraklat). Taklit fare ve klavyeyle 27/27 kontrol geçti (`scripts/editor_test.sh`); gerçek ekran ve fareyle henüz kimse kullanmadı.
 - Motor: ~/UnrealEngine-5.9 (56 GB, konteyner imajından alındı).
 - Ad: robosim (şimdilik). Depo: mrecepaskar/robosim (private).
 
@@ -23,7 +24,11 @@ Son güncelleme: 2026-12-23
 - [x] Renkli ve derinlik kamerası (Unreal çiziyor, çekirdek yayınlıyor); gürültü ve mercek bozulması henüz yok
 - [x] LiDAR: çekirdekte ışın izleme, ROS 2'ye LaserScan ve PointCloud2; Unreal içindeki uçuşta da okundu
 - [ ] 1,3 m'lik tur sapmasının nedeni araştırılmadı (izleme gecikmesi mi, kestirim mi)
-- [ ] Editör arayüzü
+- [x] Editör arayüzü, ilk sürüm
+- [ ] Editörde eksik: çoklu seçim, ölçek, malzeme ve ışık düzenleme, eklenti ayarı, küçük resimli kütüphane, sensör görüntüsü penceresi
+- [ ] Editör testi `-nullrhi` ile çalışmıyor (Slate tıklamaları almıyor), ekran kartı istiyor
+- [ ] Dosyadan göreli yolla mesh kullanan modelde kopyalama ve silmeyi geri alma denenmedi (`model://` yolları çalışıyor)
+- [ ] 5. aşama: tak-çalıştır paket
 
 ## Kullanıcı kararı bekleyenler
 - Yok
@@ -40,6 +45,7 @@ Son güncelleme: 2026-12-23
 - Referans kaynak: ~/projects/robosim-reference/gz-sim (gz-sim8_8.16.0)
 
 ## Son değişiklikler (en yeni üstte)
+- 2026-12-23: Editör; çekirdekte ışınla seçme ve model metni (`rs_raycast`, `rs_model_sdf`, arayüz sürümü 7).
 - 2026-12-23: Endüstriyel saha, PBR dokular (normal, pürüzlülük, metal), mipmap, güneş yönü SDF'den, takip kamerası, tur uçuşu.
 - 2026-12-23: LiDAR.
 - 2026-12-23: Kameralar ROS 2'ye, video kaydı; `x500_depth` Unreal içinde uçtu.

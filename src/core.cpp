@@ -1,13 +1,22 @@
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <exception>
+#include <mutex>
 #include <stdexcept>
 
 #include "backend.hpp"
+#include "rays.hpp"
 #include "thread.hpp"
 
 struct rs_world {
   std::unique_ptr<robosim::Backend> backend;
+  // For rs_raycast; rebuilt when the scene changes.
+  mutable std::mutex rays_mutex;
+  mutable std::shared_ptr<const robosim::Scene> rays_scene;
+  mutable std::unique_ptr<robosim::RayScene> rays;
+
+  explicit rs_world(std::unique_ptr<robosim::Backend> b) : backend(std::move(b)) {}
 };
 
 namespace {
@@ -101,6 +110,15 @@ int rs_set_pose(rs_world *w, rs_id model, const rs_pose *pose, char *err, size_t
     w->backend->SetPose(model, *pose);
   }) ? 0 : -1;
 }
+size_t rs_model_sdf(rs_world *w, rs_id model, char *out, size_t capacity, char *err, size_t size) {
+  size_t length = 0;
+  Try(err, size, [&] {
+    const std::string text = w->backend->ModelSdf(model);
+    if (out && capacity) std::snprintf(out, capacity, "%s", text.c_str());
+    length = text.size();
+  });
+  return length;
+}
 int rs_save(rs_world *w, const char *path, char *err, size_t size) {
   return Try(err, size, [&] {
     if (!path) throw std::runtime_error("path is required");
@@ -138,6 +156,38 @@ int rs_publish_image(rs_world *w, rs_id camera, int32_t format, int64_t time, co
     if (!pixels) throw std::runtime_error("pixels are required");
     w->backend->PublishImage(camera, static_cast<rs_image_format>(format), time, pixels, bytes);
   }) ? 0 : -1;
+}
+int rs_raycast(const rs_world *w, const double origin[3], const double direction[3], double max_distance,
+               rs_hit *hit) {
+  bool found = false;
+  Try(nullptr, 0, [&] {
+    const double length = std::hypot(direction[0], direction[1], direction[2]);
+    if (!(length > 0)) return;
+    const robosim::Vec3 o{origin[0], origin[1], origin[2]},
+        d{direction[0] / length, direction[1] / length, direction[2] / length};
+    const auto now = w->backend->Latest();
+    std::lock_guard lock(w->rays_mutex);
+    if (w->rays_scene != now->scene) {
+      w->rays = std::make_unique<robosim::RayScene>(now->scene->visuals);
+      w->rays_scene = now->scene;
+    }
+    w->rays->Move(now->poses);
+    rs_hit h{};
+    h.distance = w->rays->Cast(o, d, 0, max_distance, &h.visual);
+    if (!std::isfinite(h.distance)) return;
+    for (int k = 0; k < 3; ++k) h.point[k] = o[k] + h.distance * d[k];
+    // Up to the model that stands directly in the world.
+    for (rs_id id = h.visual; id;) {
+      const auto &all = now->scene->entities;
+      const auto at = std::find_if(all.begin(), all.end(), [&](const rs_entity &e) { return e.id == id; });
+      if (at == all.end()) break;
+      if (at->kind == RS_MODEL) h.model = id;
+      id = at->parent;
+    }
+    if (hit) *hit = h;
+    found = true;
+  });
+  return found;
 }
 void rs_get_environment(const rs_world *w, rs_environment *out) {
   *out = w->backend->Latest()->environment;

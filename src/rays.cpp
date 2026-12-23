@@ -160,7 +160,7 @@ std::shared_ptr<const TriangleMesh> ReadMesh(const rs_visual &v) {
   char err[256] = "";
   const rs_mesh *source = rs_mesh_load(v.mesh, v.submesh, v.center_submesh, err, sizeof err);
   if (!source) {
-    std::fprintf(stderr, "[robosim] a LiDAR cannot see %s: %s\n", v.mesh, err);
+    std::fprintf(stderr, "[robosim] rays pass through %s: %s\n", v.mesh, err);
     return nullptr;
   }
   auto mesh = std::make_shared<TriangleMesh>();
@@ -249,11 +249,15 @@ void RayScene::Move(const std::vector<rs_entity_pose> &poses) {
   bvh_.Build(boxes);
 }
 
-double RayScene::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax) const {
-  double best = bvh_.Cast(o, d, tmin, tmax, [&](uint32_t i, double t) {
-    return std::min(t, CastItem(items_[bounded_[i]], o, d, tmin, t));
-  });
-  for (uint32_t i : endless_) best = std::min(best, CastItem(items_[i], o, d, tmin, best));
+double RayScene::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, rs_id *hit) const {
+  const auto nearer = [&](const Item &item, double limit) {
+    const double t = CastItem(item, o, d, tmin, limit);
+    if (t >= limit) return limit;
+    if (hit) *hit = item.visual.id;
+    return t;
+  };
+  double best = bvh_.Cast(o, d, tmin, tmax, [&](uint32_t i, double t) { return nearer(items_[bounded_[i]], t); });
+  for (uint32_t i : endless_) best = nearer(items_[i], best);
   return best < tmax ? best : kInf;
 }
 

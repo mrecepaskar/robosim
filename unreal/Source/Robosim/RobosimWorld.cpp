@@ -1,5 +1,6 @@
 #include "RobosimWorld.h"
 
+#include "Async/Async.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -59,10 +60,10 @@ void ARobosimWorld::BeginPlay()
 
 	const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT(".."));
 	FString Core = Root / TEXT("build/librobosim_core.so");
-	FString Config = Root / TEXT("config/server.config");
-	FString WorldFile = Root / TEXT("tests/drop.sdf");
+	ConfigFile = Root / TEXT("config/server.config");
+	WorldFile = Root / TEXT("tests/drop.sdf");
 	FParse::Value(FCommandLine::Get(), TEXT("RobosimCore="), Core);
-	FParse::Value(FCommandLine::Get(), TEXT("RobosimConfig="), Config);
+	FParse::Value(FCommandLine::Get(), TEXT("RobosimConfig="), ConfigFile);
 	FParse::Value(FCommandLine::Get(), TEXT("RobosimWorld="), WorldFile);
 
 	FString Error;
@@ -71,13 +72,95 @@ void ARobosimWorld::BeginPlay()
 		UE_LOG(LogRobosim, Error, TEXT("Cannot load %s: %s"), *Core, *Error);
 		return;
 	}
-	Runner = MakeUnique<FRobosimRunner>(Api, WorldFile, Config);
+	StartWorld();
+}
+
+void ARobosimWorld::StartWorld()
+{
+	Runner = MakeUnique<FRobosimRunner>(Api, WorldFile, ConfigFile);
+}
+
+void ARobosimWorld::Clear()
+{
+	for (URobosimCapture* Capture : Captures) Capture->Finish(); // they still call the core
+	if (Warming.IsValid()) Warming.Wait();
+	Runner.Reset();
+	Finished.Empty();
+}
+
+void ARobosimWorld::OpenWorld(const FString& File)
+{
+	if (!Runner) return; // the core itself is missing
+	Clear();
+	for (URobosimCapture* Capture : Captures) Capture->DestroyComponent();
+	for (const auto& [Id, Part] : Parts)
+		if (Part) Part->DestroyComponent();
+	Captures.Reset();
+	Cameras.Reset();
+	Parts.Reset();
+	PoseOf.Reset();
+	Models.Reset();
+	Names.Reset();
+	ModelOf.Reset();
+	Grounds.Reset();
+	SceneVersion = 0;
+	SimTime = 0;
+	WorldFile = File;
+	StartWorld();
+}
+
+void ARobosimWorld::Do(FEdit Edit, TFunction<void(const FString&)> Done)
+{
+	if (!Runner) return;
+	Runner->Do([this, Edit = MoveTemp(Edit), Done = MoveTemp(Done)](rs_world* W) mutable
+	{
+		FString Error = Edit(Api, W);
+		Finished.Enqueue([Error = MoveTemp(Error), Done = MoveTemp(Done)]
+		{
+			if (!Error.IsEmpty()) UE_LOG(LogRobosim, Warning, TEXT("Edit refused: %s"), *Error);
+			if (Done) Done(Error);
+		});
+	});
+}
+
+bool ARobosimWorld::IsPaused() const
+{
+	rs_world* W = Runner ? Runner->World() : nullptr;
+	return W && Api.rs_paused(W);
+}
+
+bool ARobosimWorld::Raycast(const FVector& Origin, const FVector& Direction, FHit& Out) const
+{
+	rs_world* W = Runner ? Runner->World() : nullptr;
+	if (!W) return false;
+	const double From[3] = {Origin.X / 100, -Origin.Y / 100, Origin.Z / 100};
+	const double Along[3] = {Direction.X, -Direction.Y, Direction.Z};
+	rs_hit Hit;
+	if (!Api.rs_raycast(W, From, Along, 5000, &Hit)) return false;
+	const FString* Name = Models.FindKey(Hit.model);
+	Out = {Name ? *Name : FString(), RobosimFrames::Position(Hit.point), Grounds.Contains(Hit.visual)};
+	return true;
+}
+
+FBox ARobosimWorld::ModelBox(const FString& Name) const
+{
+	FBox Box(ForceInit);
+	const rs_id* Id = Models.Find(Name);
+	const FTransform* Pose = Id ? PoseOf.Find(*Id) : nullptr;
+	if (!Pose) return Box;
+	for (const auto& [Visual, Model] : ModelOf)
+	{
+		if (Model != *Id || Grounds.Contains(Visual)) continue;
+		const TObjectPtr<USceneComponent>* Part = Parts.Find(Visual);
+		if (const UStaticMeshComponent* Mesh = Part ? Cast<UStaticMeshComponent>(Part->Get()) : nullptr)
+			Box += Mesh->GetStaticMesh()->GetBoundingBox().TransformBy(Mesh->GetComponentTransform().ToMatrixWithScale() * Pose->ToMatrixNoScale().Inverse());
+	}
+	return Box;
 }
 
 void ARobosimWorld::EndPlay(const EEndPlayReason::Type Reason)
 {
-	for (URobosimCapture* Capture : Captures) Capture->Finish(); // they still call the core
-	Runner.Reset();
+	Clear();
 	Super::EndPlay(Reason);
 }
 
@@ -100,6 +183,8 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	}
 	rs_world* W = Runner ? Runner->World() : nullptr;
 	if (!W) return;
+	TFunction<void()> Done;
+	while (Finished.Dequeue(Done)) Done();
 
 	if (Api.rs_scene_version(W) != SceneVersion) Rebuild();
 
@@ -193,14 +278,36 @@ void ARobosimWorld::Rebuild()
 	SceneVersion = Api.rs_scene_version(W);
 
 	Models.Reset();
-	for (const rs_entity& E : Fetch<rs_entity>([&](rs_entity* Out, size_t N) { return Api.rs_entities(W, Out, N); }))
+	Names.Reset();
+	ModelOf.Reset();
+	Grounds.Reset();
+	const TArray<rs_entity> Entities = Fetch<rs_entity>([&](rs_entity* Out, size_t N) { return Api.rs_entities(W, Out, N); });
+	TMap<rs_id, rs_id> ParentOf;
+	for (const rs_entity& E : Entities)
+	{
+		ParentOf.Add(E.id, E.parent);
 		if (E.kind == RS_MODEL && E.parent == 0) Models.Add(Text(E.name), E.id);
+	}
+	Models.GetKeys(Names);
+	Names.Sort();
+	for (const rs_entity& E : Entities)
+	{
+		if (E.kind != RS_VISUAL) continue;
+		rs_id Top = E.id;
+		while (const rs_id* Parent = ParentOf.Find(Top))
+		{
+			if (*Parent == 0) break;
+			Top = *Parent;
+		}
+		ModelOf.Add(E.id, Top);
+	}
 
 	// Ids are never reused, so what is already drawn can stay.
 	TSet<uint64> Alive;
 	for (const rs_visual& V : Fetch<rs_visual>([&](rs_visual* Out, size_t N) { return Api.rs_visuals(W, Out, N); }))
 	{
 		Alive.Add(V.id);
+		if (V.shape == RS_SHAPE_PLANE) Grounds.Add(V.id);
 		if (!Parts.Contains(V.id))
 			if (UStaticMeshComponent* Part = BuildVisual(V)) Parts.Add(V.id, Part);
 	}
@@ -215,6 +322,13 @@ void ARobosimWorld::Rebuild()
 		if (It.Value()) It.Value()->DestroyComponent();
 		It.RemoveCurrent();
 	}
+	// The first ray after a change reads meshes; not on this thread.
+	if (Warming.IsValid()) Warming.Wait();
+	Warming = Async(EAsyncExecution::ThreadPool, [this, W]
+	{
+		const double From[3] = {0, 0, 0}, Up[3] = {0, 0, 1};
+		Api.rs_raycast(W, From, Up, 1, nullptr);
+	});
 	UE_LOG(LogRobosim, Display, TEXT("Scene %llu: %d models, %d parts, %d meshes, %d cameras"),
 		SceneVersion, Models.Num(), Parts.Num(), Meshes.Num(), Cameras.Num());
 }

@@ -39,6 +39,7 @@ class Backend {
                       const rs_pose &pose) = 0;
   virtual void Remove(rs_id model) = 0;
   virtual void SetPose(rs_id model, const rs_pose &pose) = 0;
+  virtual std::string ModelSdf(rs_id model) = 0;
   virtual void Save(const std::string &path) = 0;
   // These two may be called from any thread.
   virtual bool CameraWanted(rs_id camera) const = 0;

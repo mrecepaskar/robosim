@@ -596,6 +596,19 @@ class GzBackend : public Backend {
     });
   }
 
+  std::string ModelSdf(rs_id model) override {
+    std::string text;
+    Apply([&](EntityComponentManager &ecm, SdfEntityCreator &) {
+      RequireTopLevelModel(ecm, model);
+      const auto *source = ecm.Component<components::ModelSdf>(model);
+      if (!source) throw std::runtime_error("the model has no SDF description");
+      sdf::Model copy = source->Data();
+      copy.SetName(ecm.ComponentData<components::Name>(model).value_or(copy.Name()));
+      text = "<sdf version='" SDF_PROTOCOL_VERSION "'>" + copy.ToElement()->ToString("") + "</sdf>";
+    });
+    return text;
+  }
+
   void Save(const std::string &path) override {
     gz::msgs::SdfGeneratorConfig request;
     request.mutable_global_entity_gen_config()->mutable_expand_include_tags()->set_data(true);

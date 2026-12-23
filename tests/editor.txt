@@ -1,0 +1,96 @@
+# Played by scripts/editor_test.sh in tests/drop.sdf; the commands are in RobosimScript.h.
+look -7 -7 5  0 0 0.5
+click Pause
+expect paused
+
+# From the library into the scene, by mouse
+click @Search
+type box
+drop Box 2 -1
+expect selected box_1
+expect pose box_1 2 -1 0 0.1
+ground -3 -3
+expect selected
+model box_1
+expect selected box_1
+
+shot OUT/1_added.png
+
+# Handles
+drag Z 0 -80
+key ctrl+Z
+expect pose box_1 2 -1 0 0.1
+key ctrl+Y
+key ctrl+Z
+drag X 60 0
+expect pose box_1 2.9 -1 0 0.6
+key E
+drag Z 60 0
+shot OUT/2_turned.png
+key W
+
+# Exact numbers
+click @Value0
+type 3.5
+key Enter
+expect pose box_1 3.5 -1 0 5
+click @Value1
+type -2
+key Enter
+click @Value2
+type 0
+key Enter
+click @Value5
+type 30
+key Enter
+expect pose box_1 3.5 -2 0 0.001
+expect yaw box_1 30 0.01
+
+# Copy, remove, and back
+click Copy
+expect selected box_1_1
+key Delete
+expect gone box_1_1
+key ctrl+Z
+expect model box_1_1
+click box_1
+expect selected box_1
+click Delete
+expect gone box_1
+click Undo
+expect pose box_1 3.5 -2 0 0.001
+expect yaw box_1 30 0.01
+click Redo
+expect gone box_1
+click Undo
+expect model box_1
+
+# Time
+key SpaceBar
+expect running
+key SpaceBar
+expect paused
+
+# Camera
+rightdrag 100 30
+wheel 2
+key F
+
+# Save, spoil, open again
+click Save
+shot OUT/3_save.png
+click @Path
+type SAVED_WORLD
+click Save file
+expect file SAVED_WORLD
+key Delete
+expect gone box_1
+click Open
+wait 0.5
+shot OUT/4_open.png
+type SAVED_WORLD
+click Open file
+expect world editor_saved
+expect pose box_1 3.5 -2 0 0.01
+expect yaw box_1 30 0.1
+expect model box_1_1

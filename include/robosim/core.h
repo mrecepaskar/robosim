@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 6
+#define RS_ABI_VERSION 7
 
 #ifdef __cplusplus
 extern "C" {
@@ -130,6 +130,12 @@ typedef struct {
 } rs_entity_pose;
 
 typedef struct {
+  rs_id visual, model; /* what was hit, and its top-level model */
+  double distance;     /* metres from the origin of the ray */
+  double point[3];     /* world frame */
+} rs_hit;
+
+typedef struct {
   uint32_t abi_version;      /* set to RS_ABI_VERSION */
   const char *world_file;    /* SDF world, required */
   const char *server_config; /* system plugin list, NULL for the default */
@@ -171,6 +177,11 @@ RS_API rs_id rs_spawn(rs_world *world, const char *source, const char *name,
 RS_API int rs_remove(rs_world *world, rs_id model, char *err, size_t err_size);
 RS_API int rs_set_pose(rs_world *world, rs_id model, const rs_pose *pose, char *err,
                        size_t err_size);
+/* The SDF text of a model, ready for rs_spawn, for copies and for undoing a
+ * removal. Copies up to `capacity` bytes with the closing zero and returns the
+ * length without it; 0 on failure. The pose in it is the one it was made with. */
+RS_API size_t rs_model_sdf(rs_world *world, rs_id model, char *out, size_t capacity, char *err,
+                           size_t err_size);
 /* Writes the world as it is now, edits included, to an SDF file. */
 RS_API int rs_save(rs_world *world, const char *path, char *err, size_t err_size);
 
@@ -186,6 +197,12 @@ RS_API void rs_get_environment(const rs_world *world, rs_environment *out);
 /* All poses in one call come from the same step; its time goes to sim_time_ns. */
 RS_API size_t rs_poses(const rs_world *world, rs_entity_pose *out, size_t capacity,
                        int64_t *sim_time_ns);
+
+/* Finds the first drawn surface along a ray; returns 1 on a hit. Exact down to
+ * the triangle. May be called from any thread. The first call after new models
+ * came reads their meshes, which can take a moment. */
+RS_API int rs_raycast(const rs_world *world, const double origin[3], const double direction[3],
+                      double max_distance, rs_hit *hit);
 
 /* True while somebody listens to one of the camera's topics. */
 RS_API int rs_camera_wanted(const rs_world *world, rs_id camera);

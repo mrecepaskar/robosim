@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Async/Future.h"
 #include "GameFramework/Actor.h"
 #include "RobosimCore.h"
 #include "RobosimWorld.generated.h"
@@ -24,6 +25,23 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** Closes the world and opens another one. */
+	void OpenWorld(const FString& File);
+	const FString& GetWorldFile() const { return WorldFile; }
+
+	/** Runs `Edit` between two steps; it returns an error or nothing. `Done` gets that on the game thread. */
+	using FEdit = TFunction<FString(const FRobosimApi&, rs_world*)>;
+	void Do(FEdit Edit, TFunction<void(const FString& Error)> Done = nullptr);
+	bool IsPaused() const;
+
+	struct FHit { FString Model; FVector Point; bool bGround = false; };
+	/** The first drawn surface along a ray, in Unreal's frame. */
+	bool Raycast(const FVector& Origin, const FVector& Direction, FHit& Out) const;
+	/** The top-level models, sorted by name. */
+	const TArray<FString>& ModelNames() const { return Names; }
+	/** Box around all parts of a model, in the model's frame. Not valid for a ground. */
+	FBox ModelBox(const FString& Name) const;
+
 	/** World transform of a top-level model; false if there is no such model. */
 	bool FindModel(const FString& Name, FTransform& Out) const;
 	const FRobosimRunner* GetRunner() const { return Runner.Get(); }
@@ -41,6 +59,8 @@ private:
 		int64 LastShot = -1;
 	};
 
+	void StartWorld();
+	void Clear();
 	void Rebuild();
 	void BuildLights();
 	void BuildCameras();
@@ -52,6 +72,12 @@ private:
 	UTexture2D* LoadTexture(const FString& File, bool bColor);
 
 	FRobosimApi Api;
+	FString WorldFile, ConfigFile;
+	TQueue<TFunction<void()>, EQueueMode::Mpsc> Finished; // edits that are done, for the game thread
+	TFuture<void> Warming; // reads the meshes for Raycast
+	TArray<FString> Names;
+	TMap<uint64, rs_id> ModelOf; // by visual
+	TSet<uint64> Grounds;        // visuals that are planes; a click on one selects nothing
 	TUniquePtr<FRobosimRunner> Runner;
 	uint64 SceneVersion = 0;
 	int64_t SimTime = 0;

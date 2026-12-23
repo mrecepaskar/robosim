@@ -14,6 +14,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "RobosimCapture.h"
+#include "RobosimEditor.h"
 #include "RobosimWorld.h"
 #include "UnrealClient.h"
 
@@ -59,6 +60,12 @@ void ARobosimGameMode::StartPlay()
 	Robots = W->SpawnActor<ARobosimWorld>();
 	Robots->Sun = SunLight;
 	Super::StartPlay();
+
+	const TCHAR* Line = FCommandLine::Get();
+	FString Value;
+	const bool bFilming = FParse::Value(Line, TEXT("RobosimFollow="), Value) || FParse::Value(Line, TEXT("RobosimVideo="), Value) ||
+		FParse::Value(Line, TEXT("RobosimShots="), Value);
+	if (!bFilming || FParse::Param(Line, TEXT("RobosimEditor"))) Editor = FRobosimEditor::Create(*Robots);
 }
 
 ARobosimPawn::ARobosimPawn()
@@ -102,6 +109,7 @@ void ARobosimPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const ARobosimGameMode* Mode = GetWorld()->GetAuthGameMode<ARobosimGameMode>();
+	if (Mode && Mode->Editor) Mode->Editor->Tick(DeltaSeconds);
 	const ARobosimWorld* Robots = Mode ? Mode->Robots : nullptr;
 	if (!Robots) return;
 
@@ -158,6 +166,7 @@ void ARobosimHud::DrawHUD()
 {
 	Super::DrawHUD();
 	const ARobosimGameMode* Mode = GetWorld()->GetAuthGameMode<ARobosimGameMode>();
+	if (Mode && Mode->Editor) return; // it has a status line of its own
 	const FRobosimRunner* Runner = Mode && Mode->Robots ? Mode->Robots->GetRunner() : nullptr;
 	FrameMs = FMath::Lerp(FrameMs, GetWorld()->GetDeltaSeconds() * 1000.0, 0.05);
 	const FString Line = !Runner ? TEXT("The robosim core is not loaded, see the log")

@@ -22,6 +22,8 @@ public:
 	virtual void StartPlay() override;
 
 	UPROPERTY() TObjectPtr<ARobosimWorld> Robots;
+	/** The world editor over the picture. Off while the camera follows a model, or records. */
+	TSharedPtr<class FRobosimEditor> Editor;
 };
 
 /** Free camera; with -RobosimFollow=MODEL it follows a model instead. -RobosimVideo=FILE.mp4 records it. */

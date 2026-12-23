@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Containers/Queue.h"
 #include "HAL/Runnable.h"
 #include "HAL/ThreadSafeBool.h"
 #include "robosim/core.h"
@@ -14,7 +15,7 @@ struct FRobosimApi
 	X(rs_abi_version) X(rs_open) X(rs_close) X(rs_step) X(rs_set_paused) X(rs_paused) \
 	X(rs_requested_rtf) X(rs_world_name) X(rs_sim_time_ns) X(rs_step_size_ns) X(rs_scene_version) \
 	X(rs_entities) X(rs_visuals) X(rs_lights) X(rs_get_environment) X(rs_poses) \
-	X(rs_mesh_load) X(rs_mesh_free) X(rs_cameras) X(rs_camera_wanted) X(rs_publish_image) X(rs_spawn) X(rs_remove) X(rs_set_pose) X(rs_save)
+	X(rs_mesh_load) X(rs_mesh_free) X(rs_cameras) X(rs_camera_wanted) X(rs_publish_image) X(rs_spawn) X(rs_remove) X(rs_set_pose) X(rs_save) X(rs_model_sdf) X(rs_raycast)
 #define X(Name) decltype(&::Name) Name = nullptr;
 	ROBOSIM_FUNCTIONS(X)
 #undef X
@@ -36,6 +37,9 @@ public:
 	double RealTimeFactor() const { return Rtf; }
 	double StepMilliseconds() const { return StepMs; }
 
+	/** Runs `Edit` on the physics thread between two steps, in the order of the calls. */
+	void Do(TFunction<void(rs_world*)> Edit) { Edits.Enqueue(MoveTemp(Edit)); }
+
 	virtual uint32 Run() override;
 	virtual void Stop() override { bStop = true; }
 
@@ -45,6 +49,7 @@ private:
 	std::atomic<rs_world*> Opened{nullptr};
 	std::atomic<bool> bStop{false}, bFailed{false};
 	std::atomic<double> Rtf{0}, StepMs{0};
+	TQueue<TFunction<void(rs_world*)>, EQueueMode::Mpsc> Edits;
 	FRunnableThread* Thread = nullptr;
 };
 
@@ -55,4 +60,10 @@ namespace RobosimFrames
 	inline FVector Position(const double* P) { return Direction(P) * 100.0; }
 	inline FQuat Rotation(const double* Q) { return FQuat(-Q[1], Q[2], -Q[3], Q[0]); }
 	inline FTransform Pose(const rs_pose& P) { return FTransform(Rotation(P.q), Position(P.p)); }
+	inline rs_pose Pose(const FTransform& T)
+	{
+		const FVector P = T.GetLocation() / 100.0;
+		const FQuat Q = T.GetRotation().GetNormalized();
+		return {{P.X, -P.Y, P.Z}, {Q.W, -Q.X, Q.Y, -Q.Z}};
+	}
 }

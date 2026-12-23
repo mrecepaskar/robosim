@@ -7,7 +7,8 @@ already uses (SDF, gz-transport, ROS 2, PX4).
 **Status: early.** The core runs headless, flies an unmodified PX4 x500, and can
 add, move, remove and save models. It also runs inside Unreal Engine 5.9, where the same
 PX4 x500 flies and its colour and depth cameras reach ROS 2. LiDARs are ray cast in the
-core. `worlds/industrial_yard.sdf` is a first realistic scene. There is no editor interface yet.
+core. `worlds/industrial_yard.sdf` is a first realistic scene. A first
+world editor runs inside the picture.
 
 ## Design
 
@@ -53,6 +54,24 @@ scripts/px4_flight_test.sh unreal 0    # the flight test, drawn offscreen
 With cameras: `VEHICLE=x500_depth scripts/px4_flight_test.sh unreal 0`, and meanwhile
 `GZ_PARTITION=robosim_test_unreal_0 scripts/camera_check.sh x500_depth_0 logs/camera`, which
 checks rate, time stamps and depth over ROS 2. Subscribe to large images with reliable QoS.
+
+## The editor
+
+`scripts/run_unreal.sh WORLD.sdf` opens the world with the editor over the picture:
+
+| | |
+|---|---|
+| Add | Drag a model from the library to where it should stand. The library lists every model on `GZ_SIM_RESOURCE_PATH` |
+| Select | Click it in the picture or in the list; `F` brings it into view |
+| Move, turn | `W` and `E` choose the handles; hold Ctrl for steps of 0.25 m and 15 degrees; or type exact numbers |
+| Copy, delete | `Ctrl+D`, `Delete` |
+| Undo, redo | `Ctrl+Z`, `Ctrl+Shift+Z` |
+| Time | Space runs and stops it. It also stops while a model is in the hand |
+| Files | `Ctrl+O`, `Ctrl+S`. Worlds are plain SDF; by default they are saved in `~/robosim/worlds` |
+| Camera | Hold the right button to look and fly with `WASD`, `Q`, `E`; middle button to pan; wheel to come closer |
+
+It is off while the camera follows a model or records. `scripts/editor_test.sh` works it with
+simulated mouse and keys and checks the result; it needs a graphics card but no screen.
 
 ## The industrial yard
 

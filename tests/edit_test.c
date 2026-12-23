@@ -71,6 +71,21 @@ int main(int argc, char **argv) {
   CHECK(rs_set_pose(w, ball, &start, err, sizeof err) == 0);
   CHECK(at(pose_of(w, ball), 3, 0, 2) && rs_sim_time_ns(w) == t && !rs_paused(w));
 
+  /* rays find models; the ball at 3, 0, 2 has a radius of 0.5 */
+  const double from[3] = {3, -10, 2}, along[3] = {0, 2, 0}, up[3] = {0, 0, 1};
+  rs_hit hit;
+  CHECK(rs_raycast(w, from, along, 100, &hit) && hit.model == ball && fabs(hit.distance - 9.5) < 1e-6);
+  CHECK(fabs(hit.point[1] + 0.5) < 1e-6 && !rs_raycast(w, from, along, 9, &hit) && !rs_raycast(w, from, up, 100, &hit));
+
+  /* a copy made from the model's own text */
+  static char text[100000];
+  size_t length = rs_model_sdf(w, ball2, text, sizeof text, err, sizeof err);
+  CHECK(length > 100 && length == strlen(text));
+  rs_pose third = {{-6, 0, 2}, {1, 0, 0, 0}};
+  rs_id copy = rs_spawn(w, text, NULL, &third, err, sizeof err);
+  CHECK(copy && copy == id_of(w, "ball_1_1") && at(pose_of(w, copy), -6, 0, 2));
+  CHECK(rs_remove(w, copy, err, sizeof err) == 0);
+
   CHECK(rs_remove(w, ball2, err, sizeof err) == 0);
   CHECK(!id_of(w, "ball_1") && !pose_of(w, ball2) && rs_entities(w, NULL, 0) == 9);
   CHECK(rs_step(w, 1) == 0 && !id_of(w, "ball_1"));
@@ -85,6 +100,7 @@ int main(int argc, char **argv) {
   REFUSED(rs_set_pose(w, ball, &zero, err, sizeof err));
   REFUSED(rs_set_pose(w, 999999, &start, err, sizeof err));
   REFUSED(rs_remove(w, ball2, err, sizeof err));
+  REFUSED(!rs_model_sdf(w, ball2, text, sizeof text, err, sizeof err));
   REFUSED(rs_save(w, "/no/such/dir/w.sdf", err, sizeof err));
   CHECK(rs_entities(w, NULL, 0) == 9);
 

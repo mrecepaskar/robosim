@@ -48,7 +48,8 @@ class RayScene {
   // Moves the shapes; `poses` must hold every visual, others are ignored.
   void Move(const std::vector<rs_entity_pose> &poses);
   // Distance to the first surface between tmin and tmax, or infinity. dir is a unit vector.
-  double Cast(const Vec3 &origin, const Vec3 &dir, double tmin, double tmax) const;
+  // `hit` gets the visual, when there is one.
+  double Cast(const Vec3 &origin, const Vec3 &dir, double tmin, double tmax, rs_id *hit = nullptr) const;
 
  private:
   struct Item {

@@ -87,6 +87,8 @@ uint32 FRobosimRunner::Run()
 			else if (Wait < -0.1) Deadline = FPlatformTime::Seconds(); // too far behind to catch up
 			Deadline += Rate > 0 ? Dt / Rate : Dt;
 		}
+		TFunction<void(rs_world*)> Edit;
+		while (Edits.Dequeue(Edit)) Edit(W);
 		const double Before = FPlatformTime::Seconds();
 		if (Api.rs_step(W, 1) != 0)
 		{
