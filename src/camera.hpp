@@ -1,8 +1,10 @@
 // The cameras that the host draws: their lens, their noise and their topics.
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <random>
@@ -45,6 +47,22 @@ class Lens {
   std::vector<Ray> rays_;
 };
 
+/// A lens that sees too much for one flat image, such as a fisheye. The host draws sides of a cube.
+class WideLens {
+ public:
+  explicit WideLens(const sdf::Camera &camera);
+  uint32_t side_width;
+  double side_fov;
+  std::vector<std::array<double, 4>> sides;  // quaternions
+  struct Ray {
+    float u, v;   // in the side's image
+    int8_t side;  // -1: beyond the lens
+  };
+  std::vector<Ray> rays;
+  // r = focal * (t + k1 t^3 + k2 t^5 + k3 t^7 + k4 t^9), pixels, at an angle t off the axis.
+  double focal, k[4];
+};
+
 /// Topic names follow gz-sim, so existing bridges keep working.
 class CameraTopics {
  public:
@@ -52,12 +70,18 @@ class CameraTopics {
   CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const std::string &scope, const std::string &tf_name);
   bool Wanted() const;
   void Publish(rs_image_format format, int64_t time, const void *pixels, size_t size);
+  void PublishSide(uint32_t side, int64_t time, const void *rgb, size_t size);
   rs_camera camera;  // what the host has to draw
 
  private:
+  void Finish(bool is_color, int64_t time, std::vector<uint8_t> &&color, std::vector<float> &&depth);
   void PublishPoints(int64_t time);
+  gz::msgs::CameraInfo Info(int64_t time) const;
   float Noise();
   Lens lens_;
+  std::unique_ptr<WideLens> wide_;
+  bool triggered_ = false;  // makes images only when told to
+  mutable std::atomic<bool> pulled_{false};
   std::string frame_;
   gz::transport::Node node_;  // one each: a node cannot advertise the same topic twice
   mutable gz::transport::Node::Publisher color_, depth_, info_, points_;
@@ -65,6 +89,8 @@ class CameraTopics {
   int32_t format_;  // of the colour image, gz::msgs::PixelFormatType
   double noise_mean_ = 0, noise_deviation_ = 0;
   std::mutex mutex_;  // for all below
+  // Images of sides that wait for the others of their time.
+  std::map<int64_t, std::vector<std::vector<uint8_t>>> rounds_;
   std::vector<float> normal_;  // random numbers, made once
   std::minstd_rand random_;
   // For the point cloud, which needs both images of the same time.

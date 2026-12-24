@@ -7,6 +7,7 @@
 #include <limits>
 #include <stdexcept>
 
+#include <gz/msgs/boolean.pb.h>
 #include <gz/msgs/image.pb.h>
 #include <gz/msgs/pointcloud_packed.pb.h>
 #include <gz/transport/TopicUtils.hh>
@@ -85,10 +86,101 @@ Lens::Lens(const sdf::Camera &c) : width(c.ImageWidth()), height(c.ImageHeight()
     if (r.u >= 0) r.u = static_cast<float>(drawn_width / 2.0 + focal * r.x - 0.5), r.v = static_cast<float>(drawn_height / 2.0 + focal * r.y - 0.5);
 }
 
+WideLens::WideLens(const sdf::Camera &c) {
+  const uint32_t width = c.ImageWidth(), height = c.ImageHeight();
+  if (!width || !height || width > 16384 || height > 16384) throw std::runtime_error("the image has no valid size");
+  // r = c1 f fun(t / c2 + c3), where r = 1 lies at the left and right end of the image.
+  double c1 = 1, c2 = 1, c3 = 0, f = 1;
+  std::string function = "tan";
+  const std::string type = c.LensType();
+  if (type == "stereographic") c1 = 2, c2 = 2;
+  else if (type == "equidistant") function = "id";
+  else if (type == "equisolid_angle") c1 = 2, c2 = 2, function = "sin";
+  else if (type == "orthographic") function = "sin";
+  else if (type == "custom") c1 = c.LensC1(), c2 = c.LensC2(), c3 = c.LensC3(), f = c.LensFocalLength(), function = c.LensFunction();
+  else if (type != "gnomonical" && !type.empty()) throw std::runtime_error("unknown type of lens: " + type);
+  const auto fun = [&](double x) { return function == "tan" ? std::tan(x) : function == "sin" ? std::sin(x) : x; };
+  if (c.LensScaleToHfov()) f = 1 / (c1 * fun(c.HorizontalFov().Radian() / 2 / c2 + c3));
+  if (!(c1 * f * c2 > 0) || !std::isfinite(c1 * f)) throw std::runtime_error("the lens has no valid numbers");
+  const double most = std::clamp(c.LensCutoffAngle().Radian(), 0.01, M_PI);
+  const auto angle = [&](double radius) {  // NaN where this lens has no image
+    const double x = radius / (c1 * f);
+    return (( function == "tan" ? std::atan(x) : function == "sin" ? std::asin(x) : x) - c3) * c2;
+  };
+
+  // As sharp as the image in its middle, at least as the world asks.
+  const double middle = width / 2.0 / std::max((angle(0.01) - angle(0)) / 0.01, 1e-3);  // pixels per radian
+  side_width = static_cast<uint32_t>(std::clamp(std::max(2 * middle, static_cast<double>(c.LensEnvironmentTextureSize())), 128.0, 2048.0));
+  const double focal_side = side_width / 2.0 - 1.5;  // a little more than 90 degrees, to mix across the edges
+  side_fov = 2 * std::atan(side_width / 2.0 / focal_side);
+  // Forwards, left, right, up, down, back: turned about z, or about y.
+  const double h = std::sqrt(0.5);
+  const std::array<double, 4> turns[6] = {{1, 0, 0, 0}, {h, 0, 0, h}, {h, 0, 0, -h}, {h, 0, -h, 0}, {h, 0, h, 0}, {0, 0, 0, 1}};
+  int place[6] = {-1, -1, -1, -1, -1, -1};
+  rays.resize(size_t{width} * height, {0, 0, -1});
+  for (size_t i = 0; i < rays.size(); ++i) {
+    const double x = (static_cast<double>(i % width) + 0.5 - width / 2.0) / (width / 2.0), y = (static_cast<double>(i / width) + 0.5 - height / 2.0) / (width / 2.0);
+    const double radius = std::hypot(x, y), t = angle(radius);
+    if (!(t >= 0 && t <= most)) continue;
+    const double d[3] = {std::cos(t), radius > 0 ? -std::sin(t) * x / radius : 0, radius > 0 ? -std::sin(t) * y / radius : 0};  // forwards, left, up
+    // Along each side's own axes: forwards, right, down.
+    const double seen[6][3] = {{d[0], -d[1], -d[2]}, {d[1], d[0], -d[2]}, {-d[1], -d[0], -d[2]}, {d[2], -d[1], d[0]}, {-d[2], -d[1], -d[0]}, {-d[0], d[1], -d[2]}};
+    int best = 0;
+    for (int k = 1; k < 6; ++k)
+      if (seen[k][0] > seen[best][0] + 1e-9) best = k;
+    if (place[best] < 0) place[best] = static_cast<int>(sides.size()), sides.push_back(turns[best]);
+    const double *s = seen[best];
+    rays[i] = {static_cast<float>(side_width / 2.0 + focal_side * s[1] / s[0] - 0.5), static_cast<float>(side_width / 2.0 + focal_side * s[2] / s[0] - 0.5),
+               static_cast<int8_t>(place[best])};
+  }
+  if (sides.empty()) throw std::runtime_error("the lens sees nothing");
+
+  // The polynomial of OpenCV's and ROS's fisheye model that comes nearest to this lens.
+  double reach = most, a[4][5] = {};
+  while (reach > 0.05 && !(c1 * f * fun(reach / c2 + c3) <= std::hypot(1.0, static_cast<double>(height) / width) && fun((reach - 0.01) / c2 + c3) < fun(reach / c2 + c3)))
+    reach -= 0.01;
+  focal = middle;
+  for (int i = 1; i <= 200; ++i) {
+    const double t = reach * i / 200, miss = width / 2.0 * c1 * f * fun(t / c2 + c3) / focal - t;
+    double p[4];
+    for (int n = 0; n < 4; ++n) p[n] = std::pow(t, 3 + 2 * n);
+    for (int n = 0; n < 4; ++n) {
+      for (int m = 0; m < 4; ++m) a[n][m] += p[n] * p[m];
+      a[n][4] += p[n] * miss;
+    }
+  }
+  for (int n = 0; n < 4; ++n) {
+    int pivot = n;
+    for (int m = n + 1; m < 4; ++m)
+      if (std::fabs(a[m][n]) > std::fabs(a[pivot][n])) pivot = m;
+    std::swap(a[n], a[pivot]);
+    for (int m = 0; m < 4; ++m) {
+      if (m == n || a[n][n] == 0) continue;
+      const double times = a[m][n] / a[n][n];
+      for (int o = n; o < 5; ++o) a[m][o] -= times * a[n][o];
+    }
+  }
+  for (int n = 0; n < 4; ++n) k[n] = a[n][n] != 0 ? a[n][4] / a[n][n] : 0;
+}
+
+// What the perfect camera of a wide lens would be; only its size is used.
+static sdf::Camera Flat(const sdf::Camera &c, bool wide) {
+  if (!wide) return c;
+  sdf::Camera flat;
+  flat.SetImageWidth(c.ImageWidth()), flat.SetImageHeight(c.ImageHeight());
+  return flat;
+}
+
 CameraTopics::CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const std::string &scope, const std::string &tf_name)
-    : camera(c), lens_(*sensor.CameraSensor()), random_(static_cast<uint32_t>(c.id) + 1) {
+    : camera(c), lens_(Flat(*sensor.CameraSensor(), sensor.Type() == sdf::SensorType::WIDE_ANGLE_CAMERA)), random_(static_cast<uint32_t>(c.id) + 1) {
   const sdf::Camera &settings = *sensor.CameraSensor();
   camera.width = lens_.drawn_width, camera.height = lens_.drawn_height, camera.horizontal_fov = lens_.drawn_fov;
+  if (sensor.Type() == sdf::SensorType::WIDE_ANGLE_CAMERA) {
+    wide_ = std::make_unique<WideLens>(settings);
+    camera.width = camera.height = wide_->side_width, camera.horizontal_fov = wide_->side_fov;
+    camera.side_count = static_cast<uint32_t>(wide_->sides.size());
+    for (size_t i = 0; i < wide_->sides.size(); ++i) std::copy(wide_->sides[i].begin(), wide_->sides[i].end(), camera.sides[i]);
+  }
   camera.near_clip = settings.NearClip(), camera.far_clip = settings.FarClip();
   camera.depth_near = settings.HasDepthNearClip() ? settings.DepthNearClip() : camera.near_clip;
   camera.depth_far = settings.HasDepthFarClip() ? settings.DepthFarClip() : camera.far_clip;
@@ -109,6 +201,12 @@ CameraTopics::CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const 
   if (c.depth) depth_ = node_.Advertise<gz::msgs::Image>(both ? folder + "depth_image" : first);
   if (c.depth) points_ = node_.Advertise<gz::msgs::PointCloudPacked>(both ? folder + "points" : first + "/points");
   info_ = node_.Advertise<gz::msgs::CameraInfo>(about);
+  if (settings.Triggered()) {
+    triggered_ = true;
+    std::string pull = gz::transport::TopicUtils::AsValidTopic(settings.TriggerTopic().empty() ? first + "/trigger" : settings.TriggerTopic());
+    if (pull.empty()) throw std::runtime_error("not a valid trigger topic: " + settings.TriggerTopic());
+    node_.Subscribe<gz::msgs::Boolean>(pull, [this](const gz::msgs::Boolean &m) { if (m.data()) pulled_ = true; });
+  }
   frame_ = settings.OpticalFrameId();
   if (frame_.empty()) frame_ = SensorFrame(sensor, tf_name);
 
@@ -128,8 +226,47 @@ CameraTopics::CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const 
 }
 
 bool CameraTopics::Wanted() const {
-  return (camera.color && color_.HasConnections()) || (camera.depth && (depth_.HasConnections() || points_.HasConnections())) ||
+  if (triggered_ && !pulled_) return false;
+  const bool heard = (camera.color && color_.HasConnections()) || (camera.depth && (depth_.HasConnections() || points_.HasConnections())) ||
          info_.HasConnections();
+  return heard && (!triggered_ || pulled_.exchange(false));
+}
+
+void CameraTopics::PublishSide(uint32_t side, int64_t time, const void *rgb, size_t size) {
+  if (!wide_ || side >= wide_->sides.size()) throw std::runtime_error("the camera has no such side");
+  const size_t width = wide_->side_width;
+  if (size != 3 * width * width) throw std::runtime_error("the image has the wrong size");
+  std::lock_guard lock(mutex_);
+  auto &round = rounds_[time];
+  round.resize(wide_->sides.size());
+  const auto *in = static_cast<const uint8_t *>(rgb);
+  round[side].assign(in, in + size);
+  if (std::any_of(round.begin(), round.end(), [](const auto &s) { return s.empty(); })) {
+    while (rounds_.size() > 8) rounds_.erase(rounds_.begin());  // some image never came
+    return;
+  }
+  std::vector<uint8_t> color(3 * wide_->rays.size());
+  for (size_t i = 0; i < wide_->rays.size(); ++i) {
+    const auto &r = wide_->rays[i];
+    if (r.side < 0) continue;
+    const float u = std::clamp(r.u, 0.0f, static_cast<float>(width - 1)), v = std::clamp(r.v, 0.0f, static_cast<float>(width - 1));
+    const size_t x = std::min(static_cast<size_t>(u), width - 2), y = std::min(static_cast<size_t>(v), width - 2);
+    const float a = u - static_cast<float>(x), b = v - static_cast<float>(y);
+    const uint8_t *p = &round[r.side][3 * (y * width + x)], *q = p + 3 * width;
+    for (int k = 0; k < 3; ++k)
+      color[3 * i + k] = static_cast<uint8_t>((p[k] * (1 - a) + p[k + 3] * a) * (1 - b) + (q[k] * (1 - a) + q[k + 3] * a) * b + 0.5f);
+  }
+  rounds_.erase(rounds_.begin(), ++rounds_.find(time));  // older ones will not be completed
+  Finish(true, time, std::move(color), {});
+}
+
+gz::msgs::CameraInfo CameraTopics::Info(int64_t time) const {
+  if (!wide_) return PinholeInfo(frame_, time, lens_.width, lens_.height, lens_.fx, lens_.fy, lens_.cx, lens_.cy, lens_.distortion);
+  auto m = PinholeInfo(frame_, time, lens_.width, lens_.height, wide_->focal, wide_->focal, lens_.width / 2.0, lens_.height / 2.0, nullptr);
+  m.mutable_distortion()->set_model(gz::msgs::CameraInfo::Distortion::EQUIDISTANT);
+  m.mutable_distortion()->clear_k();
+  for (const double v : wide_->k) m.mutable_distortion()->add_k(v);
+  return m;
 }
 
 float CameraTopics::Noise() {
@@ -140,13 +277,13 @@ float CameraTopics::Noise() {
 void CameraTopics::Publish(rs_image_format format, int64_t time, const void *pixels, size_t size) {
   const bool is_color = format == RS_IMAGE_RGB8;
   if (!is_color && format != RS_IMAGE_DEPTH32F) throw std::runtime_error("unknown image format");
+  if (wide_) throw std::runtime_error("this camera wants its sides");
   if (!(is_color ? camera.color : camera.depth)) throw std::runtime_error("the camera does not make this kind of image");
   const uint32_t from_width = camera.width, from_height = camera.height;
   if (size != size_t{from_width} * (is_color ? 3 : 4) * from_height) throw std::runtime_error("the image has the wrong size");
 
   std::lock_guard lock(mutex_);
   const size_t count = size_t{lens_.width} * lens_.height;
-  const bool noisy = (noise_deviation_ > 0 || noise_mean_ != 0) && is_color == (camera.color != 0);
   std::vector<uint8_t> color;
   std::vector<float> depth;
   if (is_color) {
@@ -165,15 +302,6 @@ void CameraTopics::Publish(rs_image_format format, int64_t time, const void *pix
           color[3 * i + k] = static_cast<uint8_t>((p[k] * (1 - a) + p[k + 3] * a) * (1 - b) + (q[k] * (1 - a) + q[k + 3] * a) * b + 0.5f);
       }
     }
-    if (noisy) {
-      // A grey sensor has one noise per pixel, a colour sensor one per colour.
-      const size_t same = format_ == gz::msgs::PixelFormatType::L_INT8 || format_ == gz::msgs::PixelFormatType::L_INT16 ? 3 : 1;
-      float noise = 0;
-      for (size_t i = 0; i < color.size(); ++i) {
-        if (i % same == 0) noise = 255 * Noise() + 0.5f;
-        color[i] = static_cast<uint8_t>(std::clamp(static_cast<float>(color[i]) + noise, 0.0f, 255.0f));
-      }
-    }
   } else {
     const auto *in = static_cast<const uint8_t *>(pixels);
     depth.assign(count, std::numeric_limits<float>::infinity());
@@ -187,7 +315,25 @@ void CameraTopics::Publish(rs_image_format format, int64_t time, const void *pix
              std::min(static_cast<size_t>(r.u + 0.5f), size_t{from_width} - 1);
       }
       std::memcpy(&depth[i], in + 4 * at, 4);
-      if (noisy && std::isfinite(depth[i])) depth[i] = std::clamp(depth[i] + Noise(), static_cast<float>(camera.depth_near), static_cast<float>(camera.depth_far));
+    }
+  }
+  Finish(is_color, time, std::move(color), std::move(depth));
+}
+
+// Noise and all that is sent, with mutex_ held.
+void CameraTopics::Finish(bool is_color, int64_t time, std::vector<uint8_t> &&color, std::vector<float> &&depth) {
+  const size_t count = size_t{lens_.width} * lens_.height;
+  const bool noisy = (noise_deviation_ > 0 || noise_mean_ != 0) && is_color == (camera.color != 0);
+  if (noisy && !is_color)
+    for (float &d : depth)
+      if (std::isfinite(d)) d = std::clamp(d + Noise(), static_cast<float>(camera.depth_near), static_cast<float>(camera.depth_far));
+  if (noisy && is_color) {
+    // A grey sensor has one noise per pixel, a colour sensor one per colour.
+    const size_t same = format_ == gz::msgs::PixelFormatType::L_INT8 || format_ == gz::msgs::PixelFormatType::L_INT16 ? 3 : 1;
+    float noise = 0;
+    for (size_t i = 0; i < color.size(); ++i) {
+      if (i % same == 0) noise = 255 * Noise() + 0.5f;
+      color[i] = static_cast<uint8_t>(std::clamp(static_cast<float>(color[i]) + noise, 0.0f, 255.0f));
     }
   }
 
@@ -227,7 +373,7 @@ void CameraTopics::Publish(rs_image_format format, int64_t time, const void *pix
     publisher.Publish(image);
   }
   if ((is_color || !camera.color) && info_.HasConnections())
-    info_.Publish(PinholeInfo(frame_, time, lens_.width, lens_.height, lens_.fx, lens_.fy, lens_.cx, lens_.cy, lens_.distortion));
+    info_.Publish(Info(time));
 
   if (!camera.depth || !points_.HasConnections()) return;
   if (is_color) last_color_ = std::move(color), color_time_ = time;

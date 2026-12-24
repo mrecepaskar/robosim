@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!-- Wide lenses and a camera with a trigger, for wide_test. -->
+<sdf version="1.9">
+  <world name="wide">
+    <physics name="p" type="ode"><max_step_size>0.001</max_step_size><real_time_factor>1</real_time_factor></physics>
+    <model name="rig"><static>true</static><link name="l">
+      <sensor name="fish" type="wideanglecamera"><topic>fish</topic><update_rate>10</update_rate>
+        <camera><horizontal_fov>3.6</horizontal_fov><image><width>400</width><height>300</height></image><clip><near>0.1</near><far>100</far></clip>
+          <lens><type>equidistant</type><scale_to_hfov>true</scale_to_hfov><cutoff_angle>1.8</cutoff_angle><env_texture_size>256</env_texture_size></lens></camera></sensor>
+      <sensor name="globe" type="wideanglecamera"><topic>globe</topic><update_rate>10</update_rate>
+        <camera><horizontal_fov>2.0</horizontal_fov><image><width>200</width><height>200</height></image><clip><near>0.1</near><far>100</far></clip>
+          <lens><type>stereographic</type><scale_to_hfov>true</scale_to_hfov><cutoff_angle>3.1</cutoff_angle></lens></camera></sensor>
+      <sensor name="click" type="camera"><topic>click</topic><update_rate>10</update_rate>
+        <camera><triggered>true</triggered><trigger_topic>shoot</trigger_topic><image><width>32</width><height>24</height></image><clip><near>0.1</near><far>100</far></clip></camera></sensor>
+    </link></model>
+  </world>
+</sdf>

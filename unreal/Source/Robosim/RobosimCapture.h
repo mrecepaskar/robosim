@@ -2,9 +2,19 @@
 
 #include "CoreMinimal.h"
 #include "Components/SceneCaptureComponent2D.h"
+#include <atomic>
 #include "RobosimCapture.generated.h"
 
 struct FRobosimCaptureState;
+
+/** One exposure for several images that become one: each on its own would leave seams between them. */
+struct FRobosimExposure
+{
+	std::atomic<float> Stops{-12.f}; // where a clear day is about right
+	std::atomic<int32> Images{0};
+	/** Moves towards the right brightness with each image. */
+	void Learn(const TArray<uint8>& Rgb);
+};
 
 /**
  * Renders one image and hands its pixels over without stalling the game: the
@@ -22,6 +32,8 @@ public:
 
 	/** Call before registering. Distances in metres, HorizontalFov in radians. */
 	void SetupImage(uint32 Width, uint32 Height, double HorizontalFov, double Near, double Far, bool bInDepth, FOnImage OnImage);
+	/** Call after SetupImage, for images that become one. */
+	void ShareExposure(TSharedPtr<FRobosimExposure, ESPMode::ThreadSafe> With);
 	/** Draws now. Skips the image when too many are still on their way. */
 	void Shoot(int64 SimTimeNs);
 	/** Collects finished images; call every frame. */
@@ -33,6 +45,7 @@ public:
 
 private:
 	TSharedPtr<FRobosimCaptureState, ESPMode::ThreadSafe> State;
+	TSharedPtr<FRobosimExposure, ESPMode::ThreadSafe> Exposure;
 	int32 Skipped = 0;
 };
 

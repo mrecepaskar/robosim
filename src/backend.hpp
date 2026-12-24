@@ -53,6 +53,7 @@ class Backend {
   virtual bool CameraWanted(rs_id camera) const = 0;
   virtual void PublishImage(rs_id camera, rs_image_format format, int64_t sim_time_ns,
                             const void *pixels, size_t size) = 0;
+  virtual void PublishSide(rs_id camera, uint32_t side, int64_t sim_time_ns, const void *rgb, size_t size) = 0;
   // The snapshot is immutable; a new one is published after every step.
   virtual std::shared_ptr<const Snapshot> Latest() const = 0;
   virtual const std::string &WorldName() const = 0;

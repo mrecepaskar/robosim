@@ -185,6 +185,12 @@ int rs_publish_image(rs_world *w, rs_id camera, int32_t format, int64_t time, co
     w->backend->PublishImage(camera, static_cast<rs_image_format>(format), time, pixels, bytes);
   }) ? 0 : -1;
 }
+int rs_publish_side(rs_world *w, rs_id camera, uint32_t side, int64_t time, const void *rgb, size_t bytes, char *err, size_t size) {
+  return Try(err, size, [&] {
+    if (!rgb) throw std::runtime_error("pixels are required");
+    w->backend->PublishSide(camera, side, time, rgb, bytes);
+  }) ? 0 : -1;
+}
 int rs_raycast(const rs_world *w, const double origin[3], const double direction[3], double max_distance,
                rs_hit *hit) {
   bool found = false;

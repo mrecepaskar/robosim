@@ -143,8 +143,48 @@ void URobosimCapture::SetupImage(uint32 Width, uint32 Height, double HorizontalF
 	}
 }
 
+void FRobosimExposure::Learn(const TArray<uint8>& Rgb)
+{
+	double Sum = 0;
+	int32 Count = 0;
+	for (int32 I = 0; I + 2 < Rgb.Num(); I += 3 * 61, ++Count)
+		Sum += FMath::Pow((0.3 * Rgb[I] + 0.59 * Rgb[I + 1] + 0.11 * Rgb[I + 2]) / 255, 2.2);
+	if (!Count) return;
+	const double Off = FMath::Log2(0.16 / FMath::Max(Sum / Count, 1e-4));
+	// Fast at first, then calm. The bounds are those of the main picture.
+	const double Share = ++Images < 60 ? 0.25 : 0.04;
+	Stops = FMath::Clamp(Stops + float(FMath::Clamp(Off, -3.0, 3.0) * Share), -16.f, -2.f);
+}
+
+void URobosimCapture::ShareExposure(TSharedPtr<FRobosimExposure, ESPMode::ThreadSafe> With)
+{
+	Exposure = With;
+	State->OnImage = [With, Next = MoveTemp(State->OnImage)](int64 Time, TArray<uint8>&& Rgb)
+	{
+		With->Learn(Rgb);
+		Next(Time, MoveTemp(Rgb));
+	};
+	PostProcessSettings.bOverride_AutoExposureMethod = true;
+	PostProcessSettings.AutoExposureMethod = AEM_Manual;
+	PostProcessSettings.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
+	PostProcessSettings.AutoExposureApplyPhysicalCameraExposure = false;
+	PostProcessSettings.bOverride_AutoExposureBias = true;
+	// What depends on the place in the image or on its neighbours would show the edges.
+	PostProcessSettings.bOverride_LocalExposureShadowContrastScale = true;
+	PostProcessSettings.LocalExposureShadowContrastScale = 1;
+	PostProcessSettings.bOverride_LocalExposureHighlightContrastScale = true;
+	PostProcessSettings.LocalExposureHighlightContrastScale = 1;
+	PostProcessSettings.bOverride_VignetteIntensity = true;
+	PostProcessSettings.VignetteIntensity = 0;
+	ShowFlags.SetVignette(false);
+	ShowFlags.SetBloom(false);
+	ShowFlags.SetLensFlares(false);
+	ShowFlags.SetMotionBlur(false);
+}
+
 void URobosimCapture::Shoot(int64 SimTimeNs)
 {
+	if (Exposure) PostProcessSettings.AutoExposureBias = Exposure->Stops;
 	if (State->InFlight >= 6)
 	{
 		++Skipped;

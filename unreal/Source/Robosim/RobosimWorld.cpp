@@ -249,9 +249,26 @@ void ARobosimWorld::BuildCameras()
 		Parts.Add(C.id, Mount);
 		FCamera& Camera = Cameras.Add(C.id);
 		Camera.Spec = C;
+		const TSharedPtr<FRobosimExposure, ESPMode::ThreadSafe> Exposure = MakeShared<FRobosimExposure, ESPMode::ThreadSafe>();
+		for (uint32 Side = 0; Side < C.side_count; ++Side)
+		{
+			URobosimCapture* Capture = NewObject<URobosimCapture>(this);
+			Capture->SetupImage(C.width, C.height, C.horizontal_fov, C.near_clip, C.far_clip, false, [this, W, Id = C.id, Side](int64 Time, TArray<uint8>&& Pixels)
+			{
+				char Err[256] = "";
+				if (Api.rs_publish_side(W, Id, Side, Time, Pixels.GetData(), Pixels.Num(), Err, sizeof Err))
+					UE_LOG(LogRobosim, Warning, TEXT("Image not published: %s"), UTF8_TO_TCHAR(Err));
+			});
+			Capture->ShareExposure(Exposure);
+			Capture->SetupAttachment(Mount);
+			Capture->SetRelativeRotation(RobosimFrames::Rotation(C.sides[Side]));
+			Capture->RegisterComponent();
+			Captures.Add(Capture);
+			Camera.Captures.Add(Capture);
+		}
 		for (const bool bDepth : {false, true})
 		{
-			if (!(bDepth ? C.depth : C.color)) continue;
+			if (C.side_count || !(bDepth ? C.depth : C.color)) continue;
 			URobosimCapture* Capture = NewObject<URobosimCapture>(this);
 			Capture->SetupImage(C.width, C.height, C.horizontal_fov, bDepth ? C.depth_near : C.near_clip,
 				bDepth ? C.depth_far : C.far_clip, bDepth, [this, W, Id = C.id, bDepth](int64 Time, TArray<uint8>&& Pixels)

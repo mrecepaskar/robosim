@@ -38,7 +38,8 @@ The order is: what stops somebody from using robosim for the work they do today,
 - [ ] Clouds, rain, fog, wet ground, which also reach cameras and LiDAR
 - [ ] A library of worlds and vehicles with pictures; building a room from walls, doors and windows (Gazebo Classic had it, the new one does not)
 - [ ] Camera effects: motion blur, exposure, rolling shutter, lens flare
-- [ ] Radar, sonar, event cameras, DVL, wide-angle and triggered cameras
+- [x] DVL, wide-angle and triggered cameras
+- [ ] Radar, sonar, event cameras
 - [ ] Data for training: pictures with labels, depth and boxes, straight to files
 - [ ] Many copies of a world at once, without pictures, for learning
 

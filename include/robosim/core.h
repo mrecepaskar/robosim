@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 11
+#define RS_ABI_VERSION 12
 
 #ifdef __cplusplus
 extern "C" {
@@ -103,6 +103,12 @@ typedef struct {
   double depth_near, depth_far; /* metres */
   double update_rate;          /* Hz, 0 = every rendered frame */
   char topic[256];             /* where the first image goes */
+  /* A lens that sees more than one flat image can hold wants several, all of the size and
+   * angle above and from the same place. 0: one image, straight ahead. Otherwise each is
+   * turned by its quaternion w, x, y, z and goes to rs_publish_side. They must share one
+   * exposure and need colour only. */
+  uint32_t side_count;
+  double sides[6][4];
 } rs_camera;
 
 typedef enum {
@@ -256,13 +262,17 @@ RS_API size_t rs_poses(const rs_world *world, rs_entity_pose *out, size_t capaci
 RS_API int rs_raycast(const rs_world *world, const double origin[3], const double direction[3],
                       double max_distance, rs_hit *hit);
 
-/* True while somebody listens to one of the camera's topics. */
+/* True while somebody listens to one of the camera's topics. For a camera with a trigger it is
+ * true once after each trigger, so draw an image when it says so. */
 RS_API int rs_camera_wanted(const rs_world *world, rs_id camera);
 /* Publishes a rendered image and its camera_info. Rows are tightly packed, top
  * row first, in the size of the rs_camera. sim_time_ns must be the time of the
  * poses that were drawn. May be called from any thread. */
 RS_API int rs_publish_image(rs_world *world, rs_id camera, int32_t format, int64_t sim_time_ns,
                             const void *pixels, size_t size, char *err, size_t err_size);
+/* One of the images of a camera with sides; the last one of a time sends the whole. */
+RS_API int rs_publish_side(rs_world *world, rs_id camera, uint32_t side, int64_t sim_time_ns, const void *rgb,
+                           size_t bytes, char *err, size_t err_size);
 
 /* Reads a mesh file (dae, stl, obj, glb, ...) so that the host needs no importer.
  * Pass the mesh, submesh and center_submesh fields of an rs_visual; submesh may

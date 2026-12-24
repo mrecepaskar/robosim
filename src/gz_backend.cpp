@@ -59,6 +59,7 @@
 #include <gz/sim/components/TemperatureRange.hh>
 #include <gz/sim/components/ThermalCamera.hh>
 #include <gz/sim/components/Visual.hh>
+#include <gz/sim/components/WideAngleCamera.hh>
 #include <gz/sim/components/World.hh>
 #include <gz/sim/components/Pose.hh>
 #include <gz/transport/Node.hh>
@@ -448,6 +449,8 @@ class SceneSystem : public System,
         sensor = &found->Data(), c.depth = 1;
       else if (const auto *found = ecm.Component<components::RgbdCamera>(f.id))
         sensor = &found->Data(), c.color = c.depth = 1;
+      else if (const auto *found = ecm.Component<components::WideAngleCamera>(f.id))
+        sensor = &found->Data(), c.color = 1;
       const sdf::Camera *lens = sensor ? sensor->CameraSensor() : nullptr;
       if (!lens) continue;
       auto &entry = topics[f.id];
@@ -644,6 +647,12 @@ class GzBackend : public Backend {
     const auto topics = scene_->Topics(camera);
     if (!topics) throw std::runtime_error("no camera " + std::to_string(camera));
     topics->Publish(format, time, pixels, size);
+  }
+
+  void PublishSide(rs_id camera, uint32_t side, int64_t time, const void *rgb, size_t size) override {
+    const auto topics = scene_->Topics(camera);
+    if (!topics) throw std::runtime_error("no camera " + std::to_string(camera));
+    topics->PublishSide(side, time, rgb, size);
   }
 
   std::shared_ptr<const Snapshot> Latest() const override { return scene_->Latest(); }

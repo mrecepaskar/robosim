@@ -101,6 +101,11 @@ set_tests_properties(ground PROPERTIES TIMEOUT 40 WORKING_DIRECTORY ${CMAKE_SOUR
 add_executable(flight_test tests/flight_test.cpp)
 add_test(NAME flight COMMAND flight_test)
 
+add_executable(wide_test tests/wide_test.cpp)
+target_link_libraries(wide_test robosim_core gz-transport13::core)
+add_test(NAME wide COMMAND wide_test ${CMAKE_SOURCE_DIR}/tests/wide.sdf ${CMAKE_SOURCE_DIR}/config/server.config)
+set_tests_properties(wide PROPERTIES TIMEOUT 60 ENVIRONMENT "GZ_PARTITION=robosim_wide_test;GZ_IP=127.0.0.1")
+
 add_executable(dvl_test tests/dvl_test.cpp)
 target_link_libraries(dvl_test robosim_core gz-transport13::core)
 add_test(NAME dvl COMMAND dvl_test ${CMAKE_SOURCE_DIR}/tests/dvl.sdf ${CMAKE_SOURCE_DIR}/config/server.config)
