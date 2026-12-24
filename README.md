@@ -56,6 +56,19 @@ With cameras: `VEHICLE=x500_depth scripts/px4_flight_test.sh unreal 0`, and mean
 `GZ_PARTITION=robosim_test_unreal_0 scripts/camera_check.sh x500_depth_0 logs/camera`, which
 checks rate, time stamps and depth over ROS 2. Subscribe to large images with reliable QoS.
 
+## ROS 2
+
+Topics go through the stock `ros_gz_bridge`, as with Gazebo. `ros/simulator_services.py` adds the standard services for
+simulators (`simulation_interfaces`): spawn, delete and move entities, read their states, pause, step and reset.
+
+```bash
+source /opt/ros/jazzy/setup.bash    # needs ros-jazzy-ros-gz-bridge and ros-jazzy-simulation-interfaces
+python3 ros/simulator_services.py   # with the GZ_PARTITION and GZ_IP of the simulator
+ros2 service call /step_simulation simulation_interfaces/srv/StepSimulation "{steps: 100}"
+```
+
+`scripts/ros2_services_check.sh` calls each of them. The node also works with a plain Gazebo.
+
 ## The editor
 
 `scripts/run_unreal.sh WORLD.sdf` opens the world with the editor over the picture:

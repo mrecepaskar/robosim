@@ -24,7 +24,7 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 
 ## Ek işler (12 bitti, sabaha kadar yol haritasının başından)
 - [x] 13. Sıfırlamadan sonra sensörler; kayıt ve oynatma
-- [ ] 14. ROS 2 simulation_interfaces hizmetleri
+- [x] 14. ROS 2 simulation_interfaces hizmetleri
 - [ ] 15. Pencerede sensör görüntüsü, LiDAR ışınları
 - [ ] 16. Editör: ışık, renk, çoklu seçim, ölçek
 - [ ] 17. DVL, geniş açılı ve tetiklenen kamera
