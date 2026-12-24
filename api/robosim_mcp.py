@@ -1,0 +1,1045 @@
+#!/usr/bin/env python3
+"""Lets an AI agent use robosim: a server of the Model Context Protocol (MCP) on its standard input and output.
+
+    claude mcp add robosim -- robosim mcp        any other MCP client: the command "robosim" with the argument "mcp"
+
+It starts the simulator or takes the one that already runs, flies the vehicle, builds the world, changes the weather, and
+hands back pictures and sensor readings. Needs Python 3.10 or newer and no other packages. docs/ai_agents.md has the whole."""
+import base64
+import fcntl
+import json
+import math
+import os
+import re
+import shutil
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import time
+import zlib
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if not os.path.exists(ROOT + "/robosim") and os.path.exists(ROOT + "/dist/robosim/robosim"):
+    ROOT += "/dist/robosim"  # run from the source tree: use the package built there
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "robosim")
+SESSIONS = STATE + "/sessions"
+LIBRARY = [ROOT + "/assets/models", ROOT + "/vehicles", ROOT + "/px4/models"]
+NAN = float("nan")
+
+
+class Failed(Exception):
+    """Something the agent should read and can act on."""
+
+
+# The running simulator
+
+class Session:
+    """A robosim that runs, started here or by the user. The launcher describes it in a folder named after its process."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        with open(folder + "/info") as f:
+            self.info = dict(line.rstrip("\n").split("=", 1) for line in f if "=" in line)
+        self.pid = int(os.path.basename(folder))
+        self.vehicle, self.headless = self.info.get("vehicle"), self.info.get("headless") == "1"
+        self.env = dict(os.environ, GZ_IP=self.info.get("gz_ip", "127.0.0.1"))
+        self.env.pop("GZ_PARTITION", None)
+        if self.info.get("partition"):
+            self.env["GZ_PARTITION"] = self.info["partition"]
+
+    @staticmethod
+    def find():
+        for name in sorted(os.listdir(SESSIONS) if os.path.isdir(SESSIONS) else [], key=lambda n: -os.path.getmtime(f"{SESSIONS}/{n}")):
+            if name.isdigit() and os.path.exists(f"{SESSIONS}/{name}/info") and alive(int(name)):
+                return Session(f"{SESSIONS}/{name}")
+        return None
+
+    def gz(self, *arguments, timeout=5.0):
+        try:
+            done = subprocess.run([ROOT + "/bin/gz", *arguments], env=self.env, capture_output=True, text=True, timeout=timeout,
+                                  stdin=subprocess.DEVNULL)
+            return done.stdout
+        except subprocess.TimeoutExpired:
+            return ""
+
+    def world(self):
+        """The name inside the world file, which its topics carry. Another world may have been opened since the start."""
+        m = re.search(r'data: "(.*?)"', self.gz("service", "-s", "/gazebo/worlds", "--reqtype", "gz.msgs.Empty", "--reptype",
+                                                "gz.msgs.StringMsg_V", "--timeout", "3000", "--req", ""))
+        if not m:
+            raise Failed("the simulator does not answer (yet); see simulator_log")
+        return m.group(1)
+
+    def service(self, name, kind, request, reply="gz.msgs.Boolean", timeout=5000):
+        out = self.gz("service", "-s", f"/world/{self.world()}/{name}", "--reqtype", "gz.msgs." + kind, "--reptype", reply,
+                      "--timeout", str(timeout), "--req", request, timeout=timeout / 1000 + 5)
+        if reply == "gz.msgs.Boolean" and "true" not in out:
+            raise Failed(f"the simulator refused {name}: {out.strip() or 'no answer'}")
+        return out
+
+    def message(self, topic, timeout=5.0):
+        out = self.gz("topic", "-e", "-t", topic, "-n", "1", "--json-output", timeout=timeout)
+        return json.loads(out.splitlines()[0]) if out.strip() else None
+
+    def models(self):
+        """Name: (position, (roll, pitch, yaw) in degrees)."""
+        scene = self.service("scene/info", "Empty", "", "gz.msgs.Scene")
+        names = set(re.findall(r'^model \{\n(?:  (?!name:).*\n)*  name: "(.*)"', scene, re.M))
+        poses = {}
+        for p in (self.message(f"/world/{self.world()}/pose/info") or {}).get("pose", []):
+            if p.get("name") in names and p["name"] not in poses:  # a model comes before its links
+                at, q = p.get("position", {}), p.get("orientation", {})
+                poses[p["name"]] = (tuple(at.get(k, 0.0) for k in "xyz"), angles(*(q.get(k, 0.0) for k in "wxyz")))
+        return {n: poses.get(n) for n in sorted(names)}
+
+    def model(self, name):
+        found = self.models()
+        if name not in found:
+            raise Failed(f"no model called {name}; there are: {', '.join(found)}")
+        if not found[name]:
+            raise Failed(f"the simulator gave no position for {name}; try again")
+        return found[name]
+
+    def window(self, *words, timeout=15.0):
+        """Asks the window, see unreal/Source/Robosim/RobosimRemote.h."""
+        if self.headless:
+            raise Failed("this simulator runs without pictures (headless); stop it and start one with view='offscreen' or 'window'")
+        folder = self.folder + "/remote"
+        with open(folder + "/lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            done = [int(f[:-7]) for f in os.listdir(folder) if f.endswith(".answer")]
+            left = [int(f[:-4]) for f in os.listdir(folder) if f.endswith(".ask")]
+            number = left[0] if left else max(done, default=0) + 1
+            path = f"{folder}/{number}"
+            with open(path + ".new", "w") as f:
+                f.write("\t".join(str(w).replace("\t", " ").replace("\n", " ") for w in words) + "\n")
+            os.rename(path + ".new", path + ".ask")
+            stop = time.monotonic() + timeout
+            while not os.path.exists(path + ".answer"):
+                if time.monotonic() > stop or not alive(self.pid):
+                    raise Failed("the window does not answer; it may still be opening the world. See simulator_log")
+                time.sleep(0.02)
+            with open(path + ".answer") as f:
+                verdict, _, answer = f.read().partition("\n")
+            for n in done:
+                os.remove(f"{folder}/{n}.answer")
+        if verdict != "ok":
+            raise Failed(answer.strip())
+        return answer
+
+    def window_state(self):
+        return {k: v for k, *v in (line.split("\t") for line in self.window("state").splitlines())}
+
+    def log(self, lines=40):
+        try:
+            with open(self.info["log"], errors="replace") as f:
+                return "".join(f.readlines()[-lines:])
+        except (KeyError, OSError):
+            return "(this simulator was started in a terminal; its messages are there)"
+
+    def px4(self, program, *arguments, timeout=10):
+        if not self.vehicle:
+            raise Failed("no PX4 runs here; stop and start with a vehicle")
+        path = f"{self.info['px4_bin']}/px4-{program}"
+        if not re.fullmatch(r"[a-z0-9_]+", program) or not os.path.exists(path):
+            raise Failed(f"PX4 has no command {program}")
+        try:
+            done = subprocess.run([path, *arguments], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            raise Failed(f"PX4's {program} did not come back in {timeout} s")
+        return re.sub(r"\x1b\[[0-9;]*m", "", done.stdout + done.stderr).strip()
+
+    def vehicle_model(self):
+        if not self.vehicle:
+            raise Failed("no vehicle flies here; stop and start with one (list_library shows them)")
+        return self.vehicle + "_0"
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().rpartition(")")[2].split()[0] != "Z"
+    except (OSError, IndexError):
+        return False
+
+
+def session():
+    found = Session.find()
+    if not found:
+        raise Failed("no robosim is running; use start")
+    return found
+
+
+def angles(w, x, y, z):
+    return (math.degrees(math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))),
+            math.degrees(math.asin(max(-1.0, min(1.0, 2 * (w * y - z * x))))),
+            math.degrees(math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))))
+
+
+def quaternion(roll, pitch, yaw):
+    (cr, sr), (cp, sp), (cy, sy) = ((math.cos(math.radians(a) / 2), math.sin(math.radians(a) / 2)) for a in (roll, pitch, yaw))
+    return (cr * cp * cy + sr * sp * sy, sr * cp * cy - cr * sp * sy, cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy)
+
+
+def pose_text(position, rotation):
+    return "position {{x: {} y: {} z: {}}} orientation {{w: {} x: {} y: {} z: {}}}".format(*position, *quaternion(*rotation))
+
+
+def text(value):
+    return json.dumps(value, ensure_ascii=False)
+
+
+# MAVLink: only what is needed to fly PX4, so that nobody has to install anything
+
+class Link:
+    """A MAVLink 2 link of our own to PX4, beside those of ground stations and other programs."""
+    LOCAL, REMOTE = 14591, 14590
+    KINDS = {  # name: (number, checksum seed, layout, fields)
+        "HEARTBEAT": (0, 50, "<IBBBBB", "custom_mode type autopilot base_mode system_status version"),
+        "SYS_STATUS": (1, 124, "<IIIHHhHHHHHHb", "a b c load voltage current drop e1 e2 e3 e4 e5 battery"),
+        "GLOBAL_POSITION_INT": (33, 104, "<IiiiihhhH", "time lat lon alt relative_alt vx vy vz hdg"),
+        "MISSION_REQUEST": (40, 230, "<HBBB", "seq target component kind"),
+        "MISSION_SET_CURRENT": (41, 28, "<HBB", "seq target component"),
+        "MISSION_CURRENT": (42, 28, "<H", "seq"),
+        "MISSION_COUNT": (44, 221, "<HBBB", "count target component kind"),
+        "MISSION_ACK": (47, 153, "<BBBB", "target component type kind"),
+        "MISSION_REQUEST_INT": (51, 196, "<HBBB", "seq target component kind"),
+        "MISSION_ITEM_INT": (73, 38, "<ffffiifHHBBBBBB", "p1 p2 p3 p4 x y z seq command target component frame current go_on kind"),
+        "COMMAND_INT": (75, 158, "<ffffiifHBBBBB", "p1 p2 p3 p4 x y z command target component frame current go_on"),
+        "COMMAND_LONG": (76, 152, "<fffffffHBBB", "p1 p2 p3 p4 p5 p6 p7 command target component confirmation"),
+        "COMMAND_ACK": (77, 143, "<HBBiBB", "command result progress param2 target component"),
+        "EXTENDED_SYS_STATE": (245, 130, "<BB", "vtol landed"),
+        "STATUSTEXT": (253, 83, "<B50s", "severity text")}
+    BY_NUMBER = {v[0]: (k, *v[1:]) for k, v in KINDS.items()}
+    MODES = {(4, 1): "ready", (4, 2): "takeoff", (4, 3): "hold", (4, 4): "mission", (4, 5): "return", (4, 6): "land", (1, 0): "manual",
+             (2, 0): "altitude", (3, 0): "position", (6, 0): "offboard", (7, 0): "stabilized"}
+    ERRORS = {1: "refused for now", 2: "denied", 3: "unsupported", 4: "failed", 6: "cancelled"}
+
+    def __init__(self, sim):
+        self.last, self.said, self.sequence, self.waiting = {}, [], 0, []
+        self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            self.socket.bind(("127.0.0.1", self.LOCAL))
+        except OSError:
+            raise Failed(f"another program holds UDP port {self.LOCAL}; is a second agent flying?")
+        self.socket.settimeout(0.2)
+        stop, asked = time.monotonic() + 8, False
+        while not ("HEARTBEAT" in self.last and "GLOBAL_POSITION_INT" in self.last and "EXTENDED_SYS_STATE" in self.last):
+            if time.monotonic() > stop:
+                self.close()
+                raise Failed("PX4 does not answer over MAVLink, or has no position yet; try again in some seconds")
+            if not self.receive() and not asked and time.monotonic() > stop - 7:
+                sim.px4("mavlink", "start", "-x", "-u", str(self.REMOTE), "-o", str(self.LOCAL), "-t", "127.0.0.1", "-m", "onboard", "-r", "100000")
+                asked = True
+
+    def close(self):
+        self.socket.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    @staticmethod
+    def checksum(data):
+        crc = 0xFFFF
+        for b in data:
+            t = b ^ (crc & 0xFF)
+            t ^= (t << 4) & 0xFF
+            crc = (crc >> 8) ^ (t << 8) ^ (t << 3) ^ (t >> 4)
+        return crc
+
+    @classmethod
+    def pack(cls, name, sequence=0, **fields):
+        number, seed, layout, names = cls.KINDS[name]
+        body = struct.pack(layout, *(fields.get(n, 0) for n in names.split())).rstrip(b"\0") or b"\0"
+        head = struct.pack("<BBBBBB", len(body), 0, 0, sequence & 255, 246, 190) + number.to_bytes(3, "little")
+        return b"\xfd" + head + body + struct.pack("<H", cls.checksum(head + body + bytes([seed])))
+
+    @classmethod
+    def unpack(cls, data):
+        """The messages of one datagram as (name, sender, fields)."""
+        out, i = [], 0
+        while i + 12 <= len(data) and data[i] == 0xFD:
+            size, signed, number = data[i + 1], data[i + 2] & 1, int.from_bytes(data[i + 7:i + 10], "little")
+            end = i + 10 + size
+            if number in cls.BY_NUMBER and end + 2 <= len(data):
+                name, seed, layout, names = cls.BY_NUMBER[number]
+                if struct.unpack_from("<H", data, end)[0] == cls.checksum(data[i + 1:end] + bytes([seed])):
+                    want = struct.calcsize(layout)
+                    out.append((name, data[i + 6], dict(zip(names.split(), struct.unpack(layout, data[i + 10:end][:want].ljust(want, b"\0"))))))
+            i = end + 2 + (13 if signed else 0)
+        return out
+
+    def send(self, name, **fields):
+        self.sequence += 1
+        self.socket.sendto(self.pack(name, self.sequence, target=1, component=1, **fields), ("127.0.0.1", self.REMOTE))
+
+    def receive(self):
+        """Takes in one datagram; False when none came."""
+        try:
+            data = self.socket.recv(2048)
+        except socket.timeout:
+            return False
+        for name, component, fields in self.unpack(data):
+            if name == "HEARTBEAT" and (component != 1 or fields["autopilot"] != 12):
+                continue
+            self.last[name] = fields
+            self.waiting.append((name, fields))
+            if name == "STATUSTEXT":
+                self.said.append(fields["text"].split(b"\0")[0].decode(errors="replace"))
+        return True
+
+    def wait(self, names, true=lambda f: True, timeout=3.0):
+        stop = time.monotonic() + timeout
+        while True:
+            while self.waiting:
+                name, fields = self.waiting.pop(0)
+                if name in names and true(fields):
+                    return name, fields
+            if time.monotonic() > stop:
+                return None, None
+            self.receive()
+
+    def command(self, number, *values, place=None, must=True):
+        """values: p1 to p7, or p1 to p4 with a place (lat, lon, height above sea)."""
+        values = list(values) + [0.0] * (7 - len(values))
+        self.waiting.clear()
+        for _ in range(3):
+            if place:
+                self.send("COMMAND_INT", command=number, frame=0, x=place[0], y=place[1], z=place[2], **{f"p{i + 1}": values[i] for i in range(4)})
+            else:
+                self.send("COMMAND_LONG", command=number, **{f"p{i + 1}": v for i, v in enumerate(values)})
+            _, ack = self.wait(["COMMAND_ACK"], lambda f: f["command"] == number and f["result"] != 5, 2.0)
+            if ack:
+                break
+        result = ack["result"] if ack else -1
+        if result and must:
+            stop = time.monotonic() + 0.5  # PX4 says why right after
+            while time.monotonic() < stop:
+                self.receive()
+            raise Failed(f"PX4: command {number} {self.ERRORS.get(result, 'got no answer')}. " + "; ".join(self.said[-4:]))
+        return result
+
+    def mode(self, main, sub):
+        self.command(176, 1, main, sub)
+
+    def arm(self):
+        self.command(400, 1)
+
+    @property
+    def armed(self):
+        return bool(self.last["HEARTBEAT"]["base_mode"] & 128)
+
+    @property
+    def landed(self):
+        return self.last["EXTENDED_SYS_STATE"]["landed"] == 1
+
+    @property
+    def plane(self):
+        return self.last["HEARTBEAT"]["type"] == 1
+
+    @property
+    def flight_mode(self):
+        m = self.last["HEARTBEAT"]["custom_mode"]
+        return self.MODES.get(((m >> 16) & 255, m >> 24), str(m))
+
+    def refresh(self, seconds=0.0):
+        """Reads what has come, and at least one new position."""
+        self.last.pop("GLOBAL_POSITION_INT", None)
+        stop = time.monotonic() + max(seconds, 0.0)
+        limit = stop + 3
+        while time.monotonic() < stop or "GLOBAL_POSITION_INT" not in self.last:
+            if time.monotonic() > limit:
+                raise Failed("PX4 stopped sending its position; is the simulation paused?")
+            self.receive()
+        self.waiting.clear()
+
+    def upload(self, items):
+        """Gives PX4 a mission. It remembers the step of the last one, also over a restart, so it is told to begin at the first."""
+        if self.flight_mode == "mission" and not self.landed:
+            self.mode(4, 3)  # so that the new one starts at its beginning
+        self.waiting.clear()
+        for _ in range(3):
+            self.send("MISSION_COUNT", count=len(items))
+            name, ask = self.wait(["MISSION_REQUEST", "MISSION_REQUEST_INT", "MISSION_ACK"], timeout=2.0)
+            if name:
+                break
+        while name and name != "MISSION_ACK":
+            if ask["seq"] < len(items):
+                self.send("MISSION_ITEM_INT", seq=ask["seq"], go_on=1, **items[ask["seq"]])
+            name, ask = self.wait(["MISSION_REQUEST", "MISSION_REQUEST_INT", "MISSION_ACK"], timeout=5.0)
+        if not name or ask["type"] != 0:
+            raise Failed(f"PX4 did not take the mission ({ask['type'] if name else 'no answer'}). " + "; ".join(self.said[-4:]))
+        self.send("MISSION_SET_CURRENT", seq=0)
+        self.wait(["MISSION_CURRENT"], lambda f: f["seq"] == 0, 3.0)
+
+
+class Map:
+    """Turns metres of the world into what PX4 wants, from where the vehicle is and where PX4 believes it to be."""
+
+    def __init__(self, sim, link):
+        link.refresh()
+        (self.x, self.y, self.z), self.turned = sim.model(sim.vehicle_model())
+        here = link.last["GLOBAL_POSITION_INT"]
+        self.lat, self.lon, self.alt, self.above = here["lat"], here["lon"], here["alt"] / 1000, here["relative_alt"] / 1000
+        s = 1 - 0.00669438 * math.sin(math.radians(self.lat * 1e-7)) ** 2
+        self.north, self.east = 6378137 * (1 - 0.00669438) / s ** 1.5, 6378137 * math.cos(math.radians(self.lat * 1e-7)) / math.sqrt(s)
+
+    def flat(self, x, y):
+        return (int(self.lat + math.degrees((y - self.y) / self.north) * 1e7), int(self.lon + math.degrees((x - self.x) / self.east) * 1e7))
+
+    def sea(self, x, y, z):
+        return (*self.flat(x, y), self.alt + z - self.z)
+
+    def home(self, x, y, z):
+        """For missions: the height counts from the place of take-off."""
+        return (*self.flat(x, y), self.above + z - self.z)
+
+
+# The tools
+
+TOOLS = {}
+
+
+def tool(about, **parameters):
+    """parameters: name=(JSON schema, required?)"""
+    def add(function):
+        TOOLS[function.__name__] = (function, {
+            "name": function.__name__, "description": about, "inputSchema": {
+                "type": "object", "properties": {k: v[0] for k, v in parameters.items()},
+                "required": [k for k, v in parameters.items() if v[1]], "additionalProperties": False}})
+        return function
+    return add
+
+
+def number(about, **more):
+    return {"type": "number", "description": about, **more}
+
+
+def string(about, **more):
+    return {"type": "string", "description": about, **more}
+
+
+def flag(about):
+    return {"type": "boolean", "description": about}
+
+
+def point(about):
+    return {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": about}
+
+
+def picture_of(path, kind="image/jpeg"):
+    with open(path, "rb") as f:
+        return {"type": "image", "data": base64.b64encode(f.read()).decode(), "mimeType": kind}
+
+
+@tool("Worlds that can be opened, vehicles that PX4 can fly, and models that can be put into a world.")
+def list_library():
+    out = subprocess.run([ROOT + "/robosim", "--list"], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
+    models = sorted({n for folder in LIBRARY if os.path.isdir(folder) for n in os.listdir(folder) if os.path.isfile(f"{folder}/{n}/model.sdf")})
+    own = os.path.expanduser("~/robosim/worlds")
+    saved = [f"{own}/{n}" for n in sorted(os.listdir(own))] if os.path.isdir(own) else []
+    return f"{out}saved worlds: {', '.join(saved) or 'none'}\nmodels: {', '.join(models)}"
+
+
+@tool("Opens the simulator with a world and, if wanted, PX4 with a vehicle. Returns when it is ready, or after 100 s with what it is doing. "
+      "Only one simulator runs at a time; one that the user has opened is used as it is.",
+      world=(string("a name from list_library or the path of an .sdf file; default industrial_yard. airfield has the runway for aeroplanes"), False),
+      vehicle=(string("a PX4 vehicle, such as x500 (multicopter), x500_depth (with cameras), robosim_trainer (aeroplane); none: no PX4"), False),
+      view=({"type": "string", "enum": ["window", "offscreen", "headless"],
+             "description": "window: the user sees it, too (default when there is a screen); offscreen: pictures without a window; headless: no pictures at all, "
+                            "needs no graphics card"}, False),
+      at=({"type": "array", "items": {"type": "number"}, "minItems": 6, "maxItems": 6,
+           "description": "where the vehicle starts: x, y, z in metres, roll, pitch, yaw in degrees"}, False),
+      ground_station=(flag("true when QGroundControl or a radio is used; otherwise PX4 may fly without (default)"), False),
+      px4_dir=(string("a PX4 source tree of the user, built, in the place of the bundled PX4"), False))
+def start(world="industrial_yard", vehicle=None, view=None, at=None, ground_station=False, px4_dir=None):
+    running = Session.find()
+    if running:
+        raise Failed(f"robosim already runs (process {running.pid}, {running.info.get('world')}, vehicle {running.vehicle or 'none'}); use it, or stop it first")
+    if view is None:
+        view = "window" if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") else "offscreen"
+    command = [ROOT + "/robosim", world]
+    if px4_dir:
+        command += ["--px4-dir", px4_dir]
+    if vehicle:
+        command += ["--px4", vehicle]
+        command += [] if ground_station else ["--no-gcs"]
+        if at:
+            command += ["--at", ",".join(str(v) for v in [*at[:3], *map(math.radians, at[3:])])]
+    if view == "headless":
+        command.append("--headless")
+    command += ["--"] + (["-RenderOffscreen", "-ResX=1920", "-ResY=1080", "-nosound"] if view == "offscreen" else [])
+    os.makedirs(STATE, exist_ok=True)
+    log = STATE + "/agent.log"
+    with open(log, "w") as f:
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=f, stderr=f, start_new_session=True,
+                                   env=dict(os.environ, ROBOSIM_LOG_FILE=log))
+    stop, ready = time.monotonic() + 100, False
+    while time.monotonic() < stop and not ready:
+        time.sleep(0.5)
+        if process.poll() is not None:
+            with open(log, errors="replace") as f:
+                raise Failed("robosim ended:\n" + "".join(f.readlines()[-15:]))
+        sim = Session.find()
+        if not sim:
+            continue
+        try:
+            if vehicle:
+                with open(log, errors="replace") as f:
+                    ready = "Ready for takeoff" in f.read()
+            elif sim.headless:
+                ready = bool(sim.world())
+            else:
+                ready = int(sim.window_state()["models"][0]) > 0
+        except Failed:
+            pass
+    return ("ready. " if ready else "still starting (the first start compiles shaders); ask status again. ") + status()
+
+
+@tool("Closes the simulator and PX4.", even_if_users=(flag("true to close one that the user opened, after asking the user"), False))
+def stop(even_if_users=False):
+    sim = session()
+    if "log" not in sim.info and not even_if_users:
+        raise Failed("the user opened this robosim, not you; ask before closing it, then use even_if_users=true")
+    os.kill(sim.pid, signal.SIGTERM)
+    limit = time.monotonic() + 20
+    while alive(sim.pid) and time.monotonic() < limit:
+        try:
+            os.waitpid(sim.pid, os.WNOHANG)
+        except ChildProcessError:
+            pass
+        time.sleep(0.1)
+    if alive(sim.pid):
+        raise Failed("robosim does not close; its process is " + str(sim.pid))
+    shutil.rmtree(sim.folder, ignore_errors=True)
+    return "closed"
+
+
+def flight(sim, link):
+    at, turned = sim.model(sim.vehicle_model())
+    p = link.last["GLOBAL_POSITION_INT"]
+    battery = link.last.get("SYS_STATUS", {}).get("battery", -1)
+    return (f"{sim.vehicle_model()}: {'aeroplane' if link.plane else 'multicopter'}, {'armed' if link.armed else 'disarmed'}, "
+            f"{'on the ground' if link.landed else 'in the air'}, mode {link.flight_mode}, at x={at[0]:.2f} y={at[1]:.2f} z={at[2]:.2f} m, "
+            f"yaw {turned[2]:.0f} deg, speed {math.hypot(p['vx'], p['vy']) / 100:.1f} m/s, climbing {-p['vz'] / 100:.1f} m/s"
+            + (f", battery {battery}%" if battery >= 0 else "") + (f"\nPX4 says: {'; '.join(link.said[-5:])}" if link.said else ""))
+
+
+@tool("What runs, the time, the weather, and the state of the vehicle.")
+def status():
+    sim = Session.find()
+    if not sim:
+        return "no robosim is running"
+    lines = [f"robosim, process {sim.pid}, vehicle {sim.vehicle or 'none'}, {'headless' if sim.headless else 'with pictures'}"]
+    try:
+        stats = sim.message(f"/world/{sim.world()}/stats") or {}
+        when = stats.get("simTime", {})
+        lines.append(f"world {sim.world()}, time {int(when.get('sec', 0)) + when.get('nsec', 0) * 1e-9:.2f} s, "
+                     f"{'paused' if stats.get('paused') else 'running'}, {stats.get('realTimeFactor', 0):.2f} x real time")
+        if not sim.headless:
+            now = sim.window_state()
+            lines.append("sun: height {} deg, direction {} deg; weather: visibility {} m (0: clear), rain {} mm/h, clouds {}, wet {}, snow {} mm/h, "
+                         "snow cover {}".format(*now["sun"], *now["weather"]))
+        if sim.vehicle:
+            with Link(sim) as link:
+                link.refresh(1.2)
+                lines.append(flight(sim, link))
+    except Failed as e:
+        lines.append(str(e))
+    return "\n".join(lines)
+
+
+@tool("The last lines that the simulator and PX4 wrote. For finding out why something does not work.", lines=(number("how many, default 40"), False))
+def simulator_log(lines=40):
+    sim = Session.find()
+    if not sim:
+        path = STATE + "/agent.log"
+        if not os.path.exists(path):
+            return "nothing was started from here yet"
+        with open(path, errors="replace") as f:
+            return "robosim does not run. The last run wrote:\n" + "".join(f.readlines()[-int(lines):])
+    out = sim.log(int(lines))
+    simulator = STATE + "/simulator.log"
+    if sim.vehicle and os.path.exists(simulator):
+        with open(simulator, errors="replace") as f:
+            out = "PX4:\n" + out + "\nsimulator:\n" + "".join(f.readlines()[-int(lines):])
+    return out[-12000:]
+
+
+# Flying
+
+def settle(sim, link, timeout=40):
+    """PX4 sets its height anew some seconds after its start, and may refuse or fly wrong before."""
+    limit, good = time.monotonic() + timeout, 0
+    while time.monotonic() < limit:
+        local = dict(re.findall(r"^\s*(z|vz): (\S+)", sim.px4("listener", "vehicle_local_position"), re.M))
+        ready = "pre_flight_checks_pass: True" in sim.px4("listener", "vehicle_status")
+        good = good + 1 if ready and abs(float(local.get("z", 9))) < 0.4 and abs(float(local.get("vz", 9))) < 0.15 else 0
+        if good >= 4:
+            return
+        link.refresh(0.5)
+    raise Failed("PX4 is not ready to fly: " + ("; ".join(link.said[-4:]) or sim.px4("commander", "check")[-600:]))
+
+
+def remember_start(sim, spot):
+    """Where the vehicle stood before it took off: an aeroplane lands there, in the same direction."""
+    with open(sim.folder + "/start.json", "w") as f:
+        json.dump([spot.x, spot.y, spot.z, spot.turned[2]], f)
+
+
+def runway(sim):
+    try:
+        with open(sim.folder + "/start.json") as f:
+            x, y, z, yaw = json.load(f)
+    except OSError:
+        raise Failed("it is not known where this aeroplane took off, so not where to land; give fly_mission points and land it yourself")
+    c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    return lambda ahead, left, up: (x + c * ahead - s * left, y + s * ahead + c * left, z + up)
+
+
+def item(command, place=None, **more):
+    if place is None:
+        return dict(command=command, frame=2, p4=0.0, **more)
+    return dict(command=command, frame=6, x=place[0], y=place[1], z=place[2], **{"p4": NAN, **more})
+
+
+def landing(sim, spot):
+    """Beside the runway, in line with it, down."""
+    on = runway(sim)
+    return [item(189), item(16, spot.home(*on(-430, 130, 38))), item(16, spot.home(*on(-300, 0, 30))), item(21, spot.home(*on(0, 0, 0)))]
+
+
+def plan(sim, items=None, lands=False):
+    """Remembers the mission that PX4 has got, or tells: (number of steps, does it end with a landing?)"""
+    path = sim.folder + "/plan.json"
+    if items is not None:
+        with open(path, "w") as f:
+            json.dump([len(items), lands], f)
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except OSError:
+        return 0, False
+
+
+def follow(sim, link, done, wait):
+    """Looks on until done() or `wait` seconds have passed."""
+    limit = time.monotonic() + wait
+    while time.monotonic() < limit:
+        link.refresh(0.4)
+        if done():
+            return True
+    return False
+
+
+WAIT = number("how many seconds to wait for it at most, default 45, up to 100; it goes on afterwards, status tells how far it is", maximum=100)
+
+
+@tool("Arms and takes off. A multicopter rises and hovers; an aeroplane rolls along the direction it stands in, climbs and then circles. Waits until it is up.",
+      height=(number("metres above the ground, default 5, aeroplanes 40"), False), wait=(WAIT, False))
+def takeoff(height=None, wait=45):
+    sim = session()
+    with Link(sim) as link:
+        if not link.landed:
+            raise Failed("it is already in the air: " + flight(sim, link))
+        settle(sim, link)
+        spot = Map(sim, link)
+        remember_start(sim, spot)
+        height = height or (40 if link.plane else 5)
+        if link.plane:
+            up = runway(sim)(260, 0, height)
+            # It stays at the second step; PX4 takes no mission of an aeroplane that does not end with a landing.
+            items = [item(22, spot.home(*up)), item(17, spot.home(*up), p3=80.0), *landing(sim, spot)]
+            link.upload(items)
+            plan(sim, items, True)
+            link.mode(4, 4)
+        else:
+            link.command(22, 0, 0, 0, NAN, NAN, NAN, spot.alt + height)
+        link.arm()
+        up = follow(sim, link, lambda: link.last["GLOBAL_POSITION_INT"]["relative_alt"] / 1000 - spot.above > height * 0.9 - 0.2, min(wait, 100))
+        return ("up. " if up else "still climbing. ") + flight(sim, link)
+
+
+@tool("Flies to a point in the metres of the world (x, y, z up; the same as in list_models) and stays there; an aeroplane circles there. "
+      "It flies straight and does not avoid obstacles: look at the way first, or fly above everything.",
+      to=(point("x, y, z in metres"), True), speed=(number("m/s; default: PX4's own"), False),
+      yaw=(number("direction of the nose in degrees, counter-clockwise from x; default: PX4 decides"), False), wait=(WAIT, False))
+def fly_to(to, speed=None, yaw=None, wait=45):
+    sim = session()
+    with Link(sim) as link:
+        if link.landed:
+            raise Failed("it stands on the ground; use takeoff first")
+        spot = Map(sim, link)
+        link.command(192, speed or -1, 1, 80 if link.plane else 0, NAN if yaw is None else math.radians(90 - yaw), place=spot.sea(*to))
+        near = 100 if link.plane else 0.7
+
+        def there():
+            at, _ = sim.model(sim.vehicle_model())
+            return math.dist(at, to) < near and (link.plane or math.hypot(link.last["GLOBAL_POSITION_INT"]["vx"], link.last["GLOBAL_POSITION_INT"]["vy"]) < 40)
+        came = follow(sim, link, there, min(wait, 100))
+        return ("there. " if came else "still on the way. ") + flight(sim, link)
+
+
+@tool("Flies a whole mission by itself: takes off if it is on the ground, flies through the points and lands (a multicopter at the last point, an aeroplane on "
+      "the runway where it took off). Returns after `wait` seconds, while it goes on.",
+      points=({"type": "array", "minItems": 1, "maxItems": 200, "items": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+               "description": "x, y, z in metres of the world, in order. Aeroplanes need at least 100 m between points and 30 m of height"}, True),
+      speed=(number("m/s; default: PX4's own"), False), land=(flag("land at the end (default); otherwise it stays at the last point"), False), wait=(WAIT, False))
+def fly_mission(points, speed=None, land=True, wait=45):
+    sim = session()
+    with Link(sim) as link:
+        ground = link.landed
+        if ground:
+            settle(sim, link)
+        spot = Map(sim, link)
+        if ground:
+            remember_start(sim, spot)
+        items = []
+        if ground:
+            first = runway(sim)(260, 0, 30) if link.plane else (spot.x, spot.y, max(points[0][2], spot.z + 2))
+            items.append(item(22, spot.home(*first)))
+        if speed:
+            items.append(item(178, p1=1.0, p2=float(speed), p3=-1.0))
+        items += [item(16, spot.home(*p)) for p in points]
+        if link.plane:
+            items += ([] if land else [item(17, spot.home(*points[-1]), p3=80.0)]) + landing(sim, spot)
+        elif land:
+            items.append(item(21, (*spot.flat(*points[-1][:2]), 0.0)))
+        else:
+            items.append(item(17, spot.home(*points[-1])))
+        link.upload(items)
+        plan(sim, items, land or link.plane)
+        link.mode(4, 4)
+        if ground:
+            link.arm()
+        began = time.monotonic()
+        done = follow(sim, link, lambda: time.monotonic() - began > 5 and link.landed and not link.armed, min(wait, 100))
+        step = link.last.get("MISSION_CURRENT", {}).get("seq", 0)
+        return ("flown and landed. " if done else f"on its way, step {step + 1} of {len(items)}. ") + flight(sim, link)
+
+
+@tool("Lands: a multicopter where it is, an aeroplane on the runway where it took off (a circuit of about a minute).", wait=(WAIT, False))
+def land(wait=45):
+    sim = session()
+    with Link(sim) as link:
+        if link.landed:
+            return "it is on the ground already. " + flight(sim, link)
+        steps, lands = plan(sim)
+        link.refresh(1.2)
+        if link.plane and lands and link.flight_mode == "mission" and link.last.get("MISSION_CURRENT", {}).get("seq", 0) >= steps - 4:
+            pass  # it is landing already
+        elif link.plane:
+            items = landing(sim, Map(sim, link))
+            link.upload(items)
+            plan(sim, items, True)
+            link.mode(4, 4)
+        else:
+            link.mode(4, 6)
+        down = follow(sim, link, lambda: link.landed and not link.armed, min(wait, 100))
+        return ("landed. " if down else "still coming down. ") + flight(sim, link)
+
+
+@tool("Runs a command of PX4's console, for example `param set MPC_XY_VEL_MAX 5`, `param show MPC_*`, `commander status`, `commander mode auto:rtl`, "
+      "`listener vehicle_attitude`, `failure motor off -i 1`.", command=(string("the command with its arguments"), True))
+def px4_console(command):
+    words = command.split()
+    if not words:
+        raise Failed("no command")
+    return session().px4(*words)[-8000:] or "(done, it wrote nothing)"
+
+
+# Looking
+
+@tool("A picture of the world from outside. Without arguments: what the window shows now. With a model or a point: from `distance` metres away.",
+      model=(string("the model to look at, for example the vehicle x500_0"), False), at=(point("or the point to look at: x, y, z"), False),
+      eye=(point("where to look from: x, y, z. In the place of distance, height and bearing"), False),
+      distance=(number("metres, default 6"), False), height=(number("of the eye above what is looked at, default 0.4 of the distance"), False),
+      bearing=(number("from where, in degrees counter-clockwise from x; default 225"), False),
+      width=(number("of the picture in pixels, default 1280"), False), panels=(flag("with the panels of the editor over it, default false"), False))
+def picture(model=None, at=None, eye=None, distance=6, height=None, bearing=225, width=1280, panels=False):
+    sim = session()
+    if model:
+        at = list(sim.model(model)[0])
+    if eye and not at:
+        raise Failed("say with model or at what to look at")
+    if at:
+        height = 0.4 * distance if height is None else height
+        a = math.radians(bearing)
+        eye = eye or [at[0] + distance * math.cos(a), at[1] + distance * math.sin(a), at[2] + height]
+        sim.window("look", *eye, *at)
+        time.sleep(1.0)  # light and shadows come in
+    path = f"{sim.folder}/picture_{time.time_ns()}.jpg"
+    sim.window("shot", path, int(width), *([] if panels else ["plain"]))
+    out = picture_of(path)
+    os.remove(path)
+    return [out]
+
+
+def png(width, height, channels, rows):
+    raw = b"".join(b"\0" + r for r in rows)
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2 if channels == 3 else 0, 0, 0, 0)) \
+        + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
+
+
+def image_message(m, width):
+    """A gz.msgs.Image as PNG, made smaller by leaving out points, and a line about it."""
+    w, h, step = m.get("width", 0), m.get("height", 0), m.get("step", 0)
+    data, kind = base64.b64decode(m.get("data", "")), m.get("pixelFormatType", "")
+    every = max(1, math.ceil(w / width))
+    lines, columns = range(0, h, every), range(0, w, every)
+    if kind in ("RGB_INT8", "BGR_INT8"):
+        rows = []
+        for y in lines:
+            row = data[y * step:y * step + 3 * w]
+            r, g, b = (row[c::3][::every] for c in ((0, 1, 2) if kind == "RGB_INT8" else (2, 1, 0)))
+            out = bytearray(3 * len(r))
+            out[0::3], out[1::3], out[2::3] = r, g, b
+            rows.append(bytes(out))
+        return png(len(columns), len(rows), 3, rows), f"{w}x{h}"
+    if kind == "L_INT8":
+        return png(len(columns), len(lines), 1, [data[y * step:y * step + w][::every] for y in lines]), f"{w}x{h}, grey"
+    if kind in ("R_FLOAT32", "L_INT16"):
+        letter, size = ("f", 4) if kind == "R_FLOAT32" else ("H", 2)
+        values = [struct.unpack_from(f"<{w}{letter}", data, y * step)[::every] for y in lines]
+        good = [v for row in values for v in row if math.isfinite(v)]
+        low, high = (min(good), max(good)) if good else (0, 1)
+        scale = 255 / ((high - low) or 1)
+        rows = [bytes(int(255 - (v - low) * scale) if math.isfinite(v) else 0 for v in row) for row in values]
+        middle = values[len(values) // 2][len(columns) // 2]
+        return png(len(columns), len(rows), 1, rows), f"{w}x{h}, white is {low:.2f}, dark grey {high:.2f}, black nothing measured; in the middle {middle:.2f}"
+    raise Failed(f"pictures of the kind {kind} cannot be shown")
+
+
+@tool("What a camera of a robot sees now (also depth, thermal and segmentation cameras). Without a topic: the first camera found.",
+      topic=(string("the topic of the camera, see list_topics"), False), width=(number("at most this wide in pixels, default 960"), False))
+def camera(topic=None, width=960):
+    sim = session()
+    if not topic:
+        names = sim.gz("topic", "-l").split()
+        folders = {t.rsplit("/", 1)[0] for t in names if t.endswith("/camera_info")}
+        cameras = [t for t in names if t + "/camera_info" in names or t.endswith("/image") and t.rsplit("/", 1)[0] in folders
+                   or re.fullmatch(r"/\w*camera\w*", t) and not t.endswith("camera_info")]
+        cameras.sort(key=lambda t: bool(re.search("depth|thermal|segment", t.split("/sensor/")[-1])))  # colour first; a model may be called x500_depth
+        if not cameras:
+            raise Failed("no camera found; start a vehicle with one, such as x500_depth or x500_mono_cam, or name the topic")
+        topic = cameras[0]
+    message = sim.message(topic, 10)
+    if not message or "pixelFormatType" not in message:
+        raise Failed(f"no picture came on {topic}; is the simulation paused or headless? The topic may also not be a camera")
+    data, about = image_message(message, max(16, width))
+    return [{"type": "text", "text": f"{topic}: {about}"}, {"type": "image", "data": base64.b64encode(data).decode(), "mimeType": "image/png"}]
+
+
+@tool("The topics that sensors and programs publish (Gazebo Transport; ros_gz_bridge brings them into ROS 2).", filter=(string("only names with this in them"), False))
+def list_topics(filter=""):
+    return "\n".join(t for t in session().gz("topic", "-l").split() if filter in t) or "none"
+
+
+@tool("The next message on a topic, as JSON: LiDAR, IMU, GNSS, contacts, anything. For cameras use camera.", topic=(string("its name"), True),
+      limit=(number("cut after so many characters, default 4000"), False))
+def read_topic(topic, limit=4000):
+    message = session().message(topic, 8)
+    if message is None:
+        raise Failed(f"nothing came on {topic} in 8 s; does it exist, and is the simulation running?")
+    out = json.dumps(message, ensure_ascii=False)
+    return out if len(out) <= limit else out[:int(limit)] + f" ... ({len(out)} characters)"
+
+
+@tool("Sends a message on a topic, for example a velocity to a rover: /model/NAME/cmd_vel, gz.msgs.Twist, `linear {x: 1} angular {z: 0.3}`.",
+      topic=(string("its name"), True), type=(string("such as gz.msgs.Twist"), True), message=(string("the message in protobuf's text form"), True))
+def publish(topic, type, message):
+    session().gz("topic", "-t", topic, "-m", type, "-p", message)
+    return "sent"
+
+
+# The world
+
+@tool("All models in the world with their positions (metres) and roll, pitch, yaw (degrees).", filter=(string("only names with this in them"), False))
+def list_models(filter=""):
+    rows = [f"{n}: " + ("x={:.2f} y={:.2f} z={:.2f}, {:.0f} {:.0f} {:.0f}".format(*p[0], *p[1]) if p else "?") for n, p in session().models().items() if filter in n]
+    return "\n".join(rows) or "none"
+
+
+@tool("Puts something into the world: a model of the library, an SDF or URDF file, a text in SDF, or a simple box, sphere or cylinder.",
+      position=(point("x, y, z in metres. Of models the origin is usually at the bottom, of simple shapes in the middle"), True),
+      model=(string("a name from list_library, or the path of a model.sdf or .urdf file"), False), sdf=(string("or a whole model as SDF text"), False),
+      shape=({"type": "string", "enum": ["box", "sphere", "cylinder"], "description": "or a simple shape"}, False),
+      size=(point("of the shape: x, y, z in metres; sphere and cylinder take x as diameter. Default 1, 1, 1"), False),
+      colour=(point("of the shape: red, green, blue from 0 to 1"), False), mass=(number("of the shape in kg; 0, the default: it stands fixed"), False),
+      rotation=(point("roll, pitch, yaw in degrees"), False), name=(string("how to call it; numbered when that is taken"), False))
+def add_model(position, model=None, sdf=None, shape=None, size=(1, 1, 1), colour=(0.8, 0.8, 0.8), mass=0, rotation=(0, 0, 0), name=None):
+    sim = session()
+    if sum(bool(v) for v in (model, sdf, shape)) != 1:
+        raise Failed("give exactly one of model, sdf and shape")
+    before = set(sim.models())
+    if model:
+        found = [f"{folder}/{model}/model.sdf" for folder in LIBRARY if os.path.isfile(f"{folder}/{model}/model.sdf")]
+        path = found[0] if found else os.path.abspath(os.path.expanduser(model))
+        if not os.path.isfile(path):
+            raise Failed(f"no model called {model}; list_library shows them")
+        source, name = f"sdf_filename: {text(path)}", name or (model if found else os.path.basename(path).split(".")[0])
+    else:
+        if shape:
+            x, y, z = size
+            form = {"box": f"<box><size>{x} {y} {z}</size></box>", "sphere": f"<sphere><radius>{x / 2}</radius></sphere>",
+                    "cylinder": f"<cylinder><radius>{x / 2}</radius><length>{z}</length></cylinder>"}[shape]
+            i = {"box": (y * y + z * z, x * x + z * z, x * x + y * y), "sphere": (1.2 * x * x,) * 3,
+                 "cylinder": (0.75 * x * x + z * z, 0.75 * x * x + z * z, 1.5 * x * x)}[shape]
+            i = [max(mass, 1e-3) * v / 12 for v in i]
+            paint = " ".join(str(c) for c in colour) + " 1"
+            sdf = (f'<sdf version="1.9"><model name="{shape}"><static>{"false" if mass else "true"}</static><link name="link"><inertial><mass>{mass or 1}</mass>'
+                   f"<inertia><ixx>{i[0]}</ixx><iyy>{i[1]}</iyy><izz>{i[2]}</izz></inertia></inertial><collision name=\"collision\"><geometry>{form}</geometry>"
+                   f'</collision><visual name="visual"><geometry>{form}</geometry><material><ambient>{paint}</ambient><diffuse>{paint}</diffuse></material>'
+                   "</visual></link></model></sdf>")
+            name = name or shape
+        source = f"sdf: {text(sdf)}"
+    asked = f"name: {text(name)} " if name else ""
+    sim.service("create", "EntityFactory", f"{source} {asked}allow_renaming: true pose {{{pose_text(position, rotation)}}}")
+    limit = time.monotonic() + 15
+    while time.monotonic() < limit:
+        new = set(sim.models()) - before
+        if new:
+            return "added " + ", ".join(sorted(new))
+        time.sleep(0.3)
+    raise Failed("the simulator took it, but no new model has come; see simulator_log")
+
+
+@tool("Puts a model somewhere else, at once.", name=(string("of the model"), True), position=(point("x, y, z in metres"), True),
+      rotation=(point("roll, pitch, yaw in degrees; default: as it is"), False))
+def move_model(name, position, rotation=None):
+    sim = session()
+    _, now = sim.model(name)
+    sim.service("set_pose", "Pose", f"name: {text(name)} {pose_text(position, now if rotation is None else rotation)}")
+    return f"moved {name}"
+
+
+@tool("Takes a model out of the world.", name=(string("of the model"), True))
+def remove_model(name):
+    sim = session()
+    sim.model(name)
+    sim.service("remove", "Entity", f"name: {text(name)} type: MODEL")
+    return f"removed {name}"
+
+
+@tool("Changes the weather; what is not given stays. It reaches cameras and LiDARs, too. Not when headless.",
+      visibility=(number("how far one sees in fog, in metres; 0: clear"), False), rain=(number("mm/h, heavy: 20"), False),
+      clouds=(number("0 to 1", minimum=0, maximum=1), False), wet=(number("wet ground, 0 to 1", minimum=0, maximum=1), False),
+      snow=(number("falling snow in mm of water an hour, heavy: 4"), False), snow_cover=(number("lying snow, 0 to 1", minimum=0, maximum=1), False))
+def set_weather(**wanted):
+    sim = session()
+    names = ["visibility", "rain", "clouds", "wet", "snow", "snow_cover"]
+    now = dict(zip(names, sim.window_state()["weather"]))
+    now.update(wanted)
+    sim.window("weather", *(now[n] for n in names))
+    return "weather: " + ", ".join(f"{n} {now[n]}" for n in names)
+
+
+@tool("Moves the sun: 60 is noon, 5 evening, below 0 night.", height=(number("degrees above the horizon, -90 to 90"), True),
+      direction=(number("degrees counter-clockwise from x; default: as it is"), False))
+def set_sun(height, direction=None):
+    sim = session()
+    sim.window("sun", height, sim.window_state()["sun"][1] if direction is None else direction)
+    return "the sun moved"
+
+
+@tool("Pauses, runs, steps or resets the simulation. A reset puts everything back to the start; PX4 does not like it: rather stop and start.",
+      action=({"type": "string", "enum": ["pause", "run", "step", "reset"]}, True), steps=(number("for step: how many, default 1"), False))
+def time_control(action, steps=1):
+    session().service("control", "WorldControl", {"pause": "pause: true", "run": "pause: false", "step": f"pause: true multi_step: {int(steps)}",
+                                                  "reset": "reset: {all: true}"}[action])
+    return "done"
+
+
+@tool("Keeps the world as an .sdf file that robosim and Gazebo open.", file=(string("path; a plain name goes to ~/robosim/worlds"), True))
+def save_world(file):
+    path = os.path.expanduser(file)
+    path = path if "/" in path else os.path.expanduser("~/robosim/worlds/") + path
+    path = os.path.abspath(path if path.endswith(".sdf") else path + ".sdf")
+    before = os.path.getmtime(path) if os.path.exists(path) else None
+    sim = session()
+    sim.window("save", path)
+    limit = time.monotonic() + 10
+    while time.monotonic() < limit:
+        if os.path.exists(path) and os.path.getmtime(path) != before:
+            return "saved " + path
+        time.sleep(0.1)
+    raise Failed("not saved: " + sim.window_state()["message"][0])
+
+
+@tool("robosim's own documentation. Without a name: what there is.", name=(string("such as sensors, first_steps, python, dataset, aircraft, ai_agents"), False))
+def read_guide(name=None):
+    folder = next((f for f in (ROOT + "/docs", os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/docs") if os.path.isdir(f)), None)
+    names = sorted(f[:-3] for f in os.listdir(folder) if f.endswith(".md")) if folder else []
+    if not name:
+        return "\n".join(names)
+    if name not in names:
+        raise Failed(f"no guide {name}; there are: {', '.join(names)}")
+    with open(f"{folder}/{name}.md") as f:
+        return f.read()
+
+
+INSTRUCTIONS = """robosim is a robot simulator with realistic pictures, PX4 inside, and Gazebo's topics.
+Usual course: status (does the user already have one open?), list_library, start(world, vehicle), takeoff, picture(model="x500_0"), fly_to or fly_mission, land, stop.
+Metres and degrees; x east, y north, z up. A vehicle NAME from the library is called NAME_0 in the world.
+Nothing avoids obstacles by itself: check with picture and list_models, or fly higher than everything around.
+Aeroplanes (robosim_trainer) need the world airfield and room: points at least 100 m apart.
+Look at a picture before you tell the user that something looks right. Do not close a simulator that the user opened without asking."""
+
+
+def answer(request):
+    method, params = request.get("method"), request.get("params") or {}
+    if method == "initialize":
+        asked = params.get("protocolVersion")
+        return {"protocolVersion": asked if asked in ("2024-11-05", "2025-03-26", "2025-06-18") else "2025-06-18", "capabilities": {"tools": {}},
+                "serverInfo": {"name": "robosim", "version": "0.1"}, "instructions": INSTRUCTIONS}
+    if method == "ping":
+        return {}
+    if method == "tools/list":
+        return {"tools": [t[1] for t in TOOLS.values()]}
+    if method == "tools/call":
+        name, given = params.get("name"), params.get("arguments") or {}
+        if name not in TOOLS:
+            raise KeyError(name)
+        try:
+            schema = TOOLS[name][1]["inputSchema"]
+            wrong = sorted(set(given) - set(schema["properties"])) + sorted(set(schema["required"]) - set(given))
+            if wrong:
+                raise Failed(f"unknown or missing: {', '.join(wrong)}; {name} takes {', '.join(schema['properties']) or 'nothing'}")
+            out = TOOLS[name][0](**given)
+        except Failed as e:
+            return {"content": [{"type": "text", "text": str(e)}], "isError": True}
+        except Exception as e:  # the agent should hear of it, and the server go on
+            return {"content": [{"type": "text", "text": f"{type(e).__name__}: {e}"}], "isError": True}
+        return {"content": out if isinstance(out, list) else [{"type": "text", "text": out}]}
+    raise KeyError(method)
+
+
+def main():
+    if sys.stdin.isatty():
+        print(__doc__, file=sys.stderr)
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        ident = None
+        try:
+            request = json.loads(line)
+            ident = request.get("id")
+            if ident is None:
+                continue  # a notification
+            reply = {"result": answer(request)}
+        except KeyError as e:
+            reply = {"error": {"code": -32601, "message": f"unknown: {e}"}}
+        except (ValueError, AttributeError) as e:
+            reply = {"error": {"code": -32700, "message": str(e)}}
+        print(json.dumps({"jsonrpc": "2.0", "id": ident, **reply}), flush=True)
+
+
+if __name__ == "__main__":
+    main()

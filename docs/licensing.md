@@ -9,8 +9,8 @@ Read it again when the engine is updated: this version changed much, and
 
 | Question | Licence | For robosim |
 |---|---|---|
-| May we give away or sell the packaged program? | §4: yes, object code as a part of a product, when our users get a licence that disclaims everything on Epic's behalf | `packaging/LICENSE.txt` is a draft of it; a lawyer has to read it |
-| Under which licence is our own code? | §2: only Epic's technology is under Epic's licence, the rest is ours to license as we like | Open: a decision of the owner, see below |
+| May we give away or sell the packaged program? | §4: yes, object code as a part of a product, when our users get a licence that disclaims everything on Epic's behalf | `packaging/LICENSE.txt` |
+| Under which licence is our own code? | §2: only Epic's technology is under Epic's licence, the rest is ours to license as we like | Apache-2.0, see below |
 | Are we an "Engine Product"? | §7: yes as soon as anything from Unreal's `Developer` or `Editor` folders is inside, also as object code, or when users can build their own products with the engine. Then "fork of Unreal Engine that is independently maintained" must stand in the program, the readme and every page about it, and Epic gets a Release Form first | No. Our world editor is our own code in a run-time module. The package is a `Shipping` build with all engine plugins off: 158 engine modules, none of these folders. `scripts/unreal_parts.py` checks that at every build. The former `Development` package was one |
 | May the package contain GPL code? | §6: nothing that would put Epic's technology under other terms | None, see below |
 | What does it cost? | §17, §21, §22: nothing without direct revenue; 5 % of what a product earned above its first 1,000,000 USD, quarters below 10,000 USD left out | Nothing for now. From the first sale on, keep books per product |
@@ -43,16 +43,22 @@ downloaded sources beside it, because we cannot promise that Ubuntu keeps every 
 | Alpine valley: heights and pictures of swisstopo | free use, also commercial | name the source: "Source: Federal Office of Topography swisstopo" |
 | PX4, its models and airframes | BSD-3-Clause | keep the licence text (`licenses/`) |
 
-## Licence of our own code: the choices
+## Licence of our own code: Apache-2.0
 
-| Choice | Good for | Bad for |
-|---|---|---|
-| **Open core** (Apache-2.0 for core, API, ROS bridge and file formats; the Unreal side and the package free of charge but closed) | trust and contributions of robotics people, who are used to Apache (Gazebo, ROS 2); something remains to sell | two licences to explain |
-| All open (Apache-2.0) | the fastest spread | anybody may sell it |
-| All closed, free download | keeps everything open for later | few researchers build on what they cannot read |
+Everything in the repository, the Unreal side included, is under the Apache License 2.0 (`LICENSE`). The aim is that as many people
+as possible use and improve it, and that its author becomes known:
 
-Our suggestion is the open core. It can wait until the first release, but not longer: what was given out once under
-Apache-2.0 stays so. GPL is not possible for anything that is linked with Unreal.
+- it is the licence of Gazebo and ROS 2, so companies and universities know it and need not ask their lawyers;
+- anybody may use, change and sell it, but has to keep the copyright line and what stands in `NOTICE`;
+- it gives a patent licence, which MIT and BSD do not say anything about;
+- it goes together with Epic's licence. GPL would not: §6 forbids it.
+
+Contributions come under the same licence, by section 5 of its text. The *name* stays with the author: section 6 gives no right to it.
+What was given out under it stays so; later versions could be licensed otherwise only for code that is our own.
+
+The package (`packaging/LICENSE.txt`) is the same, and adds the words that Epic wants for its part (§4). It is written by engineers on the
+model of Epic's text; no lawyer has read it. The risk is small as long as robosim is free of charge. Before it is sold, or before a
+customer signs a contract about it, a lawyer should read it.
 
 ## Name
 
@@ -64,7 +70,7 @@ release, and have the trademark registers searched (TÜRKPATENT, EUIPO, USPTO, W
 
 `scripts/release_check.sh` looks at what a program can look at. People have to do the rest:
 
-1. Decide the name and the licence of our code; fill in the brackets of `packaging/LICENSE.txt` and have a lawyer read it.
+1. Decide the name.
 2. Put the downloaded library sources beside the package.
 3. When money is earned: Epic's Release Form.
 4. Read Epic's licence again if it is newer than the date above.

@@ -1,4 +1,4 @@
-# robosim — yol haritası önerim
+# robosim — yol haritası
 
 24 Aralık 2026. Maddeler numaralı; "3.2'yi öne al", "4.1 olmasın" gibi kısa yorumlar yeter.
 Süreler benim çalışma sürem için kaba tahmindir. Dayanağım: dün gece bir gecede 36 iş bitti, ama çoğu küçüktü.
@@ -17,12 +17,12 @@ Hâlâ Gazebo'ya dayandığımız yerler: fizik, dünya durumu, eklentiler, habe
 |---|---|---|
 | 2.1 | Hiç gerçek kullanıcı denemedi; editörü ben taklit fareyle denedim | En büyük bilinmeyen bu. Takılınan yerleri testler göstermez |
 | 2.2 | Yalnız bu bilgisayarda çalıştı (AMD, Ubuntu 24.04) | Robotikçilerin çoğunda NVIDIA var |
-| 2.3 | Gerçekle hiç karşılaştırılmadı | "Gerçekçi" sözü şu an yalnız görüntü için doğru; sensör ve uçuş için ölçüm yok |
+| 2.3 | Gerçekle karşılaştırma başladı: 14 açık X500 kaydı (`docs/realism.md`) | IMU titreşimi eklendi; rüzgâr, gecikme, sabit kanat ve aynı rotayı uçurma eksik |
 | 2.4 | Fizik ve dünya durumu Gazebo'nun | Bağımsız ürün olmanın önündeki asıl teknik iş |
 | 2.5 | Dünya kurmak hâlâ zahmetli: hazır parça kütüphanesi, duvar/kapı aracı yok | Günlük kullanımda en çok bu aranır |
 | 2.6 | Az sayıda hazır robot: PX4 araçları ve bir uçak | Kara robotu ve robot kolu kullananlar için örnek yok |
 | 2.7 | Görsel: sis odalara da giriyor, karda iz kalmıyor, dünyalarımızda insan yok | Film ve eğitim verisi için |
-| 2.8 | Ad, kod lisansı ve avukat onayı | Bunlar olmadan kimseye veremeyiz |
+| 2.8 | Ad | Depoyu herkese açmadan önce gerekli |
 
 ## 3. Önerdiğim sıra
 
@@ -31,17 +31,20 @@ Editörü gerçek ekranda 10-15 dakika kullan, takıldığın her şeyi yaz. Ben
 **Bitti sayılır:** yardım almadan boş dünyadan başlayıp robot ekleyip uçurabiliyorsan.
 
 ### 3.2 Günlük araç olsun (iki-üç gece)
+- Önce drone: hazır çok pervaneli ve sabit kanat araçlar, görev noktalarını haritada tıklayarak çizme
 - Açılış ekranı: resimli dünya ve araç kütüphanesi, son açılanlar
 - Duvar, kapı, pencere çizerek oda kurma; hazır parçalar (kutu, raf, koni, masa, ağaç)
-- Örnek robotlar: diferansiyel sürüşlü kara robotu (Nav2 ile), bir robot kolu (MoveIt ile), su altı aracı
+- Uçulan izi pencerede çizme ve ajana özet verme (deneme ajanının ilk isteği buydu)
+- Editörün içinde yapay zekâ kutusu: ajanın ne yaptığını yazan küçük bir liste, durdur düğmesi
+- Sonraya: diferansiyel sürüşlü kara robotu (Nav2 ile), bir robot kolu (MoveIt ile), su altı aracı
 - Sisin odalara girmemesi, karda iz, dünyalarda insanlar (lisansı açık figür bulursak)
 - Kamera etkileri (hareket bulanıklığı, rolling shutter), sonar, olay kamerası
 
 ### 3.3 Başka bilgisayarlar (bir gece, ama donanım gerekiyor)
 NVIDIA ve Intel ekran kartı, Ubuntu 22.04 ve 26.04. Windows sonraya kalsın: ROS 2, PX4 ve Gazebo kütüphaneleri orada ayrı bir iş.
 
-### 3.4 Gerçekle karşılaştırma (iki gece + senin uçuş kaydın)
-Gerçek bir drone'un PX4 günlüğünü alıp aynı komutları robosim'de uçurmak, farkı eğrilerle göstermek. Sensör gürültülerini de buna göre ayarlamak.
+### 3.4 Gerçekle karşılaştırma (ilk adım bitti)
+İlk adım: herkese açık 14 gerçek uçuşla sensör gürültüsü ve takip karşılaştırıldı. Sıradaki: aynı rotayı rüzgârla uçurup farkı eğrilerle göstermek, sabit kanat kayıtları.
 Bence bizi diğerlerinden ayıracak iş bu: "güzel görünüyor" yerine "gerçekten şu kadar sapıyor" diyebiliriz.
 
 ### 3.5 Kendi motorumuz (en büyük iş; adım adım, her adımda program çalışır kalır)
@@ -62,23 +65,24 @@ Sürü uçuşu (10+ PX4), hızlı pekiştirmeli öğrenme örnekleri, ekransız 
 **Kısaca sıra:** 3.1 → 3.2 → 3.7'nin filmi → 3.3 ve 3.4 → kapalı deneme → 3.5 → 3.6.
 Kendi motorumuzu öne almıyorum: kullanıcı onu görmez, ama geri bildirim gelmeden yanlış şeyi hızlandırabiliriz.
 
-## 4. Senin kararların
+## 4. Kararlar (24 Aralık)
 
-| No | Karar | Önerim |
+| No | Konu | Karar |
 |---|---|---|
-| 4.1 | **Ad.** "RoboSim" adını NASA'nınki dahil birkaç simülatör zaten kullanıyor; korumak ve aratmak zor | İlk filmden önce yeni bir ad seçelim. "Unreal", "Gazebo", "PX4", "ROS" geçmesin |
-| 4.2 | **Kodun lisansı** | Açık çekirdek: çekirdek, Python ve ROS tarafı Apache-2.0; Unreal tarafı kapalı ama ücretsiz. İlk yayına kadar bekleyebilir |
-| 4.3 | **Önce kime?** Drone (PX4), genel robotik ya da yapay zekâ eğitim verisi | Drone ile başlayalım; en güçlü yerimiz orası, eğitim verisi yanında gelir |
-| 4.4 | **Avukat** kullanıcı lisansı taslağını okusun | Kapalı denemeden önce |
-| 4.5 | **NVIDIA'lı bir bilgisayar** (tanıdık, okul ya da kiralık) | 3.3 için gerekli |
-| 4.6 | **Gerçek uçuş kaydı** verebilir misin? | 3.4 için gerekli; x500'e yakın bir araç en iyisi |
+| 4.1 | Ad | Açık; öneriler sohbette, kullanıcı seçecek |
+| 4.2 | Kodun lisansı | Hepsi Apache-2.0: herkes kullanır, değiştirir, satar; adın ve telif satırın kalır |
+| 4.3 | Önce kime | Drone: çok pervaneli ve sabit kanat. Denizaltı, tekne, kara aracı sonra |
+| 4.4 | Avukat | Yok; maddeler araştırılıp yazıldı (`docs/licensing.md`) |
+| 4.5 | NVIDIA denemesi | ANATEK'ten arkadaşlar; kullanıcı söyleyince paylaşılacak |
+| 4.6 | Gerçek uçuş | İnternetteki açık kayıtlar (logs.px4.io) |
+| 4.7 | Yapay zekâ bağlantısı | Eklendi: `robosim mcp`, `docs/ai_agents.md`; kurulum `AGENTS.md` ve `install.sh` |
 
 ## 5. Lisans tarafı
 
 - Epic'in güncel metnini (10 Aralık 2026) baştan sona okudum; ayrıntı `docs/licensing.md`.
 - **Para:** ürün toplam 1 milyon dolar kazanana kadar Epic'e ödeme yok, sonrasında aşan kısmın %5'i. Ücretli ilk sürümden önce Epic'e form gönderilir.
 - **Editör kuralı:** Unreal'ın geliştirici/editör parçaları pakette olursa her yere "Unreal'ın bağımsız çatalıdır" yazmak gerekiyor. Eski paketimizde bunlar vardı, yenisinde yok; her derlemede kendiliğinden denetleniyor.
-- Hazır olanlar: kullanıcı lisansı taslağı, kütüphanelerin kaynak listesi, Unreal içindeki parçaların lisansları, yayın öncesi denetim (`scripts/release_check.sh`).
+- Hazır olanlar: kullanıcı lisansı, kütüphanelerin kaynak listesi, Unreal içindeki parçaların lisansları, yayın öncesi denetim (`scripts/release_check.sh`).
 - Bunlar mühendis notu, hukuki görüş değil.
 
 ## 6. Riskler

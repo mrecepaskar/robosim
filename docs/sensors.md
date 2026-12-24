@@ -5,7 +5,7 @@ They are switched on in every world; a world file does not have to load any syst
 
 | Sensor (SDF type) | Made by | Checked against |
 |---|---|---|
-| `imu`: accelerometer, gyroscope, orientation | Gazebo's system | rest, free fall, an arm that turns |
+| `imu`: accelerometer, gyroscope, orientation | Gazebo's system, with the vibration of the propellers by robosim | rest, free fall, an arm that turns; real flights ([realism.md](realism.md)) |
 | `magnetometer` (compass) | Gazebo's system | strength, declination and inclination in Zurich, within the 10 degree table that Gazebo and PX4 use |
 | `navsat` (GNSS) | Gazebo's system | position and speed on a circle |
 | `altimeter` | Gazebo's system | free fall; noise |
@@ -25,10 +25,12 @@ They are switched on in every world; a world file does not have to load any syst
 | `wide_angle_camera`, `triggered` cameras | Unreal, lens by the core | fisheye: Gazebo's pixels |
 | `radar`, which Gazebo does not have | robosim, rays on the CPU | metal balls: place, speed, cross section, loss in rain |
 
-The tests are `tests/sensor_test.cpp`, `labels_test.cpp`, `lens_test.cpp`, `lidar_test.cpp`, `dvl_test.cpp`, `wide_test.cpp`, `radar_test.cpp`, `smoke_test.cpp`, `drops_test.cpp` and `camera_test.cpp`.
+The tests are `tests/sensor_test.cpp`, `labels_test.cpp`, `lens_test.cpp`, `lidar_test.cpp`, `dvl_test.cpp`, `wide_test.cpp`, `radar_test.cpp`, `vibration_test.cpp`, `smoke_test.cpp`, `drops_test.cpp` and `camera_test.cpp`.
 
 ## Differences from Gazebo
 
+- An IMU feels the propellers of its vehicle, as strongly as on a real X500; `<robosim:vibration>0</robosim:vibration>` in the sensor, or the
+  environment variable `ROBOSIM_VIBRATION=0`, gives Gazebo's smooth motors back.
 - The barometer and the pitot tube know the elevation of the world. Gazebo takes the ground for the level of the sea unless
   the sensor has a `<reference_altitude>`, which also counts here.
 - The pitot tube feels the wind, and the speed of the place where it sits.

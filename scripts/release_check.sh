@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"; PKG="${1:-$ROOT/dist/robosim}"; BAD=0
 check() { if "${@:2}" >/dev/null 2>&1; then echo "ok    $1"; else echo "LACKS $1"; BAD=1; fi; }
 no() { ! "$@"; }
 check "a licence for the users" test -s "$PKG/LICENSE.txt"
-check "that licence filled in and no draft" no grep -qE '\[[A-Z]+\]|DRAFT' "$PKG/LICENSE.txt"
+check "that licence disclaiming everything for Epic" grep -q "EPIC GAMES, INC. AND ITS AFFILIATES MAKE NO REPRESENTATIONS" "$PKG/LICENSE.txt"
 check "Epic's credits" grep -q "Unreal® is a trademark or registered trademark of Epic Games, Inc." "$PKG/NOTICE.txt"
 check "licences of the parts inside Unreal, written for a Shipping build" test -s "$PKG/licenses/unreal/README.txt"
 check "the list of library sources" test -s "$PKG/SOURCES.txt"

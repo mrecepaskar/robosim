@@ -24,7 +24,7 @@ find "$OUT/engine" \( -name '*.debug' -o -name '*.sym' -o -name 'libVkLayer_*' -
 mkdir -p "$OUT/engine/Robosim/Content/Certificates"
 cp "${UE_ROOT:-$HOME/UnrealEngine-5.9}/Engine/Content/Certificates/ThirdParty/cacert.pem" "$OUT/engine/Robosim/Content/Certificates/"
 
-cp -a "$ROOT/config" "$ROOT/api" "$ROOT/ros" "$ROOT/worlds" "$ROOT/vehicles" "$OUT/"; cp -a "$ROOT/assets/models" "$OUT/assets/"; rm -rf "$OUT/api/__pycache__"
+cp -a "$ROOT/config" "$ROOT/api" "$ROOT/ros" "$ROOT/docs" "$ROOT/README.md" "$ROOT/worlds" "$ROOT/vehicles" "$OUT/"; cp -a "$ROOT/assets/models" "$OUT/assets/"; rm -rf "$OUT/api/__pycache__"
 cp "$ROOT/packaging/robosim" "$ROOT"/packaging/{NOTICE,LICENSE}.txt "$OUT/"; cp "$ROOT/packaging/gz" /usr/libexec/gz/transport13/gz-transport-{topic,service} "$OUT/bin/"
 cp "$ROOT/build/robosim-headless" "$OUT/bin/"; cp -L "$ROOT/build/librobosim_core.so" "$OUT/lib/"
 basename "$(readlink -f $SYS/libgz-sim8.so.8)" | sed 's/.*\.so\.//' >"$OUT/bin/gz-sim-version"
@@ -80,6 +80,7 @@ for f in "$OUT"/licenses/*; do
   known=; while read -r pattern licence; do [[ $pattern != \#* && ${f##*/} == $pattern ]] && known=1; done <"$ROOT/packaging/licenses.txt"
   [ -n "$known" ] || { echo "package: read the licence of ${f##*/} and list it in packaging/licenses.txt"; exit 1; }
 done
+cp "$ROOT/LICENSE" "$OUT/licenses/robosim"
 cp "$ROOT/packaging/licenses.txt" "$OUT/licenses/README.txt"
 "$ROOT/scripts/library_sources.sh" "$OUT" >"$OUT/SOURCES.txt"
 mkdir "$OUT/lib/proj"; cp /usr/share/proj/proj.db "$OUT/lib/proj/"

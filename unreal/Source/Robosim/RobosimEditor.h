@@ -7,6 +7,7 @@
 #include "RobosimInsight.h"
 #include "RobosimWorld.h"
 
+class FRobosimRemote;
 class FRobosimScript;
 class SRobosimEditor;
 
@@ -150,6 +151,7 @@ private:
 	FString CollectFolder; // empty: not collecting
 	TSharedPtr<SRobosimEditor> Widget;
 	TUniquePtr<FRobosimScript> Script;
+	TUniquePtr<FRobosimRemote> Remote;
 	TUniquePtr<FRobosimViews> Topics;
 	TArray<TSharedPtr<FAsset>> Assets;
 	TArray<FChange> Done, Undone;

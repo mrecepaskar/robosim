@@ -5,6 +5,7 @@ HERE="$(dirname "$(readlink -f "$0")")"
 
 usage() { cat <<END
 usage: robosim [WORLD] [options] [-- Unreal arguments]
+       robosim mcp    lets an AI agent use robosim (Model Context Protocol):  claude mcp add robosim -- robosim mcp
 
   WORLD             a name from --list, or a path to an .sdf file (default: industrial_yard)
   --px4 [VEHICLE]   also start the bundled PX4 and fly VEHICLE (default: x500); this terminal becomes its console
@@ -28,6 +29,7 @@ END
 airframes() { for f in "$HERE"/vehicles/*/px4.params; do f="${f%/px4.params}"; echo "${f##*/}"; done
   for f in "$PX4_ETC"/init.d-posix/airframes/*_gz_*; do f="${f##*/}"; [[ $f == *.post ]] || echo "${f#*_gz_}"; done | sort; }
 fail() { echo "robosim: $*" >&2; exit 1; }
+[ "${1:-}" = mcp ] && exec python3 "$HERE/api/robosim_mcp.py"
 
 PX4_BIN="$HERE/px4/bin/px4"; PX4_ETC="$HERE/px4/etc"; PX4_MODELS="$HERE/px4/models"; PX4_WORLDS="$HERE/px4/worlds"; PX4_PLUGINS="$HERE/px4/plugins"
 use_px4_tree() {  # everything from the user's PX4, so that changed models and airframes count too
@@ -78,20 +80,35 @@ export GZ_SIM_PHYSICS_ENGINE_PATH="$HERE/lib/gz-physics-7/engine-plugins"
 export GZ_SIM_INSTALL_PREFIX="$HERE" GZ_PHYSICS_INSTALL_PREFIX="$HERE"
 export PROJ_DATA="$HERE/lib/proj"  # map projections, for height maps
 
+# What runs, for `robosim mcp` and other programs of this user: a folder named after this process.
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/robosim"; SESSION="$STATE/sessions/$$"
+for d in "$STATE"/sessions/*/; do d="${d%/}"; [ -d "$d" ] && ! kill -0 "${d##*/}" 2>/dev/null && rm -rf "$d"; done
+rm -rf "$SESSION"; mkdir -p "$SESSION/remote"; chmod 700 "$STATE/sessions" "$SESSION"
+cat >"$SESSION/info.part" <<END
+world=$WORLD
+vehicle=${VEHICLE}
+headless=${HEADLESS:-0}
+partition=${GZ_PARTITION:-}
+gz_ip=$GZ_IP
+px4_bin=$(dirname "$PX4_BIN")
+${ROBOSIM_LOG_FILE:+log=$ROBOSIM_LOG_FILE}
+END
+mv "$SESSION/info.part" "$SESSION/info"
+
 [ -n "$HEADLESS" ] && [ -n "$DATASET" ] && fail "--dataset needs the pictures, so it does not go with --headless"
 if [ -n "$HEADLESS" ]; then
   SIM=(env PYTHONHOME="$HERE/python" "$HERE/bin/robosim-headless" "$WORLD" --config "$HERE/config/server.config" ${RECORD:+--record "$RECORD"} "${EXTRA[@]}")
 else
   SIM=(env PYTHONHOME="$HERE/python" "$HERE/engine/Robosim/Binaries/Linux/Robosim" Robosim -RobosimCore="$HERE/lib/librobosim_core.so"
-       -RobosimConfig="$HERE/config/server.config" -RobosimWorld="$WORLD" ${RECORD:+-RobosimRecord="$RECORD"} ${DATASET:+-RobosimDataset="$DATASET" -RobosimDatasetEvery="$EVERY"} -nosplash "${EXTRA[@]}")
+       -RobosimConfig="$HERE/config/server.config" -RobosimWorld="$WORLD" -RobosimRemote="$SESSION/remote" ${RECORD:+-RobosimRecord="$RECORD"} ${DATASET:+-RobosimDataset="$DATASET" -RobosimDatasetEvery="$EVERY"} -nosplash "${EXTRA[@]}")
 fi
 [ -n "$VEHICLE" ] || exec "${SIM[@]}"
 
-STATE="${XDG_STATE_HOME:-$HOME/.local/state}/robosim"; mkdir -p "$STATE/px4"
+mkdir -p "$STATE/px4"
 "${SIM[@]}" >"$STATE/simulator.log" 2>&1 & SIM_PID=$!
 PX4_PID=
 stop() { trap - EXIT; kill $PX4_PID $SIM_PID 2>/dev/null
-         for _ in $(seq 20); do kill -0 $SIM_PID 2>/dev/null || break; sleep 0.5; done; kill -9 $SIM_PID 2>/dev/null; }
+         for _ in $(seq 20); do kill -0 $SIM_PID 2>/dev/null || break; sleep 0.5; done; kill -9 $SIM_PID 2>/dev/null; rm -rf "$SESSION"; }
 trap stop EXIT; trap exit INT TERM
 export PATH="$HERE/bin:$PATH"
 

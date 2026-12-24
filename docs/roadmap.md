@@ -57,8 +57,10 @@ The plan with its order, reasons and open decisions is in Turkish in [YOL_HARITA
 - [ ] A plugin interface of our own, in C, C++ and Python, next to Gazebo's
 
 **4. For others**
-- [x] Epic's current licence read; a Shipping build without anything of Unreal's editor; list of library sources; draft of a users' licence
-- [ ] Name, licence of our own code, and a lawyer's reading: decisions of people, see [licensing.md](licensing.md)
+- [x] Epic's current licence read; a Shipping build without anything of Unreal's editor; list of library sources; a users' licence; our code under Apache-2.0
+- [x] AI agents install and use it ([ai_agents.md](ai_agents.md))
+- [x] First comparison with real flights ([realism.md](realism.md))
+- [ ] A name
 - [ ] Tried on NVIDIA and Intel graphics, Ubuntu 22.04 and 26.04, later Windows
 - [x] First steps in ten minutes ([first_steps.md](first_steps.md))
 - [ ] Example robots, a film

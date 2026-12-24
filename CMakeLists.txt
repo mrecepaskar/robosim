@@ -31,11 +31,14 @@ add_library(robosim-aircraft SHARED src/flight/aircraft.cpp)
 target_link_libraries(robosim-aircraft PRIVATE gz-sim8::core gz-plugin2::register)
 set_target_properties(robosim-aircraft PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${PLUGIN_DIR})
 # These take the place of Gazebo's systems with the same names.
-find_package(gz-sensors8 REQUIRED)
-foreach(system air_pressure air_speed dvl sensors)
+find_package(gz-sensors8 REQUIRED COMPONENTS imu)
+foreach(system air_pressure air_speed dvl imu sensors)
   string(REPLACE _ - name ${system})
   add_library(gz-sim-${name}-system SHARED src/systems/${system}.cpp)
   target_link_libraries(gz-sim-${name}-system PRIVATE gz-sim8::core gz-plugin2::register gz-sensors8::core)
+  if(system STREQUAL imu)
+    target_link_libraries(gz-sim-${name}-system PRIVATE gz-sensors8::imu)
+  endif()
   set_target_properties(gz-sim-${name}-system PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${PLUGIN_DIR})
 endforeach()
 
@@ -207,3 +210,10 @@ add_test(NAME view COMMAND view_test ${CMAKE_SOURCE_DIR}/tests/lidar.sdf
   ${CMAKE_SOURCE_DIR}/config/server.config)
 set_tests_properties(view PROPERTIES TIMEOUT 60
   ENVIRONMENT "GZ_PARTITION=robosim_view_test;GZ_IP=127.0.0.1")
+
+add_executable(vibration_test tests/vibration_test.cpp)
+target_link_libraries(vibration_test robosim_core gz-transport13::gz-transport13 gz-msgs10::gz-msgs10)
+add_test(NAME vibration COMMAND vibration_test ${CMAKE_SOURCE_DIR}/tests/vibration.sdf
+  ${CMAKE_SOURCE_DIR}/config/server.config)
+set_tests_properties(vibration PROPERTIES TIMEOUT 40
+  ENVIRONMENT "GZ_PARTITION=robosim_vibration_test;GZ_IP=127.0.0.1")

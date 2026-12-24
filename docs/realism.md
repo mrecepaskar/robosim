@@ -1,0 +1,60 @@
+# How close to a real flight?
+
+`scripts/compare_flights.py REAL.ulg,... SIMULATED.ulg,...` sets PX4's logs of real and simulated flights against each other. Real ones come
+from [Flight Review](https://logs.px4.io), where everybody's public logs lie (CC BY).
+
+Compared so far: 14 flights of 14 Holybro X500 V2 (PX4 1.15 to 1.17, July 2025 to December 2026, with 1 to 8 minutes in mission mode and
+no logged errors) with two tours of the `x500` in robosim, 102 m between the buildings of the industrial yard at 3 m/s. The real ones flew other
+paths in unknown wind, and some have other gains, so this shows whether the simulation lies inside what real vehicles do, no more.
+
+| | Real: middle | from, to | flights | robosim | |
+|---|---|---|---|---|---|
+| accelerometer noise in hover, x and y (m/s²) | 1.91 | 0.406 to 5.34 | 11 | 1.46 | |
+| accelerometer noise in hover, z (m/s²) | 2.23 | 0.292 to 4.36 | 11 | 1.84 | |
+| gyroscope noise in hover, x and y (deg/s) | 3.73 | 0.812 to 7.07 | 11 | 2.67 | |
+| gyroscope noise in hover, z (deg/s) | 1.38 | 0.494 to 7.51 | 11 | 1.06 | |
+| barometer noise in hover (m) | 0.13 | 0.108 to 0.229 | 9 | 0.216 | |
+| GNSS speed against the estimate (m/s) | 0.146 | 0.0565 to 10.8 | 13 | 0.0908 | |
+| tilt follows after (ms) | 160 | 0 to 260 | 14 | 240 | |
+| and reaches of it (1: all) | 0.941 | 0.148 to 0.994 | 14 | 0.946 | |
+| tilt error (deg) | 1.09 | 0.648 to 8.31 | 14 | 1.59 | |
+| rate error (deg/s) | 5.02 | 2.56 to 19.1 | 14 | 2.14 | outside |
+| behind the planned place in flight (m) | 0.237 | 0.1 to 12.9 | 12 | 0.193 | |
+| tilt at 2.5 to 5.5 m/s (deg) | 7.35 | 2.68 to 16.8 | 12 | 6.46 | |
+
+## What came of it
+
+- **Vibration.** Gazebo's IMU read 0.003 m/s² of noise in hover, the real ones 1.9: propellers are never balanced. robosim now adds what each
+  propeller does, from its speed: a tone, and noise that grows with the frequency as in the real logs. PX4's filters have something to do, and
+  an algorithm that works here has met the noise of a real frame. `<robosim:vibration>` in a `<sensor type="imu">` sets how much (1: an ordinary
+  quadcopter; 0: none), the environment variable `ROBOSIM_VIBRATION` does so for all.
+- **Not yet right:** the vehicle follows its attitude about 80 ms later than the real ones, and its rates stay closer to what is asked,
+  because the air here is calm: gusts are missing. The barometer is a little noisier than the real ones.
+
+| Frequency (Hz) | 0.5-2 | 2-5 | 5-10 | 10-20 | 20-40 | 40-60 | 60-80 | 80-100 |
+|---|---|---|---|---|---|---|---|---|
+| real, x | 0.070 | 0.049 | 0.051 | 0.064 | 0.10 | 0.16 | 0.20 | 0.23 |
+| robosim, x | 0.046 | 0.047 | 0.057 | 0.078 | 0.13 | 0.18 | 0.18 | 0.14 |
+| real, z | 0.15 | 0.072 | 0.055 | 0.077 | 0.13 | 0.26 | 0.23 | 0.30 |
+| robosim, z | 0.061 | 0.067 | 0.082 | 0.11 | 0.16 | 0.22 | 0.23 | 0.18 |
+
+Accelerometer in flight, m/s²/√Hz, the middle of the flights.
+
+## The logs
+
+Thanks to those who shared them. Each opens as `https://logs.px4.io/plot_app?log=ID`.
+
+- `14688e3b-54ba-484f-a013-ad8cd2e3a96a`
+- `146f1ac8-d378-4c64-844b-06ed5e61f5a6`
+- `164cf100-cb2f-4720-9ff3-d9360c971e4a`
+- `51bbd6ed-89d3-4765-9977-08c7ede4d89f`
+- `5dc2189c-77b4-4cbb-933b-290c35479d7d`
+- `5e68ce84-cb1e-4c9e-a2d7-1c0cb6648b71`
+- `767d81d2-21ba-4fbf-a495-48d743df227f`
+- `9bd016f6-52a8-4920-b449-7b44683d97b7`
+- `acf0067a-8bf2-4a10-91d2-0e72f906fe22`
+- `b6b0f83f-1a96-48c1-bb3b-62ebbf200149`
+- `d3a38a62-a907-42af-9a6d-f53f7eaa5819`
+- `d92331f9-36f4-40e3-ac1f-34fd9eec14b5`
+- `de6d6bdc-2c47-4b48-8f58-70b880d30ecb`
+- `ecca8a17-40c1-44ae-92a4-868afb7e0c90`

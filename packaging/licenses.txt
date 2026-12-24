@@ -2,6 +2,7 @@
 # package.sh stops at a library that is not listed here: read its licence first. The full
 # texts are in licenses/. "Exception" means the GPL's runtime library exception.
 # The LGPL ones are separate files in lib/ that anyone may replace, as that licence asks.
+robosim                   Apache-2.0
 PX4                       BSD-3-Clause
 PX4-gazebo-models         BSD-3-Clause
 gdal                      MIT

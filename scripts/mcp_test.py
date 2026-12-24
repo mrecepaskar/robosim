@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Works `robosim mcp` as an AI agent would: opens a world, looks, builds, flies and closes.
+usage: mcp_test.py PACKAGE_FOLDER OUTPUT_FOLDER [copter|headless|plane|plane_headless]"""
+import base64
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+package, out, what = sys.argv[1], sys.argv[2], (sys.argv + ["copter"])[3]
+os.makedirs(out, exist_ok=True)
+server = subprocess.Popen([package + "/robosim", "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+count, failures = 0, 0
+
+
+def ask(method, **params):
+    global count
+    count += 1
+    server.stdin.write(json.dumps({"jsonrpc": "2.0", "id": count, "method": method, "params": params}) + "\n")
+    server.stdin.flush()
+    reply = json.loads(server.stdout.readline())
+    assert reply["id"] == count
+    return reply
+
+
+def call(tool, expect="", wrong=False, **arguments):
+    """Calls a tool and checks that the answer matches `expect`; wrong: that it is refused."""
+    global failures
+    began = time.monotonic()
+    result = ask("tools/call", name=tool, arguments=arguments)["result"]
+    text = ""
+    for part in result["content"]:
+        if part["type"] == "image":
+            data = base64.b64decode(part["data"])
+            with open(f"{out}/{count:02d}_{tool}.{part['mimeType'].split('/')[1]}", "wb") as f:
+                f.write(data)
+            text += f"[picture, {len(data)} bytes]"
+        else:
+            text += part["text"]
+    good = result.get("isError", False) == wrong and re.search(expect, text, re.S) is not None
+    failures += not good
+    print(f"{'ok  ' if good else 'FAIL'} {time.monotonic() - began:5.1f} s  {tool} {json.dumps(arguments)[:90]}: {text[:300 if good else 1500].strip()}", flush=True)
+    return text
+
+
+info = ask("initialize", protocolVersion="2025-06-18", capabilities={}, clientInfo={"name": "test", "version": "0"})["result"]
+assert info["serverInfo"]["name"] == "robosim" and len(ask("tools/list")["result"]["tools"]) > 20 and "error" in ask("nonsense")
+call("status", "no robosim")
+call("fly_to", "no robosim", wrong=True, to=[0, 0, 5])
+call("list_library", "city.*x500.*wooden_crate")
+view = "headless" if "headless" in what else "offscreen"
+if "plane" in what:
+    call("start", "^ready", world="airfield", vehicle="robosim_trainer", view=view)
+    call("fly_mission", "on its way", points=[[260, 120, 45], [260, 260, 50], [0, 260, 50]], wait=60)
+    if view != "headless":
+        call("picture", "picture", model="robosim_trainer_0", distance=8)
+    for _ in range(4):
+        if "landed" in call("land", "landed|coming down|ground", wait=100):
+            break
+    call("status", r"on the ground.*x=-?\d+\.\d+ y=-?[0-9]\.")  # on the runway, which is 24 m wide
+    # From the air, without a mission that ends with a landing.
+    call("takeoff", "^up", height=40, wait=60)
+    call("fly_to", "", to=[300, 200, 45], wait=25)
+    call("land", "landed|coming down", wait=100)
+    call("land", "landed|on the ground", wait=60)
+    call("status", r"on the ground.*x=-?\d+\.\d+ y=-?[0-9]\.")
+else:
+    call("start", "^ready", world="industrial_yard", vehicle="x500_depth" if view != "headless" else "x500", view=view)
+    drone = "x500_depth_0" if view != "headless" else "x500_0"
+    call("start", "already runs", wrong=True)
+    call("list_models", drone + ": x=")
+    call("add_model", "added target", shape="box", size=[1, 1, 2], position=[6, 0, 1], colour=[1, 0.2, 0.1], name="target")
+    call("add_model", "added wooden_crate", model="wooden_crate", position=[4, 2, 0])
+    call("move_model", "moved", name="target", position=[7, 1, 1], rotation=[0, 0, 45])
+    call("list_models", r"target: x=7.00 y=1.00 z=1.00, -?0 -?0 45", filter="target")
+    call("add_model", "exactly one", wrong=True, position=[0, 0, 0])
+    call("remove_model", "no model", wrong=True, name="nothing")
+    call("takeoff", "^up", height=4)
+    call("fly_to", "^there", to=[3, 3, 4], yaw=0)
+    call("list_models", rf"{drone}: x=(2\.[2-9]|3\.[0-7])\d* y=(2\.[2-9]|3\.[0-7])", filter=drone)
+    call("px4_console", "MPC_XY_VEL_MAX", command="param show MPC_XY_VEL_MAX")
+    call("list_topics", "/imu", filter="imu")
+    call("read_topic", "orientation|linearAcceleration", topic=[t for t in call("list_topics", "", filter="imu").split() if t.endswith("imu")][0])
+    if view != "headless":
+        call("picture", "picture", model=drone, distance=5)
+        call("camera", "IMX214.*picture")
+        call("camera", "picture", topic="/depth_camera")
+        call("set_weather", "rain 8", rain=8, clouds=1, wet=1)
+        call("set_sun", "moved", height=12)
+        time.sleep(2)
+        call("status", r"height 1[12].*rain 8")
+        call("picture", "picture", model=drone, distance=9, bearing=200, panels=True)
+        call("save_world", "saved", file=os.path.abspath(out) + "/saved.sdf")
+        assert "target" in open(out + "/saved.sdf").read()
+    else:
+        call("picture", "without pictures", wrong=True)
+    call("fly_mission", "landed", points=[[0, 6, 4], [0, 0, 4]], wait=80)
+    call("remove_model", "removed", name="target")
+    call("read_guide", "sensors")
+call("stop", "closed")
+call("status", "no robosim")
+server.stdin.close()
+server.wait(5)
+print(f"mcp {what}: {'FAIL' if failures else 'PASS'}, {failures} failures")
+sys.exit(failures > 0)

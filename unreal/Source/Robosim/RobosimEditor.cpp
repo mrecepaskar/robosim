@@ -10,6 +10,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "RobosimEditorUi.h"
+#include "RobosimRemote.h"
 #include "RobosimScript.h"
 #include "SceneView.h"
 
@@ -75,6 +76,8 @@ TSharedPtr<FRobosimEditor> FRobosimEditor::Create(ARobosimWorld& Robots)
 	FString File;
 	if (FParse::Value(FCommandLine::Get(), TEXT("RobosimScript="), File))
 		Editor->Script = MakeUnique<FRobosimScript>(*Editor, File);
+	if (FParse::Value(FCommandLine::Get(), TEXT("RobosimRemote="), File))
+		Editor->Remote = MakeUnique<FRobosimRemote>(*Editor, File);
 	return Editor;
 }
 
@@ -761,6 +764,7 @@ void FRobosimEditor::Tick(float DeltaSeconds)
 	Hands.Tick(*Robots, Selected, Held, DeltaSeconds);
 	Insight.Tick(*Robots, Selected);
 	if (Script) Script->Tick(DeltaSeconds);
+	if (Remote) Remote->Tick();
 }
 
 bool FRobosimEditor::Project(const FVector& Point, FVector2D& Out) const

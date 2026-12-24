@@ -1,0 +1,51 @@
+# robosim for AI agents
+
+`robosim mcp` is a server of the [Model Context Protocol](https://modelcontextprotocol.io). Through it an agent such as Claude Code opens the
+simulator, flies the vehicle, builds the world, changes the weather, and sees pictures of all that. The user can watch in the same
+window and use the mouse meanwhile. It runs on this computer only, talks over standard input and output, and opens no network port.
+
+## Set up
+
+| Client | How |
+|---|---|
+| Claude Code | `claude mcp add --scope user robosim -- ~/.local/bin/robosim mcp`, then start a new session |
+| Others | a server of the kind "stdio" with the command `/home/YOU/.local/bin/robosim` and the argument `mcp` (whole path, no `~`) |
+
+```json
+{"mcpServers": {"robosim": {"command": "/home/YOU/.local/bin/robosim", "args": ["mcp"]}}}
+```
+
+Check it with `claude mcp list`. It needs Python 3.10 or newer and nothing else. In a source tree without an installed robosim, use
+`python3 api/robosim_mcp.py`, which takes the package in `dist/robosim`.
+
+## What to ask for
+
+- "Open the city with a drone that has cameras, take off to 20 m and show me what it sees."
+- "Put five red boxes in a row in front of the drone and fly a slalom around them."
+- "Fly the same mission in clear weather, in fog and at night, and compare the pictures of the camera."
+- "Fly a circuit with the aeroplane at the airfield and land."
+- "Set MPC_XY_VEL_MAX to 3, fly the square again, and tell me how the path differs."
+
+## Tools
+
+| For | Tools |
+|---|---|
+| The program | `status`, `list_library`, `start`, `stop`, `simulator_log`, `read_guide` |
+| Flying | `takeoff`, `fly_to`, `fly_mission`, `land`, `px4_console` (parameters, modes, failures, everything PX4's console knows) |
+| Seeing | `picture` (from anywhere), `camera` (what a robot sees), `list_topics`, `read_topic` |
+| The world | `list_models`, `add_model`, `move_model`, `remove_model`, `set_weather`, `set_sun`, `time_control`, `save_world` |
+| Other robots | `publish`: any message on any topic, such as a velocity for a rover |
+
+## Good to know
+
+- Metres and degrees; x east, y north, z up. A vehicle `x500` is called `x500_0` in the world.
+- `takeoff`, `fly_to`, `fly_mission` and `land` wait for 45 s at most; the flight goes on after that, and `status` tells how far it is.
+- Nothing avoids obstacles by itself.
+- The battery's percentage is PX4's guess from the voltage: it falls under load and rises again after landing.
+- `fly_mission` tells which step it is at, not the path that was flown; that is in PX4's log, `~/.local/state/robosim/px4/log`.
+- An aeroplane lands on the runway where it took off, in the same direction.
+- One simulator at a time. `start` finds one that the user has opened; `stop` closes such a one only when told to.
+- Pictures, weather, sun and saving need the window or `view: offscreen`; everything else also works `headless`, without a graphics card.
+- An agent that can run programs may of course do more: [Python](python.md), [ROS 2](first_steps.md), [training data](dataset.md).
+
+`scripts/mcp_test.py` works the server as an agent would.

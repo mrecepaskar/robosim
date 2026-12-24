@@ -10,6 +10,24 @@ There are five realistic worlds, an editor inside the picture, weather that reac
 Gazebo's. It has been tried on one PC only. Start with the [first steps](docs/first_steps.md); what is missing is in the
 [roadmap](docs/roadmap.md).
 
+## Install
+
+Ubuntu 24.04 and a graphics card with a Vulkan driver. No root, no Unreal, no Gazebo, no PX4:
+
+```bash
+git clone https://github.com/mrecepaskar/robosim && cd robosim
+./install.sh            # fetches the finished package, 1.5 GB on disk, into ~/.local/share/robosim
+robosim                 # opens the yard with the editor
+```
+
+To build it yourself instead, see [Build and test](#build-and-test), [Unreal](#unreal) and [The package](#the-package).
+
+## With an AI agent
+
+Tell your agent, for example Claude Code: *"Install the simulator of this repository and connect yourself to it."* The steps for it are in
+[AGENTS.md](AGENTS.md). Afterwards it can open worlds, fly, build and look by itself, while you watch in the same window: *"Take off with the
+drone, put a red box 10 m ahead and fly around it. Show me pictures."* [docs/ai_agents.md](docs/ai_agents.md) has the whole of it.
+
 ## Design
 
 | Part | Role |

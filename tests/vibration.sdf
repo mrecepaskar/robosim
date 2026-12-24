@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<!-- Two bodies with a propeller; the second one's IMU is told not to feel it. -->
+<sdf version="1.9" xmlns:robosim="https://github.com/mrecepaskar/robosim">
+  <world name="vibration">
+    <physics name="p" type="dart"><max_step_size>0.004</max_step_size></physics>
+    <model name="ground"><static>true</static><link name="l"><collision name="c"><geometry><plane><normal>0 0 1</normal></plane></geometry></collision></link></model>
+    <model name="shaken">
+      <pose>0 0 0.1 0 0 0</pose>
+      <link name="body">
+        <inertial><mass>20</mass><inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial>
+        <collision name="c"><geometry><box><size>1 1 0.2</size></box></geometry></collision>
+        <sensor name="imu" type="imu"><topic>/shaken/imu</topic><always_on>1</always_on><update_rate>250</update_rate></sensor>
+      </link>
+      <link name="rotor">
+        <pose>0 0 0.2 0 0 0</pose>
+        <inertial><mass>0.01</mass><inertia><ixx>1e-4</ixx><iyy>1e-4</iyy><izz>1e-4</izz></inertia></inertial>
+      </link>
+      <joint name="spin" type="revolute"><parent>body</parent><child>rotor</child><axis><xyz>0 0 1</xyz></axis></joint>
+      <plugin filename="gz-sim-multicopter-motor-model-system" name="gz::sim::systems::MulticopterMotorModel">
+        <jointName>spin</jointName><linkName>rotor</linkName><turningDirection>ccw</turningDirection><maxRotVelocity>1000</maxRotVelocity>
+        <timeConstantUp>0.01</timeConstantUp><timeConstantDown>0.01</timeConstantDown><motorConstant>1e-08</motorConstant><momentConstant>0.001</momentConstant>
+        <commandSubTopic>command/motor_speed</commandSubTopic><motorNumber>0</motorNumber><rotorDragCoefficient>0</rotorDragCoefficient>
+        <rollingMomentCoefficient>0</rollingMomentCoefficient><rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim><motorType>velocity</motorType>
+      </plugin>
+    </model>
+    <model name="still">
+      <pose>3 0 0.1 0 0 0</pose>
+      <link name="body">
+        <inertial><mass>20</mass><inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial>
+        <collision name="c"><geometry><box><size>1 1 0.2</size></box></geometry></collision>
+        <sensor name="imu" type="imu"><topic>/still/imu</topic><always_on>1</always_on><update_rate>250</update_rate><robosim:vibration>0</robosim:vibration></sensor>
+      </link>
+      <link name="rotor">
+        <pose>0 0 0.2 0 0 0</pose>
+        <inertial><mass>0.01</mass><inertia><ixx>1e-4</ixx><iyy>1e-4</iyy><izz>1e-4</izz></inertia></inertial>
+      </link>
+      <joint name="spin" type="revolute"><parent>body</parent><child>rotor</child><axis><xyz>0 0 1</xyz></axis></joint>
+      <plugin filename="gz-sim-multicopter-motor-model-system" name="gz::sim::systems::MulticopterMotorModel">
+        <jointName>spin</jointName><linkName>rotor</linkName><turningDirection>ccw</turningDirection><maxRotVelocity>1000</maxRotVelocity>
+        <timeConstantUp>0.01</timeConstantUp><timeConstantDown>0.01</timeConstantDown><motorConstant>1e-08</motorConstant><momentConstant>0.001</momentConstant>
+        <commandSubTopic>command/motor_speed</commandSubTopic><motorNumber>0</motorNumber><rotorDragCoefficient>0</rotorDragCoefficient>
+        <rollingMomentCoefficient>0</rollingMomentCoefficient><rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim><motorType>velocity</motorType>
+      </plugin>
+    </model>
+  </world>
+</sdf>

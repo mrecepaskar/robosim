@@ -1,46 +1,28 @@
-ROBOSIM - LICENCE FOR USERS (DRAFT, not yet in force: a lawyer has not read it)
+LICENCE OF THIS PACKAGE
 
-Between you and [LICENSOR], [COUNTRY] ("we"). By running robosim you accept it. If you do not, do not run it.
+In short: use it for whatever you like, also for money, study it, change it and pass it on. The one part with its own
+rules is Unreal Engine, and nobody gives a guarantee.
 
-1. What you may do. You may install and run this package on any number of your computers, for any lawful
-   purpose, also commercial. What you make with it (worlds, models, recordings, pictures, films, data sets,
-   flight logs, and robot software tested in it) is yours; we claim no rights in it.
+1. robosim itself (all that is not named in 2 and 3) is under the Apache License 2.0, in the file licenses/robosim.
+   Its source is public; you find the place in README.md.
 
-2. What you may not do. You may not pass on, rent or sell the package or parts of it, except where the licence
-   of a part (section 3) allows that part. You may not take the Unreal Engine code out of the package or
-   use it apart from robosim. You may not reverse engineer robosim, except where the law allows it
-   regardless of this sentence, and except to find faults in your own changes to the libraries under the LGPL.
+2. Unreal Engine. The folder "engine" holds a program that contains code of Unreal Engine, licensed to the authors of
+   robosim by Epic Games, Inc. You may use this program, and pass it on unchanged as a part of robosim together with this
+   file and NOTICE.txt. You may not take the engine's code out of it or use that code apart from robosim, nor reverse
+   engineer it, except where the law allows it regardless of this sentence. Who wants to change robosim's Unreal side builds
+   it from robosim's source with an Unreal Engine of their own, under Epic's licence.
+   TO THE GREATEST EXTENT THE LAW ALLOWS, EPIC GAMES, INC. AND ITS AFFILIATES MAKE NO REPRESENTATIONS AND NO
+   WARRANTIES AND ACCEPT NO CONDITIONS ABOUT THE UNREAL ENGINE CODE, EXPRESS, IMPLIED OR STATUTORY, INCLUDING THOSE OF
+   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT, AND HAVE NO LIABILITY OF ANY KIND TO YOU
+   THAT COMES FROM THAT CODE OR FROM ROBOSIM. Epic Games, Inc. gives no support for robosim, and may enforce this section.
 
-3. Parts of others. The folder "licenses" and the files NOTICE.txt and SOURCES.txt name the parts made by
-   others and their licences. For each such part its own licence holds; nothing here takes away a right it
-   gives you. You may replace the libraries in "lib" by your own builds of them.
+3. Parts of others. The folder "licenses" and the files NOTICE.txt and SOURCES.txt name them and their licences, which
+   hold for those parts and which nothing here narrows. You may replace the libraries in "lib" by builds of your own, and
+   reverse engineer robosim as far as finding faults in such a change needs it.
 
-4. Unreal Engine. robosim contains code of Unreal Engine, licensed to us by Epic Games, Inc. To the greatest
-   extent the law allows, Epic Games, Inc. and its affiliates make NO representations and NO warranties and
-   accept NO conditions about that code, express, implied or statutory, including those of merchantability,
-   fitness for a particular purpose, title and non-infringement, and have NO liability to you of any kind
-   that comes from that code or from robosim. Epic Games, Inc. gives you no support for robosim. It is a
-   third-party beneficiary of this section and of section 2 and may enforce them against you.
+4. No warranty, no liability. robosim is given "as is", free of charge, without warranty of any kind. As far as the law
+   allows, its authors are not liable for any damage that comes from it. Physics, sensors and pictures are
+   approximations: a success in robosim is no proof that a real aircraft or robot is safe.
 
-5. A simulation is not the world. robosim is a tool for development and teaching. Its physics, sensors and
-   pictures are approximations. Do not take a success in robosim as proof that a robot, aircraft or vehicle is
-   safe. Tests on the real machine, and the rules for operating it, remain your responsibility.
-
-6. No warranty from us. robosim is provided "as is", without warranties of any kind, as far as the law allows.
-
-7. Liability. As far as the law allows, we are not liable for indirect or consequential damage, lost profit,
-   lost data, or damage to or by a robot. Nothing here limits liability that the law does not let us limit,
-   such as for intent or gross negligence, or rights you have as a consumer.
-
-8. Export. The package contains software from the United States of America. You may not use or pass it on
-   against the export control and sanctions laws of the USA or of your own country, and you confirm that
-   you are not on a list of persons to whom those laws forbid delivery.
-
-9. Your data. robosim sends nothing to us. It talks to other programs on your computer or network
-   only as you set it up (Gazebo topics, ROS 2, PX4, a ground station).
-
-10. End. This licence ends when you break it and do not put that right within 30 days of being told. Sections 4 to 8
-    remain. If one sentence is invalid, the others stay valid.
-
-11. Law. The law of [COUNTRY] applies, and the courts of [CITY] decide; consumers keep the protection of
-    the law of the country where they live.
+5. Export. The package contains software from the United States of America. Do not use it or pass it on against the export
+   control and sanctions laws of the USA or of your own country.
