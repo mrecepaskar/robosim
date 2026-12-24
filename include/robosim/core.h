@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 23
+#define RS_ABI_VERSION 24
 
 #ifdef __cplusplus
 extern "C" {
@@ -151,6 +151,15 @@ typedef struct {
    * exposure and need colour only. */
   uint32_t side_count;
   double sides[6][4];
+  /* The settings of a real camera that only a host can follow. All may change at any time, together with the size and
+   * the angle above; `version` grows then, see rs_get_camera. */
+  uint32_t version;
+  int32_t manual_exposure;     /* 0: the host finds the right brightness by itself, `stops` brighter */
+  double stops;                /* with manual exposure: of the light in the scene in lux; -12 is right for a sunny day */
+  double f_number, focus;      /* the depth of field; f_number 0: all is sharp; focus in metres, 0: far away */
+  double sensor_width;         /* mm */
+  double shutter;              /* seconds, for the blur of motion; 0: as usual */
+  double bloom, flare;         /* times the usual */
 } rs_camera;
 
 typedef enum {
@@ -337,6 +346,8 @@ RS_API size_t rs_entities(const rs_world *world, rs_entity *out, size_t capacity
 RS_API size_t rs_visuals(const rs_world *world, rs_visual *out, size_t capacity);
 RS_API size_t rs_lights(const rs_world *world, rs_light *out, size_t capacity);
 RS_API size_t rs_cameras(const rs_world *world, rs_camera *out, size_t capacity);
+/* One camera as it is now. Returns 0, or -1 when there is none of this id. Cheap enough for every picture. */
+RS_API int rs_get_camera(const rs_world *world, rs_id camera, rs_camera *out);
 RS_API void rs_get_environment(const rs_world *world, rs_environment *out);
 /* All poses in one call come from the same step; its time goes to sim_time_ns. */
 RS_API size_t rs_poses(const rs_world *world, rs_entity_pose *out, size_t capacity,

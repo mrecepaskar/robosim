@@ -13,12 +13,15 @@
 
 #include <gz/msgs/camera_info.pb.h>
 #include <gz/transport/Node.hh>
+#include <sdf/Camera.hh>
 #include <sdf/Sensor.hh>
 
 #include "drops.hpp"
+#include "optics.hpp"
 #include "ray_sensors.hpp"
 #include "robosim/core.h"
 #include "video.hpp"
+#include "words.hpp"
 
 namespace robosim {
 
@@ -96,7 +99,14 @@ class CameraTopics {
   // Whether rain leaves drops on its glass, and what meets that until the next colour picture.
   bool Glass() const { return drops_ != nullptr; }
   void Wet(const Wetting &now);
-  rs_camera camera;  // what the host has to draw
+  // Whether its rows are read one after the other, and how it turns meanwhile.
+  bool Rolls() const { return rolls_; }
+  void Turn(const Turning &now);
+  /// "fov=40 k1=-0.2 f_number=1.8": the angle, the lens and its faults. Without words it only tells. docs/camera.md.
+  std::string Tell(const std::vector<Word> &words);
+  const std::string &Name() const { return name_; }  // MODEL/SENSOR
+  rs_camera Camera() const;
+  rs_camera camera;  // what the host has to draw; from other threads use Camera()
 
  private:
   void Blur(const Haze &haze, int64_t time, const CameraLook &look, std::vector<float> &depth) const;
@@ -104,7 +114,15 @@ class CameraTopics {
   void PublishPoints(int64_t time);
   gz::msgs::CameraInfo Info(int64_t time) const;
   float Noise();
+  void ShowHost();  // the settings that the host follows
+  sdf::Camera settings_;
+  const double usual_fov_;
+  GlassAndSensor glass_;
+  std::atomic<bool> rolls_{false};
+  Turning turning_{};
+  std::pair<uint32_t, uint32_t> before_{};  // the size of the pictures before the last change
   Lens lens_;
+  std::string name_;
   std::shared_ptr<VideoTap> video_;  // of the colours
   std::unique_ptr<WideLens> wide_;
   bool triggered_ = false;  // makes images only when told to
@@ -115,7 +133,7 @@ class CameraTopics {
   std::atomic<uint32_t> sequence_{0};
   int32_t format_;  // of the colour image, gz::msgs::PixelFormatType
   double noise_mean_ = 0, noise_deviation_ = 0;
-  std::mutex mutex_;  // for all below
+  mutable std::mutex mutex_;  // for all below, the lens and the settings
   std::unique_ptr<LensDrops> drops_;  // set once
   Wetting wetting_;
   std::shared_ptr<const CameraLook> look_;  // made when somebody asks

@@ -518,7 +518,7 @@ class SceneSystem : public System,
 
     std::vector<rs_entity_pose> seeing;
     for (const auto &c : cameras_)
-      if (c.depth || topics_.at(c.id)->Glass()) seeing.push_back({c.id, ToPose(worldPose(c.id, ecm)), 0});
+      if (c.depth || topics_.at(c.id)->Glass() || topics_.at(c.id)->Rolls()) seeing.push_back({c.id, ToPose(worldPose(c.id, ecm)), 0});
     std::lock_guard lock(mutex_);
     if (!seen_poses_.empty() && next->sim_time_ns < seen_poses_.back().first) seen_poses_.clear();
     if (!seeing.empty()) seen_poses_.emplace_back(next->sim_time_ns, std::move(seeing));
@@ -569,9 +569,11 @@ class SceneSystem : public System,
 
   // Before a colour picture of a camera with glass before it.
   void WetGlass(CameraTopics &topics, int64_t time) {
-    if (!topics.Glass()) return;
+    if (!topics.Glass() && !topics.Rolls()) return;
     rs_pose now{}, before{};
     int64_t now_at = -1, before_at = -1;
+    Turning turning{};
+    bool turned = false;
     double rain = 0;
     std::shared_ptr<const Scene> scene;
     {
@@ -579,11 +581,22 @@ class SceneSystem : public System,
       for (auto at = seen_poses_.rbegin(); at != seen_poses_.rend() && before_at < 0; ++at)
         for (const auto &one : at->second) {
           if (at->first > time || one.id != topics.camera.id) continue;
-          if (now_at < 0) now = one.pose, now_at = at->first;
-          else if (now_at - at->first >= 50'000'000) before = one.pose, before_at = at->first;
+          if (now_at < 0) {
+            now = one.pose, now_at = at->first;
+            continue;
+          }
+          if (!turned && now_at - at->first >= 3'000'000) {
+            const gz::math::Quaterniond a(one.pose.q[0], one.pose.q[1], one.pose.q[2], one.pose.q[3]), b(now.q[0], now.q[1], now.q[2], now.q[3]);
+            const auto half = (a.Inverse() * b).Log();  // forwards, left, up
+            const double per = 2 / ((now_at - at->first) * 1e-9);
+            turning = {-half.Y() * per, -half.Z() * per, half.X() * per}, turned = true;
+          }
+          if (now_at - at->first >= 50'000'000) before = one.pose, before_at = at->first;
         }
       scene = latest_->scene;
     }
+    topics.Turn(turning);
+    if (!topics.Glass()) return;
     {
       std::lock_guard lock(climate_mutex);
       rain = climate.At(now_at >= 0 ? now.p[2] : 0, Latest()->asked).rain;  // flakes do not wet the glass
@@ -612,6 +625,14 @@ class SceneSystem : public System,
       }
     }
     topics.Wet(wetting);
+  }
+
+  std::vector<std::shared_ptr<CameraTopics>> AllTopics() const {
+    std::lock_guard lock(mutex_);
+    std::vector<std::shared_ptr<CameraTopics>> all;
+    for (const auto &[id, one] : topics_) all.push_back(one);
+    std::sort(all.begin(), all.end(), [](const auto &a, const auto &b) { return a->Name() < b->Name(); });
+    return all;
   }
 
   // Null when there is no such camera (any more).
@@ -1013,7 +1034,7 @@ class SceneSystem : public System,
         c.id = f.id;
         entry = std::make_shared<CameraTopics>(c, *sensor, scopedName(f.id, ecm, "/"), f.name, &video);
       }
-      cameras_.push_back(entry->camera);
+      cameras_.push_back(entry->Camera());
     }
     std::lock_guard lock(mutex_);
     topics_ = std::move(topics);
@@ -1295,7 +1316,7 @@ class GzBackend : public Backend {
     Step(0);
     name_ = scene_->world_name;
     // For programs without our interface; see docs/services.md.
-    for (const char *what : {"wind", "weather", "temperature", "video"}) {
+    for (const char *what : {"wind", "weather", "temperature", "video", "camera"}) {
       std::function<bool(const gz::msgs::StringMsg &, gz::msgs::StringMsg &)> answer = [this, what](const gz::msgs::StringMsg &ask, gz::msgs::StringMsg &reply) {
         try {
           reply.set_data(Tell(what, ask.data()));
@@ -1327,6 +1348,12 @@ class GzBackend : public Backend {
 
   void SetPaused(bool paused) override { paused_ = paused; }
   bool Paused() const override { return paused_; }
+
+  bool GetCamera(rs_id camera, rs_camera &out) const override {
+    const auto topics = scene_->Topics(camera);
+    if (topics) out = topics->Camera();
+    return topics != nullptr;
+  }
 
   bool CameraWanted(rs_id camera) const override {
     const auto topics = scene_->Topics(camera);
@@ -1523,7 +1550,32 @@ class GzBackend : public Backend {
     if (what == "weather") return TellWeather(text);
     if (what == "temperature") return TellTemperature(text);
     if (what == "video") return scene_->video.Tell(text);
+    if (what == "camera") return TellCamera(text);
     throw std::runtime_error("there is nothing called " + what);
+  }
+
+  // "camera=NAME fov=40 k1=-0.2"; without a name it lists the cameras.
+  std::string TellCamera(const std::string &text) {
+    auto words = Words(text);
+    std::string name;
+    for (auto it = words.begin(); it != words.end();) {
+      if (it->key == "camera") name = it->text, it = words.erase(it);
+      else ++it;
+    }
+    const auto all = scene_->AllTopics();
+    std::string names;
+    std::shared_ptr<CameraTopics> one;
+    int fit = 0;
+    for (const auto &c : all) {
+      const std::string own = c->Name();
+      if (own.empty()) continue;
+      names += (names.empty() ? "" : " ") + own;
+      if (own == name) one = c, fit = -1000;
+      else if (!name.empty() && fit >= 0 && (own.rfind(name + "/", 0) == 0 || (own.size() > name.size() && own.compare(own.size() - name.size() - 1, std::string::npos, "/" + name) == 0))) one = c, ++fit;
+    }
+    if (name.empty() && words.empty()) return "cameras=\"" + names + "\"";
+    if (!one || fit > 1) throw std::runtime_error("there is no camera " + name + (names.empty() ? "; this world has none" : "; there are: " + names));
+    return one->Tell(words);
   }
 
   // "speed=6 direction=270 gust=4", "record=NAME" or "blow=8 for=3" (one gust now).

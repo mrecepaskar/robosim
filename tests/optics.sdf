@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!-- A camera that turns at 2 rad/s about its upright axis, for tests/optics_test.cpp. -->
+<sdf version="1.9" xmlns:robosim="https://robosim.dev"><world name="optics">
+<physics type="ode"><max_step_size>0.001</max_step_size></physics><gravity>0 0 0</gravity>
+<model name="head"><pose>0 0 2 0 0 0</pose>
+  <link name="l"><inertial><mass>1</mass></inertial>
+  <sensor name="eye" type="camera"><update_rate>20</update_rate><camera><horizontal_fov>1.0471975512</horizontal_fov><image><width>400</width><height>300</height></image><clip><near>0.1</near><far>100</far></clip>
+    <robosim:glass>0</robosim:glass><robosim:optics f_number="2.8" focus="5" vignetting="0.5"/></camera></sensor></link>
+  <plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl"><initial_angular>0 0 2</initial_angular></plugin>
+</model>
+</world></sdf>

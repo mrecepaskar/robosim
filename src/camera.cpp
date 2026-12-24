@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
 
 #include <gz/msgs/boolean.pb.h>
@@ -188,7 +189,7 @@ static sdf::Camera Flat(const sdf::Camera &c, bool wide) {
 }
 
 CameraTopics::CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const std::string &scope, const std::string &tf_name, VideoHub *video)
-    : camera(c), lens_(Flat(*sensor.CameraSensor(), sensor.Type() == sdf::SensorType::WIDE_ANGLE_CAMERA)), random_(static_cast<uint32_t>(c.id) + 1) {
+    : camera(c), settings_(*sensor.CameraSensor()), usual_fov_(settings_.HorizontalFov().Radian()), glass_(static_cast<uint32_t>(c.id) + 1), lens_(Flat(*sensor.CameraSensor(), sensor.Type() == sdf::SensorType::WIDE_ANGLE_CAMERA)), random_(static_cast<uint32_t>(c.id) + 1) {
   const sdf::Camera &settings = *sensor.CameraSensor();
   camera.width = lens_.drawn_width, camera.height = lens_.drawn_height, camera.horizontal_fov = lens_.drawn_fov;
   if (sensor.Type() == sdf::SensorType::WIDE_ANGLE_CAMERA) {
@@ -239,9 +240,18 @@ CameraTopics::CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const 
     if (glass != 0 && !(glass >= 2 && glass <= 500)) throw std::runtime_error("robosim:glass is the width of the glass before the lens, 2 to 500 mm, or 0 for a dry one");
     if (glass > 0) drops_ = std::make_unique<LensDrops>(glass, static_cast<uint32_t>(c.id) + 1);
   }
+  name_ = PlainName(ShortName(scope));
+  if (const auto root = settings.Element(); root && root->HasElement("robosim:optics")) {
+    std::vector<Word> words;
+    const auto e = root->GetElement("robosim:optics");
+    for (size_t i = 0; i < e->GetAttributeCount(); ++i) words.push_back({e->GetAttribute(static_cast<unsigned>(i))->GetKey(), e->GetAttribute(static_cast<unsigned>(i))->GetAsString()});
+    Tell(words);
+  }
+  ShowHost();
   if (c.color && video) {
-    video_ = video->Tap(ShortName(scope), lens_.width, lens_.height, sensor.UpdateRate());
-    StreamAsAsked(settings, *video, video_->name);
+    video_ = video->Tap(name_, lens_.width, lens_.height, sensor.UpdateRate());
+    name_ = video_->name;
+    StreamAsAsked(settings, *video, name_);
   }
   if (const sdf::Noise &noise = settings.ImageNoise(); noise.Type() != sdf::NoiseType::NONE)
     noise_mean_ = noise.Mean(), noise_deviation_ = noise.StdDev();
@@ -255,6 +265,71 @@ CameraTopics::CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const 
 void CameraTopics::Wet(const Wetting &now) {
   std::lock_guard lock(mutex_);
   wetting_ = now;
+}
+
+void CameraTopics::Turn(const Turning &now) {
+  std::lock_guard lock(mutex_);
+  turning_ = now;
+}
+
+rs_camera CameraTopics::Camera() const {
+  std::lock_guard lock(mutex_);
+  return camera;
+}
+
+void CameraTopics::ShowHost() {
+  const Optics &o = glass_.Settings();
+  camera.manual_exposure = o.manual;
+  // By the usual formula for reflected light; a host's stops count from a sunny day, which is 15 there.
+  camera.stops = o.manual ? 3 - std::log2(o.f_number * o.f_number / o.shutter * 100 / o.iso) + o.ev : o.ev;
+  camera.f_number = o.f_number, camera.focus = o.focus, camera.sensor_width = o.sensor, camera.shutter = o.shutter;
+  camera.bloom = o.bloom, camera.flare = o.flare;
+  rolls_ = o.rolling > 0;
+}
+
+std::string CameraTopics::Tell(const std::vector<Word> &words) {
+  std::lock_guard lock(mutex_);
+  Optics optics = glass_.Settings();
+  sdf::Camera next = settings_;
+  bool bent = false;
+  const auto open = [&](double radian) {
+    if (wide_) throw std::runtime_error("the angle of a wide angle lens stays as its model says");
+    if (!(radian > 0.0017 && radian < 3.05)) throw std::runtime_error("fov goes from 0.1 to 174 degrees");
+    // The numbers of a measured lens grow with its focal length.
+    if (next.HasLensIntrinsics() && next.LensIntrinsicsFx() > 0) {
+      const double times = std::tan(next.HorizontalFov().Radian() / 2) / std::tan(radian / 2);
+      next.SetLensIntrinsicsFx(next.LensIntrinsicsFx() * times), next.SetLensIntrinsicsFy(next.LensIntrinsicsFy() * times);
+    }
+    next.SetHorizontalFov(radian), bent = true;
+  };
+  for (const Word &w : words) {
+    if (optics.Set(w.key, w.text)) continue;
+    if (w.key == "fov") open(w.Number() * M_PI / 180);
+    else if (w.key == "zoom") open(2 * std::atan(std::tan(usual_fov_ / 2) / w.Number(0.05, 1000)));
+    else if (w.key == "focal") open(2 * std::atan(optics.sensor / 2 / w.Number(0.1, 5000)));
+    else if (w.key == "k1") next.SetDistortionK1(w.Number(-5, 5)), bent = true;
+    else if (w.key == "k2") next.SetDistortionK2(w.Number(-5, 5)), bent = true;
+    else if (w.key == "k3") next.SetDistortionK3(w.Number(-5, 5)), bent = true;
+    else if (w.key == "p1") next.SetDistortionP1(w.Number(-1, 1)), bent = true;
+    else if (w.key == "p2") next.SetDistortionP2(w.Number(-1, 1)), bent = true;
+    else throw std::runtime_error("a camera has no setting " + w.key);
+  }
+  if (bent && wide_) throw std::runtime_error("the lens of a wide angle camera stays as its model says");
+  if (bent) {
+    Lens lens(next);  // may throw
+    before_ = {camera.width, camera.height};
+    lens_ = std::move(lens), settings_ = next, look_ = nullptr;
+    camera.width = lens_.drawn_width, camera.height = lens_.drawn_height, camera.horizontal_fov = lens_.drawn_fov;
+  }
+  if (!words.empty()) glass_.Set(optics), ShowHost(), ++camera.version;
+
+  std::ostringstream out;
+  const double fov = 2 * std::atan(lens_.width / (2 * lens_.fx));
+  out << "camera=" << Quoted(Name()) << " size=" << lens_.width << 'x' << lens_.height << " rate=" << camera.update_rate << " fov=" << (wide_ ? usual_fov_ : fov) * 180 / M_PI;
+  if (wide_) out << " lens=wide";
+  else out << " focal=" << optics.sensor / 2 / std::tan(fov / 2) << " k1=" << lens_.distortion[0] << " k2=" << lens_.distortion[1] << " p1=" << lens_.distortion[2] << " p2=" << lens_.distortion[3] << " k3=" << lens_.distortion[4];
+  out << ' ' << optics.Tell();
+  return out.str();
 }
 
 bool CameraTopics::Wanted() const {
@@ -343,11 +418,13 @@ void CameraTopics::Publish(rs_image_format format, int64_t time, const void *pix
   if (!is_color && format != RS_IMAGE_DEPTH32F) throw std::runtime_error("unknown image format");
   if (wide_) throw std::runtime_error("this camera wants its sides");
   if (!(is_color ? camera.color : camera.depth)) throw std::runtime_error("the camera does not make this kind of image");
-  const uint32_t from_width = camera.width, from_height = camera.height;
-  if (size != size_t{from_width} * (is_color ? 3 : 4) * from_height) throw std::runtime_error("the image has the wrong size");
-
   const auto look = haze && !is_color ? Look() : nullptr;
   std::lock_guard lock(mutex_);
+  const uint32_t from_width = camera.width, from_height = camera.height;
+  if (size != size_t{from_width} * (is_color ? 3 : 4) * from_height) {
+    if (size == size_t{before_.first} * (is_color ? 3 : 4) * before_.second) return;  // drawn before the lens changed
+    throw std::runtime_error("the image has the wrong size");
+  }
   const size_t count = size_t{lens_.width} * lens_.height;
   std::vector<uint8_t> color;
   std::vector<float> depth;
@@ -419,6 +496,7 @@ void CameraTopics::Blur(const Haze &haze, int64_t time, const CameraLook &look, 
 // Noise and all that is sent, with mutex_ held. `taken` gets the finished colours.
 void CameraTopics::Finish(bool is_color, int64_t time, std::vector<uint8_t> &&color, std::vector<float> &&depth, std::vector<uint8_t> *taken) {
   const size_t count = size_t{lens_.width} * lens_.height;
+  if (is_color) glass_.Work(color, lens_.width, lens_.height, {lens_.fx, lens_.fy, lens_.cx, lens_.cy}, turning_);
   if (drops_ && is_color) drops_->Step(time, wetting_), drops_->Paint(color.data(), lens_.width, lens_.height);
   const bool noisy = (noise_deviation_ > 0 || noise_mean_ != 0) && is_color == (camera.color != 0);
   if (noisy && !is_color)

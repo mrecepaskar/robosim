@@ -72,6 +72,7 @@ class Backend {
   virtual std::string Tell(const std::string &what, const std::string &text) = 0;
   virtual void Save(const std::string &path) = 0;
   // These two may be called from any thread.
+  virtual bool GetCamera(rs_id camera, rs_camera &out) const = 0;
   virtual bool CameraWanted(rs_id camera) const = 0;
   // `taken`, when not null, gets the finished colour picture, lens and noise included.
   virtual void PublishImage(rs_id camera, rs_image_format format, int64_t sim_time_ns,

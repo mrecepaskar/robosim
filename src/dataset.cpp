@@ -31,7 +31,7 @@ std::string Format(const char *format, A... values) {
   return text;
 }
 
-std::string Quoted(const std::string &s) {
+std::string InQuotes(const std::string &s) {
   std::string out = "\"";
   for (const char c : s) {
     if (c == '"' || c == '\\') out += '\\';
@@ -184,7 +184,7 @@ struct Collector::Writer {
     c.name = base;
     for (int n = 2; !names.insert(c.name).second; ++n) c.name = base + "_" + std::to_string(n);
     c.about = Format("{\"name\": %s, \"width\": %u, \"height\": %u, \"model\": \"%s\", \"fx\": %.9g, \"fy\": %.9g, \"cx\": %.9g, \"cy\": %.9g, \"distortion\": ",
-                     Quoted(c.name).c_str(), look.width, look.height, look.wide ? "equidistant" : "plumb_bob", look.fx, look.fy, look.cx, look.cy) +
+                     InQuotes(c.name).c_str(), look.width, look.height, look.wide ? "equidistant" : "plumb_bob", look.fx, look.fy, look.cx, look.cy) +
               Numbers(look.distortion.data(), look.distortion.size()) + "}";
     for (const char *kind : {"images", "labels", "instances", "depth"}) fs::create_directories(folder / kind / c.name);
     return c;
@@ -284,7 +284,7 @@ struct Collector::Writer {
       annotations += Format("{\"id\": %llu, \"image_id\": %llu, \"category_id\": %d, \"bbox\": [%u, %u, %.0f, %.0f], \"area\": %zu, \"iscrowd\": 0",
           static_cast<unsigned long long>(annotation_count), static_cast<unsigned long long>(image), classes[kind].id, s.left, s.top, w, h, s.area) +
           Format(", \"contrast\": %.3g", std::exp(-thick * s.nearest / 256)) + Format(", \"instance\": %u, \"track_id\": %llu, \"name\": ", s.number, static_cast<unsigned long long>(thing.owner)) +
-          Quoted(entity == entities.end() ? "" : entity->second->name) + solid +
+          InQuotes(entity == entities.end() ? "" : entity->second->name) + solid +
           Format(", \"segmentation\": {\"size\": [%u, %u], \"counts\": [", height, width) + runs + "]}}";
     }
     std::vector<uint16_t> instances(count);
@@ -296,22 +296,22 @@ struct Collector::Writer {
     WritePng(folder / "depth" / (file + ".png"), width, height, depth.data(), false);
     WriteText(folder / "labels" / (file + ".txt"), yolo);
     const double place[7] = {eye.p[0], eye.p[1], eye.p[2], eye.q[0], eye.q[1], eye.q[2], eye.q[3]};
-    images += (image > 1 ? ",\n" : "") + Format("{\"id\": %llu, \"file_name\": ", static_cast<unsigned long long>(image)) + Quoted("images/" + file + ".png") +
-              Format(", \"width\": %u, \"height\": %u, \"camera\": ", width, height) + Quoted(camera.name) + Format(", \"sim_time\": %.9g", then.sim_time_ns * 1e-9) +
-              ", \"instances\": " + Quoted("instances/" + file + ".png") + ", \"depth\": " + Quoted("depth/" + file + ".png") + ", \"camera_pose\": " + Numbers(place, 7) + "}";
+    images += (image > 1 ? ",\n" : "") + Format("{\"id\": %llu, \"file_name\": ", static_cast<unsigned long long>(image)) + InQuotes("images/" + file + ".png") +
+              Format(", \"width\": %u, \"height\": %u, \"camera\": ", width, height) + InQuotes(camera.name) + Format(", \"sim_time\": %.9g", then.sim_time_ns * 1e-9) +
+              ", \"instances\": " + InQuotes("instances/" + file + ".png") + ", \"depth\": " + InQuotes("depth/" + file + ".png") + ", \"camera_pose\": " + Numbers(place, 7) + "}";
     if (std::chrono::steady_clock::now() - saved > std::chrono::seconds(1)) Save();
   }
 
   void Save() {
     std::string categories, names, about;
     for (size_t i = 0; i < classes.size(); ++i) {
-      categories += (i ? ", " : "") + Format("{\"id\": %d, \"name\": ", classes[i].id) + Quoted(classes[i].name) + "}";
-      names += Format("  %zu: ", i) + Quoted(classes[i].name) + "\n";
+      categories += (i ? ", " : "") + Format("{\"id\": %d, \"name\": ", classes[i].id) + InQuotes(classes[i].name) + "}";
+      names += Format("  %zu: ", i) + InQuotes(classes[i].name) + "\n";
     }
     for (const auto &[id, c] : cameras) about += (about.empty() ? "" : ",\n") + c.about;
     if (!list) {
       list.reset(std::fopen((folder / "annotations.json").c_str(), "wb"));
-      annotations = "{\"info\": {\"description\": " + Quoted("robosim, world " + world) +
+      annotations = "{\"info\": {\"description\": " + InQuotes("robosim, world " + world) +
                     ", \"depth\": \"metres = value / 256; 0 where nothing is; along the axis of the camera, but along the ray for equidistant ones\", "
                     "\"poses\": \"x forwards, y left, z up; quaternions w, x, y, z; 3D boxes relative to the camera\"},\n\"annotations\": [" + annotations;
     }
@@ -320,7 +320,7 @@ struct Collector::Writer {
     if (!list || std::fseek(list.get(), tail, SEEK_SET) || !put(annotations) || (tail = std::ftell(list.get())) < 0 || !put(rest) || std::fflush(list.get()))
       throw std::runtime_error("cannot write " + (folder / "annotations.json").string());
     annotations.clear();
-    WriteText(folder / "data.yaml", "path: " + Quoted(fs::absolute(folder).string()) + "\ntrain: images\nval: images\nnames:\n" + names);
+    WriteText(folder / "data.yaml", "path: " + InQuotes(fs::absolute(folder).string()) + "\ntrain: images\nval: images\nnames:\n" + names);
     saved = std::chrono::steady_clock::now();
   }
 };

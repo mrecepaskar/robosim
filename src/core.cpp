@@ -249,6 +249,10 @@ size_t rs_lights(const rs_world *w, rs_light *out, size_t capacity) {
 size_t rs_cameras(const rs_world *w, rs_camera *out, size_t capacity) {
   return Copy(w->backend->Latest()->scene->cameras, out, capacity);
 }
+int rs_get_camera(const rs_world *w, rs_id camera, rs_camera *out) {
+  robosim::PrepareThread();
+  return w->backend->GetCamera(camera, *out) ? 0 : -1;
+}
 int rs_camera_wanted(const rs_world *w, rs_id camera) {
   robosim::PrepareThread();
   const auto collector = w->Collecting();
