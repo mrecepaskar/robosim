@@ -30,6 +30,15 @@ public:
 		TObjectPtr<ULineBatchComponent> Points;
 		uint64 Messages = 0;
 		double Changed = 0;
+
+		// The numbers of a message that is text, and curves of some of them.
+		struct FCurve { FString Name; int32 Slot = 0; TArray<rs_sample> Samples; };
+		TArray<FString> Names;
+		TArray<double> Values;
+		TArray<FCurve> Curves;
+		bool bNumbers = false; // shown in the place of the text
+		double Span = 10; // seconds
+		FString Find; // only numbers with all of these words are listed
 	};
 	static constexpr int32 MaxViews = 4;
 
@@ -39,6 +48,11 @@ public:
 	/** Opens a view, or closes it when there is one. Returns what went wrong. */
 	FString Toggle(const FString& Topic);
 	void CloseAll();
+	static constexpr int32 MaxCurves = 4; // more cannot be told apart
+	/** Draws a curve of a number, or takes it away. Returns what went wrong. */
+	FString ToggleCurve(FView& View, const FString& Number);
+	/** All that is kept of the curves of a view, as a table. */
+	FString Table(const FView& View) const;
 	/** Call every frame. The list is only kept up to date while somebody looks at it. */
 	void Tick(bool bListShown);
 
@@ -47,6 +61,7 @@ public:
 
 private:
 	void Close(FView& View);
+	TArray<rs_sample> Samples(const FView& View, const FString& Number) const;
 	void ShowPicture(FView& View, const rs_view_data& Data);
 	void ShowPoints(FView& View, const rs_view_data& Data);
 

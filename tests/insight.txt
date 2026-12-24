@@ -1,0 +1,46 @@
+# Contacts, frames and curves: editor_test.sh tests/insight.txt tests/insight.sdf
+look 1.2 -2.6 1.5  1.2 0.6 0.45
+expect running
+click Contacts
+expect contacts 7 8
+model arm
+expect selected arm
+click Frames
+expect frames 7
+wait 1
+shot OUT/frames.png
+click Topics
+click /arm/joints
+expect view /arm/joints 100 shoulder
+click Plot
+wait 0.3
+click @Find_/arm/joints
+type shoulder axis1
+wait 0.3
+click joint[shoulder].axis1.position
+expect curve /arm/joints joint[shoulder].axis1.position 100
+click @Find_/arm/joints
+type axis1.velocity
+wait 0.3
+click joint[shoulder].axis1.velocity
+click /arm/imu
+expect view /arm/imu 50 linear
+wait 0.3
+click Plot
+wait 0.3
+click @Find_/arm/imu
+type linear_acceleration.
+wait 0.3
+click linear_acceleration.x
+click linear_acceleration.z
+wait 5
+shot OUT/curves.png
+click CSV
+wait 0.5
+# Away with one curve; the other goes on
+click joint[shoulder].axis1.velocity
+expect curve /arm/joints joint[shoulder].axis1.position 1000
+key G
+expect frames 0
+key C
+expect contacts 0 0

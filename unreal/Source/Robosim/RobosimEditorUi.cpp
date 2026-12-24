@@ -2,6 +2,7 @@
 
 #include "Widgets/Input/SSlider.h"
 
+#include "Algo/BinarySearch.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Fonts/FontMeasure.h"
@@ -308,6 +309,74 @@ public:
 			if (Ed->Project(Rope[1], Hand))
 				FSlateDrawElement::MakeBox(Out, Layer + 4, G.ToPaintGeometry(FVector2f(10, 10), FSlateLayoutTransform(FVector2f(Hand * Size - FVector2D(5, 5)))), White(), ESlateDrawEffect::None, Accent);
 		}
+		auto Say = [&](const FVector& Where, const FString& What, const FLinearColor& Color, FVector2D Off = FVector2D(7, -15))
+		{
+			FVector2D P;
+			if (!Ed->Project(Where, P)) return;
+			for (const int32 Shade : {1, 0}) // readable on any ground
+				FSlateDrawElement::MakeText(Out, Layer + 5, G.ToPaintGeometry(FVector2f(300, 16), FSlateLayoutTransform(FVector2f(P * Size + Off + FVector2D(Shade, Shade)))),
+					What, Font(9, true), ESlateDrawEffect::None, Shade ? FLinearColor(0, 0, 0, 0.8f) : Color);
+		};
+		auto Dot = [&](const FVector& Where, float Wide, const FLinearColor& Color)
+		{
+			FVector2D P;
+			if (Ed->Project(Where, P))
+				FSlateDrawElement::MakeBox(Out, Layer + 4, G.ToPaintGeometry(FVector2f(Wide, Wide), FSlateLayoutTransform(FVector2f(P * Size - FVector2D(Wide, Wide) / 2))), White(), ESlateDrawEffect::None, Color);
+		};
+		const TArray<rs_frame>& Frames = Ed->Insight.Frames();
+		const double Long = FMath::Clamp(Ed->World()->ModelBox(Ed->Selected).GetSize().GetMax() * 0.12, 2.0, 60.0);
+		const bool bNames = Frames.Num() <= 40;
+		for (const rs_frame& F : Frames)
+		{
+			const FVector At = RobosimFrames::Position(F.pose.p);
+			// The frames of the simulation are right-handed: its axes, one by one.
+			const FQuat Q = RobosimFrames::Rotation(F.pose.q);
+			auto Way = [&](double X, double Y, double Z) { const double V[3] = {X, Y, Z}; return Q.RotateVector(RobosimFrames::Direction(V)); };
+			const FString Name = UTF8_TO_TCHAR(F.name);
+			if (F.kind == RS_FRAME_LINK || F.kind == RS_FRAME_SENSOR)
+			{
+				const double L = F.kind == RS_FRAME_LINK ? Long : Long * 0.5;
+				Line({At, At + Way(L, 0, 0)}, Red, 2), Line({At, At + Way(0, L, 0)}, Green, 2), Line({At, At + Way(0, 0, L)}, Blue, 2);
+				if (bNames) Say(At, Name, F.kind == RS_FRAME_LINK ? FLinearColor::White : Ink);
+			}
+			else if (F.kind == RS_FRAME_JOINT)
+			{
+				const FVector Turn = Way(F.axis[0], F.axis[1], F.axis[2]) * Long * 0.9;
+				if (Turn.IsNearlyZero()) continue;
+				Line({At - Turn, At + Turn}, Accent, 3);
+				Dot(At + Turn, 7, Accent);
+				if (bNames) Say(At + Turn, Name, FLinearColor(1, 0.6f, 0.3f), FVector2D(9, -4));
+			}
+			else
+			{
+				const FLinearColor Pale(1, 0.85f, 0.35f, 0.8f);
+				const FVector S(F.size[0] * 50, F.size[1] * 50, F.size[2] * 50);
+				for (int32 C = 0; C < 8; ++C)
+					for (int32 K = 0; K < 3; ++K)
+						if (!(C >> K & 1) && !S.IsNearlyZero())
+						{
+							auto Corner = [&](int32 N) { return At + Way(N & 1 ? S.X : -S.X, N & 2 ? S.Y : -S.Y, N & 4 ? S.Z : -S.Z); };
+							Line({Corner(C), Corner(C | 1 << K)}, Pale, 1);
+						}
+				Dot(At, 7, Pale);
+				if (bNames) Say(At, FString::Printf(TEXT("%.3g kg"), F.mass), Pale, FVector2D(7, 1));
+			}
+		}
+		const TArray<rs_contact>& Contacts = Ed->Insight.Contacts();
+		double Strongest = 0;
+		for (const rs_contact& C : Contacts) Strongest = FMath::Max(Strongest, FMath::Sqrt(C.force[0] * C.force[0] + C.force[1] * C.force[1] + C.force[2] * C.force[2]));
+		for (int32 I = 0; I < FMath::Min(Contacts.Num(), 2000); ++I)
+		{
+			const rs_contact& C = Contacts[I];
+			const FLinearColor Color(0.1f, 0.95f, 0.75f);
+			const FVector At = RobosimFrames::Position(C.point), Push = RobosimFrames::Direction(C.force);
+			Dot(At, 7, Color);
+			if (Strongest <= 0) continue;
+			// As long as strong, compared with the strongest one.
+			const FVector Tip = At + Push / Strongest * 40;
+			Line({At, Tip}, Color, 2);
+			if (Contacts.Num() <= 16) Say(Tip, FString::Printf(TEXT("%.*f N"), Push.Size() < 10 ? 2 : 1, Push.Size()), Color);
+		}
 		if (Ed->DropPoint)
 		{
 			TArray<FVector> Ring;
@@ -324,6 +393,240 @@ public:
 
 private:
 	TWeakPtr<FRobosimEditor> Editor;
+};
+
+/** Curves over time. Only numbers of one kind share a strip and its scale: x, y and z of one thing, or the positions of several joints. */
+class SCurvePane : public SLeafWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SCurvePane) {}
+	SLATE_END_ARGS()
+	using FView = FRobosimViews::FView;
+
+	void Construct(const FArguments&, TSharedPtr<FView> InView)
+	{
+		View = InView;
+		SetClipping(EWidgetClipping::ClipToBounds);
+	}
+	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(100, 100); }
+	virtual FReply OnMouseMove(const FGeometry& G, const FPointerEvent& E) override
+	{
+		Mouse = G.AbsoluteToLocal(E.GetScreenSpacePosition()).X;
+		return FReply::Handled();
+	}
+	virtual void OnMouseLeave(const FPointerEvent&) override { Mouse = -1; }
+	virtual FReply OnMouseWheel(const FGeometry&, const FPointerEvent& E) override
+	{
+		View->Span = FMath::Clamp(View->Span * FMath::Pow(1.25, -E.GetWheelDelta()), 1.0, 300.0);
+		return FReply::Handled();
+	}
+
+	static FLinearColor Color(int32 Slot)
+	{
+		static const FColor Colors[] = {FColor(0x33, 0x8c, 0xed), FColor(0xe7, 0x66, 0x24), FColor(0x00, 0xa8, 0x88), FColor(0xd2, 0x8e, 0x05)};
+		return FLinearColor(Colors[Slot % 4]);
+	}
+
+	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
+	{
+		const FVector2f Size = G.GetLocalSize();
+		auto Text = [&](float X, float Y, const FString& What, const FLinearColor& Ink_, int32 Points = 8)
+		{
+			FSlateDrawElement::MakeText(Out, Layer + 3, G.ToPaintGeometry(FVector2f(Size.X, 14), FSlateLayoutTransform(FVector2f(X, Y))), What, Font(Points), ESlateDrawEffect::None, Ink_);
+		};
+		auto Wide = [](const FString& What) { return float(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(What, Font(8)).X); };
+		auto Lines = [&](const TArray<FVector2f>& Points, const FLinearColor& Color, float Width, int32 Above)
+		{
+			if (Points.Num() > 1) FSlateDrawElement::MakeLines(Out, Layer + Above, G.ToPaintGeometry(), Points, ESlateDrawEffect::None, Color, true, Width);
+		};
+		TArray<FString> Groups;
+		double Newest = -DBL_MAX;
+		for (const FView::FCurve& C : View->Curves)
+		{
+			Groups.AddUnique(Group(C.Name));
+			if (C.Samples.Num()) Newest = FMath::Max(Newest, C.Samples.Last().time);
+		}
+		if (Groups.IsEmpty() || Newest == -DBL_MAX) return Layer;
+		constexpr float Left = 50, Right = 6, Head = 15, Foot = 15;
+		const float High = (Size.Y - Foot) / Groups.Num(), Across = Size.X - Left - Right;
+		const double Oldest = Newest - View->Span;
+		const bool bHover = Mouse >= Left && Mouse <= Size.X - Right;
+		const double Asked = bHover ? Oldest + (Mouse - Left) / Across * View->Span : Newest;
+		for (int32 N = 0; N < Groups.Num(); ++N)
+		{
+			const float Top = N * High + Head, Bottom = (N + 1) * High - 4;
+			double Low = DBL_MAX, Most = -DBL_MAX;
+			for (const FView::FCurve& C : View->Curves)
+				for (int32 I = C.Samples.Num() - 1; Group(C.Name) == Groups[N] && I >= 0 && C.Samples[I].time >= Oldest; --I)
+					if (FMath::IsFinite(C.Samples[I].value)) Low = FMath::Min(Low, C.Samples[I].value), Most = FMath::Max(Most, C.Samples[I].value);
+			if (Low > Most) Low = Most = 0;
+			// Round numbers on the scale; a number that stands still gets a line in the middle.
+			const double Range = FMath::Max3(Most - Low, FMath::Max(FMath::Abs(Low), FMath::Abs(Most)) * 1e-3, 1e-6);
+			const double Middle = (Low + Most) / 2;
+			Low = Middle - Range * 0.55, Most = Middle + Range * 0.55;
+			const double Rough = (Most - Low) / 3, Ten = FMath::Pow(10., FMath::FloorToDouble(FMath::LogX(10., Rough)));
+			const double Tick = Ten * (Rough / Ten > 5 ? 10 : Rough / Ten > 2 ? 5 : Rough / Ten > 1 ? 2 : 1);
+			auto Y = [&](double V) { return float(Bottom - (V - Low) / (Most - Low) * (Bottom - Top)); };
+			const int32 Digits = FMath::Clamp(int32(-FMath::FloorToDouble(FMath::LogX(10., Tick) + 1e-9)), 0, 6);
+			for (double V = FMath::CeilToDouble(Low / Tick) * Tick; V <= Most; V += Tick)
+			{
+				Lines({FVector2f(Left, Y(V)), FVector2f(Size.X - Right, Y(V))}, FLinearColor(0.05f, 0.055f, 0.065f), 1, 0);
+				const FString Mark = FString::Printf(TEXT("%.*f"), Digits, FMath::Abs(V) < Tick * 0.01 ? 0. : V);
+				Text(Left - 5 - Wide(Mark), Y(V) - 6, Mark, Faint);
+			}
+			// What all names of the strip have in common stands once, at its right end.
+			FString Common;
+			bool bCommon = true;
+			for (const FView::FCurve& C : View->Curves)
+				if (Group(C.Name) == Groups[N]) bCommon = bCommon && (Common.IsEmpty() || Common == Parent(C.Name)), Common = Parent(C.Name);
+			if (!bCommon) Common.Reset();
+			float X = Left;
+			for (const FView::FCurve& C : View->Curves)
+			{
+				if (Group(C.Name) != Groups[N]) continue;
+				// Several samples on one pixel: their lowest and highest are enough.
+				TArray<FVector2f> Points;
+				int32 First = Algo::LowerBoundBy(C.Samples, Oldest, [](const rs_sample& S) { return S.time; });
+				for (int32 I = First; I < C.Samples.Num();)
+				{
+					const int32 Column = int32((C.Samples[I].time - Oldest) / View->Span * Across);
+					int32 Lowest = I, Highest = I, J = I;
+					for (; J < C.Samples.Num() && int32((C.Samples[J].time - Oldest) / View->Span * Across) == Column; ++J)
+					{
+						if (C.Samples[J].value < C.Samples[Lowest].value) Lowest = J;
+						if (C.Samples[J].value > C.Samples[Highest].value) Highest = J;
+					}
+					for (const int32 K : {FMath::Min(Lowest, Highest), FMath::Max(Lowest, Highest)})
+					{
+						const FVector2f P(Left + float((C.Samples[K].time - Oldest) / View->Span * Across), Y(C.Samples[K].value));
+						// Slate stops the program at a line without a length.
+						if (FMath::IsFinite(P.Y) && (Points.IsEmpty() || FVector2f::Distance(Points.Last(), P) > 0.1f)) Points.Add(P);
+					}
+					I = J;
+				}
+				Lines(Points, Color(C.Slot), 2, 1);
+				// The legend tells the values, at the mouse or the newest ones.
+				const int32 At = FMath::Clamp(int32(Algo::LowerBoundBy(C.Samples, Asked, [](const rs_sample& S) { return S.time; })), 0, C.Samples.Num() - 1);
+				FString Name = C.Name;
+				if (!Common.IsEmpty()) Name.RightChopInline(Common.Len() + 1);
+				const FString Told = Name + (C.Samples.Num() ? FString::Printf(TEXT("  %.4g"), C.Samples[At].value) : FString());
+				Lines({FVector2f(X, N * High + 7), FVector2f(X + 10, N * High + 7)}, Color(C.Slot), 3, 2);
+				Text(X + 14, N * High, Told, Ink);
+				X += 14 + Wide(Told) + 12;
+			}
+			if (X + Wide(Common) < Size.X - Right) Text(Size.X - Right - Wide(Common), N * High, Common, Faint);
+		}
+		if (bHover) Lines({FVector2f(Mouse, Head), FVector2f(Mouse, Size.Y - Foot)}, Faint, 1, 2);
+		Text(Left, Size.Y - 13, FString::Printf(TEXT("-%.3g s"), View->Span), Faint);
+		const FString Now = FString::Printf(TEXT("%.2f s"), Asked);
+		Text(FMath::Clamp((bHover ? Mouse : Size.X) - Wide(Now) / 2, Left + 50, Size.X - Right - Wide(Now)), Size.Y - 13, Now, bHover ? Ink : Faint);
+		return Layer + 4;
+	}
+
+private:
+	static FString Parent(const FString& Name)
+	{
+		int32 Dot;
+		return Name.FindLastChar('.', Dot) ? Name.Left(Dot) : FString();
+	}
+	static FString Group(const FString& Name)
+	{
+		const FString Of = Parent(Name), Last = Of.IsEmpty() ? Name : Name.Mid(Of.Len() + 1);
+		if (Last.Len() == 1) return Of;
+		if (Last == TEXT("roll") || Last == TEXT("pitch") || Last == TEXT("yaw")) return Of + TEXT(" angles");
+		// Which element of a list it is makes no other kind of number.
+		FString Kind;
+		int32 Inside = 0;
+		for (const TCHAR C : Name)
+		{
+			Inside -= C == ']';
+			if (!Inside) Kind += C;
+			Inside += C == '[';
+		}
+		return Kind;
+	}
+	TSharedPtr<FView> View;
+	float Mouse = -1;
+};
+
+/** The numbers of a message, to be clicked for a curve. */
+class SNumberList : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SNumberList) {}
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments&, TSharedPtr<FRobosimViews::FView> InView, TWeakPtr<FRobosimEditor> InEditor)
+	{
+		View = InView, Editor = InEditor;
+		ChildSlot
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+			[
+				SNew(SEditableTextBox).Style(&TextStyle()).Font(Font(9)).HintText(LOCTEXT("FindNumber", "Search")).Text(FText::FromString(View->Find)).Tag(FName(TEXT("Find_") + View->Topic))
+				.OnTextChanged_Lambda([this](const FText& Text) { View->Find = Text.ToString(); Names.Reset(); })
+			]
+			+ SVerticalBox::Slot().FillHeight(1)
+			[
+			SAssignNew(List, SListView<TSharedPtr<int32>>).ListItemsSource(&Rows).SelectionMode(ESelectionMode::None)
+			.OnGenerateRow_Lambda([this](TSharedPtr<int32> Item, const TSharedRef<STableViewBase>& Table) -> TSharedRef<ITableRow>
+			{
+				const int32 I = *Item;
+				const FString Name = Names[I];
+				auto Curve = [V = View, Name] { return V->Curves.FindByPredicate([&](const FRobosimViews::FView::FCurve& C) { return C.Name == Name; }); };
+				const FPointerEventHandler Clicked = FPointerEventHandler::CreateLambda([this, Name](const FGeometry&, const FPointerEvent& Event)
+				{
+					const auto E = Editor.Pin();
+					if (!E || Event.GetEffectingButton() != EKeys::LeftMouseButton) return FReply::Unhandled();
+					if (const FString Wrong = E->Views().ToggleCurve(*View, Name); !Wrong.IsEmpty()) E->Say(Wrong, true);
+					return FReply::Handled();
+				});
+				return SNew(STableRow<TSharedPtr<int32>>, Table).Style(&RowStyle()).ToolTipText(FText::FromString(Name))
+				[
+					SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).Padding(FMargin(4, 2)).OnMouseButtonDown(Clicked).OnMouseDoubleClick(Clicked)
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
+						[
+							SNew(SBox).WidthOverride(8).HeightOverride(8)[SNew(SImage).Image(White())
+								.ColorAndOpacity_Lambda([Curve] { const auto* C = Curve(); return FSlateColor(C ? SCurvePane::Color(C->Slot) : FLinearColor(0.05f, 0.055f, 0.065f)); })]
+						]
+						+ SHorizontalBox::Slot().FillWidth(1)
+						[
+							SNew(STextBlock).Font(Font(9)).Text(FText::FromString(Name.Len() > 46 ? TEXT("...") + Name.Right(44) : Name))
+							.ColorAndOpacity_Lambda([Curve] { return FSlateColor(Curve() ? FLinearColor::White : Ink); })
+						]
+						+ SHorizontalBox::Slot().AutoWidth()
+						[
+							SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Mono", 9)).ColorAndOpacity(Ink)
+							.Text_Lambda([V = View, I] { return V->Values.IsValidIndex(I) ? FText::FromString(FString::Printf(TEXT("%.5g"), V->Values[I])) : FText(); })
+						]
+					]
+				];
+			})
+			]
+		];
+	}
+	virtual void Tick(const FGeometry& Geometry, const double Time, const float DeltaSeconds) override
+	{
+		SCompoundWidget::Tick(Geometry, Time, DeltaSeconds);
+		if (Names == View->Names) return;
+		Names = View->Names;
+		Rows.Reset();
+		TArray<FString> Words;
+		View->Find.ParseIntoArrayWS(Words);
+		for (int32 I = 0; I < Names.Num(); ++I)
+			if (!Words.ContainsByPredicate([&](const FString& Word) { return !Names[I].Contains(Word); })) Rows.Add(MakeShared<int32>(I));
+		List->RequestListRefresh();
+	}
+
+private:
+	TSharedPtr<FRobosimViews::FView> View;
+	TWeakPtr<FRobosimEditor> Editor;
+	TArray<FString> Names;
+	TArray<TSharedPtr<int32>> Rows;
+	TSharedPtr<SListView<TSharedPtr<int32>>> List;
 };
 
 void SRobosimEditor::Construct(const FArguments&, TSharedRef<FRobosimEditor> InEditor)
@@ -359,6 +662,10 @@ TSharedRef<SWidget> SRobosimEditor::Toolbar()
 		TAttribute<bool>::CreateLambda([E] { return E->Mode == EMode::Move; })));
 	Slot(Row, Button(LOCTEXT("Turn", "Turn"), LOCTEXT("TurnTip", "Turn the selected model (E). Hold Ctrl for steps of 15 degrees."), [E] { E->Mode = EMode::Turn; }, true,
 		TAttribute<bool>::CreateLambda([E] { return E->Mode == EMode::Turn; })), 14);
+	Slot(Row, Button(LOCTEXT("Contacts", "Contacts"), LOCTEXT("ContactsTip", "Where bodies touch, and the forces there (C)"), [E] { E->Insight.bContacts = !E->Insight.bContacts; }, true,
+		TAttribute<bool>::CreateLambda([E] { return E->Insight.bContacts; })));
+	Slot(Row, Button(LOCTEXT("Frames", "Frames"), LOCTEXT("FramesTip", "Links, joints, sensors and masses of the selected model (G)"), [E] { E->Insight.bFrames = !E->Insight.bFrames; }, true,
+		TAttribute<bool>::CreateLambda([E] { return E->Insight.bFrames; })), 14);
 	Slot(Row, SNew(SBox).WidthOverride(74)[Button(TAttribute<FText>::CreateLambda([E] { return E->World() && E->World()->IsPaused() ? LOCTEXT("Play", "Play") : LOCTEXT("Pause", "Pause"); }),
 		LOCTEXT("PlayTip", "Run or stop the time (Space)"), [E] { E->TogglePause(); })]);
 	Slot(Row, Button(LOCTEXT("Step", "Step"), LOCTEXT("StepTip", "One physics step"), [E] { E->StepOnce(); },
@@ -401,7 +708,11 @@ TSharedRef<SWidget> SRobosimEditor::TopicList()
 /** One open view: its picture or its text, and how often it comes. */
 TSharedRef<SWidget> SRobosimEditor::Card(TSharedPtr<FRobosimViews::FView> View)
 {
-	return SNew(SBox).WidthOverride(330).HeightOverride(280)
+	auto Numbers = [View] { return View->Kind == RS_VIEW_TEXT && View->bNumbers; };
+	auto Plain = [View, Numbers] { return View->Kind != RS_VIEW_IMAGE && !Numbers(); };
+	auto When = [](TFunction<bool()> Is) { return TAttribute<EVisibility>::CreateLambda([Is] { return Is() ? EVisibility::Visible : EVisibility::Collapsed; }); };
+	return SNew(SBox).WidthOverride_Lambda([Numbers] { return FOptionalSize(Numbers() ? 460 : 330); })
+		.HeightOverride_Lambda([Numbers, View] { return FOptionalSize(Numbers() && View->Curves.Num() ? 470 : 280); })
 	[
 		SNew(SBorder).BorderImage(Panel()).Padding(8)
 		[
@@ -413,6 +724,17 @@ TSharedRef<SWidget> SRobosimEditor::Card(TSharedPtr<FRobosimViews::FView> View)
 				[SNew(STextBlock).Text(FText::FromString(View->Topic.Len() > 38 ? TEXT("...") + View->Topic.Right(36) : View->Topic)).Font(Font(9, true)).ColorAndOpacity(FLinearColor::White)]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6, 0)
 				[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Accent).Text_Lambda([View] { return FText::FromString(FString::Printf(TEXT("%.1f Hz"), View->Rate)); })]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
+				[
+					SNew(SBox).Visibility(When([Numbers, View] { return Numbers() && View->Curves.Num(); }))
+					[Button(LOCTEXT("Csv", "CSV"), LOCTEXT("CsvTip", "Save the curves as a table"), [this, View] { if (const auto E = Editor.Pin()) E->SaveCurves(View->Topic); })]
+				]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
+				[
+					SNew(SBox).Visibility(When([View] { return View->Kind == RS_VIEW_TEXT && View->Names.Num(); }))
+					[Button(LOCTEXT("Plot", "Plot"), LOCTEXT("PlotTip", "Its numbers, and curves of them"), [View] { View->bNumbers = !View->bNumbers; }, true,
+						TAttribute<bool>::CreateLambda([View] { return View->bNumbers; }))]
+				]
 				+ SHorizontalBox::Slot().AutoWidth()[Button(LOCTEXT("CloseView", "x"), LOCTEXT("CloseViewTip", "Close"), [this, View] { if (const auto E = Editor.Pin()) E->ToggleView(View->Topic); })]
 			]
 			+ SVerticalBox::Slot().FillHeight(1)
@@ -422,7 +744,14 @@ TSharedRef<SWidget> SRobosimEditor::Card(TSharedPtr<FRobosimViews::FView> View)
 				[SNew(SScaleBox).Stretch(EStretch::ScaleToFit).Visibility_Lambda([View] { return View->Kind == RS_VIEW_IMAGE ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })[SNew(SImage).Image(&View->Brush)]]
 				+ SOverlay::Slot()
 				[
-					SNew(SScrollBox).Visibility_Lambda([View] { return View->Kind == RS_VIEW_IMAGE ? EVisibility::Collapsed : EVisibility::Visible; })
+					SNew(SVerticalBox).Visibility(When(Numbers))
+					+ SVerticalBox::Slot().FillHeight(1.6f).Padding(0, 0, 0, 6)
+					[SNew(SBox).Visibility(When([View] { return View->Curves.Num() > 0; }))[SNew(SCurvePane, View)]]
+					+ SVerticalBox::Slot().FillHeight(1)[SNew(SNumberList, View, Editor)]
+				]
+				+ SOverlay::Slot()
+				[
+					SNew(SScrollBox).Visibility(When(Plain))
 					+ SScrollBox::Slot()
 					[
 						SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Mono", 8)).ColorAndOpacity(Ink)
@@ -433,7 +762,8 @@ TSharedRef<SWidget> SRobosimEditor::Card(TSharedPtr<FRobosimViews::FView> View)
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 5, 0, 0)
 			[
 				SNew(STextBlock).Font(Font(8)).ColorAndOpacity(Faint).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
-				.Text_Lambda([View] { return FText::FromString(View->Kind == RS_VIEW_IMAGE ? View->Text : View->Kind == RS_VIEW_POINTS ? TEXT("The points are drawn in the scene") : View->Type); })
+				.Text_Lambda([View] { return FText::FromString(View->Kind == RS_VIEW_IMAGE ? View->Text : View->Kind == RS_VIEW_POINTS ? TEXT("The points are drawn in the scene")
+					: View->bNumbers ? TEXT("Click a number for its curve; the wheel changes the time") : View->Type); })
 			]
 		]
 	];

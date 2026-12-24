@@ -574,6 +574,7 @@ void FRobosimEditor::Open(const FString& Path)
 	Dialog = EDialog::None;
 	Topics->CloseAll();
 	Hands.Forget();
+	Insight.Forget();
 	Robots->OpenWorld(Path);
 	Say(TEXT("Opened ") + Path);
 }
@@ -582,6 +583,17 @@ void FRobosimEditor::ToggleView(const FString& Topic)
 {
 	const FString Error = Topics->Toggle(Topic);
 	if (!Error.IsEmpty()) Say(Error, true);
+}
+
+void FRobosimEditor::SaveCurves(const FString& Topic)
+{
+	const TSharedPtr<FRobosimViews::FView>* View = Topics->Views().FindByPredicate([&](const TSharedPtr<FRobosimViews::FView>& V) { return V->Topic == Topic; });
+	if (!View || (*View)->Curves.IsEmpty()) return;
+	FString Folder = FPlatformMisc::GetEnvironmentVariable(TEXT("ROBOSIM_CURVES"));
+	if (Folder.IsEmpty()) Folder = FPaths::GetPath(UserWorlds()) / TEXT("curves");
+	const FString File = Folder / Topic.Mid(1).Replace(TEXT("/"), TEXT("_")) + FDateTime::Now().ToString(TEXT("_%Y%m%d_%H%M%S.csv"));
+	const bool bSaved = FFileHelper::SaveStringToFile(Topics->Table(**View), *File);
+	Say((bSaved ? TEXT("Saved ") : TEXT("Cannot write ")) + File, !bSaved);
 }
 
 bool FRobosimEditor::Key(const FKey& K, bool bCtrl, bool bShift)
@@ -601,6 +613,8 @@ bool FRobosimEditor::Key(const FKey& K, bool bCtrl, bool bShift)
 	else if (K == EKeys::E) Mode = EMode::Turn;
 	else if (K == EKeys::F) Focus();
 	else if (K == EKeys::T) bTopics = !bTopics;
+	else if (K == EKeys::C) Insight.bContacts = !Insight.bContacts;
+	else if (K == EKeys::G) Insight.bFrames = !Insight.bFrames;
 	else if (K == EKeys::Delete) Remove();
 	else if (K == EKeys::SpaceBar) TogglePause();
 	else if (K == EKeys::Escape) Dialog != EDialog::None ? void(Dialog = EDialog::None) : Select(FString());
@@ -645,6 +659,7 @@ void FRobosimEditor::Tick(float DeltaSeconds)
 		Player->GetPawn()->AddActorWorldOffset(Go.GetSafeNormal() * Speed * (bFast ? 4 : 1) * DeltaSeconds);
 	}
 	Hands.Tick(*Robots, Selected, Held, DeltaSeconds);
+	Insight.Tick(*Robots, Selected);
 	if (Script) Script->Tick(DeltaSeconds);
 }
 

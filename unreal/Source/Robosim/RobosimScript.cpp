@@ -303,6 +303,15 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 			if (Name == UTF8_TO_TCHAR(J.name)) return FMath::Abs(J.position - N(3)) <= N(4);
 		return false;
 	}
+	if (What == TEXT("contacts")) return World.GetRunner() && Editor.Insight.Contacts().Num() >= int32(N(2)) && Editor.Insight.Contacts().Num() <= int32(N(3));
+	if (What == TEXT("frames")) return Editor.Insight.Frames().Num() == int32(N(2));
+	if (What == TEXT("curve")) // topic, number, at least so many samples
+	{
+		for (const auto& V : Editor.Views().Views())
+			for (const auto& C : V->Curves)
+				if (V->Topic == Name && W.IsValidIndex(4) && C.Name == W[3]) return C.Samples.Num() >= int32(N(4));
+		return false;
+	}
 	if (What == TEXT("particles")) return World.NumParticles() >= int32(N(2)) && World.NumParticles() <= int32(N(3));
 	if (What == TEXT("markers")) return World.NumMarkers() == int32(N(2));
 	if (What == TEXT("model")) return bThere;

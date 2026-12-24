@@ -325,6 +325,7 @@ class SceneSystem : public System,
   Edit edit;
   std::exception_ptr edit_error;
   Hands hands;
+  Insight insight;
   bool weather_changed = true;
   bool changed = false;  // the edit changed something that is read only with new entities
   std::string world_name;  // these two from the start on
@@ -342,6 +343,7 @@ class SceneSystem : public System,
 
   void PreUpdate(const UpdateInfo &info, EntityComponentManager &ecm) override {
     hands.PreUpdate(info, ecm);
+    insight.PreUpdate(ecm);
     if (!edit) return;
     try {
       SdfEntityCreator creator(ecm, *events_);
@@ -357,6 +359,7 @@ class SceneSystem : public System,
       ReadScene(ecm);
     changed = false;
     hands.PostUpdate(info, ecm);
+    insight.PostUpdate(ecm);
     PublishTf(info, ecm);
 
     auto next = std::make_shared<Snapshot>();
@@ -864,6 +867,7 @@ class GzBackend : public Backend {
   }
   std::unique_ptr<ParticleSet> Particles(uint64_t seen) const override { return scene_->Particles(seen); }
   Hands &ByHand() override { return scene_->hands; }
+  Insight &Inside() override { return scene_->insight; }
   const std::string &WorldName() const override { return name_; }
   int64_t StepSizeNs() const override { return step_ns_; }
 

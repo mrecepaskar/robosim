@@ -26,7 +26,7 @@ The order is: what stops somebody from using robosim for the work they do today,
 - [x] The standard services of ROS 2 for simulators (`simulation_interfaces`: spawn, state, step, reset), as in Gazebo and Isaac Sim
 - [x] See what the sensors see: camera pictures and LiDAR points
 - [x] Topics in the window: a list and the last message
-- [ ] Contacts, frames of the links, and a plot of a topic's numbers in the window
+- [x] Contacts, frames of the links, and a plot of a topic's numbers in the window
 - [x] Several models at once, size, colour, lamps, the sun's place
 - [ ] Edit mass and the settings of plugins and sensors
 - [x] Drive by keyboard, move joints with sliders, pull at a body with the mouse

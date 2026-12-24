@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "hands.hpp"
+#include "insight.hpp"
 #include "markers.hpp"
 #include "particles.hpp"
 #include "robosim/core.h"
@@ -64,6 +65,7 @@ class Backend {
   virtual std::unique_ptr<MarkerSet> Markers(uint64_t seen) const = 0;
   virtual std::unique_ptr<ParticleSet> Particles(uint64_t seen) const = 0;
   virtual Hands &ByHand() = 0;
+  virtual Insight &Inside() = 0;
   virtual const std::string &WorldName() const = 0;
   virtual int64_t StepSizeNs() const = 0;
 };

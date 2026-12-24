@@ -6,22 +6,27 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <functional>
+#include <map>
 #include <mutex>
 #include <stdexcept>
 
 #include <gz/math/Pose3.hh>
+#include <google/protobuf/descriptor.h>
+#include <google/protobuf/message.h>
 #include <gz/msgs/Factory.hh>
 #include <gz/msgs/convert/Pose.hh>
 #include <gz/msgs/image.pb.h>
 #include <gz/msgs/laserscan.pb.h>
 #include <gz/msgs/pointcloud_packed.pb.h>
+#include <gz/msgs/quaternion.pb.h>
 #include <gz/transport/Node.hh>
 
 namespace robosim {
 namespace {
 
 using Clock = std::chrono::steady_clock;
-constexpr size_t kMostText = 6000;
+constexpr size_t kMostText = 6000, kMostNumbers = 300, kMostSamples = 1 << 16;
 
 // One node for all questions about topics: a new one would first have to discover the others.
 gz::transport::Node &Asker() {
@@ -42,7 +47,68 @@ struct Content {
   uint32_t width = 0, height = 0;
   std::vector<uint8_t> rgba;
   std::vector<float> points;
+  std::vector<rs_number> numbers;
 };
+
+using google::protobuf::FieldDescriptor;
+using google::protobuf::Message;
+using Told = std::function<bool(const std::string &, double)>;  // false: enough
+
+double NumberIn(const Message &m, const FieldDescriptor *f, int i) {  // i < 0: not a list
+  const auto *r = m.GetReflection();
+  switch (f->cpp_type()) {
+    case FieldDescriptor::CPPTYPE_DOUBLE: return i < 0 ? r->GetDouble(m, f) : r->GetRepeatedDouble(m, f, i);
+    case FieldDescriptor::CPPTYPE_FLOAT: return i < 0 ? r->GetFloat(m, f) : r->GetRepeatedFloat(m, f, i);
+    case FieldDescriptor::CPPTYPE_INT32: return i < 0 ? r->GetInt32(m, f) : r->GetRepeatedInt32(m, f, i);
+    case FieldDescriptor::CPPTYPE_UINT32: return i < 0 ? r->GetUInt32(m, f) : r->GetRepeatedUInt32(m, f, i);
+    case FieldDescriptor::CPPTYPE_INT64: return static_cast<double>(i < 0 ? r->GetInt64(m, f) : r->GetRepeatedInt64(m, f, i));
+    case FieldDescriptor::CPPTYPE_UINT64: return static_cast<double>(i < 0 ? r->GetUInt64(m, f) : r->GetRepeatedUInt64(m, f, i));
+    case FieldDescriptor::CPPTYPE_BOOL: return i < 0 ? r->GetBool(m, f) : r->GetRepeatedBool(m, f, i);
+    case FieldDescriptor::CPPTYPE_ENUM: return i < 0 ? r->GetEnumValue(m, f) : r->GetRepeatedEnumValue(m, f, i);
+    default: return NAN;
+  }
+}
+
+std::string NameIn(const Message &m) {
+  const auto *f = m.GetDescriptor()->FindFieldByName("name");
+  return f && !f->is_repeated() && f->cpp_type() == FieldDescriptor::CPPTYPE_STRING ? m.GetReflection()->GetString(m, f) : "";
+}
+
+// Tells all numbers of a message, in the order of its type. Fields that were not sent count as 0,
+// so that a list of numbers does not change its length whenever one of them is 0.
+bool Numbers(const Message &m, const std::string &before, const Told &tell) {
+  const auto *type = m.GetDescriptor();
+  const auto *r = m.GetReflection();
+  for (int k = 0; k < type->field_count(); ++k) {
+    const FieldDescriptor *f = type->field(k);
+    if (before.empty() && f->name() == "header") continue;
+    const std::string name = before.empty() ? f->name() : before + "." + f->name();
+    const bool whole = f->cpp_type() == FieldDescriptor::CPPTYPE_MESSAGE;
+    if (f->cpp_type() == FieldDescriptor::CPPTYPE_STRING) continue;
+    if (!f->is_repeated()) {
+      if (whole ? r->HasField(m, f) && !Numbers(r->GetMessage(m, f), name, tell) : !tell(name, NumberIn(m, f, -1))) return false;
+      continue;
+    }
+    for (int i = 0, n = r->FieldSize(m, f); i < n; ++i) {
+      const std::string own = whole ? NameIn(r->GetRepeatedMessage(m, f, i)) : "";
+      const std::string one = name + "[" + (own.empty() ? std::to_string(i) : own) + "]";
+      if (whole ? !Numbers(r->GetRepeatedMessage(m, f, i), one, tell) : !tell(one, NumberIn(m, f, i))) return false;
+    }
+  }
+  if (type->full_name() != "gz.msgs.Quaternion") return true;
+  const auto &q = static_cast<const gz::msgs::Quaternion &>(m);
+  const auto turn = gz::msgs::Convert(q).Euler() * (180 / M_PI);
+  const std::string to = before.empty() ? "" : before + ".";
+  return tell(to + "roll", turn.X()) && tell(to + "pitch", turn.Y()) && tell(to + "yaw", turn.Z());
+}
+
+// In seconds, or nothing when the message has no time.
+double StampOf(const Message &m) {
+  const auto *f = m.GetDescriptor()->FindFieldByName("header");
+  if (!f || f->is_repeated() || f->cpp_type() != FieldDescriptor::CPPTYPE_MESSAGE || !m.GetReflection()->HasField(m, f)) return NAN;
+  const auto *h = dynamic_cast<const gz::msgs::Header *>(&m.GetReflection()->GetMessage(m, f));
+  return h && h->has_stamp() ? h->stamp().sec() + h->stamp().nsec() * 1e-9 : NAN;
+}
 
 template <typename T>
 std::string Grey(const std::string &data, size_t count, float unit, std::vector<uint8_t> &out) {
@@ -136,6 +202,11 @@ Content From(const char *data, size_t size, const std::string &type) {
     }
   } else if (const auto m = gz::msgs::Factory::New(type); m && m->ParseFromArray(data, static_cast<int>(size))) {
     c.text = m->DebugString();
+    Numbers(*m, "", [&](const std::string &name, double value) {
+      rs_number n{};
+      if (name.size() < sizeof n.name) std::snprintf(n.name, sizeof n.name, "%s", name.c_str()), n.value = value, c.numbers.push_back(n);
+      return c.numbers.size() < kMostNumbers;
+    });
     if (c.text.size() > kMostText) c.text.resize(kMostText), c.text += "\n...";
     return c;
   }
@@ -168,6 +239,25 @@ struct State {
   uint64_t messages = 0;
   bool wanted = true, fresh = false;
   rs_view_data data{};
+  std::map<std::string, std::deque<rs_sample>> kept;
+
+  // With the mutex held.
+  void Keep(const char *data, size_t size, const std::string &type, double now) {
+    if (kept.empty()) return;
+    const auto m = gz::msgs::Factory::New(type);
+    if (!m || !m->ParseFromArray(data, static_cast<int>(size))) return;
+    if (const double stamp = StampOf(*m); std::isfinite(stamp)) now = stamp;
+    size_t left = kept.size();
+    Numbers(*m, "", [&](const std::string &name, double value) {
+      const auto at = kept.find(name);
+      if (at == kept.end()) return true;
+      auto &all = at->second;
+      if (!all.empty() && now < all.back().time) all.clear();  // the world started anew
+      all.push_back({now, value});
+      if (all.size() > kMostSamples) all.pop_front();
+      return --left > 0;
+    });
+  }
 };
 }  // namespace
 
@@ -178,12 +268,13 @@ struct View::Impl {
 
 std::vector<rs_topic> Topics() { return TopicsNow(); }
 
-View::View(const std::string &topic) : impl_(std::make_unique<Impl>()) {
-  const auto heard = [v = impl_->state](const char *data, size_t size, const gz::transport::MessageInfo &info) {
+View::View(const std::string &topic, std::shared_ptr<const std::atomic<int64_t>> clock) : impl_(std::make_unique<Impl>()) {
+  const auto heard = [v = impl_->state, clock](const char *data, size_t size, const gz::transport::MessageInfo &info) {
     const auto now = Clock::now();
     {
       std::lock_guard lock(v->mutex);
       ++v->messages;
+      v->Keep(data, size, info.Type(), *clock * 1e-9);
       v->times.push_back(now);
       while (v->times.size() > 2 && now - v->times.front() > std::chrono::seconds(2)) v->times.pop_front();
       // Converting costs time, so there is only ever one message ahead of the reader.
@@ -211,7 +302,24 @@ const rs_view_data &View::Read() {
   d.type = v.shown_type.c_str(), d.text = v.shown.text.c_str();
   d.width = v.shown.width, d.height = v.shown.height, d.rgba = v.shown.rgba.empty() ? nullptr : v.shown.rgba.data();
   d.point_count = v.shown.points.size() / 3, d.points = v.shown.points.empty() ? nullptr : v.shown.points.data();
+  d.number_count = v.shown.numbers.size(), d.numbers = v.shown.numbers.data();
   return d;
+}
+
+void View::Keep(const std::string &number, bool keep) {
+  std::lock_guard lock(impl_->state->mutex);
+  if (keep) impl_->state->kept[number];
+  else impl_->state->kept.erase(number);
+}
+
+size_t View::Samples(const std::string &number, rs_sample *out, size_t capacity) const {
+  std::lock_guard lock(impl_->state->mutex);
+  const auto at = impl_->state->kept.find(number);
+  if (at == impl_->state->kept.end()) return 0;
+  const auto &all = at->second;
+  const size_t n = std::min(capacity, all.size());
+  if (out) std::copy(all.end() - static_cast<std::ptrdiff_t>(n), all.end(), out);
+  return all.size();
 }
 
 }  // namespace robosim

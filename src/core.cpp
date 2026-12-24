@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <exception>
@@ -27,6 +28,9 @@ struct rs_world {
     }
     rays->Move(now.poses);
   }
+
+  // Views may outlive the world.
+  std::shared_ptr<std::atomic<int64_t>> clock = std::make_shared<std::atomic<int64_t>>(0);
 
   explicit rs_world(std::unique_ptr<robosim::Backend> b) : backend(std::move(b)) {}
 };
@@ -106,6 +110,7 @@ int rs_step(rs_world *world, uint32_t steps) {
   robosim::PrepareThread();
   try {
     world->backend->Step(steps);
+    *world->clock = world->backend->Latest()->sim_time_ns;
     return 0;
   } catch (const std::exception &e) {
     std::fprintf(stderr, "[robosim] step failed: %s\n", e.what());
@@ -291,6 +296,17 @@ int rs_pull(rs_world *w, rs_id entity, const double point[3], const double targe
   return Try(nullptr, 0, [&] { w->backend->ByHand().Pull(entity, point, target); }) ? 0 : -1;
 }
 void rs_let_go(rs_world *w) { w->backend->ByHand().LetGo(); }
+void rs_watch_contacts(rs_world *w, int on) { w->backend->Inside().WatchContacts(on != 0); }
+size_t rs_contacts(const rs_world *w, rs_contact *out, size_t capacity) {
+  size_t count = 0;
+  Try(nullptr, 0, [&] { count = Copy(w->backend->Inside().Contacts(), out, capacity); });
+  return count;
+}
+size_t rs_frames(rs_world *w, rs_id model, rs_frame *out, size_t capacity) {
+  size_t count = 0;
+  Try(nullptr, 0, [&] { count = Copy(w->backend->Inside().Frames(model), out, capacity); });
+  return count;
+}
 const rs_heightmap *rs_heightmap_load(const rs_world *w, rs_id visual, char *err, size_t size) {
   const rs_heightmap *out = nullptr;
   Try(err, size, [&] {
@@ -329,15 +345,23 @@ size_t rs_topics(const rs_world *, rs_topic *out, size_t capacity) {
   Try(err, sizeof err, [&] { topics = robosim::Topics(); });
   return Copy(topics, out, capacity);
 }
-rs_view *rs_view_open(const rs_world *, const char *topic, char *err, size_t size) {
+rs_view *rs_view_open(const rs_world *w, const char *topic, char *err, size_t size) {
   rs_view *view = nullptr;
   Try(err, size, [&] {
     if (!topic) throw std::runtime_error("topic is required");
-    view = new rs_view{robosim::View(topic)};
+    view = new rs_view{robosim::View(topic, w->clock)};
   });
   return view;
 }
 const rs_view_data *rs_view_read(rs_view *view) { return &view->view.Read(); }
+void rs_view_keep(rs_view *view, const char *number, int keep) {
+  Try(nullptr, 0, [&] { view->view.Keep(number, keep != 0); });
+}
+size_t rs_view_samples(rs_view *view, const char *number, rs_sample *out, size_t capacity) {
+  size_t count = 0;
+  Try(nullptr, 0, [&] { count = view->view.Samples(number, out, capacity); });
+  return count;
+}
 void rs_view_close(rs_view *view) {
   robosim::PrepareThread();
   delete view;

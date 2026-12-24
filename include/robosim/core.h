@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 17
+#define RS_ABI_VERSION 18
 
 #ifdef __cplusplus
 extern "C" {
@@ -336,6 +336,18 @@ typedef enum {
   RS_VIEW_POINTS /* what a LiDAR hit */
 } rs_view_kind;
 
+/* One number of a message, such as linear_acceleration.z or pose[base_link].position.x: elements of
+ * a list go by their name when they have one. A quaternion also has roll, pitch and yaw, in degrees. */
+typedef struct {
+  char name[160];
+  double value;
+} rs_number;
+
+typedef struct {
+  double time; /* seconds of simulation: of the message's header, or when it came */
+  double value;
+} rs_sample;
+
 typedef struct {
   int32_t kind;
   uint64_t messages; /* received so far */
@@ -346,6 +358,8 @@ typedef struct {
   const uint8_t *rgba; /* rows tightly packed, from the top */
   size_t point_count;
   const float *points; /* x, y, z in metres, world frame */
+  size_t number_count; /* the numbers of a message that is text */
+  const rs_number *numbers;
 } rs_view_data;
 
 typedef struct rs_view rs_view;
@@ -435,11 +449,38 @@ RS_API int rs_drive(rs_world *world, rs_id model, const double linear[3], const 
 RS_API int rs_pull(rs_world *world, rs_id entity, const double point[3], const double target[3]);
 RS_API void rs_let_go(rs_world *world);
 
+/* Where bodies touch. */
+typedef struct {
+  rs_id models[2]; /* top-level models */
+  double point[3], normal[3]; /* world frame; the normal points at the first model */
+  double force[3]; /* on the first model, newtons, world frame */
+  double depth;    /* metres that they overlap */
+} rs_contact;
+/* Collects contacts from the next step on, or stops. It costs time in every step. */
+RS_API void rs_watch_contacts(rs_world *world, int on);
+RS_API size_t rs_contacts(const rs_world *world, rs_contact *out, size_t capacity);
+
+typedef enum { RS_FRAME_LINK = 1, RS_FRAME_JOINT, RS_FRAME_MASS, RS_FRAME_SENSOR } rs_frame_kind;
+typedef struct {
+  rs_id id; /* the link, joint or sensor; of a mass its link */
+  int32_t kind; /* rs_frame_kind */
+  char name[128];
+  rs_pose pose;   /* world frame; of a mass: its centre and principal axes */
+  double axis[3]; /* of a joint, in its frame; 0 0 0 when it has none */
+  double mass, size[3]; /* kilograms, and the box that would have the same inertia */
+} rs_frame;
+/* Of one top-level model. They follow from the next step on, for the model asked for last. */
+RS_API size_t rs_frames(rs_world *world, rs_id model, rs_frame *out, size_t capacity);
+
 /* Topics that somebody publishes now, by name. Returns their number. */
 RS_API size_t rs_topics(const rs_world *world, rs_topic *out, size_t capacity);
 RS_API rs_view *rs_view_open(const rs_world *world, const char *topic, char *err, size_t err_size);
 /* The newest message. What it points to lasts until the next read of this view or its end. */
 RS_API const rs_view_data *rs_view_read(rs_view *view);
+/* Keeps this number of every message from now on, or forgets it. */
+RS_API void rs_view_keep(rs_view *view, const char *number, int keep);
+/* The newest of what is kept that fit, the oldest first. Returns how many are kept. */
+RS_API size_t rs_view_samples(rs_view *view, const char *number, rs_sample *out, size_t capacity);
 RS_API void rs_view_close(rs_view *view);
 
 #ifdef __cplusplus

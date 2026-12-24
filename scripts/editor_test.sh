@@ -6,7 +6,7 @@ set -uo pipefail
 . "$(dirname "$0")/env.sh"
 SCRIPT="${1:-$ROOT/tests/editor.txt}"; WORLD="${2:-$ROOT/tests/drop.sdf}"; shift $(( $# < 2 ? $# : 2 ))
 OUT="$ROOT/logs/editor"; mkdir -p "$OUT"; rm -f "$OUT"/*
-export GZ_PARTITION=robosim_editor_test
+export GZ_PARTITION=robosim_editor_test ROBOSIM_CURVES="$OUT"
 sed "s|SAVED_WORLD|$OUT/editor_saved.sdf|; s|OUT/|$OUT/|" "$SCRIPT" >"$OUT/script.txt"
 RUN=("$ROOT/scripts/run_unreal.sh" "$WORLD"); [ -z "${PACKAGE:-}" ] || RUN=("$PACKAGE/robosim" "$WORLD" -- -unattended -stdout)
 timeout -k 15 "${LIMIT:-400}" "${RUN[@]}" -RenderOffscreen -ResX=1920 -ResY=1080 -nosound \

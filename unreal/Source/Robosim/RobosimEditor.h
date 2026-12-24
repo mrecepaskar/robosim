@@ -4,6 +4,7 @@
 #include "InputCoreTypes.h"
 #include "RobosimViews.h"
 #include "RobosimHands.h"
+#include "RobosimInsight.h"
 #include "RobosimWorld.h"
 
 class FRobosimScript;
@@ -46,6 +47,7 @@ public:
 	bool bTopics = false;
 	FRobosimViews& Views() const { return *Topics; }
 	void ToggleView(const FString& Topic);
+	void SaveCurves(const FString& Topic);
 	bool HasChanges() const { return State() != SavedState; }
 	bool CanUndo() const { return Done.Num() > 0; }
 	bool CanRedo() const { return Undone.Num() > 0; }
@@ -99,6 +101,7 @@ public:
 
 	/** Driving, joints and pulling, while the world runs. */
 	FRobosimHands Hands;
+	FRobosimInsight Insight;
 	void Ray(const FVector2D& At, FVector& Origin, FVector& Direction) const;
 	bool Grab(const FVector2D& At);
 

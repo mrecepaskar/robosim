@@ -89,9 +89,70 @@ void FRobosimViews::Tick(bool bListShown)
 		V->Kind = Data.kind;
 		V->Type = UTF8_TO_TCHAR(Data.type);
 		V->Text = UTF8_TO_TCHAR(Data.text);
+		bool bSame = V->Names.Num() == int32(Data.number_count);
+		V->Values.SetNumUninitialized(Data.number_count);
+		for (size_t I = 0; I < Data.number_count; ++I)
+		{
+			V->Values[I] = Data.numbers[I].value;
+			bSame = bSame && V->Names[I] == UTF8_TO_TCHAR(Data.numbers[I].name);
+		}
+		if (!bSame)
+		{
+			V->Names.Reset();
+			for (size_t I = 0; I < Data.number_count; ++I) V->Names.Add(UTF8_TO_TCHAR(Data.numbers[I].name));
+		}
+		for (FView::FCurve& C : V->Curves) C.Samples = Samples(*V, C.Name);
 		if (Data.kind == RS_VIEW_IMAGE) ShowPicture(*V, Data);
 		else if (Data.kind == RS_VIEW_POINTS) ShowPoints(*V, Data);
 	}
+}
+
+TArray<rs_sample> FRobosimViews::Samples(const FView& View, const FString& Number) const
+{
+	const FRobosimApi& Api = Robots->GetApi();
+	const FTCHARToUTF8 Name(*Number);
+	TArray<rs_sample> All;
+	All.SetNumUninitialized(Api.rs_view_samples(View.Handle, Name.Get(), nullptr, 0) + 16);
+	All.SetNum(FMath::Min<size_t>(All.Num(), Api.rs_view_samples(View.Handle, Name.Get(), All.GetData(), All.Num())), EAllowShrinking::No);
+	return All;
+}
+
+FString FRobosimViews::ToggleCurve(FView& View, const FString& Number)
+{
+	if (!Robots.IsValid()) return FString();
+	const int32 At = View.Curves.IndexOfByPredicate([&](const FView::FCurve& C) { return C.Name == Number; });
+	if (At == INDEX_NONE && View.Curves.Num() >= MaxCurves) return FString::Printf(TEXT("%d curves are drawn already, take one away first"), MaxCurves);
+	Robots->GetApi().rs_view_keep(View.Handle, TCHAR_TO_UTF8(*Number), At == INDEX_NONE);
+	if (At != INDEX_NONE)
+	{
+		View.Curves.RemoveAt(At);
+		return FString();
+	}
+	// The others keep their colours.
+	int32 Slot = 0;
+	while (View.Curves.ContainsByPredicate([&](const FView::FCurve& C) { return C.Slot == Slot; })) ++Slot;
+	View.Curves.Add({Number, Slot, {}});
+	return FString();
+}
+
+FString FRobosimViews::Table(const FView& View) const
+{
+	FString Out = TEXT("time");
+	int32 Rows = 0, Longest = 0;
+	for (int32 I = 0; I < View.Curves.Num(); ++I)
+	{
+		Out += TEXT(",") + View.Curves[I].Name;
+		if (View.Curves[I].Samples.Num() > Rows) Rows = View.Curves[I].Samples.Num(), Longest = I;
+	}
+	Out += TEXT("\n");
+	// All come from the same messages, so they end together; some began later.
+	for (int32 Row = Rows; Row > 0; --Row)
+	{
+		Out += FString::Printf(TEXT("%.6f"), View.Curves[Longest].Samples.Last(Row - 1).time);
+		for (const FView::FCurve& C : View.Curves) Out += Row <= C.Samples.Num() ? FString::Printf(TEXT(",%.9g"), C.Samples.Last(Row - 1).value) : FString(TEXT(","));
+		Out += TEXT("\n");
+	}
+	return Out;
 }
 
 void FRobosimViews::ShowPicture(FView& View, const rs_view_data& Data)
