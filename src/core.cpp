@@ -212,6 +212,7 @@ void rs_wind_graph(const rs_world *w, uint32_t points, float *speed, float *dire
   w->backend->WindGraph(points, speed, direction, span, now);
 }
 void rs_air_at(const rs_world *w, const double place[3], rs_air *out) { w->backend->AirAt(place, out); }
+void rs_listen(rs_world *w, const rs_pose *head, float *stereo, size_t frames) { w->backend->Listen(*head, stereo, frames); }
 int rs_tell(rs_world *w, const char *what, const char *words, char *answer, size_t size) {
   std::string told;
   if (!Try(answer, size, [&] {

@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!-- What microphones hear, for tests/hearing_test.cpp: a propeller, a car that drives, a ball that falls, a siren, a file. -->
+<sdf version="1.9" xmlns:gz="http://gazebosim.org/schema" xmlns:robosim="https://robosim.dev"><world name="hearing">
+<physics type="ode"><max_step_size>0.002</max_step_size></physics>
+<plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+<model name="ground"><static>true</static><link name="l"><collision name="c"><geometry><plane><normal>0 0 1</normal><size>200 200</size></plane></geometry></collision></link></model>
+<model name="rotor"><pose>0 0 2 0 0 0</pose>
+  <link name="body"><inertial><mass>50</mass><inertia><ixx>10</ixx><iyy>10</iyy><izz>10</izz></inertia></inertial></link>
+  <link name="blade"><pose>0 0 0.2 0 0 0</pose><inertial><mass>0.05</mass><inertia><ixx>0.001</ixx><iyy>0.001</iyy><izz>0.002</izz></inertia></inertial></link>
+  <joint name="turns" type="revolute"><parent>body</parent><child>blade</child><axis><xyz>0 0 1</xyz><limit><lower>-1e16</lower><upper>1e16</upper></limit></axis></joint>
+  <joint name="held" type="fixed"><parent>world</parent><child>body</child></joint>
+  <plugin filename="gz-sim-multicopter-motor-model-system" name="gz::sim::systems::MulticopterMotorModel">
+    <jointName>turns</jointName><linkName>blade</linkName><turningDirection>ccw</turningDirection><timeConstantUp>0.02</timeConstantUp><timeConstantDown>0.02</timeConstantDown>
+    <maxRotVelocity>1000</maxRotVelocity><motorConstant>8.54858e-06</motorConstant><momentConstant>0.016</momentConstant><commandSubTopic>command/motor_speed</commandSubTopic><motorNumber>0</motorNumber>
+    <rotorDragCoefficient>8.06428e-05</rotorDragCoefficient><rollingMomentCoefficient>1e-06</rollingMomentCoefficient><rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim><motorType>velocity</motorType></plugin>
+</model>
+<model name="ball"><pose>30 0 5 0 0 0</pose><link name="l"><inertial><mass>5</mass></inertial><collision name="c"><geometry><sphere><radius>0.1</radius></sphere></geometry></collision></link></model>
+<model name="box"><static>true</static><pose>0 60 0.5 0 0 0</pose><link name="l"><visual name="v"><geometry><box><size>1 1 1</size></box></geometry></visual></link></model>
+<model name="ears"><static>true</static><pose>1 0 2.2 0 0 0</pose><link name="l">
+  <sensor name="mic" type="custom" gz:type="microphone"><topic>mic</topic><update_rate>50</update_rate><robosim:microphone rate="16000" noise="20"/></sensor>
+  <sensor name="far" type="custom" gz:type="microphone"><pose>34 0 0 0 0 0</pose><topic>far</topic><update_rate>50</update_rate><robosim:microphone rate="48000" noise="20"/></sensor>
+</link></model>
+</world></sdf>

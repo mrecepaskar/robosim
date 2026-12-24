@@ -29,7 +29,8 @@ class Config(C.Structure):
 
 class Camera(C.Structure):
     _fields_ = [("id", C.c_uint64), ("color", C.c_int32), ("depth", C.c_int32), ("width", C.c_uint32), ("height", C.c_uint32),
-                ("numbers", C.c_double * 6), ("topic", C.c_char * 256), ("side_count", C.c_uint32), ("sides", C.c_double * 24)]
+                ("numbers", C.c_double * 6), ("topic", C.c_char * 256), ("side_count", C.c_uint32), ("sides", C.c_double * 24),
+                ("version", C.c_uint32), ("manual_exposure", C.c_int32), ("glass", C.c_double * 7)]
 
 
 class Pose(C.Structure):

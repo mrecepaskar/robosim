@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 24
+#define RS_ABI_VERSION 25
 
 #ifdef __cplusplus
 extern "C" {
@@ -132,6 +132,9 @@ typedef struct {
   double hour;                /* of the day, 0 to 24, as the temperature counts it */
   double sun[3];              /* along which way it shines now, unit vector; 0 0 0 without one. May move without a new scene version */
   double extinction;          /* what the weather takes from light, per metre: exp(-extinction * metres) is left */
+  int32_t lightning;          /* a number of its own for each flash; 0: none yet, or no storm */
+  double lightning_age;       /* seconds since it struck */
+  double lightning_place[3];  /* metres, world frame */
 } rs_environment;
 
 /* A camera that the host renders. It looks along +x of its own frame, z is up.
@@ -332,6 +335,11 @@ RS_API void rs_air_at(const rs_world *world, const double place[3], rs_air *out)
  * empty text only asks. The answer is what counts then, as words again. Returns 0, or -1 with the reason in `answer`.
  * May be called from any thread; it counts from the next step on, also while paused. */
 RS_API int rs_tell(rs_world *world, const char *what, const char *words, char *answer, size_t answer_size);
+
+/* What a person at `head` hears, looking along +x with +y to the left: the next `frames` pairs of samples for the left
+ * and the right ear, -1 to 1, 48000 a second. In the time of the wall, silent while the simulation stands. May be called
+ * from a thread of its own. See docs/sound.md. */
+RS_API void rs_listen(rs_world *world, const rs_pose *head, float *stereo, size_t frames);
 /* A curve of speed (m/s) and direction (degrees it blows from): the whole recording when one plays, or else the last
  * minute at the reference height. `span` gets its length in seconds, `now` the present in it. */
 RS_API void rs_wind_graph(const rs_world *world, uint32_t points, float *speed, float *direction, double *span, double *now);

@@ -85,6 +85,7 @@
 #include "backend.hpp"
 #include "camera.hpp"
 #include "climate.hpp"
+#include "hearing.hpp"
 #include "markers.hpp"
 #include "mesh.hpp"
 #include "ray_sensors.hpp"
@@ -351,6 +352,24 @@ constexpr ClimateKey kClimateKeys[] = {{"ground", &ClimateSettings::ground, -80,
                                        {"humidity", &ClimateSettings::humidity, 0, 1},  {"pressure", &ClimateSettings::pressure, 850, 1090},
                                        {"month", &ClimateSettings::month, 1, 12}};
 
+// The sounds that somebody gave to things.
+void KeepSounds(const EntityComponentManager &ecm, const std::vector<std::string> &sounds) {
+  const auto *world = ecm.Component<components::WorldSdf>(worldEntity(ecm));
+  const auto all = world ? world->Data().Element() : nullptr;
+  if (!all) return;
+  while (all->HasElement("robosim:sound")) all->RemoveChild(all->FindElement("robosim:sound"));
+  for (const auto &one : sounds) {
+    auto element = std::make_shared<sdf::Element>();
+    element->SetName("robosim:sound");
+    for (const Word &w : Words(one)) {
+      element->AddAttribute(w.key, "string", w.text, false);
+      element->GetAttribute(w.key)->SetFromString(w.text);
+    }
+    element->SetParent(all);
+    all->InsertElement(element);
+  }
+}
+
 // An element of ours in the world's own SDF, so that saving writes it; without values it goes away.
 void KeepInWorld(const EntityComponentManager &ecm, const char *name, const std::vector<std::pair<std::string, std::string>> &values) {
   const auto *world = ecm.Component<components::WorldSdf>(worldEntity(ecm));
@@ -412,6 +431,7 @@ class SceneSystem : public System,
   mutable WindClock wind;
   bool wind_changed = false;  // the world's SDF does not know it yet
   VideoHub video;  // outlives the cameras
+  Hearing hearing{[this](const Point &at, const Point &velocity) { return WeatherFor(at, velocity); }};
   mutable std::mutex climate_mutex;
   mutable ClimateClock climate;
   bool climate_changed = false;
@@ -480,6 +500,7 @@ class SceneSystem : public System,
       wishes.swap(wishes_);
     }
     for (const auto &wish : wishes) wish(ecm);
+    if (std::vector<std::string> sounds; hearing.Changed(sounds)) KeepSounds(ecm, sounds);
     MoveClimate(info, ecm);
   }
 
@@ -525,16 +546,60 @@ class SceneSystem : public System,
       next->poses.push_back({e.id, ToPose(worldPose(e.id, ecm)), 0});
     MoveActors(ecm, next->sim_time_ns * 1e-9, next->poses);
     MoveParticles(ecm, info.paused, next->sim_time_ns);
+    if (Thunders(next->environment.weather)) {
+      const Lightning l = LastLightning(next->sim_time_ns * 1e-9);
+      auto &e = next->environment;
+      if (l.any) e.lightning = static_cast<int32_t>(l.number), e.lightning_age = l.age, std::copy(l.at.begin(), l.at.end(), e.lightning_place);
+    }
     if (!info.paused) rays_.Update(next->sim_time_ns, next->poses, Outside(*next), [&] { return SmokeNow(); });
 
     std::vector<rs_entity_pose> seeing;
     for (const auto &c : cameras_)
       if (c.depth || topics_.at(c.id)->Glass() || topics_.at(c.id)->Rolls()) seeing.push_back({c.id, ToPose(worldPose(c.id, ecm)), 0});
-    std::lock_guard lock(mutex_);
-    if (!seen_poses_.empty() && next->sim_time_ns < seen_poses_.back().first) seen_poses_.clear();
-    if (!seeing.empty()) seen_poses_.emplace_back(next->sim_time_ns, std::move(seeing));
-    if (seen_poses_.size() > 500) seen_poses_.pop_front();
-    latest_ = std::move(next);
+    {
+      std::lock_guard lock(mutex_);
+      if (!seen_poses_.empty() && next->sim_time_ns < seen_poses_.back().first) seen_poses_.clear();
+      if (!seeing.empty()) seen_poses_.emplace_back(next->sim_time_ns, std::move(seeing));
+      if (seen_poses_.size() > 500) seen_poses_.pop_front();
+      latest_ = std::move(next);
+    }
+    hearing.Update(info, ecm);
+  }
+
+  static bool Thunders(const rs_weather &w) { return w.rain >= 25 && w.clouds > 0.9; }
+
+  // What rain and wind do at an ear.
+  Weathering WeatherFor(const Point &at, const Point &velocity) {
+    Weathering w;
+    const auto now = Latest();
+    w.time = now->sim_time_ns * 1e-9, w.storm = Thunders(now->environment.weather);
+    {
+      std::lock_guard lock(climate_mutex);
+      w.rain = climate.At(at[2], now->asked).rain;
+    }
+    double blows[3];
+    {
+      std::lock_guard lock(wind_mutex);
+      const auto v = wind.Now().on ? wind.At({at[0], at[1], at[2]}) : gz::math::Vector3d(now->environment.wind[0], now->environment.wind[1], now->environment.wind[2]);
+      for (int k = 0; k < 3; ++k) blows[k] = v[k];
+    }
+    // Below a roof the rain is heard through it, and the wind stays outside. Asked a few times a second.
+    auto &[place, since, covered] = roof_over_[std::hypot(velocity[0], velocity[1], velocity[2]) > 0 ? 1 : 0];
+    const double moved = std::hypot(place[0] - at[0], place[1] - at[1], place[2] - at[2]);
+    if (since < 0 || w.time < since || w.time - since > 1 || moved > 1) {
+      if (w.rain > 0 || std::hypot(blows[0], blows[1]) > 0.5) {
+        std::lock_guard lock(roofs_mutex_);
+        ReadyRoofs(now->scene);
+        roofs_->Move(now->poses);
+        covered = std::isfinite(roofs_->Cast({at[0], at[1], at[2] + 0.5}, {0, 0, 1}, 0, 200, nullptr, false));
+      }
+      place = at, since = w.time;
+    }
+    if (covered) w.rain *= 0.08;
+    double speed = 0;
+    for (int k = 0; k < 3; ++k) speed += std::pow(blows[k] * (covered ? 0.15 : 1) - velocity[k], 2);
+    w.wind = std::sqrt(speed);
+    return w;
   }
 
   std::unique_ptr<ParticleSet> Particles(uint64_t seen) const {
@@ -664,6 +729,12 @@ class SceneSystem : public System,
   void ReadyRoofs(const std::shared_ptr<const Scene> &scene) {
     if (!roofs_ || roofs_scene_ != scene) roofs_ = std::make_unique<RayScene>(scene->visuals), roofs_scene_ = scene;
   }
+  struct RoofOver {
+    Point place{};
+    double since = -1;
+    bool covered = false;
+  };
+  RoofOver roof_over_[2];
   std::unique_ptr<RayScene> roofs_;
   std::shared_ptr<const Scene> roofs_scene_;
 
@@ -1127,6 +1198,7 @@ class SceneSystem : public System,
     ReadActors(ecm);
     ReadFrames();
     ReadCameras(ecm);
+    hearing.ReadScene(ecm);
     scene_ = std::make_shared<Scene>(Scene{entities_, visuals_, lights_, cameras_, grounds_, ReadRaySensors(ecm)});
     ++version_;
   }
@@ -1339,7 +1411,7 @@ class GzBackend : public Backend {
     Step(0);
     name_ = scene_->world_name;
     // For programs without our interface; see docs/services.md.
-    for (const char *what : {"wind", "weather", "temperature", "video", "camera"}) {
+    for (const char *what : {"wind", "weather", "temperature", "video", "camera", "sound"}) {
       std::function<bool(const gz::msgs::StringMsg &, gz::msgs::StringMsg &)> answer = [this, what](const gz::msgs::StringMsg &ask, gz::msgs::StringMsg &reply) {
         try {
           reply.set_data(Tell(what, ask.data()));
@@ -1568,12 +1640,15 @@ class GzBackend : public Backend {
   }
 
   // What the services /world/NAME/WHAT/set take and answer. An empty text only asks. Throws what is wrong.
+  void Listen(const rs_pose &head, float *stereo, size_t frames) override { scene_->hearing.Listen(head, stereo, frames); }
+
   std::string Tell(const std::string &what, const std::string &text) override {
     if (what == "wind") return TellWind(text);
     if (what == "weather") return TellWeather(text);
     if (what == "temperature") return TellTemperature(text);
     if (what == "video") return scene_->video.Tell(text);
     if (what == "camera") return TellCamera(text);
+    if (what == "sound") return scene_->hearing.Tell(text);
     throw std::runtime_error("there is nothing called " + what);
   }
 

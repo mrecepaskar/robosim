@@ -67,6 +67,7 @@ class Backend {
   virtual void WindGraph(size_t points, float *speed, float *direction, double *span, double *now) const = 0;
   virtual void AirAt(const double place[3], rs_air *out) const = 0;
   // Settings as words ("speed=6 gust=4"); answers with what counts then. From any thread; throws std::runtime_error.
+  virtual void Listen(const rs_pose &head, float *stereo, size_t frames) = 0;
   virtual std::string Tell(const std::string &what, const std::string &text) = 0;
   virtual void Save(const std::string &path) = 0;
   // These two may be called from any thread.
