@@ -785,6 +785,68 @@ std::unordered_set<std::string> SystemsOf(const std::string &world_file) {
   return found;
 }
 
+// SDF 1.12, which newer Gazebos write, differs from 1.11 only in how it describes the state of a world.
+bool IsNewer(const tinyxml2::XMLElement *root) {
+  const char *version = root ? root->Attribute("version") : nullptr;
+  return version && std::string(version) == "1.12" && std::string(root->Name()) == "sdf";
+}
+
+// Makes 1.11 of it. Paths beside the file, when there is one, become absolute.
+void MakeOlder(tinyxml2::XMLElement *root, const std::filesystem::path &folder) {
+  root->SetAttribute("version", "1.11");
+  bool states = false;
+  const std::function<void(tinyxml2::XMLElement *)> visit = [&](tinyxml2::XMLElement *parent) {
+    for (auto *e = parent->FirstChildElement(); e;) {
+      auto *const next = e->NextSiblingElement();
+      const std::string name = e->Name(), under = parent->Name();
+      if ((name == "state" && under == "world") || (name == "model_state" && (under == "model" || under == "include"))) {
+        parent->DeleteChild(e), states = true;
+      } else if (name != "plugin") {
+        const std::string text = e->GetText() && !e->FirstChildElement() ? gz::common::trimmed(e->GetText()) : "";
+        std::error_code none;
+        if (!folder.empty() && !text.empty() && text[0] != '/' && text.find("://") == std::string::npos &&
+            text.find_first_of("/.") != std::string::npos && std::filesystem::exists(folder / text, none))
+          e->SetText((folder / text).lexically_normal().c_str());
+        visit(e);
+      }
+      e = next;
+    }
+  };
+  visit(root);
+  if (states) gzwarn << "The start state in this SDF 1.12 file is left out; everything starts at its pose, at rest.\n";
+}
+
+// A world in SDF 1.12 as a file that this Gazebo reads, there until the end of the block.
+class OlderWorld {
+ public:
+  explicit OlderWorld(const std::string &world_file) : file_(world_file) {
+    std::string path = world_file;
+    tinyxml2::XMLDocument doc;
+    if (doc.LoadFile(path.c_str()) != tinyxml2::XML_SUCCESS) {
+      path = gz::sim::resolveSdfWorldFile(world_file);
+      if (path.empty() || doc.LoadFile(path.c_str()) != tinyxml2::XML_SUCCESS) return;  // gz-sim will complain
+    }
+    if (!IsNewer(doc.RootElement())) return;
+    const auto whole = std::filesystem::absolute(path);
+    MakeOlder(doc.RootElement(), whole.parent_path());
+    std::string name = (std::filesystem::temp_directory_path() / "robosim-XXXXXX").string();
+    if (!mkdtemp(name.data())) throw std::runtime_error("cannot write to the folder for temporary files");
+    folder_ = name;
+    file_ = (folder_ / whole.filename()).string();
+    if (doc.SaveFile(file_.c_str()) != tinyxml2::XML_SUCCESS) throw std::runtime_error("cannot write " + file_);
+  }
+  OlderWorld(const OlderWorld &) = delete;
+  ~OlderWorld() {
+    std::error_code none;
+    if (!folder_.empty()) std::filesystem::remove_all(folder_, none);
+  }
+  const std::string &File() const { return file_; }
+
+ private:
+  std::string file_;
+  std::filesystem::path folder_;
+};
+
 // Systems of ours with the names of Gazebo's lie in a folder beside this library that looks like an
 // installed Gazebo. That is searched before GZ_SIM_SYSTEM_PLUGIN_PATH, where the real one goes.
 // It happens while this library is loaded: later, threads of gz-transport read the environment,
@@ -810,12 +872,14 @@ class GzBackend : public Backend {
     ServerConfig config;
     const std::filesystem::path recording = std::filesystem::path(world_file) / "state.tlog";
     const bool plays = std::filesystem::exists(recording);
+    std::optional<OlderWorld> world;
+    if (!plays) world.emplace(world_file);
     if (plays) {
       if (!record_folder.empty()) throw std::runtime_error("cannot record while a recording plays");
       // Nothing but the recorded states moves the world. LiDARs and cameras see it anew.
       config.SetLogPlaybackPath(std::filesystem::absolute(world_file).string());
     } else {
-      if (!config.SetSdfFile(world_file)) throw std::runtime_error("cannot use world file: " + world_file);
+      if (!config.SetSdfFile(world->File())) throw std::runtime_error("cannot use world file: " + world_file);
       if (!record_folder.empty()) {
         if (std::filesystem::exists(record_folder)) throw std::runtime_error("the folder for the recording exists already: " + record_folder);
         config.SetUseLogRecord(true);
@@ -918,6 +982,12 @@ class GzBackend : public Backend {
       if (uri.find_first_of("<>&") != std::string::npos)
         throw std::runtime_error("not a valid model URI: " + source);
       text = "<sdf version='1.9'><include><uri>" + uri + "</uri></include></sdf>";
+    }
+    if (tinyxml2::XMLDocument doc; doc.Parse(text.c_str()) == tinyxml2::XML_SUCCESS && IsNewer(doc.RootElement())) {
+      MakeOlder(doc.RootElement(), "");
+      tinyxml2::XMLPrinter printer;
+      doc.Print(&printer);
+      text = printer.CStr();
     }
     sdf::Root root;
     const sdf::Errors errors = root.LoadSdfString(text, sdf::ParserConfig::GlobalConfig());

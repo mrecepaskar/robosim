@@ -33,7 +33,7 @@ The order is: what stops somebody from using robosim for the work they do today,
 - [x] Markers (`/marker`), particles (smoke, dust), actors (walking people), which Gazebo's worlds use
 - [x] URDF and xacro robots
 - [x] Systems written in Python, also in the package
-- [ ] Worlds in SDF 1.12
+- [x] Worlds in SDF 1.12 (without their start states; models they include must be 1.11 or older)
 
 **2. Better than Gazebo**
 - [x] Time of day by the sun's height, night with a moon

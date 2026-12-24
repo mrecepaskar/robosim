@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<sdf version="1.12"><world name="ground"><physics type="ode"><max_step_size>0.001</max_step_size></physics>
+<model name="hills"><static>true</static><link name="l">
+<collision name="c"><geometry><heightmap><uri>ground/hills.png</uri><size>64 64 10</size></heightmap></geometry></collision>
+<visual name="v"><geometry><heightmap><uri>ground/hills.png</uri><size>64 64 10</size>
+<texture><diffuse>ground/leaf.png</diffuse><normal>ground/leaf.png</normal><size>4</size></texture><texture><diffuse>ground/leaf.png</diffuse><normal>ground/leaf.png</normal><size>5</size></texture>
+<texture><diffuse>ground/leaf.png</diffuse><normal>ground/leaf.png</normal><size>6</size><robosim:slope>35</robosim:slope></texture>
+<blend><min_height>4</min_height><fade_dist>2</fade_dist></blend></heightmap></geometry></visual></link></model>
+<model name="cards"><static>true</static><link name="l"><visual name="v"><geometry><mesh><uri>ground/card.obj</uri></mesh></geometry>
+<material><pbr><metal><albedo_map>ground/leaf.png</albedo_map></metal></pbr></material></visual></link></model>
+<model name="ball0"><pose>-20 -20 14 0 0 0</pose><link name="l"><inertial><mass>1</mass><inertia><ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz></inertia></inertial><collision name="c"><geometry><sphere><radius>0.05</radius></sphere></geometry></collision></link></model>
+<model name="ball1"><pose>20.3 -20.4 14 0 0 0</pose><link name="l"><inertial><mass>1</mass><inertia><ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz></inertia></inertial><collision name="c"><geometry><sphere><radius>0.05</radius></sphere></geometry></collision></link></model>
+<model name="ball2"><pose>-20.2 18.7 14 0 0 0</pose><link name="l"><inertial><mass>1</mass><inertia><ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz></inertia></inertial><collision name="c"><geometry><sphere><radius>0.05</radius></sphere></geometry></collision></link></model>
+<model name="ball3"><pose>15.7 22.6 14 0 0 0</pose><link name="l"><inertial><mass>1</mass><inertia><ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz></inertia></inertial><collision name="c"><geometry><sphere><radius>0.05</radius></sphere></geometry></collision></link></model>
+<model name="ball4"><pose>0.3 0.2 14 0 0 0</pose><link name="l"><inertial><mass>1</mass><inertia><ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz></inertia></inertial><collision name="c"><geometry><sphere><radius>0.05</radius></sphere></geometry></collision></link></model>
+<model name="ball5"><pose>7.8 -3.1 14 0 0 0</pose><link name="l"><inertial><mass>1</mass><inertia><ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz></inertia></inertial><collision name="c"><geometry><sphere><radius>0.05</radius></sphere></geometry></collision></link></model>
+<model name="ball6"><pose>-11.7 5.6 14 0 0 0</pose><link name="l"><inertial><mass>1</mass><inertia><ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz></inertia></inertial><collision name="c"><geometry><sphere><radius>0.05</radius></sphere></geometry></collision></link></model>
+<model name="ball7"><pose>25.25 3.3 14 0 0 0</pose><link name="l"><inertial><mass>1</mass><inertia><ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz></inertia></inertial><collision name="c"><geometry><sphere><radius>0.05</radius></sphere></geometry></collision></link></model>
+<state world_name="ground"><model_state name="ball0"><pose>1 2 3 0 0 0</pose><link_state name="l"><linear_velocity>1 0 0</linear_velocity></link_state></model_state></state>
+</world></sdf>

@@ -41,3 +41,4 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 - [x] 28. Python ile yazılan sistemler pakette (çıplak Ubuntu'da denendi)
 - [x] 29. `import robosim`: Python'dan adım adım kontrol, sıfırlama, çok sayıda paralel dünya, öğrenen örnek; sıfırlamadan sonra düzenleme/eklem kontrolü hatası da çözüldü
 - [x] 30. Çökme: dünya dururken, değen bir model silinince ya da sıfırlanınca (temaslar izleniyorsa) Gazebo'nun fizik eklentisi çöküyordu; src/stale_contacts.hpp önlüyor, insight testi iki yolu da deniyor
+- [x] 31. SDF 1.12 dünyaları (yeni Gazebo sürümleri) açılıyor; başlangıç durumu (state) okunmuyor, 1.12 yazılmış dahil edilen modeller hâlâ açılmaz

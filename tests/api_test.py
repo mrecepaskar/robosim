@@ -92,7 +92,7 @@ if __name__ == "__main__":
     near("  sees the ball", hit[2] == "ball", 1, 0)
     box.remove()
     near("removed", "floor" in world.models, 0, 0)
-    world.spawn("<sdf version='1.9'><model name='guest'><link name='l'/></model></sdf>")
+    world.spawn("<sdf version='1.12'><model name='guest'><link name='l'/></model></sdf>")
     near("added", "guest" in world.models, 1, 0)
     world.reset()
     near("gone after a reset", "guest" in world.models, 0, 0)

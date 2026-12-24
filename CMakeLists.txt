@@ -96,6 +96,9 @@ add_executable(ground_test tests/ground_test.c)
 target_link_libraries(ground_test robosim_core m)
 add_test(NAME ground COMMAND ground_test ${CMAKE_SOURCE_DIR}/tests/ground.sdf
   ${CMAKE_SOURCE_DIR}/config/server.config)
+add_test(NAME newer COMMAND ground_test ${CMAKE_SOURCE_DIR}/tests/newer.sdf
+  ${CMAKE_SOURCE_DIR}/config/server.config)
+set_tests_properties(newer PROPERTIES TIMEOUT 40 ENVIRONMENT "GZ_PARTITION=robosim_newer_test;GZ_IP=127.0.0.1")
 set_tests_properties(ground PROPERTIES TIMEOUT 40 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
   ENVIRONMENT "GZ_PARTITION=robosim_ground_test;GZ_IP=127.0.0.1")
 
