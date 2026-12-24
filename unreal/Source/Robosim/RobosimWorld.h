@@ -37,7 +37,7 @@ public:
 	void Do(FEdit Edit, TFunction<void(const FString& Error)> Done = nullptr);
 	bool IsPaused() const;
 
-	struct FHit { FString Model; FVector Point; bool bGround = false; };
+	struct FHit { FString Model; FVector Point; bool bGround = false; rs_id Visual = 0; };
 	/** The first drawn surface along a ray, in Unreal's frame. */
 	bool Raycast(const FVector& Origin, const FVector& Direction, FHit& Out) const;
 	/** The top-level models, sorted by name. */
@@ -47,6 +47,7 @@ public:
 
 	/** Where anything with an id is now. */
 	const FTransform* PoseOfId(rs_id Id) const { return PoseOf.Find(Id); }
+	rs_id IdOfModel(const FString& Name) const { const rs_id* Id = Models.Find(Name); return Id ? *Id : 0; }
 	int32 NumParticles() const { return Particles ? Particles->Num() : 0; }
 	UTexture2D* LoadTexture(const FString& File, bool bColor);
 	int32 NumMarkers() const { return Markers ? Markers->Num() : 0; }

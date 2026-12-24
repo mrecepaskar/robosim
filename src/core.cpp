@@ -265,6 +265,30 @@ const rs_particle_set *rs_particles(const rs_world *w, uint64_t seen) {
   return out;
 }
 void rs_particles_free(const rs_particle_set *set) { delete reinterpret_cast<const robosim::ParticleSet *>(set); }
+size_t rs_joints(rs_world *w, rs_id model, rs_joint *out, size_t capacity) {
+  size_t count = 0;
+  Try(nullptr, 0, [&] {
+    const auto all = w->backend->ByHand().Joints(model);
+    std::copy_n(all.begin(), std::min(capacity, all.size()), out);
+    count = all.size();
+  });
+  return count;
+}
+int rs_move_joint(rs_world *w, rs_id joint, int32_t how, double value, char *err, size_t size) {
+  return Try(err, size, [&] { w->backend->ByHand().MoveJoint(joint, static_cast<rs_joint_move>(how), value); }) ? 0 : -1;
+}
+int32_t rs_drives(const rs_world *w, rs_id model) {
+  int32_t kind = RS_DRIVE_NONE;
+  Try(nullptr, 0, [&] { kind = w->backend->ByHand().DriveKind(model); });
+  return kind;
+}
+int rs_drive(rs_world *w, rs_id model, const double linear[3], const double angular[3], char *err, size_t size) {
+  return Try(err, size, [&] { w->backend->ByHand().Drive(model, linear, angular); }) ? 0 : -1;
+}
+int rs_pull(rs_world *w, rs_id entity, const double point[3], const double target[3]) {
+  return Try(nullptr, 0, [&] { w->backend->ByHand().Pull(entity, point, target); }) ? 0 : -1;
+}
+void rs_let_go(rs_world *w) { w->backend->ByHand().LetGo(); }
 const rs_heightmap *rs_heightmap_load(const rs_world *w, rs_id visual, char *err, size_t size) {
   const rs_heightmap *out = nullptr;
   Try(err, size, [&] {

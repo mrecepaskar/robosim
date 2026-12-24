@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 16
+#define RS_ABI_VERSION 17
 
 #ifdef __cplusplus
 extern "C" {
@@ -401,6 +401,36 @@ typedef struct {
 /* All particles, or null when nothing changed since the set with the version `seen` (0 = none). */
 RS_API const rs_particle_set *rs_particles(const rs_world *world, uint64_t seen);
 RS_API void rs_particles_free(const rs_particle_set *set);
+
+/* By hand, while the world runs. All of these may be called from any thread. */
+typedef struct {
+  rs_id id, model; /* the top-level model */
+  char name[128];
+  int32_t slides;  /* metres instead of radians */
+  int32_t endless; /* without limits: it is given a speed, not a place */
+  double lower, upper, position;
+  int32_t held; /* by rs_move_joint */
+  double target;
+} rs_joint;
+typedef enum { RS_JOINT_FREE = 0, RS_JOINT_HOLD = 1 } rs_joint_move;
+/* The joints of a model that a person can move; those of its wheels and rotors that its own
+ * systems turn are left out. The positions are kept up to date for the model asked for last. */
+RS_API size_t rs_joints(rs_world *world, rs_id model, rs_joint *out, size_t capacity);
+/* Brings a joint to `value` (its speed, when it is endless) and holds it there, or frees it. When
+ * the model has a JointPositionController for it, that gets the value on its topic. */
+RS_API int rs_move_joint(rs_world *world, rs_id joint, int32_t how, double value, char *err, size_t err_size);
+
+typedef enum { RS_DRIVE_NONE = 0, RS_DRIVE_GROUND = 1, RS_DRIVE_AIR = 2 } rs_drive_kind;
+/* Whether a system of the model listens to a velocity (gz.msgs.Twist), such as DiffDrive. */
+RS_API int32_t rs_drives(const rs_world *world, rs_id model);
+/* Sends it one: metres and radians per second, x forward. It drives on until the next one. */
+RS_API int rs_drive(rs_world *world, rs_id model, const double linear[3], const double angular[3], char *err,
+                    size_t err_size);
+
+/* Pulls at the point of a visual or link (world frame, when it is grabbed) towards `target`, as
+ * with a spring, until rs_let_go. Later calls for the same entity only move the target. */
+RS_API int rs_pull(rs_world *world, rs_id entity, const double point[3], const double target[3]);
+RS_API void rs_let_go(rs_world *world);
 
 /* Topics that somebody publishes now, by name. Returns their number. */
 RS_API size_t rs_topics(const rs_world *world, rs_topic *out, size_t capacity);

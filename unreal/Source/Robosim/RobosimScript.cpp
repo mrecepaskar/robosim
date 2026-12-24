@@ -29,6 +29,7 @@ void FRobosimScript::Tick(float DeltaSeconds)
 	if (!Runner || (!Runner->World() && !Runner->HasFailed()) || Editor.World()->ModelNames().IsEmpty()) return; // still opening
 	if (Steps.Num())
 	{
+		if ((Rest -= DeltaSeconds) > 0) return;
 		TFunction<void()> Step = MoveTemp(Steps[0]);
 		Steps.RemoveAt(0);
 		Step();
@@ -99,7 +100,7 @@ void FRobosimScript::Button(const FKey& Key, bool bDown)
 {
 	if (bDown) Down.Add(Key);
 	else Down.Remove(Key);
-	const FPointerEvent Event(0u, 0u, Mouse, Mouse, Down, Key, 0.f, FModifierKeysState(false, false, bCtrlHeld, false, false, false, false, false, false));
+	const FPointerEvent Event(0u, 0u, Mouse, Mouse, Down, Key, 0.f, FModifierKeysState(bShiftHeld, false, bCtrlHeld, false, false, false, false, false, false));
 	if (bDown) FSlateApplication::Get().ProcessMouseButtonDownEvent(nullptr, Event);
 	else FSlateApplication::Get().ProcessMouseButtonUpEvent(Event);
 }
@@ -125,7 +126,7 @@ bool FRobosimScript::Run(const FString& Line)
 {
 	TArray<FString> W;
 	Line.ParseIntoArrayWS(W);
-	const FString Rest = Line.Mid(W[0].Len()).TrimStart();
+	const FString Tail = Line.Mid(W[0].Len()).TrimStart();
 	auto N = [&](int32 I) { return W.IsValidIndex(I) ? FCString::Atod(*W[I]) : 0; };
 	auto Ground = [&](int32 I) { return FVector(N(I) * 100, -N(I + 1) * 100, 0); };
 	FSlateApplication& Slate = FSlateApplication::Get();
@@ -134,7 +135,7 @@ bool FRobosimScript::Run(const FString& Line)
 	if (W[0] == TEXT("wait")) Wait = N(1);
 	else if (W[0] == TEXT("click"))
 	{
-		const TSharedPtr<SWidget> Target = Find(Rest);
+		const TSharedPtr<SWidget> Target = Find(Tail);
 		if (!Target) return false;
 		const FGeometry& G = Target->GetTickSpaceGeometry();
 		ClickAt(FVector2D(G.LocalToAbsolute(FVector2D(G.GetLocalSize()) / 2)));
@@ -142,13 +143,13 @@ bool FRobosimScript::Run(const FString& Line)
 	else if (W[0] == TEXT("model"))
 	{
 		FTransform Pose;
-		if (!Editor.Pose(Rest, Pose) || !ToScreen(Pose.TransformPosition(Editor.World()->ModelBox(Rest).GetCenter()), At)) return false;
+		if (!Editor.Pose(Tail, Pose) || !ToScreen(Pose.TransformPosition(Editor.World()->ModelBox(Tail).GetCenter()), At)) return false;
 		ClickAt(At);
 	}
 	else if (W[0] == TEXT("addmodel")) // a click with Ctrl
 	{
 		FTransform Pose;
-		if (!Editor.Pose(Rest, Pose) || !ToScreen(Pose.TransformPosition(Editor.World()->ModelBox(Rest).GetCenter()), At)) return false;
+		if (!Editor.Pose(Tail, Pose) || !ToScreen(Pose.TransformPosition(Editor.World()->ModelBox(Tail).GetCenter()), At)) return false;
 		bCtrlHeld = true;
 		ClickAt(At);
 		Queue([this] { bCtrlHeld = false; });
@@ -197,7 +198,7 @@ bool FRobosimScript::Run(const FString& Line)
 	}
 	else if (W[0] == TEXT("key"))
 	{
-		FString Name = Rest;
+		FString Name = Tail;
 		const bool bCtrl = Name.RemoveFromStart(TEXT("ctrl+")), bShift = Name.RemoveFromStart(TEXT("shift+"));
 		const FModifierKeysState Mods(bShift, false, bCtrl, false, false, false, false, false, false);
 		const FKeyEvent Event(FKey(*Name), Mods, 0u, false, 0, 0);
@@ -205,16 +206,36 @@ bool FRobosimScript::Run(const FString& Line)
 		Queue([Event] { FSlateApplication::Get().ProcessKeyDownEvent(Event); });
 		Queue([Event] { FSlateApplication::Get().ProcessKeyUpEvent(Event); });
 	}
+	else if (W[0] == TEXT("hold"))
+	{
+		const FKeyEvent Event(FKey(*W[1]), FModifierKeysState(), 0u, false, 0, 0);
+		if (!Event.GetKey().IsValid()) { Fail(TEXT("no key ") + W[1]); return true; }
+		Queue([this, Event, For = N(2)] { FSlateApplication::Get().ProcessKeyDownEvent(Event); Rest = For; });
+		Queue([Event] { FSlateApplication::Get().ProcessKeyUpEvent(Event); });
+	}
+	else if (W[0] == TEXT("pull"))
+	{
+		FTransform Pose;
+		if (!Editor.Pose(W[1], Pose) || !ToScreen(Pose.TransformPosition(Editor.World()->ModelBox(W[1]).GetCenter()), At)) return false;
+		const FVector2D To = At + FVector2D(N(2), N(3));
+		Queue([=, this] { bShiftHeld = true; MouseTo(At); });
+		Queue([this] { Button(EKeys::LeftMouseButton, true); });
+		for (int32 I = 1; I <= 40; ++I) Queue([=, this] { MouseTo(FMath::Lerp(At, To, I / 40.0)); });
+		Queue([this, For = N(4)] { Rest = For; });
+		if (W.IsValidIndex(5)) Queue([Picture = W[5]] { FScreenshotRequest::RequestScreenshot(Picture, true, false); });
+		for (int32 I = 0; I < 10; ++I) Queue([] {});
+		Queue([this] { Button(EKeys::LeftMouseButton, false); bShiftHeld = false; });
+	}
 	else if (W[0] == TEXT("type"))
 	{
 		// Replaces what the focused field holds.
 		const FModifierKeysState Ctrl(false, false, true, false, false, false, false, false, false);
 		Queue([Ctrl] { FSlateApplication::Get().ProcessKeyDownEvent(FKeyEvent(EKeys::A, Ctrl, 0u, false, 'A', 'A')); });
-		for (const TCHAR C : Rest) Queue([C] { FSlateApplication::Get().ProcessKeyCharEvent(FCharacterEvent(C, FModifierKeysState(), 0, false)); });
+		for (const TCHAR C : Tail) Queue([C] { FSlateApplication::Get().ProcessKeyCharEvent(FCharacterEvent(C, FModifierKeysState(), 0, false)); });
 	}
 	else if (W[0] == TEXT("shot"))
 	{
-		FScreenshotRequest::RequestScreenshot(Rest, true, false);
+		FScreenshotRequest::RequestScreenshot(Tail, true, false);
 		Wait = 1;
 	}
 	else if (W[0] == TEXT("look"))
@@ -274,6 +295,12 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 		for (int32 K = 0; K < 4; ++K)
 			if (FMath::Abs(Values[K] - N(2 + K)) > 0.1 * FMath::Max(1.0, N(2 + K))) return false;
 		return true;
+	}
+	if (What == TEXT("joint")) // of the selected model
+	{
+		for (const rs_joint& J : Editor.Hands.Joints())
+			if (Name == UTF8_TO_TCHAR(J.name)) return FMath::Abs(J.position - N(3)) <= N(4);
+		return false;
 	}
 	if (What == TEXT("particles")) return World.NumParticles() >= int32(N(2)) && World.NumParticles() <= int32(N(3));
 	if (What == TEXT("markers")) return World.NumMarkers() == int32(N(2));

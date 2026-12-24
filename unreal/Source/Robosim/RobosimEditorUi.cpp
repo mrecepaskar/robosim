@@ -164,7 +164,8 @@ public:
 		if (!Ed) return FReply::Unhandled();
 		const FKey Key = E.GetEffectingButton();
 		FReply Reply = FReply::Handled().CaptureMouse(SharedThis(this)).SetUserFocus(GetParentWidget().ToSharedRef(), EFocusCause::Mouse);
-		if (Key == EKeys::LeftMouseButton) Ed->Pressed(At(G, E), G.GetLocalSize(), E.IsControlDown());
+		if (Key == EKeys::LeftMouseButton && E.IsShiftDown()) Ed->Grab(At(G, E));
+		else if (Key == EKeys::LeftMouseButton) Ed->Pressed(At(G, E), G.GetLocalSize(), E.IsControlDown());
 		else if (Key == EKeys::RightMouseButton)
 		{
 			Ed->bLooking = true;
@@ -248,8 +249,9 @@ public:
 			for (const FVector& P : Points)
 			{
 				FVector2D S;
-				if (Ed->Project(P, S)) Run.Add(FVector2f(S * Size));
-				else Flush();
+				if (!Ed->Project(P, S)) Flush();
+				// Slate stops the program at a line without a length.
+				else if (Run.IsEmpty() || FVector2f::Distance(Run.Last(), FVector2f(S * Size)) > 0.1f) Run.Add(FVector2f(S * Size));
 			}
 			Flush();
 		};
@@ -298,6 +300,13 @@ public:
 				FSlateDrawElement::MakeText(Out, Layer + 5, G.ToPaintGeometry(FVector2f(20, 20), FSlateLayoutTransform(FVector2f(To + Way * 27 - FVector2D(4, 8)))),
 					FString(Letter), Font(10, true), ESlateDrawEffect::None, FLinearColor::White);
 			}
+		}
+		if (const TArray<FVector> Rope = Ed->Hands.Rope(*Ed->World()); Rope.Num())
+		{
+			Line(Rope, Accent, 3);
+			FVector2D Hand;
+			if (Ed->Project(Rope[1], Hand))
+				FSlateDrawElement::MakeBox(Out, Layer + 4, G.ToPaintGeometry(FVector2f(10, 10), FSlateLayoutTransform(FVector2f(Hand * Size - FVector2D(5, 5)))), White(), ESlateDrawEffect::None, Accent);
 		}
 		if (Ed->DropPoint)
 		{
@@ -533,6 +542,7 @@ TSharedRef<SWidget> SRobosimEditor::ScenePanel()
 				.OnMouseButtonDoubleClick_Lambda([this](FName_) { if (const auto E = Editor.Pin()) E->Focus(); })
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 0)[Details()]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[HandsCard()]
 			+ SVerticalBox::Slot().AutoHeight()[SunCard()]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[WeatherCard()]
 		]
@@ -649,6 +659,52 @@ TSharedRef<SWidget> SRobosimEditor::Details()
 				+ SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 4, 0)[Button(LOCTEXT("Focus", "Focus"), LOCTEXT("FocusTip", "Bring it into view (F)"), [E] { E->Focus(); })]
 				+ SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 4, 0)[Button(LOCTEXT("Copy", "Copy"), LOCTEXT("CopyTip", "Put a copy next to it (Ctrl+D)"), [E] { E->Duplicate(); })]
 				+ SHorizontalBox::Slot().FillWidth(1)[Button(LOCTEXT("Delete", "Delete"), LOCTEXT("DeleteTip", "Remove it (Delete)"), [E] { E->Remove(); })]
+			]
+		];
+}
+
+/** Driving and joints of the selected robot. */
+TSharedRef<SWidget> SRobosimEditor::HandsCard()
+{
+	FRobosimEditor* E = Editor.Pin().Get();
+	auto When = [](TFunction<bool()> Is) { return TAttribute<EVisibility>::CreateLambda([Is] { return Is() ? EVisibility::Visible : EVisibility::Collapsed; }); };
+	return SNew(SBorder).BorderImage(CardBrush()).Padding(10)
+		.Visibility(When([this, E] { return bHasValues && (E->Hands.Kind() != RS_DRIVE_NONE || E->Hands.Joints().Num()); }))
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SVerticalBox).Visibility(When([E] { return E->Hands.Kind() != RS_DRIVE_NONE; }))
+				+ SVerticalBox::Slot().AutoHeight()[Label(LOCTEXT("Drive", "Drive with the arrow keys"), 11, true, FLinearColor::White)]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
+				[
+					SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Faint).Text(LOCTEXT("DriveAir", "Page up and down: height. Shift: sideways"))
+					.Visibility(When([E] { return E->Hands.Kind() == RS_DRIVE_AIR; }))
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 2)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1)[Label(LOCTEXT("DriveSpeed", "Speed, m/s"), 9, false, Faint)]
+					+ SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Ink).Text_Lambda([E] { return FText::FromString(FString::Printf(TEXT("%.1f"), E->Hands.Speed)); })]
+				]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SSlider).Tag("DriveSpeed").MinValue(0.1f).MaxValue(5).IndentHandle(false).SliderBarColor(Faint).SliderHandleColor(Accent).IsFocusable(false)
+					.Value_Lambda([E] { return float(E->Hands.Speed); }).OnValueChanged_Lambda([E](float Value) { E->Hands.Speed = Value; })
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SHorizontalBox).Visibility(When([E] { return E->Hands.Joints().Num() > 0; }))
+				+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Label(LOCTEXT("Joints", "Joints"), 11, true, FLinearColor::White)]
+				+ SHorizontalBox::Slot().AutoWidth()[Button(LOCTEXT("Free", "Free"), LOCTEXT("FreeTip", "Holds none of the joints any more"),
+					[E] { if (E->World()) E->Hands.Free(*E->World()); },
+					TAttribute<bool>::CreateLambda([E] { return E->Hands.Joints().ContainsByPredicate([](const rs_joint& J) { return J.held != 0; }); }))]
+			]
+			+ SVerticalBox::Slot().AutoHeight().MaxHeight(170)
+			[
+				SNew(SScrollBox).Visibility(When([E] { return E->Hands.Joints().Num() > 0; }))
+				+ SScrollBox::Slot()[SAssignNew(JointRows, SVerticalBox)]
 			]
 		];
 }
@@ -875,6 +931,43 @@ void SRobosimEditor::Tick(const FGeometry& Geometry, const double Time, const fl
 			if (*Item == E->Selected) ModelList->RequestScrollIntoView(Item);
 		}
 	}
+	const TArray<rs_joint>& Joints = E->Hands.Joints();
+	bool bSame = ShownJoints.Num() == Joints.Num();
+	for (int32 I = 0; bSame && I < Joints.Num(); ++I) bSame = ShownJoints[I] == Joints[I].id;
+	if (!bSame)
+	{
+		ShownJoints.Reset();
+		JointRows->ClearChildren();
+		FRobosimEditor* Ed = E.Get();
+		for (int32 I = 0; I < Joints.Num(); ++I)
+		{
+			ShownJoints.Add(Joints[I].id);
+			auto Get = [Ed, I] { return Ed->Hands.Joints().IsValidIndex(I) ? Ed->Hands.Joints()[I] : rs_joint{}; };
+			// An endless joint is given a speed, up to one and a half turns a second.
+			const float Low = Joints[I].endless ? -10 : Joints[I].lower, High = Joints[I].endless ? 10 : Joints[I].upper;
+			JointRows->AddSlot().AutoHeight().Padding(0, 6, 8, 0)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1)[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Faint).OverflowPolicy(ETextOverflowPolicy::Ellipsis).Text(FText::FromString(UTF8_TO_TCHAR(Joints[I].name)))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0, 0, 0)[SNew(STextBlock).Font(Font(9)).Text_Lambda([Get]
+					{
+						const rs_joint J = Get();
+						const double Shown = J.endless ? J.target : J.position;
+						return FText::FromString(J.slides ? FString::Printf(TEXT("%.3f m%s"), Shown, J.endless ? TEXT("/s") : TEXT("")) : FString::Printf(TEXT("%.1f\u00b0%s"), FMath::RadiansToDegrees(Shown), J.endless ? TEXT("/s") : TEXT("")));
+					}).ColorAndOpacity_Lambda([Get] { return FSlateColor(Get().held ? Accent : Ink); })]
+				]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SSlider).Tag(FName(FString(TEXT("Joint_")) + UTF8_TO_TCHAR(Joints[I].name))).MinValue(Low).MaxValue(High).IndentHandle(false).SliderBarColor(Faint).SliderHandleColor(Accent).IsFocusable(false)
+					.Value_Lambda([Get] { const rs_joint J = Get(); return float(J.held || J.endless ? J.target : J.position); })
+					.OnValueChanged_Lambda([Ed, Get](float Value) { if (Ed->World()) Ed->Hands.Hold(*Ed->World(), Get().id, Value); })
+				]
+			];
+		}
+	}
 	if (!bSunHeld) bHasSun = E->SunAngles(Sun[0], Sun[1]);
 	if (!bSkyHeld) FromWeather(E->GetWeather(), Sky);
 	if (LastDialog != E->Dialog)
@@ -902,7 +995,6 @@ FReply SRobosimEditor::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 {
 	const auto E = Editor.Pin();
 	if (!E) return FReply::Unhandled();
-	E->Held.Add(Event.GetKey());
 	const TSharedPtr<SWidget> Focused = FSlateApplication::Get().GetUserFocusedWidget(0);
 	const bool bTyping = Focused && Focused->GetTypeAsString().Contains(TEXT("EditableText"));
 	if (bTyping && Event.GetKey() == EKeys::Escape)
@@ -910,6 +1002,7 @@ FReply SRobosimEditor::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 		E->Dialog = FRobosimEditor::EDialog::None;
 		return FReply::Handled().SetUserFocus(AsShared());
 	}
+	if (!bTyping) E->Held.Add(Event.GetKey());
 	if (bTyping || E->bLooking) return FReply::Unhandled(); // letters are text, or steer the camera
 	if (E->Dialog != FRobosimEditor::EDialog::None && Event.GetKey() != EKeys::Escape) return FReply::Unhandled();
 	return E->Key(Event.GetKey(), Event.IsControlDown(), Event.IsShiftDown()) ? FReply::Handled() : FReply::Unhandled();
@@ -919,6 +1012,12 @@ FReply SRobosimEditor::OnKeyUp(const FGeometry&, const FKeyEvent& Event)
 {
 	if (const auto E = Editor.Pin()) E->Held.Remove(Event.GetKey());
 	return FReply::Unhandled();
+}
+
+void SRobosimEditor::OnFocusLost(const FFocusEvent& Event)
+{
+	if (const auto E = Editor.Pin()) E->Held.Reset(); // the keys come up elsewhere
+	SCompoundWidget::OnFocusLost(Event);
 }
 
 #undef LOCTEXT_NAMESPACE

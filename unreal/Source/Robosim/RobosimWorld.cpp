@@ -164,7 +164,7 @@ bool ARobosimWorld::Raycast(const FVector& Origin, const FVector& Direction, FHi
 	rs_hit Hit;
 	if (!Api.rs_raycast(W, From, Along, 5000, &Hit)) return false;
 	const FString* Name = Models.FindKey(Hit.model);
-	Out = {Name ? *Name : FString(), RobosimFrames::Position(Hit.point), Grounds.Contains(Hit.visual)};
+	Out = {Name ? *Name : FString(), RobosimFrames::Position(Hit.point), Grounds.Contains(Hit.visual), Hit.visual};
 	return true;
 }
 

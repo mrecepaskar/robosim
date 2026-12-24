@@ -320,6 +320,7 @@ class SceneSystem : public System,
   // Set by the stepping thread between updates, so it needs no lock.
   Edit edit;
   std::exception_ptr edit_error;
+  Hands hands;
   bool weather_changed = true;
   bool changed = false;  // the edit changed something that is read only with new entities
   std::string world_name;  // these two from the start on
@@ -335,7 +336,8 @@ class SceneSystem : public System,
       tf_ = node_.Advertise<gz::msgs::Pose_V>("/world/" + world_name + "/tf");
   }
 
-  void PreUpdate(const UpdateInfo &, EntityComponentManager &ecm) override {
+  void PreUpdate(const UpdateInfo &info, EntityComponentManager &ecm) override {
+    hands.PreUpdate(info, ecm);
     if (!edit) return;
     try {
       SdfEntityCreator creator(ecm, *events_);
@@ -350,6 +352,7 @@ class SceneSystem : public System,
     if (ecm.HasNewEntities() || ecm.HasEntitiesMarkedForRemoval() || entities_.empty() || changed)
       ReadScene(ecm);
     changed = false;
+    hands.PostUpdate(info, ecm);
     PublishTf(info, ecm);
 
     auto next = std::make_shared<Snapshot>();
@@ -825,6 +828,7 @@ class GzBackend : public Backend {
     return markers_.Get(seen, now->sim_time_ns, now->scene->entities);
   }
   std::unique_ptr<ParticleSet> Particles(uint64_t seen) const override { return scene_->Particles(seen); }
+  Hands &ByHand() override { return scene_->hands; }
   const std::string &WorldName() const override { return name_; }
   int64_t StepSizeNs() const override { return step_ns_; }
 

@@ -81,6 +81,9 @@ ros2 service call /step_simulation simulation_interfaces/srv/StepSimulation "{st
 | Size, colour | Below the numbers, for all that is selected. Models with plugins, such as drones, keep their size |
 | Lights | Lamps are in the library and shine in the colour they are given. With nothing selected, two sliders move the sun, down to night |
 | Weather | With nothing selected: fog, rain, clouds and wet ground. Saved with the world as `<robosim:weather visibility="300" rain="8" clouds="1" wet="1"/>` (metres, mm/h, 0 to 1). It stays dry under roofs; LiDARs see less far in it, by the same law as the picture |
+| Drive | The arrow keys steer the selected robot when one of its systems listens to a velocity (DiffDrive, Ackermann, tracks, Mecanum, VelocityControl, MulticopterVelocityControl); those that fly also have page up and down, and Shift for sideways |
+| Joints | A slider for each joint of the selected model, also without any controller in it. When it has a JointPositionController, that gets the value on its topic. "Free" lets go |
+| Pull | Hold Shift and drag anything that is not static while the time runs: it hangs on a spring |
 | Topics | `T` or the tab on the left lists what sensors and programs publish. A click shows a camera's picture, a LiDAR's points in the scene, or the last message |
 | Copy, delete | `Ctrl+D`, `Delete` |
 | Undo, redo | `Ctrl+Z`, `Ctrl+Shift+Z` |
@@ -89,7 +92,7 @@ ros2 service call /step_simulation simulation_interfaces/srv/StepSimulation "{st
 | Camera | Hold the right button to look and fly with `WASD`, `Q`, `E`; middle button to pan; wheel to come closer |
 
 It is off while the camera follows a model or records. `scripts/editor_test.sh` works it with
-simulated mouse and keys and checks the result (`tests/topics.txt` and `tests/change.txt` are two more scripts for it); it needs a graphics card but no screen.
+simulated mouse and keys and checks the result (`tests/topics.txt`, `tests/change.txt` and `tests/hands.txt` are more scripts for it); it needs a graphics card but no screen.
 
 ## People, smoke and marks
 

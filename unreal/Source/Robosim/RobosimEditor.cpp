@@ -559,6 +559,7 @@ void FRobosimEditor::Open(const FString& Path)
 	SavedPath = FPaths::IsUnderDirectory(Path, UserWorlds()) ? Path : FString();
 	Dialog = EDialog::None;
 	Topics->CloseAll();
+	Hands.Forget();
 	Robots->OpenWorld(Path);
 	Say(TEXT("Opened ") + Path);
 }
@@ -581,6 +582,7 @@ bool FRobosimEditor::Key(const FKey& K, bool bCtrl, bool bShift)
 		else return false;
 		return true;
 	}
+	if (Hands.Steers(K)) return true; // Tick looks at what is held
 	if (K == EKeys::W) Mode = EMode::Move;
 	else if (K == EKeys::E) Mode = EMode::Turn;
 	else if (K == EKeys::F) Focus();
@@ -628,6 +630,7 @@ void FRobosimEditor::Tick(float DeltaSeconds)
 		const bool bFast = Held.Contains(EKeys::LeftShift);
 		Player->GetPawn()->AddActorWorldOffset(Go.GetSafeNormal() * Speed * (bFast ? 4 : 1) * DeltaSeconds);
 	}
+	Hands.Tick(*Robots, Selected, Held, DeltaSeconds);
 	if (Script) Script->Tick(DeltaSeconds);
 }
 
@@ -644,6 +647,15 @@ void FRobosimEditor::Ray(const FVector2D& At, FVector& Origin, FVector& Directio
 	const FVector4 P = Inverse.TransformFVector4(FVector4(2 * At.X - 1, 1 - 2 * At.Y, 0.5, 1));
 	Origin = Eye;
 	Direction = (FVector(P) / P.W - Eye).GetSafeNormal();
+}
+
+bool FRobosimEditor::Grab(const FVector2D& At)
+{
+	FVector Origin, Direction;
+	Ray(At, Origin, Direction);
+	if (!Hands.Grab(*Robots, Origin, Direction)) return false;
+	if (Robots->IsPaused()) Say(TEXT("It moves when the time runs: Space"));
+	return true;
 }
 
 bool FRobosimEditor::PointUnder(const FVector2D& At, FVector& Out) const
@@ -745,6 +757,13 @@ bool FRobosimEditor::OnHandle(const FVector2D& At, FVector& Out) const
 
 void FRobosimEditor::Moved(const FVector2D& At, const FVector2D& Size, bool bSnap)
 {
+	if (Hands.IsPulling())
+	{
+		FVector Origin, Direction;
+		Ray(At, Origin, Direction);
+		Hands.Pull(*Robots, Origin, Direction);
+		return;
+	}
 	if (Grabbed == EHandle::None)
 	{
 		Hover = HandleAt(At, Size);
@@ -824,6 +843,7 @@ bool FRobosimEditor::Pressed(const FVector2D& At, const FVector2D& Size, bool bT
 
 void FRobosimEditor::Released()
 {
+	if (Robots.IsValid()) Hands.LetGo(*Robots);
 	if (Grabbed == EHandle::None) return;
 	Grabbed = EHandle::None;
 	if (!Now.Equals(Before, 1e-3))

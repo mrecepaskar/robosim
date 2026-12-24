@@ -19,6 +19,7 @@ public:
 	virtual void Tick(const FGeometry& Geometry, const double Time, const float DeltaSeconds) override;
 	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual FReply OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event) override;
+	virtual void OnFocusLost(const FFocusEvent& Event) override;
 	virtual bool SupportsKeyboardFocus() const override { return true; }
 
 private:
@@ -30,6 +31,7 @@ private:
 	TSharedRef<SWidget> Card(TSharedPtr<FRobosimViews::FView> View);
 	TSharedRef<SWidget> ScenePanel();
 	TSharedRef<SWidget> Details();
+	TSharedRef<SWidget> HandsCard();
 	TSharedRef<SWidget> SunCard();
 	TSharedRef<SWidget> WeatherCard();
 	TSharedRef<SWidget> DialogBox();
@@ -50,6 +52,8 @@ private:
 	FRobosimEditor::EDialog LastDialog = FRobosimEditor::EDialog::None;
 	double Values[6] = {}; // x y z in metres, roll pitch yaw in degrees
 	bool bHasValues = false;
+	TArray<rs_id> ShownJoints;
+	TSharedPtr<class SVerticalBox> JointRows;
 	int32 Typed = -1; // the number that is being edited
 	double FrameMs = 0;
 	TSharedPtr<SListView<FAsset>> AssetList;

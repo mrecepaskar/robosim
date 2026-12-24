@@ -1,0 +1,36 @@
+# Driving, joints and pulling: editor_test.sh tests/hands.txt tests/hands.sdf
+look -4 -4 3  1 0 0.5
+expect running
+model car
+expect selected car
+wait 1
+hold Up 1.2
+shot OUT/drive.png
+expect pose car 1.2 0 0.2 0.15
+hold Left 1
+expect yaw car 50 15
+wait 1
+
+# Joints without a controller, then one with
+look -2.5 0.5 2  0.2 3 0.8
+model arm
+expect selected arm
+slide Joint_shoulder 0.25
+expect joint shoulder -0.6 0.05
+slide Joint_slide 0.75
+expect joint slide 0.1 0.03
+shot OUT/joints.png
+click Free
+expect joint shoulder 1.2 0.05
+key Escape
+look -2 -5 2  0 -3 0.5
+model rudder
+slide Joint_hinge 0.75
+expect joint hinge 0.35 0.05
+key Escape
+
+# Up with the crate; it falls when it is let go
+look 0 -5 2  3 0 0.7
+pull crate 0 -250 2 OUT/pull.png
+expect pose crate 3 0 0.25 1.5
+expect selected

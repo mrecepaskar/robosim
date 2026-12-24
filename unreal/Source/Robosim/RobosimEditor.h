@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "InputCoreTypes.h"
 #include "RobosimViews.h"
+#include "RobosimHands.h"
 #include "RobosimWorld.h"
 
 class FRobosimScript;
@@ -81,7 +82,6 @@ public:
 
 	// The picture. Points on it are fractions of its size, 0,0 at the top left.
 	bool Project(const FVector& Point, FVector2D& Out) const;
-	void Ray(const FVector2D& At, FVector& Origin, FVector& Direction) const;
 	bool PointUnder(const FVector2D& At, FVector& Out) const; // where a dropped model lands
 	/** The corners of a handle on the screen, and its end point. */
 	TArray<FVector> HandleLine(EHandle Handle) const;
@@ -96,6 +96,11 @@ public:
 	void Pan(const FVector2D& Pixels);
 	void Dolly(double Steps);
 	TSet<FKey> Held;
+
+	/** Driving, joints and pulling, while the world runs. */
+	FRobosimHands Hands;
+	void Ray(const FVector2D& At, FVector& Origin, FVector& Direction) const;
+	bool Grab(const FVector2D& At);
 
 	TOptional<FVector> DropPoint; // shown while a model is dragged in
 

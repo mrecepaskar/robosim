@@ -15,6 +15,8 @@ class SWidget;
  *   drag X|Y|Z|G RIGHT DOWN      (a handle, by pixels)    drop ASSET X Y  (library to the ground)
  *   rightdrag RIGHT DOWN         wheel STEPS              key [ctrl+][shift+]NAME
  *   type TEXT                    shot FILE.png            look X Y Z  AT_X AT_Y AT_Z
+ *   hold KEY SECONDS             pull NAME RIGHT DOWN SECONDS  (Shift and the mouse, by pixels)
+ *   expect joint NAME VALUE TOL  (of the selected model)
  *   expect pose NAME X Y Z TOL   expect yaw NAME DEG TOL  expect selected [NAME]
  *   expect model NAME            expect gone NAME         expect paused|running
  *   expect file PATH             expect world NAME
@@ -43,10 +45,11 @@ private:
 	FRobosimEditor& Editor;
 	TArray<FString> Lines;
 	int32 Next = 0, Checks = 0, Failures = 0;
+	double Rest = 0; // before the next of the Steps
 	double Wait = 0, Patience = 0;
 	TArray<TFunction<void()>> Steps; // one for each frame
 	FVector2D Mouse = FVector2D::ZeroVector;
 	TSet<FKey> Down;
-	bool bCtrlHeld = false;
+	bool bCtrlHeld = false, bShiftHeld = false;
 	bool bOver = false;
 };

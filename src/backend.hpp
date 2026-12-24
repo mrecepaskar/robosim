@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "hands.hpp"
 #include "markers.hpp"
 #include "particles.hpp"
 #include "robosim/core.h"
@@ -62,6 +63,7 @@ class Backend {
   // Null when nothing changed since that version.
   virtual std::unique_ptr<MarkerSet> Markers(uint64_t seen) const = 0;
   virtual std::unique_ptr<ParticleSet> Particles(uint64_t seen) const = 0;
+  virtual Hands &ByHand() = 0;
   virtual const std::string &WorldName() const = 0;
   virtual int64_t StepSizeNs() const = 0;
 };
