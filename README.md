@@ -6,7 +6,7 @@ already uses (SDF, gz-transport, ROS 2, PX4).
 
 **Status: early.** The core runs headless, flies an unmodified PX4 x500, and can
 add, move, remove and save models. It also runs inside Unreal Engine 5.9, where the same
-PX4 x500 flies and its colour and depth cameras reach ROS 2. LiDARs are ray cast in the
+PX4 x500 flies and its colour and depth cameras reach ROS 2. There is a [radar](docs/sensors.md#radar) that sees speeds, also through fog and snow. LiDARs are ray cast in the
 core. `worlds/industrial_yard.sdf` is a first realistic scene. A first
 world editor runs inside the picture.
 

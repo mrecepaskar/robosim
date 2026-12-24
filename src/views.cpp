@@ -160,14 +160,38 @@ Content FromImage(const gz::msgs::Image &m) {
   return c;
 }
 
+// Where a sensor of ours was when it made this message.
+bool PlaceOf(const gz::msgs::Header &header, gz::math::Pose3d &at) {
+  for (const auto &field : header.data())
+    if (double p[7]; field.key() == "robosim_pose" && field.value_size() &&
+        std::sscanf(field.value(0).c_str(), "%lf %lf %lf %lf %lf %lf %lf", p, p + 1, p + 2, p + 3, p + 4, p + 5, p + 6) == 7)
+      return at = {p[0], p[1], p[2], p[3], p[4], p[5], p[6]}, true;
+  return false;
+}
+
+// What a radar saw: x, y, z and the speed as the first four numbers of a point.
+bool FromRadar(const gz::msgs::PointCloudPacked &m, Content &c) {
+  gz::math::Pose3d at;
+  if (m.field_size() < 4 || m.field(3).name() != "velocity" || m.field(3).offset() != 12 || !PlaceOf(m.header(), at)) return false;
+  c.kind = RS_VIEW_POINTS;
+  double nearest = INFINITY, coming = 0, going = 0;
+  for (size_t i = 0; i + m.point_step() <= m.data().size() && m.point_step() >= 16; i += m.point_step()) {
+    float v[4];
+    std::memcpy(v, m.data().data() + i, sizeof v);
+    const gz::math::Vector3d local(v[0], v[1], v[2]), p = at.CoordPositionAdd(local);
+    nearest = std::min(nearest, local.Length()), coming = std::max(coming, -double(v[3])), going = std::max(going, double(v[3]));
+    c.points.insert(c.points.end(), {static_cast<float>(p.X()), static_cast<float>(p.Y()), static_cast<float>(p.Z())});
+  }
+  c.text = Format("%zu echoes", c.points.size() / 3);
+  if (std::isfinite(nearest)) c.text += Format("   nearest %.1f m", nearest) + Format("   coming %.1f m/s", coming) + Format("   going %.1f m/s", going);
+  return true;
+}
+
 Content FromScan(const gz::msgs::LaserScan &m) {
   Content c;
   c.kind = RS_VIEW_POINTS;
   gz::math::Pose3d at = gz::msgs::Convert(m.world_pose());
-  for (const auto &field : m.header().data())
-    if (double p[7]; field.key() == "robosim_pose" && field.value_size() &&
-        std::sscanf(field.value(0).c_str(), "%lf %lf %lf %lf %lf %lf %lf", p, p + 1, p + 2, p + 3, p + 4, p + 5, p + 6) == 7)
-      at = {p[0], p[1], p[2], p[3], p[4], p[5], p[6]};
+  PlaceOf(m.header(), at);
   const size_t columns = m.count(), rows = std::max(1u, m.vertical_count());
   double nearest = INFINITY;
   for (size_t j = 0; j < rows; ++j) {
@@ -197,6 +221,7 @@ Content From(const char *data, size_t size, const std::string &type) {
   } else if (type == "gz.msgs.PointCloudPacked") {
     gz::msgs::PointCloudPacked m;
     if (m.ParseFromArray(data, static_cast<int>(size))) {
+      if (FromRadar(m, c)) return c;
       c.text = Format("%u x %u points, ", m.width(), m.height()) + std::to_string(m.point_step()) + " bytes each";
       return c;
     }

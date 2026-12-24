@@ -96,7 +96,8 @@ class RayScene {
   void Move(const std::vector<rs_entity_pose> &poses);
   // Distance to the first surface between tmin and tmax, or infinity. dir is a unit vector.
   // `hit` gets the visual, when there is one. Rain and snow fall through leaves.
-  double Cast(const Vec3 &origin, const Vec3 &dir, double tmin, double tmax, rs_id *hit = nullptr, bool leaves = true) const;
+  // `facing` gets the cosine between the ray and the normal of the surface, 0 at an edge.
+  double Cast(const Vec3 &origin, const Vec3 &dir, double tmin, double tmax, rs_id *hit = nullptr, bool leaves = true, double *facing = nullptr) const;
   // Points on the outside of a visual, in the world. None for the ground and for endless planes.
   std::vector<Vec3> Outline(rs_id visual) const;
 

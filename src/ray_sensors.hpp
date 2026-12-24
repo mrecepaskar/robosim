@@ -52,6 +52,7 @@ using Motions = std::unordered_map<rs_id, std::array<double, 3>>;
 
 // What the weather takes from laser light, per metre.
 struct Air {
+  double radar = 0;           // decibels that rain takes from the waves of a radar, per metre
   double extinction = 0;      // all together
   double rain = 0, snow = 0;  // the parts that drops and flakes take
 };
@@ -64,6 +65,9 @@ struct RayView {
   const Motions &motions;  // of the sensors that need them
   Air air;
   const Smoke *smoke = nullptr;
+  // Everything `before_ns` earlier, for sensors that need the motion of all; else empty.
+  const std::vector<rs_entity_pose> *before = nullptr;
+  int64_t before_ns = 0;
 
   // The distance, or infinity when fog takes too much of the echo. In clear air a surface is
   // seen up to `reach`; its echo falls with exp(-2 * extinction * r) / r^2.
@@ -84,7 +88,8 @@ class RaySensor {
   explicit RaySensor(const RaySensorSpec &spec);
   virtual ~RaySensor() = default;
   virtual bool Wanted() const = 0;
-  virtual bool NeedsMotion() const { return false; }
+  virtual bool NeedsMotion() const { return false; }  // its own
+  virtual bool NeedsAllMotion() const { return false; }
   virtual void Scan(const RayView &view, const rs_pose &pose) = 0;
   const rs_id id;
   double period_ns = 1;
@@ -100,6 +105,7 @@ std::shared_ptr<RaySensor> MakeLabelCamera(const RaySensorSpec &spec);
 std::shared_ptr<RaySensor> MakeThermalCamera(const RaySensorSpec &spec);
 std::shared_ptr<RaySensor> MakeFlowSensor(const RaySensorSpec &spec);
 std::shared_ptr<RaySensor> MakeDvl(const RaySensorSpec &spec);
+std::shared_ptr<RaySensor> MakeRadar(const RaySensorSpec &spec);
 // Whether it has the type "custom" and this one in gz:type, such as "optical_flow" or "dvl".
 bool IsCustom(const sdf::Sensor &sensor, const char *type);
 

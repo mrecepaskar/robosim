@@ -307,6 +307,7 @@ Air AirOf(const rs_weather &w) {
   Air a;
   a.rain = 1.076 * std::pow(w.rain, 0.67) / 4343, a.snow = 5.545 * std::pow(w.snow, 1.38) / 4343;
   a.extinction = (w.visibility > 0 ? 3.912 / w.visibility : 0) + a.rain + a.snow;
+  a.radar = 1.13 * std::pow(w.rain, 0.72) / 1000;  // ITU-R P.838 at 77 GHz; dry snow, fog and dust take next to nothing
   return a;
 }
 
@@ -559,7 +560,7 @@ class SceneSystem : public System,
       else if (const auto *c = ecm.Component<components::SegmentationCamera>(f.id)) sensor = &c->Data();
       else if (const auto *c = ecm.Component<components::BoundingBoxCamera>(f.id)) sensor = &c->Data();
       else if (const auto *c = ecm.Component<components::ThermalCamera>(f.id)) sensor = &c->Data();
-      else if (const auto *c = ecm.Component<components::CustomSensor>(f.id); c && (IsCustom(c->Data(), "optical_flow") || IsCustom(c->Data(), "dvl"))) sensor = &c->Data();
+      else if (const auto *c = ecm.Component<components::CustomSensor>(f.id); c && (IsCustom(c->Data(), "optical_flow") || IsCustom(c->Data(), "dvl") || IsCustom(c->Data(), "radar"))) sensor = &c->Data();
       if (!sensor || (!sensor->LidarSensor() && !sensor->CameraSensor() && sensor->Type() != sdf::SensorType::CUSTOM)) continue;
       const auto *step = ecm.Component<components::TemperatureLinearResolution>(f.id);
       found.push_back({f.id, *sensor, scopedName(f.id, ecm, "/"), f.name, step ? step->Data() : 0});

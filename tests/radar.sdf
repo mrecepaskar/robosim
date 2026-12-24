@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!-- A radar that drives towards metal balls which stand, move and turn, for radar_test. -->
+<sdf version="1.9"><world name="radar">
+<physics name="p" type="ode"><max_step_size>0.001</max_step_size><real_time_factor>1</real_time_factor></physics>
+<gravity>0 0 0</gravity>
+<plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+<plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+<plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+<light name="sun" type="directional"><direction>-0.5 0.1 -0.9</direction></light>
+<model name="carrier"><link name="l"><inertial><mass>10</mass><inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial>
+<sensor name="radar" type="custom" gz:type="radar" xmlns:gz="http://gazebosim.org/schema"><always_on>1</always_on><update_rate>10</update_rate><topic>/radar</topic>
+<gz:radar><horizontal_fov>1.6</horizontal_fov><vertical_fov>0.3</vertical_fov><min_range>0.5</min_range><max_range>150</max_range><reach>60</reach>
+<range_resolution>4</range_resolution><horizontal_resolution>0.1</horizontal_resolution><vertical_resolution>0.3</vertical_resolution><speed_resolution>0.5</speed_resolution>
+<max_speed>30</max_speed><fading>false</fading></gz:radar></sensor></link>
+<plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl"><initial_linear>5 0 0</initial_linear></plugin></model>
+<!-- Straight ahead, standing; to the left, coming; to the right, crossing; far away, too weak. -->
+<model name="stands"><static>true</static><pose>32 0.6 0 0 0 0</pose><link name="l"><visual name="v"><geometry><sphere><radius>1</radius></sphere></geometry><material><pbr><metal><metalness>1</metalness></metal></pbr></material></visual></link></model>
+<model name="comes"><pose>50 20 0 0 0 0</pose><link name="l"><inertial><mass>10</mass><inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial>
+<visual name="v"><geometry><sphere><radius>1</radius></sphere></geometry><material><pbr><metal><metalness>1</metalness></metal></pbr></material></visual></link>
+<plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl"><initial_linear>-10 0 0</initial_linear></plugin></model>
+<model name="crosses"><pose>30 -20 0 0 0 0</pose><link name="l"><inertial><mass>10</mass><inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial>
+<visual name="v"><geometry><sphere><radius>1</radius></sphere></geometry></visual></link>
+<plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl"><initial_linear>0 3 0</initial_linear></plugin></model>
+<model name="far"><static>true</static><pose>120 -60 0 0 0 0</pose><link name="l"><visual name="v"><geometry><sphere><radius>1</radius></sphere></geometry><material><pbr><metal><metalness>1</metalness></metal></pbr></material></visual></link></model>
+</world></sdf>

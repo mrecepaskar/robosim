@@ -48,7 +48,8 @@ std::shared_ptr<RaySensor> Make(const RaySensorSpec &spec) {
     case sdf::SensorType::SEGMENTATION_CAMERA:
     case sdf::SensorType::BOUNDINGBOX_CAMERA: return MakeLabelCamera(spec);
     case sdf::SensorType::THERMAL_CAMERA: return MakeThermalCamera(spec);
-    case sdf::SensorType::CUSTOM: return IsCustom(spec.sensor, "dvl") ? MakeDvl(spec) : MakeFlowSensor(spec);
+    case sdf::SensorType::CUSTOM: 
+      return IsCustom(spec.sensor, "dvl") ? MakeDvl(spec) : IsCustom(spec.sensor, "radar") ? MakeRadar(spec) : MakeFlowSensor(spec);
     default: return MakeLidar(spec);
   }
 }
@@ -66,7 +67,12 @@ struct RaySensorSystem::Impl {
     Motions motions;
     Air air;
     std::shared_ptr<const Smoke> smoke;
+    std::vector<rs_entity_pose> before;
+    int64_t before_ns = 0;
   };
+  // All places one step ago, kept only when a scan that needs them comes next.
+  std::vector<rs_entity_pose> before;
+  int64_t before_time = 0, step = 0, last_time = 0;
   // Where the sensors that need their motion were one step ago.
   std::unordered_map<rs_id, std::array<double, 3>> places;
   int64_t places_time = 0;
@@ -88,7 +94,7 @@ struct RaySensorSystem::Impl {
       try {
         if (built != now.marks) scene = std::make_unique<RayScene>(now.marks->visuals), built = now.marks;
         scene->Move(now.poses);
-        const RayView view{*scene, *now.marks, now.poses, now.time, now.motions, now.air, now.smoke.get()};
+        const RayView view{*scene, *now.marks, now.poses, now.time, now.motions, now.air, now.smoke.get(), &now.before, now.before_ns};
         for (const auto &sensor : now.due)
           for (const auto &p : now.poses)
             if (p.id == sensor->id) sensor->Scan(view, p.pose);
@@ -140,6 +146,11 @@ void RaySensorSystem::Update(int64_t time, const std::vector<rs_entity_pose> &po
     }
   }
   impl_->places = std::move(places), impl_->places_time = time;
+  impl_->step = time - impl_->last_time, impl_->last_time = time;
+  std::vector<rs_entity_pose> before;
+  const int64_t before_ns = time - impl_->before_time;
+  if (before_ns > 0 && before_ns < 100'000'000) before = std::move(impl_->before);
+  impl_->before.clear();
   std::vector<std::shared_ptr<RaySensor>> due;
   for (const auto &l : impl_->sensors) {
     const bool rewound = time < l->last;
@@ -148,8 +159,13 @@ void RaySensorSystem::Update(int64_t time, const std::vector<rs_entity_pose> &po
     l->last = time;
     due.push_back(l);
   }
+  for (const auto &l : impl_->sensors)
+    if (l->NeedsAllMotion() && l->Wanted() && std::floor((time + 1.5 * impl_->step) / l->period_ns) > std::floor(l->last / l->period_ns)) {
+      impl_->before = poses, impl_->before_time = time;
+      break;
+    }
   if (due.empty()) return;
-  auto job = std::make_unique<Impl::Job>(Impl::Job{time, std::move(due), poses, impl_->marks, std::move(motions), air, smoke()});
+  auto job = std::make_unique<Impl::Job>(Impl::Job{time, std::move(due), poses, impl_->marks, std::move(motions), air, smoke(), std::move(before), before_ns});
   std::unique_lock lock(impl_->mutex);
   if (!impl_->worker.joinable()) impl_->worker = std::thread([this] { impl_->Run(); });
   impl_->changed.wait(lock, [&] { return !impl_->job; });

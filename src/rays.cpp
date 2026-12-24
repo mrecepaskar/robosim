@@ -327,18 +327,43 @@ void RayScene::Place(Item &item, const rs_pose &pose) const {
   }
 }
 
-double RayScene::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, rs_id *hit, bool leaves) const {
+double RayScene::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, rs_id *hit, bool leaves, double *facing) const {
+  const Item *last = nullptr;
   const auto nearer = [&](const Item &item, double limit) {
     if (item.alpha && !leaves) return limit;
     const double t = CastItem(item, o, d, tmin, limit);
     if (t >= limit) return limit;
     if (hit) *hit = visuals_[item.visual].id;
+    last = &item;
     return t;
   };
   double best = tmax;
   for (const Set *set : {&still_, &moving_})
     best = set->bvh.Cast(o, d, tmin, best, [&](uint32_t i, double t) { return nearer(items_[set->items[i]], t); });
   for (uint32_t i : endless_) best = nearer(items_[i], best);
+  if (facing) {
+    *facing = 0;
+    if (last) {
+      // Two more rays close by, at the same shape, tell how the surface lies.
+      const auto cross = [](const Vec3 &a, const Vec3 &b) { return Vec3{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}; };
+      const auto beside = [&](const Vec3 &to, Vec3 &way) {
+        const double scale = 2e-4 / std::sqrt(Dot(to, to));
+        for (int k = 0; k < 3; ++k) way[k] = d[k] + scale * to[k];
+        const double length = std::sqrt(Dot(way, way));
+        for (double &v : way) v /= length;
+        const double t = CastItem(*last, o, way, tmin, 2 * tmax);
+        for (int k = 0; k < 3; ++k) way[k] = way[k] * t - d[k] * best;
+        return std::isfinite(t);
+      };
+      const Vec3 right = cross(d, std::fabs(d[2]) < 0.9 ? Vec3{0, 0, 1} : Vec3{1, 0, 0});
+      Vec3 a, b;
+      if (beside(right, a) && beside(cross(d, right), b)) {
+        const Vec3 normal = cross(a, b);
+        const double length = std::sqrt(Dot(normal, normal));
+        if (length > 0) *facing = std::fabs(Dot(normal, d)) / length;
+      }
+    }
+  }
   return best < tmax ? best : kInf;
 }
 

@@ -21,8 +21,11 @@ They are switched on in every world; a world file does not have to load any syst
 | `camera` | Unreal, lens and noise by the core | known colours, `camera_info` |
 | `depth_camera`, `rgbd_camera`, with point clouds | Unreal, lens and noise by the core | a known wall |
 | `optical_flow` of PX4's models | robosim, from geometry | flights of the x500 without GPS |
+| `dvl` (Doppler velocity log) | robosim, rays on the CPU | Gazebo's messages, speeds within 0.001 m/s |
+| `wide_angle_camera`, `triggered` cameras | Unreal, lens by the core | fisheye: Gazebo's pixels |
+| `radar`, which Gazebo does not have | robosim, rays on the CPU | metal balls: place, speed, cross section, loss in rain |
 
-The tests are `tests/sensor_test.cpp`, `labels_test.cpp`, `lens_test.cpp`, `lidar_test.cpp` and `camera_test.cpp`.
+The tests are `tests/sensor_test.cpp`, `labels_test.cpp`, `lens_test.cpp`, `lidar_test.cpp`, `dvl_test.cpp`, `wide_test.cpp`, `radar_test.cpp` and `camera_test.cpp`.
 
 ## Differences from Gazebo
 
@@ -36,7 +39,30 @@ The tests are `tests/sensor_test.cpp`, `labels_test.cpp`, `lens_test.cpp`, `lida
 - Optical flow is computed from the motion and the ground, not from images. It is therefore better than a real sensor above
   plain ground or in the dark.
 
+## Radar
+
+```xml
+<sensor name="radar" type="custom" gz:type="radar" xmlns:gz="http://gazebosim.org/schema">
+  <update_rate>15</update_rate><topic>/radar</topic>
+  <gz:radar>                                             <!-- all of it is optional; these are the defaults -->
+    <horizontal_fov>2.0944</horizontal_fov><vertical_fov>0.35</vertical_fov>
+    <min_range>0.5</min_range><max_range>150</max_range>
+    <reach>100</reach>                                   <!-- so far it sees a thing with 1 m² of cross section -->
+    <max_speed>50</max_speed>                            <!-- faster ones fold over, as in a real radar -->
+    <range_resolution>0.4</range_resolution><speed_resolution>0.1</speed_resolution>
+    <horizontal_resolution>0.035</horizontal_resolution><vertical_resolution>0.0875</vertical_resolution>
+    <fading>true</fading>                                <!-- echoes change from scan to scan -->
+    <noise><range>0</range><speed>0</speed><angle>0</angle></noise>  <!-- standard deviations -->
+  </gz:radar>
+</sensor>
+```
+
+It publishes a `PointCloudPacked` (in ROS 2 a `PointCloud2`) with `x`, `y`, `z`, `velocity` (m/s along the line of sight,
+negative when the thing comes nearer), `rcs` (dBsm) and `snr` (dB, 13 and more). Turning parts have their own speeds.
+Rain weakens it after ITU-R P.838 at 77 GHz; fog, smoke and dry snow do not. Not there: mirror flashes of flat plates and
+corners, ghosts by a second reflection, echoes of the rain itself, and other radars that disturb it.
+
 ## Not there yet
 
-`wide_angle_camera`, `dvl`, `sonar`, `rfid`, `wireless_transmitter` and `wireless_receiver`, `triggered` cameras, and lens flare.
+`sonar`, `rfid`, `wireless_transmitter` and `wireless_receiver`, event cameras, and lens flare.
 (Gazebo Harmonic itself has no `sonar`, `rfid` or wireless sensors either.)
