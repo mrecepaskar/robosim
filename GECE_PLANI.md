@@ -44,3 +44,4 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 - [x] 31. SDF 1.12 dünyaları (yeni Gazebo sürümleri) açılıyor; başlangıç durumu (state) okunmuyor, 1.12 yazılmış dahil edilen modeller hâlâ açılmaz
 - [x] 32. Derinlik kameraları dumanı, sisi, yağmuru ve karı LiDAR gibi görüyor (önce içlerinden bakıyordu)
 - [x] 33. Yağmurda kamera camındaki damlalar (<robosim:glass>, isteğe bağlı): hızla ve yağmurla artar, çatı altında yok, kurur
+- [x] 34. Az kare çeken sensör kameralarının (5 Hz, 1 Hz) görüntüsü çok uzun süre aşırı parlak kalıyordu; pozlama artık iki kare arasındaki süreye göre uyuyor

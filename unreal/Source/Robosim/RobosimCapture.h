@@ -47,6 +47,8 @@ private:
 	TSharedPtr<FRobosimCaptureState, ESPMode::ThreadSafe> State;
 	TSharedPtr<FRobosimExposure, ESPMode::ThreadSafe> Exposure;
 	int32 Skipped = 0;
+	int64 LastShot = 0;
+	int32 Shots = 0;
 };
 
 /** Pipes images into ffmpeg at a constant rate of simulation time. */
