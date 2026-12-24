@@ -105,6 +105,11 @@ void FRobosimEditor::FindAssets()
 		"<light name='light' type='spot'><pose>1 0 5.9 0 0 0</pose><cast_shadows>true</cast_shadows><intensity>10</intensity>"
 		"<diffuse>1 0.85 0.65 1</diffuse><direction>0 0 -1</direction><attenuation><range>25</range></attenuation>"
 		"<spot><inner_angle>1</inner_angle><outer_angle>2.2</outer_angle><falloff>1</falloff></spot></light></link></model></sdf>"));
+	TArray<FString> Mine;
+	const FString Own = FPaths::GetPath(UserWorlds()) / TEXT("robots");
+	for (const TCHAR* Kind : {TEXT("*.urdf"), TEXT("*.urdf.xacro")}) IFileManager::Get().FindFilesRecursive(Mine, *Own, Kind, true, false, false);
+	Mine.Sort();
+	for (const FString& File : Mine) Assets.Add(MakeShared<FAsset>(FAsset{FPaths::GetCleanFilename(File), TEXT("My robots"), File}));
 	TSet<FString> Seen;
 	for (const FString& Folder : ResourceFolders())
 	{
@@ -247,7 +252,8 @@ FString FRobosimEditor::ReadTexts(const FRobosimApi& Api, rs_world* W, TArray<FK
 
 void FRobosimEditor::Spawn(FKeptList Models, TFunction<void()> Then)
 {
-	Edit([Models](const FRobosimApi& Api, rs_world* W)
+	const TSharedRef<FString, ESPMode::ThreadSafe> Remark = MakeShared<FString, ESPMode::ThreadSafe>();
+	Edit([Models, Remark](const FRobosimApi& Api, rs_world* W)
 	{
 		for (FKept& M : *Models)
 		{
@@ -256,13 +262,15 @@ void FRobosimEditor::Spawn(FKeptList Models, TFunction<void()> Then)
 			const rs_id Id = Api.rs_spawn(W, TCHAR_TO_UTF8(*M.Sdf), M.Name.IsEmpty() ? nullptr : TCHAR_TO_UTF8(*M.Name), &At, Error, sizeof Error);
 			if (!Id) return Text(Error);
 			M.Name = NameOf(Api, W, Id);
+			if (Error[0]) *Remark = Text(Error);
 		}
 		return FString();
-	}, [this, Models, Then = MoveTemp(Then)]
+	}, [this, Models, Remark, Then = MoveTemp(Then)]
 	{
 		Select(FString());
 		for (const FKept& M : *Models) Select(M.Name, true);
 		if (Then) Then();
+		if (!Remark->IsEmpty()) Say(*Remark, true);
 	});
 }
 
@@ -542,6 +550,12 @@ void FRobosimEditor::SaveOrAsk()
 
 void FRobosimEditor::Open(const FString& Path)
 {
+	if (Path.EndsWith(TEXT(".urdf")) || Path.EndsWith(TEXT(".xacro"))) // a robot comes into this world
+	{
+		Dialog = EDialog::None;
+		AddInView({FPaths::GetBaseFilename(Path), FString(), Path});
+		return;
+	}
 	FString Content;
 	const bool bRecording = FPaths::FileExists(Path / TEXT("state.tlog"));
 	if (!bRecording && (!FFileHelper::LoadFileToString(Content, *Path) || !Content.Contains(TEXT("<world"))))

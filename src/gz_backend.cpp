@@ -20,6 +20,8 @@
 
 #include <tinyxml2.h>
 
+#include <gz/common/Mesh.hh>
+#include <gz/common/MeshManager.hh>
 #include <gz/common/Util.hh>
 #include <gz/msgs/convert/Pose.hh>
 #include <gz/msgs/pose_v.pb.h>
@@ -78,8 +80,10 @@
 #include "backend.hpp"
 #include "camera.hpp"
 #include "markers.hpp"
+#include "mesh.hpp"
 #include "ray_sensors.hpp"
 #include "messages.hpp"
+#include "urdf.hpp"
 
 namespace robosim {
 namespace {
@@ -709,6 +713,37 @@ class SceneSystem : public System,
   std::shared_ptr<const Snapshot> latest_ = std::make_shared<Snapshot>();
 };
 
+// The height of the lowest shape of a model at `at`, its joints as they are written.
+double LowestPoint(const sdf::Model &model, const gz::math::Pose3d &at) {
+  double lowest = INFINITY;
+  const auto add = [&](const sdf::Geometry *g, const gz::math::Pose3d &pose) {
+    gz::math::Vector3d lo, hi;
+    if (g->BoxShape()) hi = g->BoxShape()->Size() / 2;
+    else if (g->SphereShape()) hi = gz::math::Vector3d::One * g->SphereShape()->Radius();
+    else if (g->CylinderShape()) hi.Set(g->CylinderShape()->Radius(), g->CylinderShape()->Radius(), g->CylinderShape()->Length() / 2);
+    else if (g->MeshShape()) {
+      const std::string file = gz::common::findFile(asFullPath(g->MeshShape()->Uri(), g->MeshShape()->FilePath()));
+      std::lock_guard lock(MeshMutex());
+      const auto *mesh = file.empty() ? nullptr : gz::common::MeshManager::Instance()->Load(file);
+      if (!mesh) return;
+      lo = mesh->Min() * g->MeshShape()->Scale(), hi = mesh->Max() * g->MeshShape()->Scale();
+    } else return;
+    if (!g->MeshShape()) lo = -hi;
+    for (int c = 0; c < 8; ++c)
+      lowest = std::min(lowest, (at * pose).CoordPositionAdd({c & 1 ? lo.X() : hi.X(), c & 2 ? lo.Y() : hi.Y(), c & 4 ? lo.Z() : hi.Z()}).Z());
+  };
+  for (uint64_t i = 0; i < model.LinkCount(); ++i) {
+    const sdf::Link *link = model.LinkByIndex(i);
+    gz::math::Pose3d pose, own;
+    if (!link->SemanticPose().Resolve(pose, "__model__").empty()) continue;
+    for (uint64_t k = 0; k < link->VisualCount(); ++k)
+      if (link->VisualByIndex(k)->SemanticPose().Resolve(own, link->Name()).empty()) add(link->VisualByIndex(k)->Geom(), pose * own);
+    for (uint64_t k = 0; k < link->CollisionCount(); ++k)
+      if (link->CollisionByIndex(k)->SemanticPose().Resolve(own, link->Name()).empty()) add(link->CollisionByIndex(k)->Geom(), pose * own);
+  }
+  return std::isfinite(lowest) ? lowest : at.Pos().Z();
+}
+
 // The systems that a world file loads itself. Loading them again would run them twice.
 std::unordered_set<std::string> SystemsOf(const std::string &world_file) {
   std::unordered_set<std::string> found;
@@ -833,12 +868,17 @@ class GzBackend : public Backend {
   int64_t StepSizeNs() const override { return step_ns_; }
 
   rs_id Spawn(const std::string &source, const std::string &name,
-              const rs_pose &pose) override {
-    const auto at = FromPose(pose);
+              const rs_pose &pose, std::string *note) override {
+    auto at = FromPose(pose);
     const size_t start = source.find_first_not_of(" \t\r\n");
     if (start == std::string::npos) throw std::runtime_error("the model source is empty");
     std::string text = source;
-    if (source[start] != '<') {
+    const std::string file = source.compare(0, 7, "file://") == 0 ? source.substr(7) : source;
+    if (source[start] != '<' && IsRobotFile(file)) {
+      text = ReadRobot(file, note);
+    } else if (source[start] == '<') {
+      text = PrepareRobot(source, "", note);
+    } else {
       const std::string uri = source[start] == '/' ? "file://" + source : source;
       if (uri.find_first_of("<>&") != std::string::npos)
         throw std::runtime_error("not a valid model URI: " + source);
@@ -851,6 +891,7 @@ class GzBackend : public Backend {
 
     sdf::Model model = *root.Model();
     if (!name.empty()) model.SetName(name);
+    if (source[start] != '<' && IsRobotFile(file)) at.Pos().Z() += std::max(0.0, at.Pos().Z() - LowestPoint(*root.Model(), at));
     rs_id id = 0;
     Apply([&](EntityComponentManager &ecm, SdfEntityCreator &creator) {
       const Entity world = worldEntity(ecm);

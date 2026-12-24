@@ -226,6 +226,7 @@ bool FRobosimScript::Run(const FString& Line)
 		for (int32 I = 0; I < 10; ++I) Queue([] {});
 		Queue([this] { Button(EKeys::LeftMouseButton, false); bShiftHeld = false; });
 	}
+	else if (W[0] == TEXT("open")) Editor.Open(Tail);
 	else if (W[0] == TEXT("type"))
 	{
 		// Replaces what the focused field holds.

@@ -856,7 +856,7 @@ TSharedRef<SWidget> SRobosimEditor::DialogBox()
 					]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
-						SAssignNew(PathBox, SEditableTextBox).Style(&TextStyle()).Tag("Path").HintText(LOCTEXT("Path", "File"))
+						SAssignNew(PathBox, SEditableTextBox).Style(&TextStyle()).Tag("Path").HintText(LOCTEXT("Path", "A world (.sdf), or a robot (.urdf, .xacro) to put into this one"))
 						.OnTextCommitted_Lambda([Go](const FText&, ETextCommit::Type How) { if (How == ETextCommit::OnEnter) Go(); })
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)

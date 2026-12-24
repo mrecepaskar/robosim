@@ -119,10 +119,12 @@ rs_id rs_spawn(rs_world *w, const char *source, const char *name, const rs_pose 
                char *err, size_t size) {
   const rs_pose origin{{0, 0, 0}, {1, 0, 0, 0}};
   rs_id id = 0;
+  std::string note;
   Try(err, size, [&] {
     if (!source) throw std::runtime_error("source is required");
-    id = w->backend->Spawn(source, name ? name : "", pose ? *pose : origin);
+    id = w->backend->Spawn(source, name ? name : "", pose ? *pose : origin, &note);
   });
+  if (id && err && size) std::snprintf(err, size, "%s", note.c_str());
   return id;
 }
 int rs_remove(rs_world *w, rs_id model, char *err, size_t size) {

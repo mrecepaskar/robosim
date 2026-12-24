@@ -13,7 +13,7 @@ find_package(gz-common5 REQUIRED COMPONENTS graphics geospatial)
 find_package(gz-transport13 REQUIRED COMPONENTS log)
 
 add_library(robosim_core SHARED src/actors.cpp src/core.cpp src/gz_backend.cpp src/hands.cpp src/camera.cpp src/change.cpp src/dvl.cpp src/flow.cpp src/lidar.cpp src/markers.cpp src/mesh.cpp src/particles.cpp
-  src/ray_cameras.cpp src/ray_sensors.cpp src/rays.cpp src/terrain.cpp src/views.cpp)
+  src/ray_cameras.cpp src/ray_sensors.cpp src/rays.cpp src/terrain.cpp src/urdf.cpp src/views.cpp)
 target_include_directories(robosim_core PUBLIC include)
 target_link_libraries(robosim_core PRIVATE gz-sim8::core gz-common5::graphics gz-common5::geospatial gz-transport13::log tinyxml2 ${CMAKE_DL_LIBS})
 # Only the C interface is exported.
@@ -107,6 +107,11 @@ add_executable(hands_test tests/hands_test.c)
 target_link_libraries(hands_test robosim_core m)
 add_test(NAME hands COMMAND hands_test ${CMAKE_SOURCE_DIR}/tests/hands.sdf ${CMAKE_SOURCE_DIR}/config/server.config)
 set_tests_properties(hands PROPERTIES TIMEOUT 40 ENVIRONMENT "GZ_PARTITION=robosim_hands_test;GZ_IP=127.0.0.1")
+
+add_executable(urdf_test tests/urdf_test.c)
+target_link_libraries(urdf_test robosim_core m)
+add_test(NAME urdf COMMAND urdf_test ${CMAKE_SOURCE_DIR}/tests/drop.sdf ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_SOURCE_DIR}/tests/robot.urdf)
+set_tests_properties(urdf PROPERTIES TIMEOUT 40 ENVIRONMENT "GZ_PARTITION=robosim_urdf_test;GZ_IP=127.0.0.1")
 
 add_executable(marker_test tests/marker_test.cpp)
 target_link_libraries(marker_test robosim_core gz-transport13::core)

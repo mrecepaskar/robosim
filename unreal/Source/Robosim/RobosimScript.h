@@ -15,6 +15,7 @@ class SWidget;
  *   drag X|Y|Z|G RIGHT DOWN      (a handle, by pixels)    drop ASSET X Y  (library to the ground)
  *   rightdrag RIGHT DOWN         wheel STEPS              key [ctrl+][shift+]NAME
  *   type TEXT                    shot FILE.png            look X Y Z  AT_X AT_Y AT_Z
+ *   open PATH                    (a world, or a robot into this one)
  *   hold KEY SECONDS             pull NAME RIGHT DOWN SECONDS  (Shift and the mouse, by pixels)
  *   expect joint NAME VALUE TOL  (of the selected model)
  *   expect pose NAME X Y Z TOL   expect yaw NAME DEG TOL  expect selected [NAME]

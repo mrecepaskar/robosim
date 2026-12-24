@@ -231,9 +231,12 @@ RS_API int64_t rs_step_size_ns(const rs_world *world);
  * paused. Only top-level models can be edited. On failure the reason is
  * written to err. */
 
-/* `source` is SDF text or a URI: model://x500, file:///a/model.sdf, /a/model.sdf.
+/* `source` is SDF or URDF text or a URI: model://x500, file:///a/model.sdf, /a/model.sdf, /a/robot.urdf,
+ * /a/robot.urdf.xacro (which needs xacro on the PATH).
  * `name` may be NULL to keep the model's own; a number is added if it is taken.
- * `pose` may be NULL for the origin. Returns the new model's id, 0 on failure. */
+ * `pose` may be NULL for the origin. A robot from a .urdf or .xacro file is put higher when parts of it
+ * would be below that pose: their origin is often at the hip, and physics engines choke on a robot in the
+ * ground. Returns the new model's id, 0 on failure. When it succeeds, err may hold a remark. */
 RS_API rs_id rs_spawn(rs_world *world, const char *source, const char *name,
                       const rs_pose *pose, char *err, size_t err_size);
 RS_API int rs_remove(rs_world *world, rs_id model, char *err, size_t err_size);

@@ -32,4 +32,4 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 - [x] 19. Hava: sis, yağmur, ıslak zemin, bulut. LiDAR da siste daha az görüyor; çatı altı kuru kalıyor
 - [x] 20. Gazebo dünyalarındaki yürüyen insanlar (actor), işaretler (marker), parçacıklar
 - [x] 21. Klavyeyle sürme, eklem kaydırıcıları, fareyle itme
-- [ ] 22. URDF robotları
+- [x] 22. URDF robotları

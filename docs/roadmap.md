@@ -31,7 +31,8 @@ The order is: what stops somebody from using robosim for the work they do today,
 - [ ] Edit mass and the settings of plugins and sensors
 - [x] Drive by keyboard, move joints with sliders, pull at a body with the mouse
 - [x] Markers (`/marker`), particles (smoke, dust), actors (walking people), which Gazebo's worlds use
-- [ ] Worlds in SDF 1.12, URDF robots, Python systems in the package
+- [x] URDF and xacro robots
+- [ ] Worlds in SDF 1.12, Python systems in the package
 
 **2. Better than Gazebo**
 - [x] Time of day by the sun's height, night with a moon
