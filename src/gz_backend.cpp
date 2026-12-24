@@ -34,6 +34,7 @@
 #include <gz/transport/log/Log.hh>
 #include <gz/sim/System.hh>
 #include <gz/sim/Util.hh>
+#include <gz/sim/components/Actor.hh>
 #include <gz/sim/components/Atmosphere.hh>
 #include <gz/sim/components/BoundingBoxCamera.hh>
 #include <gz/sim/components/Camera.hh>
@@ -72,6 +73,7 @@
 #include <sdf/Sensor.hh>
 #include <sdf/sdf.hh>
 
+#include "actors.hpp"
 #include "backend.hpp"
 #include "camera.hpp"
 #include "ray_sensors.hpp"
@@ -361,7 +363,8 @@ class SceneSystem : public System,
     next->environment.extinction = Extinction(weather_);
     next->poses.reserve(entities_.size());
     for (const auto &e : entities_)
-      next->poses.push_back({e.id, ToPose(worldPose(e.id, ecm))});
+      next->poses.push_back({e.id, ToPose(worldPose(e.id, ecm)), 0});
+    MoveActors(ecm, next->sim_time_ns * 1e-9, next->poses);
     if (!info.paused) rays_.Update(next->sim_time_ns, next->poses, next->environment.extinction);
 
     std::lock_guard lock(mutex_);
@@ -410,6 +413,60 @@ class SceneSystem : public System,
       SetField(out->mutable_header(), "child_frame_id", f.name);
     }
     tf_.Publish(msg);
+  }
+
+  // An actor walks its path from its place in the world, unless a system moves it.
+  void MoveActors(const EntityComponentManager &ecm, double seconds, std::vector<rs_entity_pose> &poses) const {
+    for (const auto &a : actors_) {
+      auto state = a.motion->At(seconds);
+      const auto *name = ecm.Component<components::AnimationName>(a.id);
+      const auto *time = ecm.Component<components::AnimationTime>(a.id);
+      if (name && time) state.frame = a.motion->FrameOf(name->Data(), std::chrono::duration<double>(time->Data()).count()).value_or(state.frame);
+      if (const auto *pose = ecm.Component<components::TrajectoryPose>(a.id)) state.pose = pose->Data();
+      const auto from = worldPose(a.id, ecm), to = from * state.pose;
+      poses[a.at].pose = ToPose(to), poses[a.at].frame = state.frame;
+      for (const size_t part : a.parts) poses[part].pose = ToPose(to * from.Inverse() * worldPose(poses[part].id, ecm));
+    }
+  }
+
+  void ReadActors(const EntityComponentManager &ecm) {
+    std::unordered_map<rs_id, size_t> places;
+    for (size_t i = 0; i < entities_.size(); ++i) places[entities_[i].id] = i;
+    actors_.clear();
+    for (size_t i = 0; i < entities_.size(); ++i) {
+      if (entities_[i].kind != RS_ACTOR) continue;
+      const rs_id id = entities_[i].id;
+      auto &motion = motions_[id];
+      if (!motion) {
+        try {
+          motion = std::make_shared<ActorMotion>(ecm.Component<components::Actor>(id)->Data(), [](const std::string &uri, const std::string &file) {
+            return gz::common::findFile(asFullPath(uri, file));
+          });
+        } catch (const std::exception &e) {
+          std::fprintf(stderr, "[robosim] actor %s: %s\n", entities_[i].name, e.what());
+          motion = std::make_shared<ActorMotion>(sdf::Actor(), nullptr);
+        }
+      }
+      if (motion->Frames()) {
+        rs_visual v{};
+        v.id = id;
+        v.shape = RS_SHAPE_MESH;
+        v.frames = motion->Frames();
+        SetText(v.mesh, motion->Mesh());
+        for (double &size : v.size) size = motion->Scale();
+        visuals_.push_back(v);
+      }
+      actors_.push_back({id, i, motion, {}});
+    }
+    if (actors_.empty()) return;
+    for (size_t i = 0; i < entities_.size(); ++i)
+      for (rs_id at = entities_[i].parent; at;) {
+        const auto up = places.find(at);
+        if (up == places.end()) break;
+        for (auto &a : actors_)
+          if (a.id == at) a.parts.push_back(i);
+        at = entities_[up->second].parent;
+      }
   }
 
   void ReadFrames() {
@@ -555,6 +612,12 @@ class SceneSystem : public System,
           add(id, n->Data(), p->Data(), RS_SENSOR);
           return true;
         });
+    ecm.Each<components::Actor, components::Name, components::ParentEntity>(
+        [&](const Entity &id, const auto *, const auto *n, const auto *p) {
+          add(id, n->Data(), p->Data(), RS_ACTOR);
+          return true;
+        });
+    ReadActors(ecm);
     ReadFrames();
     ReadCameras(ecm);
     scene_ = std::make_shared<Scene>(Scene{entities_, visuals_, lights_, cameras_, grounds_});
@@ -576,6 +639,14 @@ class SceneSystem : public System,
   std::shared_ptr<const Scene> scene_ = std::make_shared<Scene>();
   std::chrono::steady_clock::duration last_tf_{0};
   rs_weather weather_{};
+  struct Walker {
+    rs_id id;
+    size_t at;  // in entities_
+    std::shared_ptr<const ActorMotion> motion;
+    std::vector<size_t> parts;  // what it carries
+  };
+  std::vector<Walker> actors_;
+  std::unordered_map<rs_id, std::shared_ptr<const ActorMotion>> motions_;  // ids are never used again
   uint64_t version_ = 0;
   mutable std::mutex mutex_;
   std::shared_ptr<const Snapshot> latest_ = std::make_shared<Snapshot>();

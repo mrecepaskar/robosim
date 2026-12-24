@@ -75,6 +75,7 @@ class RayScene {
     uint32_t first = 0, count = 0;
     rs_pose pose{};
     bool present = false, moves = false;
+    uint32_t frame = 0;  // of an actor
   };
   // Bounded shapes that are searched together. Those that never moved are sorted only once.
   struct Set {

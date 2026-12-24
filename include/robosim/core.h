@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 13
+#define RS_ABI_VERSION 14
 
 #ifdef __cplusplus
 extern "C" {
@@ -26,7 +26,7 @@ extern "C" {
 typedef struct rs_world rs_world;
 typedef uint64_t rs_id;
 
-typedef enum { RS_MODEL = 1, RS_LINK = 2, RS_VISUAL = 3, RS_LIGHT = 4, RS_SENSOR = 5 } rs_kind;
+typedef enum { RS_MODEL = 1, RS_LINK = 2, RS_VISUAL = 3, RS_LIGHT = 4, RS_SENSOR = 5, RS_ACTOR = 6 } rs_kind;
 
 typedef enum {
   RS_SHAPE_UNSUPPORTED = 0,
@@ -53,6 +53,9 @@ typedef struct {
 typedef struct {
   rs_id id;
   int32_t shape; /* rs_shape */
+  /* A walking person has a mesh for every moment of its motion: rs_mesh_load(MESH:FRAME), from 0
+   * on. rs_entity_pose tells which one is seen. 0 for all that keeps its shape. */
+  uint32_t frames;
   int32_t still; /* belongs to a model that never moves */
   double size[3];
   /* When has_material is 0, a mesh keeps the materials of its file. */
@@ -183,7 +186,8 @@ typedef struct {
 
 typedef struct {
   rs_id id;
-  rs_pose pose; /* world frame */
+  rs_pose pose;   /* world frame */
+  uint32_t frame; /* see rs_visual */
 } rs_entity_pose;
 
 typedef struct {

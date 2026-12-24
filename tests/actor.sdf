@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!-- A bending post that walks 3 m along y in 6 s, for tests/actor_test.c. One without a path bends on the spot. -->
+<sdf version="1.9"><world name="actors">
+<physics name="p" type="ode"><max_step_size>0.01</max_step_size><real_time_factor>1</real_time_factor></physics>
+<actor name="walker"><pose>10 0 0 0 0 0</pose>
+<skin><filename>post.dae</filename><scale>2</scale></skin>
+<animation name="walk"><filename>post.dae</filename><interpolate_x>true</interpolate_x></animation>
+<script><loop>true</loop><delay_start>1</delay_start><auto_start>true</auto_start>
+<trajectory id="0" type="walk" tension="1"><waypoint><time>0</time><pose>0 0 0 0 0 1.5707963267948966</pose></waypoint><waypoint><time>6</time><pose>0 3 0 0 0 1.5707963267948966</pose></waypoint></trajectory></script></actor>
+<actor name="stands"><pose>-10 0 0 0 0 0</pose><skin><filename>post.dae</filename></skin><animation name="walk"><filename>post.dae</filename></animation></actor>
+</world></sdf>

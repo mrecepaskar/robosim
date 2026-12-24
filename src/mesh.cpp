@@ -13,8 +13,15 @@
 #include <gz/common/Pbr.hh>
 #include <gz/common/SubMesh.hh>
 
+#include "actors.hpp"
+#include "mesh.hpp"
 #include "robosim/core.h"
 #include "thread.hpp"
+
+std::mutex &robosim::MeshMutex() {
+  static std::mutex mutex;
+  return mutex;
+}
 
 namespace {
 
@@ -43,7 +50,8 @@ void SetMaterial(rs_submesh &out, const gz::common::Material *m) {
   std::snprintf(out.albedo_map, sizeof out.albedo_map, "%s", texture.c_str());
 }
 
-Part ReadPart(const gz::common::SubMesh &from, const gz::math::Vector3d &offset) {
+// `moved` has other places for its points and normals, or is null.
+Part ReadPart(const gz::common::SubMesh &from, const gz::math::Vector3d &offset, const robosim::ActorPart *moved = nullptr) {
   Part p;
   const unsigned n = from.VertexCount();
   const bool has_uv = from.TexCoordCount() >= n;
@@ -60,6 +68,8 @@ Part ReadPart(const gz::common::SubMesh &from, const gz::math::Vector3d &offset)
       p.uvs.push_back(static_cast<float>(from.TexCoord(i).Y()));
     }
   }
+  if (moved) p.positions = moved->positions;
+  if (moved && has_normals) p.normals = moved->normals;
   const unsigned count = from.IndexCount() / 3 * 3;
   p.indices.reserve(count);
   for (unsigned i = 0; i < count; ++i) {
@@ -89,11 +99,10 @@ Part ReadPart(const gz::common::SubMesh &from, const gz::math::Vector3d &offset)
 }
 
 OwnedMesh *Load(const std::string &file, const std::string &submesh, bool center) {
-  // The manager keeps every file it has read and is not safe to call in parallel.
-  static std::mutex mutex;
-  std::lock_guard lock(mutex);
+  std::lock_guard lock(robosim::MeshMutex());
+  const auto actor = robosim::ReadActorMesh(file);
   auto *manager = gz::common::MeshManager::Instance();
-  const gz::common::Mesh *mesh = manager->Load(file);
+  const gz::common::Mesh *mesh = manager->Load(actor ? actor->file : file);
   if (!mesh) throw std::runtime_error("cannot read mesh: " + file);
 
   auto owned = std::make_unique<OwnedMesh>();
@@ -102,7 +111,7 @@ OwnedMesh *Load(const std::string &file, const std::string &submesh, bool center
     if (!from || (!submesh.empty() && from->Name() != submesh)) continue;
     if (from->SubMeshPrimitiveType() != gz::common::SubMesh::TRIANGLES) continue;
     const bool move = center && !submesh.empty();
-    Part part = ReadPart(*from, move ? (from->Min() + from->Max()) * -0.5 : gz::math::Vector3d::Zero);
+    Part part = ReadPart(*from, move ? (from->Min() + from->Max()) * -0.5 : gz::math::Vector3d::Zero, actor ? &actor->parts[i] : nullptr);
     if (part.indices.empty()) continue;
     rs_submesh out{};
     std::snprintf(out.name, sizeof out.name, "%s", from->Name().c_str());

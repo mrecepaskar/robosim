@@ -98,6 +98,8 @@ void ARobosimWorld::Clear()
 	for (URobosimCapture* Capture : Captures) Capture->Finish(); // they still call the core
 	if (Warming.IsValid()) Warming.Wait();
 	if (Weather) Weather->Finish();
+	for (auto& [Name, Frame] : ActorFrames)
+		if (Frame.Making.IsValid()) Frame.Making.Wait();
 	Runner.Reset();
 	Finished.Empty();
 }
@@ -117,6 +119,7 @@ void ARobosimWorld::OpenWorld(const FString& File)
 	Names.Reset();
 	ModelOf.Reset();
 	Grounds.Reset();
+	Walkers.Reset();
 	SceneVersion = 0;
 	SimTime = 0;
 	WorldFile = File;
@@ -218,12 +221,14 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	{
 		const FTransform Pose = RobosimFrames::Pose(P.pose);
 		PoseOf.Add(P.id, Pose);
+		if (FWalker* Walker = Walkers.Num() ? Walkers.Find(P.id) : nullptr) Walker->Wanted = P.frame;
 		if (TObjectPtr<USceneComponent>* Part = Parts.Find(P.id))
 		{
 			const FQuat* Aim = Aims.Find(P.id);
 			(*Part)->SetWorldLocationAndRotation(Pose.GetLocation(), Aim ? Pose.GetRotation() * *Aim : Pose.GetRotation());
 		}
 	}
+	if (Walkers.Num()) MoveActors();
 	if (!Weather) Weather = MakeUnique<FRobosimWeather>(*this, Api);
 	const APlayerController* Viewer = GetWorld()->GetFirstPlayerController();
 	Weather->Tick(W, SceneVersion, Viewer && Viewer->GetPawn() ? Viewer->GetPawn()->GetActorLocation() : FVector::ZeroVector, Sun);
@@ -374,6 +379,7 @@ void ARobosimWorld::Rebuild()
 	{
 		if (Alive.Contains(It.Key())) continue;
 		if (It.Value()) RemovePart(It.Value());
+		Walkers.Remove(It.Key());
 		It.RemoveCurrent();
 	}
 	// The first ray after a change reads meshes; not on this thread.
@@ -442,9 +448,10 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 	case RS_SHAPE_SPHERE: Scale = FVector(V.size[0] * 2); break;
 	case RS_SHAPE_CYLINDER: Scale = FVector(V.size[0] * 2, V.size[0] * 2, V.size[1]); break;
 	case RS_SHAPE_PLANE: Scale = FVector(V.size[0], V.size[1], 1); break;
-	case RS_SHAPE_MESH: Scale = FVector(V.size[0], V.size[1], V.size[2]); Mesh = LoadMesh(V); break;
+	case RS_SHAPE_MESH: Scale = FVector(V.size[0], V.size[1], V.size[2]); Mesh = V.frames ? ActorFrame(Text(V.mesh), 0) : LoadMesh(V); break;
 	default: return nullptr;
 	}
+	if (V.frames) Walkers.Add(V.id, {Text(V.mesh), V.frames});
 	if (V.shape != RS_SHAPE_MESH) Mesh = Shapes[V.shape];
 	if (!Mesh) return nullptr;
 

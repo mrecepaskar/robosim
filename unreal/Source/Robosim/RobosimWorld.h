@@ -75,6 +75,9 @@ private:
 	void BuildLights();
 	void BuildCameras();
 	void ShootCameras();
+	/** Shows walking people as they are now, in RobosimActors.cpp. */
+	void MoveActors();
+	UStaticMesh* ActorFrame(const FString& Mesh, uint32 Frame);
 	UStaticMeshComponent* BuildVisual(const rs_visual& Visual);
 	/** The ground in tiles, in RobosimTerrain.cpp; the tiles hang on the component that is returned. */
 	USceneComponent* BuildTerrain(const rs_visual& Visual);
@@ -107,6 +110,12 @@ private:
 	TMap<FString, rs_id> Models;
 
 	TMap<uint64, FCamera> Cameras;
+
+	struct FWalker { FString Mesh; uint32 Frames = 0, Wanted = 0, Shown = 0; };
+	TMap<uint64, FWalker> Walkers;
+	struct FFrame { TFuture<TSharedPtr<struct FMeshDescription>> Making; uint64 Used = 0; };
+	TMap<FString, FFrame> ActorFrames; // by the name of their mesh
+	UPROPERTY() TMap<FString, TObjectPtr<UStaticMesh>> ActorMeshes; // those that are ready
 
 	UPROPERTY() TArray<TObjectPtr<URobosimCapture>> Captures;
 	UPROPERTY() TMap<uint64, TObjectPtr<USceneComponent>> Parts;

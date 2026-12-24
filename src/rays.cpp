@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <deque>
 #include <map>
 #include <mutex>
 #include <numeric>
@@ -190,16 +191,17 @@ std::shared_ptr<const Alpha> ReadAlpha(const std::string &file) {
   return at->second;
 }
 
-std::shared_ptr<const TriangleMesh> ReadMesh(const rs_visual &v) {
+std::shared_ptr<const TriangleMesh> ReadMesh(const rs_visual &v, uint32_t frame = 0) {
+  const std::string file = v.frames ? std::string(v.mesh) + ':' + std::to_string(frame) : v.mesh;
   static std::mutex mutex;
   static std::map<std::string, std::weak_ptr<const TriangleMesh>> cache;
   std::lock_guard lock(mutex);
-  auto &known = cache[std::string(v.mesh) + '|' + v.submesh + '|' + std::to_string(v.center_submesh)];
+  auto &known = cache[file + '|' + v.submesh + '|' + std::to_string(v.center_submesh)];
   if (auto mesh = known.lock()) return mesh;
   char err[256] = "";
-  const rs_mesh *source = rs_mesh_load(v.mesh, v.submesh, v.center_submesh, err, sizeof err);
+  const rs_mesh *source = rs_mesh_load(file.c_str(), v.submesh, v.center_submesh, err, sizeof err);
   if (!source) {
-    std::fprintf(stderr, "[robosim] rays pass through %s: %s\n", v.mesh, err);
+    std::fprintf(stderr, "[robosim] rays pass through %s: %s\n", file.c_str(), err);
     return nullptr;
   }
   auto mesh = std::make_shared<TriangleMesh>();
@@ -224,6 +226,14 @@ std::shared_ptr<const TriangleMesh> ReadMesh(const rs_visual &v) {
   rs_mesh_free(source);
   mesh->bvh.Build(boxes);
   known = mesh;
+  if (v.frames) {
+    // Steps come again and again, so the last ones are kept; about 3 MB each for a person.
+    static std::deque<std::shared_ptr<const TriangleMesh>> recent;
+    recent.push_back(mesh);
+    if (recent.size() > 120) recent.pop_front();
+    if (cache.size() > 1000)
+      for (auto e = cache.begin(); e != cache.end();) e = e->second.expired() ? cache.erase(e) : std::next(e);
+  }
   return mesh;
 }
 }  // namespace
@@ -275,25 +285,31 @@ RayScene::RayScene(const std::vector<rs_visual> &visuals) : visuals_(visuals) {
     items_.push_back(std::move(item));
   }
   for (uint32_t i = 0; i < items_.size(); ++i) {
-    if (!i || items_[i].visual != items_[i - 1].visual) groups_.push_back({i, 0, {}, false, false});
+    if (!i || items_[i].visual != items_[i - 1].visual) groups_.push_back({i, 0, {}, false, false, 0});
     ++groups_.back().count;
   }
 }
 
 void RayScene::Move(const std::vector<rs_entity_pose> &poses) {
-  std::unordered_map<rs_id, const rs_pose *> at;
-  for (const auto &p : poses) at[p.id] = &p.pose;
+  std::unordered_map<rs_id, const rs_entity_pose *> at;
+  for (const auto &p : poses) at[p.id] = &p;
   bool sort = false;
   for (Group &group : groups_) {
     const auto found = at.find(visuals_[items_[group.first].visual].id);
     const bool present = found != at.end();
-    const bool moved = present && !(std::equal(group.pose.p, group.pose.p + 3, found->second->p) &&
-                                    std::equal(group.pose.q, group.pose.q + 4, found->second->q));
+    const rs_visual &visual = visuals_[items_[group.first].visual];
+    const bool other = present && visual.frames && found->second->frame != group.frame && found->second->frame < visual.frames;
+    if (other) {
+      group.frame = found->second->frame;
+      if (auto mesh = ReadMesh(visual, group.frame)) items_[group.first].mesh = mesh;
+    }
+    const bool moved = other || (present && !(std::equal(group.pose.p, group.pose.p + 3, found->second->pose.p) &&
+                                              std::equal(group.pose.q, group.pose.q + 4, found->second->pose.q)));
     if (present != group.present) sort = true;
     else if (moved && !group.moves) sort = group.moves = true;
     group.present = present;
     if (!moved) continue;
-    group.pose = *found->second;
+    group.pose = found->second->pose;
     for (uint32_t i = group.first; i < group.first + group.count; ++i) Place(items_[i], group.pose);
   }
   if (sort) {
