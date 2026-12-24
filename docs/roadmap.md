@@ -57,7 +57,8 @@ The order is: what stops somebody from using robosim for the work they do today,
 **4. For others**
 - [ ] The points of [licensing.md](licensing.md)
 - [ ] Tried on NVIDIA and Intel graphics, Ubuntu 22.04 and 26.04, later Windows
-- [ ] First steps in ten minutes: a guide, example robots, a film
+- [x] First steps in ten minutes ([first_steps.md](first_steps.md))
+- [ ] Example robots, a film
 
 ## What we know is wrong
 

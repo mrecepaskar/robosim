@@ -4,11 +4,11 @@ A robot simulator built as one application: Unreal Engine for the picture and th
 world editor, an independent C++ core for the simulation, and the interfaces robotics
 already uses (SDF, gz-transport, ROS 2, PX4).
 
-**Status: early.** The core runs headless, flies an unmodified PX4 x500, and can
-add, move, remove and save models. It also runs inside Unreal Engine 5.9, where the same
-PX4 x500 flies and its colour and depth cameras reach ROS 2. There is a [radar](docs/sensors.md#radar) that sees speeds, also through fog and snow. LiDARs are ray cast in the
-core. `worlds/industrial_yard.sdf` is a first realistic scene. A first
-world editor runs inside the picture.
+**Status: early, but it flies.** An unmodified PX4 takes off, flies a tour and lands in it, with cameras and LiDARs in ROS 2.
+There are five realistic worlds, an editor inside the picture, weather that reaches the sensors, a [radar](docs/sensors.md#radar),
+[training data](docs/dataset.md), an [aeroplane](docs/aircraft.md) and a [Python interface](docs/python.md). Physics is still
+Gazebo's. It has been tried on one PC only. Start with the [first steps](docs/first_steps.md); what is missing is in the
+[roadmap](docs/roadmap.md).
 
 ## Design
 
