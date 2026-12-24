@@ -92,9 +92,5 @@ struct FlowSensor : RaySensor {
 }  // namespace
 
 std::shared_ptr<RaySensor> MakeFlowSensor(const RaySensorSpec &spec) { return std::make_shared<FlowSensor>(spec); }
-bool IsFlowSensor(const sdf::Sensor &sensor) {
-  const auto e = sensor.Element();
-  return e && e->HasAttribute("gz:type") && e->Get<std::string>("gz:type") == "optical_flow";
-}
 
 }  // namespace robosim

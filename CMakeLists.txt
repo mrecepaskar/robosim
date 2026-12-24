@@ -12,7 +12,7 @@ find_package(gz-sim8 REQUIRED)
 find_package(gz-common5 REQUIRED COMPONENTS graphics geospatial)
 find_package(gz-transport13 REQUIRED COMPONENTS log)
 
-add_library(robosim_core SHARED src/core.cpp src/gz_backend.cpp src/camera.cpp src/change.cpp src/flow.cpp src/lidar.cpp src/mesh.cpp
+add_library(robosim_core SHARED src/core.cpp src/gz_backend.cpp src/camera.cpp src/change.cpp src/dvl.cpp src/flow.cpp src/lidar.cpp src/mesh.cpp
   src/ray_cameras.cpp src/ray_sensors.cpp src/rays.cpp src/terrain.cpp src/views.cpp)
 target_include_directories(robosim_core PUBLIC include)
 target_link_libraries(robosim_core PRIVATE gz-sim8::core gz-common5::graphics gz-common5::geospatial gz-transport13::log tinyxml2 ${CMAKE_DL_LIBS})
@@ -31,7 +31,7 @@ target_link_libraries(robosim-aircraft PRIVATE gz-sim8::core gz-plugin2::registe
 set_target_properties(robosim-aircraft PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${PLUGIN_DIR})
 # These take the place of Gazebo's systems with the same names.
 find_package(gz-sensors8 REQUIRED)
-foreach(system air_pressure air_speed sensors)
+foreach(system air_pressure air_speed dvl sensors)
   string(REPLACE _ - name ${system})
   add_library(gz-sim-${name}-system SHARED src/systems/${system}.cpp)
   target_link_libraries(gz-sim-${name}-system PRIVATE gz-sim8::core gz-plugin2::register gz-sensors8::core)
@@ -100,6 +100,11 @@ set_tests_properties(ground PROPERTIES TIMEOUT 40 WORKING_DIRECTORY ${CMAKE_SOUR
 
 add_executable(flight_test tests/flight_test.cpp)
 add_test(NAME flight COMMAND flight_test)
+
+add_executable(dvl_test tests/dvl_test.cpp)
+target_link_libraries(dvl_test robosim_core gz-transport13::core)
+add_test(NAME dvl COMMAND dvl_test ${CMAKE_SOURCE_DIR}/tests/dvl.sdf ${CMAKE_SOURCE_DIR}/config/server.config)
+set_tests_properties(dvl PROPERTIES TIMEOUT 60 ENVIRONMENT "GZ_PARTITION=robosim_dvl_test;GZ_IP=127.0.0.1")
 
 add_executable(sensor_test tests/sensor_test.cpp)
 target_link_libraries(sensor_test robosim_core gz-sim8::core)

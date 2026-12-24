@@ -2,6 +2,7 @@
 // that see labels, boxes or heat. They need neither a graphics card nor a host that draws.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -44,11 +45,15 @@ struct Marks {
   }
 };
 
+// Metres per second in the world frame.
+using Motions = std::unordered_map<rs_id, std::array<double, 3>>;
+
 struct RayView {
   const RayScene &scene;
   const Marks &marks;
   const std::vector<rs_entity_pose> &poses;
   int64_t time;
+  const Motions &motions;  // of the sensors that need them
 };
 
 class RaySensor {
@@ -56,6 +61,7 @@ class RaySensor {
   explicit RaySensor(const RaySensorSpec &spec);
   virtual ~RaySensor() = default;
   virtual bool Wanted() const = 0;
+  virtual bool NeedsMotion() const { return false; }
   virtual void Scan(const RayView &view, const rs_pose &pose) = 0;
   const rs_id id;
   double period_ns = 1;
@@ -70,7 +76,9 @@ std::shared_ptr<RaySensor> MakeLidar(const RaySensorSpec &spec);
 std::shared_ptr<RaySensor> MakeLabelCamera(const RaySensorSpec &spec);
 std::shared_ptr<RaySensor> MakeThermalCamera(const RaySensorSpec &spec);
 std::shared_ptr<RaySensor> MakeFlowSensor(const RaySensorSpec &spec);
-bool IsFlowSensor(const sdf::Sensor &sensor);  // PX4's own type of sensor
+std::shared_ptr<RaySensor> MakeDvl(const RaySensorSpec &spec);
+// Whether it has the type "custom" and this one in gz:type, such as "optical_flow" or "dvl".
+bool IsCustom(const sdf::Sensor &sensor, const char *type);
 
 // Splits `count` pieces of work over a few threads when there are many.
 void InParts(size_t count, const std::function<void(size_t from, size_t to)> &work);

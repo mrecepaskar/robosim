@@ -399,7 +399,7 @@ class SceneSystem : public System,
       else if (const auto *c = ecm.Component<components::SegmentationCamera>(f.id)) sensor = &c->Data();
       else if (const auto *c = ecm.Component<components::BoundingBoxCamera>(f.id)) sensor = &c->Data();
       else if (const auto *c = ecm.Component<components::ThermalCamera>(f.id)) sensor = &c->Data();
-      else if (const auto *c = ecm.Component<components::CustomSensor>(f.id); c && IsFlowSensor(c->Data())) sensor = &c->Data();
+      else if (const auto *c = ecm.Component<components::CustomSensor>(f.id); c && (IsCustom(c->Data(), "optical_flow") || IsCustom(c->Data(), "dvl"))) sensor = &c->Data();
       if (!sensor || (!sensor->LidarSensor() && !sensor->CameraSensor() && sensor->Type() != sdf::SensorType::CUSTOM)) continue;
       const auto *step = ecm.Component<components::TemperatureLinearResolution>(f.id);
       found.push_back({f.id, *sensor, scopedName(f.id, ecm, "/"), f.name, step ? step->Data() : 0});

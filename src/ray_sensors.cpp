@@ -31,7 +31,7 @@ std::shared_ptr<RaySensor> Make(const RaySensorSpec &spec) {
     case sdf::SensorType::SEGMENTATION_CAMERA:
     case sdf::SensorType::BOUNDINGBOX_CAMERA: return MakeLabelCamera(spec);
     case sdf::SensorType::THERMAL_CAMERA: return MakeThermalCamera(spec);
-    case sdf::SensorType::CUSTOM: return MakeFlowSensor(spec);
+    case sdf::SensorType::CUSTOM: return IsCustom(spec.sensor, "dvl") ? MakeDvl(spec) : MakeFlowSensor(spec);
     default: return MakeLidar(spec);
   }
 }
@@ -46,7 +46,11 @@ struct RaySensorSystem::Impl {
     std::vector<std::shared_ptr<RaySensor>> due;
     std::vector<rs_entity_pose> poses;
     std::shared_ptr<const Marks> marks;
+    Motions motions;
   };
+  // Where the sensors that need their motion were one step ago.
+  std::unordered_map<rs_id, std::array<double, 3>> places;
+  int64_t places_time = 0;
   std::mutex mutex;
   std::condition_variable changed;
   std::unique_ptr<Job> job;  // guarded by mutex; stays until it is done
@@ -65,7 +69,7 @@ struct RaySensorSystem::Impl {
       try {
         if (built != now.marks) scene = std::make_unique<RayScene>(now.marks->visuals), built = now.marks;
         scene->Move(now.poses);
-        const RayView view{*scene, *now.marks, now.poses, now.time};
+        const RayView view{*scene, *now.marks, now.poses, now.time, now.motions};
         for (const auto &sensor : now.due)
           for (const auto &p : now.poses)
             if (p.id == sensor->id) sensor->Scan(view, p.pose);
@@ -101,6 +105,21 @@ void RaySensorSystem::SetScene(const std::vector<RaySensorSpec> &specs, std::sha
 }
 
 void RaySensorSystem::Update(int64_t time, const std::vector<rs_entity_pose> &poses) {
+  Motions motions;
+  std::unordered_map<rs_id, std::array<double, 3>> places;
+  const double passed = (time - impl_->places_time) * 1e-9;
+  for (const auto &l : impl_->sensors) {
+    if (!l->NeedsMotion()) continue;
+    for (const auto &p : poses) {
+      if (p.id != l->id) continue;
+      places[l->id] = {p.pose.p[0], p.pose.p[1], p.pose.p[2]};
+      auto &speed = motions[l->id] = {0, 0, 0};
+      if (const auto old = impl_->places.find(l->id); old != impl_->places.end() && passed > 0 && passed < 0.1)
+        for (int k = 0; k < 3; ++k) speed[k] = (p.pose.p[k] - old->second[k]) / passed;
+      break;
+    }
+  }
+  impl_->places = std::move(places), impl_->places_time = time;
   std::vector<std::shared_ptr<RaySensor>> due;
   for (const auto &l : impl_->sensors) {
     const bool rewound = time < l->last;
@@ -110,7 +129,7 @@ void RaySensorSystem::Update(int64_t time, const std::vector<rs_entity_pose> &po
     due.push_back(l);
   }
   if (due.empty()) return;
-  auto job = std::make_unique<Impl::Job>(Impl::Job{time, std::move(due), poses, impl_->marks});
+  auto job = std::make_unique<Impl::Job>(Impl::Job{time, std::move(due), poses, impl_->marks, std::move(motions)});
   std::unique_lock lock(impl_->mutex);
   if (!impl_->worker.joinable()) impl_->worker = std::thread([this] { impl_->Run(); });
   impl_->changed.wait(lock, [&] { return !impl_->job; });
