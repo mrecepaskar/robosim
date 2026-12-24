@@ -46,3 +46,4 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 - [x] 33. Yağmurda kamera camındaki damlalar (<robosim:glass>, isteğe bağlı): hızla ve yağmurla artar, çatı altında yok, kurur
 - [x] 34. Az kare çeken sensör kameralarının (5 Hz, 1 Hz) görüntüsü çok uzun süre aşırı parlak kalıyordu; pozlama artık iki kare arasındaki süreye göre uyuyor
 - [x] 35. docs/first_steps.md: on dakikada ilk adımlar; komutları paketle denendi. README'nin durum bölümü yenilendi
+- [x] 36. Eğitim verisi: siste, yağmurda, karda görünmeyen cisimler etiketlenmiyor; her cisme kalan kontrast yazılıyor

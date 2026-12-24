@@ -4,7 +4,7 @@ Son güncelleme: 2026-12-24
 
 ## Şu an
 - Beş aşamanın hepsinin çalışan sürümü var: Unreal'dan bağımsız C++ çekirdek (arayüz sürümü 21), Unreal 5.9 ile görüntü ve pencere, editör, ROS 2 / PX4, tak-çalıştır paket (`dist/robosim`, 1,8 GB, git'te değil).
-- 23'ünü 24'üne bağlayan gece 35 iş bitti; liste `GECE_PLANI.md`, sıradakiler `docs/roadmap.md`.
+- 23'ünü 24'üne bağlayan gece 36 iş bitti; liste `GECE_PLANI.md`, sıradakiler `docs/roadmap.md`.
 - Beş dünya: endüstriyel saha, havaalanı, dağ vadisi, şehir, fabrika içi. Kendi uçağımız `robosim_trainer`.
 - Sensörler: `docs/sensors.md`. Gazebo'da olmayanlar: radar, eğitim verisi, kar/yağmur/sis etkisi, camdaki damlalar.
 - Python'dan kullanım (`import robosim`): `docs/python.md`.
@@ -16,7 +16,7 @@ Son güncelleme: 2026-12-24
 - [ ] Editör yalnız taklit fare ve klavyeyle denendi; gerçek ekranda henüz kimse kullanmadı
 - [ ] 100 m'lik turda 1,3 m'lik sapmanın nedeni araştırılmadı
 - [ ] Sis iç mekânlara da giriyor; karda iz kalmıyor, hareketli robotun üstüne kar yağmıyor; pencerede camda damla yok
-- [ ] Eğitim verisindeki maske ve derinlik yağmuru, dumanı ve camı bilmiyor
+- [ ] Eğitim verisindeki maske ve derinlik dumanı ve camı bilmiyor
 - [ ] SDF 1.12: başlangıç durumu okunmuyor; 1.12 yazılmış dahil edilen modeller açılmıyor
 - [ ] Kendi dünyalarımızda insan yok (lisansı açık figür gerekiyor)
 - [ ] Fizik hâlâ Gazebo'nun (DART); kendi fizik katmanı yol haritasının 3. bölümünde
@@ -43,7 +43,7 @@ Son güncelleme: 2026-12-24
 - Referans kaynak: ~/projects/robosim-reference/gz-sim (gz-sim8_8.16.0)
 
 ## Son değişiklikler (en yeni üstte)
-- 2026-12-24: Gece çalışması, 35 iş (GECE_PLANI.md).
+- 2026-12-24: Gece çalışması, 36 iş (GECE_PLANI.md).
 - 2026-12-23: Tak-çalıştır paket, başlatıcı ve konteyner testi.
 - 2026-12-23: Editör; çekirdekte ışınla seçme ve model metni (`rs_raycast`, `rs_model_sdf`, arayüz sürümü 7).
 - 2026-12-23: Endüstriyel saha, PBR dokular (normal, pürüzlülük, metal), mipmap, güneş yönü SDF'den, takip kamerası, tur uçuşu.

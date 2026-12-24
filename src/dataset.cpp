@@ -206,6 +206,8 @@ struct Collector::Writer {
     const std::array<double, 9> inverse{rotation[0], rotation[3], rotation[6], rotation[1], rotation[4], rotation[7], rotation[2], rotation[5], rotation[8]};
     const rs_id own = Top(job.camera);
 
+    // Farther than this nothing is left of a thing in the picture but the colour of the fog: 2 % of its contrast.
+    const double thick = then.environment.extinction, clear = thick > 0 ? 3.912 / thick : INFINITY;
     std::vector<uint32_t> shown(count);
     std::vector<uint16_t> depth(count);
     InParts(count, [&](size_t from, size_t to) {
@@ -217,21 +219,21 @@ struct Collector::Writer {
         const double range = rays->Cast(origin, Rotate(rotation, {r[0], r[1], r[2]}), look.near / forwards, look.far / forwards, &hit);
         if (!std::isfinite(range)) continue;
         depth[i] = static_cast<uint16_t>(std::clamp(std::round(range * forwards * 256), 1.0, 65535.0));
-        if (const auto t = thing_of.find(hit); t != thing_of.end() && things[t->second - 1].model != own) shown[i] = t->second;
+        if (const auto t = thing_of.find(hit); range <= clear && t != thing_of.end() && things[t->second - 1].model != own) shown[i] = t->second;
       }
     }, 8);
 
     struct Seen {
       size_t area = 0;
       uint32_t left = UINT32_MAX, top = UINT32_MAX, right = 0, bottom = 0;
-      uint16_t number = 0;
+      uint16_t number = 0, nearest = UINT16_MAX;
     };
     std::map<uint32_t, Seen> seen;
     for (size_t i = 0; i < count; ++i) {
       if (!shown[i]) continue;
       Seen &s = seen[shown[i]];
       const auto x = static_cast<uint32_t>(i % width), y = static_cast<uint32_t>(i / width);
-      ++s.area, s.left = std::min(s.left, x), s.right = std::max(s.right, x), s.top = std::min(s.top, y), s.bottom = std::max(s.bottom, y);
+      ++s.area, s.left = std::min(s.left, x), s.right = std::max(s.right, x), s.top = std::min(s.top, y), s.bottom = std::max(s.bottom, y), s.nearest = std::min(s.nearest, depth[i]);
     }
     Camera &camera = CameraOf(job.camera, look);
     const std::string file = camera.name + "/" + Format("%06llu", static_cast<unsigned long long>(++camera.count));
@@ -281,7 +283,7 @@ struct Collector::Writer {
       if (annotation_count++) annotations += ",\n";
       annotations += Format("{\"id\": %llu, \"image_id\": %llu, \"category_id\": %d, \"bbox\": [%u, %u, %.0f, %.0f], \"area\": %zu, \"iscrowd\": 0",
           static_cast<unsigned long long>(annotation_count), static_cast<unsigned long long>(image), classes[kind].id, s.left, s.top, w, h, s.area) +
-          Format(", \"instance\": %u, \"track_id\": %llu, \"name\": ", s.number, static_cast<unsigned long long>(thing.owner)) +
+          Format(", \"contrast\": %.3g", std::exp(-thick * s.nearest / 256)) + Format(", \"instance\": %u, \"track_id\": %llu, \"name\": ", s.number, static_cast<unsigned long long>(thing.owner)) +
           Quoted(entity == entities.end() ? "" : entity->second->name) + solid +
           Format(", \"segmentation\": {\"size\": [%u, %u], \"counts\": [", height, width) + runs + "]}}";
     }

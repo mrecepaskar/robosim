@@ -24,6 +24,8 @@ A [recording](../README.md#recordings) works as the world, too: fly once, then m
 - Otherwise every model, up to 20 m in size, named like the model without the number behind it: `barrel_3` is a `barrel`.
   Larger ones are part of the landscape, and so is what was merged into one model, such as the things in `city`.
 - Not the robot that carries the camera, and nothing with fewer than 9 pixels.
+- Not what fog, rain or snow hides: beyond the visibility only 2 % of the contrast are left. `contrast` in the annotations says how
+  much is left of each thing, 1 in clear air, so you can choose a stricter limit.
 
 Boxes and masks hold what can be seen, not what another thing hides.
 
@@ -31,7 +33,7 @@ Boxes and masks hold what can be seen, not what another thing hides.
 
 Masks and depth are rays through the same lens, from the place where the camera was when its picture was drawn. So they fit
 to the pixel, also with `<distortion>` and with fisheye lenses (where depth is the distance along the ray). Rays do not know
-rain, smoke or what lies behind glass. All colour cameras are used, whether anybody listens to them or not; a picture is late
+smoke or what lies behind glass, and the depth is that without weather. All colour cameras are used, whether anybody listens to them or not; a picture is late
 rather than lost: when the disk or the processor cannot keep up, the window waits. One of 1280 x 720 takes about 0.3 s.
 `annotations.json` is brought up to date every second, so little is lost when the program is stopped hard.
 

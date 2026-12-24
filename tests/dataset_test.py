@@ -56,19 +56,24 @@ cameras = (Camera * 8)()
 count = lib.rs_cameras(world, cameras, 8)
 near("cameras", count, 3, 0)
 poses, now = (Pose * 256)(), C.c_int64()
-for step in range(100):  # to 1.01 s
-    lib.rs_poses(world, poses, 256, C.byref(now))
-    shot = [(c, now.value) for c in cameras[:count] if lib.rs_camera_wanted(world, C.c_uint64(c.id))]
-    lib.rs_step(world, 1)  # pictures come later than the moment they show
-    for c, time in shot:
-        size = c.width * c.height * 3
-        pixels = b"\x40\x80\xc0" * (c.width * c.height)
-        for side in range(max(1, c.side_count)):
-            if c.side_count:
-                r = lib.rs_publish_side(world, C.c_uint64(c.id), side, C.c_int64(time), pixels, C.c_size_t(size), err, 512)
-            else:
-                r = lib.rs_publish_image(world, C.c_uint64(c.id), 1, C.c_int64(time), pixels, C.c_size_t(size), err, 512)
-            assert r == 0, err.value
+
+def run(steps):
+    for step in range(steps):
+        lib.rs_poses(world, poses, 256, C.byref(now))
+        shot = [(c, now.value) for c in cameras[:count] if lib.rs_camera_wanted(world, C.c_uint64(c.id))]
+        lib.rs_step(world, 1)  # pictures come later than the moment they show
+        for c, time in shot:
+            size = c.width * c.height * 3
+            pixels = b"\x40\x80\xc0" * (c.width * c.height)
+            for side in range(max(1, c.side_count)):
+                if c.side_count:
+                    r = lib.rs_publish_side(world, C.c_uint64(c.id), side, C.c_int64(time), pixels, C.c_size_t(size), err, 512)
+                else:
+                    r = lib.rs_publish_image(world, C.c_uint64(c.id), 1, C.c_int64(time), pixels, C.c_size_t(size), err, 512)
+                assert r == 0, err.value
+
+
+run(100)  # to 1.01 s
 lib.rs_collect(world, None, every, err, 512)
 data = json.load(open(out + "/annotations.json"))
 near("pictures, one every 0.2 s", len(data["images"]), 3 * 6, 0)
@@ -127,5 +132,17 @@ for camera in data["cameras"]:
     crate = seen["crate"]
     near("  crate: size", math.dist(crate["size_3d"], (1, 2, 0.6)), 0, 1e-4)
     near("    turn", 2 * math.atan2(crate["rotation_3d"][3], crate["rotation_3d"][0]), 0.6, 1e-4)
+# Fog in which one sees 11 m: the ball at 12.4 m is no part of the picture any more.
+print("fog")
+lib.rs_set_weather(world, (C.c_double * 6)(11, 0, 0, 0, 0, 0), err, 512)
+lib.rs_step(world, 1)
+fog = out + "_fog"
+shutil.rmtree(fog, ignore_errors=True)
+assert lib.rs_collect(world, fog.encode(), every, err, 512) == 0, err.value
+run(5)
+lib.rs_collect(world, None, every, err, 512)
+data = json.load(open(fog + "/annotations.json"))
+near("  things, no far ball", sorted({a["name"] for a in data["annotations"]}) == ["ball_1", "crate"], 1, 0)
+near("  contrast of the near ball", [a["contrast"] for a in data["annotations"] if a["name"] == "ball_1"][0], math.exp(-3.912 / 11 * 9.5), 0.002)
 lib.rs_close(world)
 sys.exit(failures > 0)
