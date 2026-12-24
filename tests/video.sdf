@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<!-- Two cameras, for tests/video_test.cpp. One of them sends its pictures by itself. -->
+<sdf version="1.9" xmlns:robosim="https://robosim.dev"><world name="video">
+<model name="drone"><static>true</static><link name="l">
+  <sensor name="front" type="camera"><update_rate>25</update_rate><camera><horizontal_fov>1.2</horizontal_fov><image><width>320</width><height>240</height></image><clip><near>0.1</near><far>100</far></clip></camera></sensor>
+  <sensor name="down" type="camera"><update_rate>10</update_rate><camera><horizontal_fov>1.2</horizontal_fov><image><width>161</width><height>121</height></image><clip><near>0.1</near><far>100</far></clip>
+    <robosim:stream to="rtp://127.0.0.1:25600" codec="h264" bitrate="500"/></camera></sensor>
+</link></model>
+</world></sdf>

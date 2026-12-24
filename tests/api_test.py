@@ -104,6 +104,21 @@ if __name__ == "__main__":
     near("a measured wind", 0.5 < sum(v * v for v in world.wind_at((0, 0, 10)))**0.5 < 17, 1, 0)
     world.set_wind(speed=0, record="")
     near("calm again", world.wind_at((0, 0, 10))[0], 0, 0)
+    near("standard air 1 km up", world.air_at((0, 0, 1000)).temperature - world.air_at((0, 0, 0)).temperature, -6.5, 0.01)
+    world.set_temperature(-5, lapse=10)
+    world.step(1)
+    near("frost", world.air_at((0, 0, 100)).temperature, -6, 0.01)
+    now = world.tell("weather", rain=4, clouds=1)
+    world.step(1)
+    near("rain falls as snow", world.air_at((0, 0, 0)).snow, 4, 1e-6)
+    near("  and is told", now["falls"] == "snow", 1, 0)
+    near("a sky by its name", world.set_sky("partly_cloudy")["sky"] == "partly_cloudy", 1, 0)
+    try:
+        world.set_sky("green")
+        near("an unknown sky is an error", 0, 1, 0)
+    except robosim.Error as e:
+        near("an unknown sky is an error", "partly_cloudy" in str(e), 1, 0)
+    world.set_temperature(given=False)
     world.reset()
     near("gone after a reset", "guest" in world.models, 0, 0)
     try:

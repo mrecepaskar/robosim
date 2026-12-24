@@ -596,6 +596,43 @@ void FRobosimEditor::Gust(double Strength, double Duration)
 	Say(FString::Printf(TEXT("A gust of %.0f m/s"), Strength));
 }
 
+FString FRobosimEditor::Tell(const char* What, const FString& Words)
+{
+	FString Answer;
+	if (!Robots.IsValid() || Robots->Tell(What, Words, Answer)) return Answer;
+	if (!Answer.IsEmpty()) Say(Answer, true);
+	return FString();
+}
+
+void FRobosimEditor::Told(const char* What, const FString& From, const FString& To, const FString& Label)
+{
+	Did(Label, [=, this] { Tell(What, From); }, [=, this] { Tell(What, To); });
+}
+
+TArray<FString> FRobosimEditor::Skies(FString* Which) const
+{
+	TArray<FString> Names;
+	FString Answer, Rest;
+	if (!Robots.IsValid() || !Robots->Tell("weather", FString(), Answer)) return Names;
+	if (Which && Answer.Split(TEXT("sky="), nullptr, &Rest)) Rest.Split(TEXT(" "), Which, nullptr);
+	if (Answer.Split(TEXT("skies=\""), nullptr, &Rest)) Rest.LeftChop(1).ParseIntoArrayWS(Names);
+	return Names;
+}
+
+void FRobosimEditor::SetSky(const FString& Name)
+{
+	const rs_weather Weather = GetWeather();
+	const rs_wind Wind = GetWind();
+	const FString Temperature = Tell("temperature");
+	if (Tell("weather", TEXT("sky=") + Name).IsEmpty()) return;
+	Did(TEXT("Changed the sky"), [=, this]
+	{
+		SetWeather(Weather);
+		SetWind(Wind);
+		if (!Temperature.IsEmpty()) Tell("temperature", Temperature);
+	}, [=, this] { Tell("weather", TEXT("sky=") + Name); });
+}
+
 TArray<FString> FRobosimEditor::WindRecords()
 {
 	TArray<FString> Folders, Names;

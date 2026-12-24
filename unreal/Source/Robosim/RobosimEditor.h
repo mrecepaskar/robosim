@@ -85,6 +85,12 @@ public:
 	void ChangeWind(const rs_wind& To); // without undo
 	void WindChanged(const rs_wind& From, const rs_wind& To); // remembers the whole move
 	void Gust(double Strength, double Duration); // one, now
+	/** A named state of the sky, "partly_cloudy"; the core knows them. With undo. */
+	void SetSky(const FString& Name);
+	TArray<FString> Skies(FString* Which = nullptr) const;
+	/** Settings as words, see rs_tell; says what is wrong. */
+	FString Tell(const char* What, const FString& Words = FString());
+	void Told(const char* What, const FString& From, const FString& To, const FString& Label); // remembers a change made by Tell
 	static TArray<FString> WindRecords(); // names of measured winds, as rs_wind takes them
 	void SunTurned(double FromHeight, double FromDirection, double Height, double Direction); // remembers the whole move
 	void Undo();
@@ -121,6 +127,8 @@ public:
 	FRobosimInsight Insight;
 	void Ray(const FVector2D& At, FVector& Origin, FVector& Direction) const;
 	bool Grab(const FVector2D& At);
+
+	const FVector& EyePlace() const { return Eye; }
 
 	TOptional<FVector> DropPoint; // shown while a model is dragged in
 

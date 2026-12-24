@@ -400,6 +400,7 @@ class SceneSystem : public System,
   mutable std::mutex wind_mutex;
   mutable WindClock wind;
   bool wind_changed = false;  // the world's SDF does not know it yet
+  VideoHub video;  // outlives the cameras
   mutable std::mutex climate_mutex;
   mutable ClimateClock climate;
   bool climate_changed = false;
@@ -751,16 +752,19 @@ class SceneSystem : public System,
     double to = 0, in = 60;
   };
   static ClimateSettings ReadClimate(const std::string &words, ClimateSettings c, Way *way) {
+    int given = -1;  // counts wherever it stands
     for (const Word &w : Words(words)) {
       const auto key = std::find_if(std::begin(kClimateKeys), std::end(kClimateKeys), [&](const ClimateKey &k) { return w.key == k.name; });
       if (key != std::end(kClimateKeys)) c.*(key->value) = w.Number(key->least, key->most), c.given = true;
       else if (w.key == "sun") c.sun = w.Yes(), c.given = true;
       else if (w.key == "record") c.record = w.text, c.given = true;
-      else if (w.key == "given") c.given = w.Yes();
+      else if (w.key == "given") given = w.Yes();
       else if (way && w.key == "to") way->on = true, way->to = w.Number(-80, 60);
       else if (way && w.key == "in") way->in = w.Number(0, 1e7);
+      else if (w.key == "now") continue;  // an answer can be given back
       else throw std::runtime_error("there is no " + w.key);
     }
+    if (given >= 0) c.given = given;
     return c;
   }
 
@@ -1007,7 +1011,7 @@ class SceneSystem : public System,
         entry = old->second;
       } else {
         c.id = f.id;
-        entry = std::make_shared<CameraTopics>(c, *sensor, scopedName(f.id, ecm, "/"), f.name);
+        entry = std::make_shared<CameraTopics>(c, *sensor, scopedName(f.id, ecm, "/"), f.name, &video);
       }
       cameras_.push_back(entry->camera);
     }
@@ -1291,7 +1295,7 @@ class GzBackend : public Backend {
     Step(0);
     name_ = scene_->world_name;
     // For programs without our interface; see docs/services.md.
-    for (const char *what : {"wind", "weather", "temperature"}) {
+    for (const char *what : {"wind", "weather", "temperature", "video"}) {
       std::function<bool(const gz::msgs::StringMsg &, gz::msgs::StringMsg &)> answer = [this, what](const gz::msgs::StringMsg &ask, gz::msgs::StringMsg &reply) {
         try {
           reply.set_data(Tell(what, ask.data()));
@@ -1477,7 +1481,7 @@ class GzBackend : public Backend {
   }
 
   void SetWind(const rs_wind &w) override {
-    scene_->SetWind(w);
+    scene_->SetWind(w), sky_wind_ = false;
     Apply([](EntityComponentManager &, SdfEntityCreator &) {});
   }
   rs_wind Wind() const override {
@@ -1518,6 +1522,7 @@ class GzBackend : public Backend {
     if (what == "wind") return TellWind(text);
     if (what == "weather") return TellWeather(text);
     if (what == "temperature") return TellTemperature(text);
+    if (what == "video") return scene_->video.Tell(text);
     throw std::runtime_error("there is nothing called " + what);
   }
 

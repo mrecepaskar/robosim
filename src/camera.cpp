@@ -163,6 +163,22 @@ WideLens::WideLens(const sdf::Camera &c) {
   for (int n = 0; n < 4; ++n) k[n] = a[n][n] != 0 ? a[n][4] / a[n][n] : 0;
 }
 
+std::string ShortName(const std::string &scope) {
+  // "world/W/model/M/link/L/sensor/S"
+  const size_t at = scope.find("model/"), from = at == std::string::npos ? 0 : at + 6;
+  return scope.substr(from, scope.find('/', from) - from) + '/' + scope.substr(scope.rfind('/') + 1);
+}
+
+void StreamAsAsked(const sdf::Camera &camera, VideoHub &video, const std::string &name) {
+  const auto root = camera.Element();
+  if (!root || !root->HasElement("robosim:stream")) return;
+  for (auto e = root->GetElement("robosim:stream"); e; e = e->GetNextElement("robosim:stream")) {
+    std::string words = "camera=" + name;
+    for (size_t i = 0; i < e->GetAttributeCount(); ++i) words += ' ' + e->GetAttribute(static_cast<unsigned>(i))->GetKey() + "=\"" + e->GetAttribute(static_cast<unsigned>(i))->GetAsString() + '"';
+    video.Tell(words);
+  }
+}
+
 // What the perfect camera of a wide lens would be; only its size is used.
 static sdf::Camera Flat(const sdf::Camera &c, bool wide) {
   if (!wide) return c;
@@ -171,7 +187,7 @@ static sdf::Camera Flat(const sdf::Camera &c, bool wide) {
   return flat;
 }
 
-CameraTopics::CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const std::string &scope, const std::string &tf_name)
+CameraTopics::CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const std::string &scope, const std::string &tf_name, VideoHub *video)
     : camera(c), lens_(Flat(*sensor.CameraSensor(), sensor.Type() == sdf::SensorType::WIDE_ANGLE_CAMERA)), random_(static_cast<uint32_t>(c.id) + 1) {
   const sdf::Camera &settings = *sensor.CameraSensor();
   camera.width = lens_.drawn_width, camera.height = lens_.drawn_height, camera.horizontal_fov = lens_.drawn_fov;
@@ -223,6 +239,10 @@ CameraTopics::CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const 
     if (glass != 0 && !(glass >= 2 && glass <= 500)) throw std::runtime_error("robosim:glass is the width of the glass before the lens, 2 to 500 mm, or 0 for a dry one");
     if (glass > 0) drops_ = std::make_unique<LensDrops>(glass, static_cast<uint32_t>(c.id) + 1);
   }
+  if (c.color && video) {
+    video_ = video->Tap(ShortName(scope), lens_.width, lens_.height, sensor.UpdateRate());
+    StreamAsAsked(settings, *video, video_->name);
+  }
   if (const sdf::Noise &noise = settings.ImageNoise(); noise.Type() != sdf::NoiseType::NONE)
     noise_mean_ = noise.Mean(), noise_deviation_ = noise.StdDev();
   if (noise_deviation_ > 0) {
@@ -240,7 +260,7 @@ void CameraTopics::Wet(const Wetting &now) {
 bool CameraTopics::Wanted() const {
   if (triggered_ && !pulled_) return false;
   const bool heard = (camera.color && color_.HasConnections()) || (camera.depth && (depth_.HasConnections() || points_.HasConnections())) ||
-         info_.HasConnections();
+         info_.HasConnections() || (video_ && video_->Wanted());
   return heard && (!triggered_ || pulled_.exchange(false));
 }
 
@@ -415,6 +435,7 @@ void CameraTopics::Finish(bool is_color, int64_t time, std::vector<uint8_t> &&co
   }
 
   if (taken && is_color) *taken = color;
+  if (is_color && video_ && video_->Wanted()) video_->Frame(time, color.data());
   auto &publisher = is_color ? color_ : depth_;
   if (publisher.HasConnections()) {
     gz::msgs::Image image;

@@ -58,6 +58,10 @@ public:
 	/** Visibility in metres, rain in mm/h, clouds and wetness from 0 to 1. */
 	rs_weather GetWeather() const;
 	rs_wind GetWind() const;
+	rs_environment GetEnvironment() const;
+	rs_air AirAt(const FVector& Place) const; // in Unreal's frame
+	/** Settings as words, see rs_tell. False with the reason in `Answer`. */
+	bool Tell(const char* What, const FString& Words, FString& Answer) const;
 
 	/** World transform of a top-level model; false if there is no such model. */
 	bool FindModel(const FString& Name, FTransform& Out) const;
@@ -83,8 +87,9 @@ private:
 	void Clear();
 	void Rebuild();
 	void BuildLights();
+	void MoveSun(const FVector& Way); // of its light, in SDF's frame
 	void BuildCameras();
-	void ShootCameras();
+	void ShootCameras(const FVector& Eye); // where the window looks from
 	/** Shows walking people as they are now, in RobosimActors.cpp. */
 	void MoveActors();
 	UStaticMesh* ActorFrame(const FString& Mesh, uint32 Frame);

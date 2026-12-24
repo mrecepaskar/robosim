@@ -18,6 +18,7 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Layout/SUniformGridPanel.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/SOverlay.h"
@@ -86,13 +87,13 @@ namespace
 	}
 
 	TSharedRef<SWidget> Button(const TAttribute<FText>& Text, const FText& Tip, TFunction<void()> Action,
-		TAttribute<bool> Enabled = true, TAttribute<bool> On = false)
+		TAttribute<bool> Enabled = true, TAttribute<bool> On = false, bool bSmall = false)
 	{
-		return SNew(SButton).ButtonStyle(&ButtonStyle()).ContentPadding(FMargin(12, 6)).IsFocusable(false).ToolTipText(Tip)
+		return SNew(SButton).ButtonStyle(&ButtonStyle()).ContentPadding(bSmall ? FMargin(4, 4) : FMargin(12, 6)).IsFocusable(false).ToolTipText(Tip)
 			.HAlign(HAlign_Center).VAlign(VAlign_Center).IsEnabled(Enabled)
 			.OnClicked_Lambda([Action = MoveTemp(Action)] { Action(); return FReply::Handled(); })
 			[
-				SNew(STextBlock).Text(Text).Font(Font(10, true))
+				SNew(STextBlock).Text(Text).Font(bSmall ? Font(8) : Font(10, true))
 				.ColorAndOpacity_Lambda([On, Enabled] { return FSlateColor(On.Get() ? Accent : Enabled.Get() ? Ink : Faint); })
 			];
 	}
@@ -952,6 +953,7 @@ TSharedRef<SWidget> SRobosimEditor::ScenePanel()
 			+ SVerticalBox::Slot().AutoHeight()[SunCard()]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[WeatherCard()]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[WindCard()]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[TemperatureCard()]
 		]
 	];
 }
@@ -1267,15 +1269,11 @@ TSharedRef<SWidget> SRobosimEditor::WeatherCard()
 			];
 	};
 	return SNew(SBorder).BorderImage(CardBrush()).Padding(10)
-		.Visibility_Lambda([this] { return !bHasValues && !bShowsWind ? EVisibility::Visible : EVisibility::Collapsed; })
+		.Visibility_Lambda([this] { return !bHasValues && Tab == EPart::Weather ? EVisibility::Visible : EVisibility::Collapsed; })
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Label(LOCTEXT("Weather", "Weather"), 11, true, FLinearColor::White)]
-				+ SHorizontalBox::Slot().AutoWidth()[Button(LOCTEXT("ToWind", "Wind"), LOCTEXT("ToWindTip", "Wind, gusts and measured winds"), [this] { bShowsWind = true; ListWinds(); })]
-			]
+			+ SVerticalBox::Slot().AutoHeight()[EnvironmentTabs()]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[SAssignNew(SkyButtons, SUniformGridPanel).SlotPadding(FMargin(1))]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Fog", "Fog"), TEXT("Fog"), 0)]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Rain", "Rain"), TEXT("Rain"), 1)]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Clouds", "Clouds"), TEXT("Clouds"), 2)]
@@ -1311,15 +1309,10 @@ TSharedRef<SWidget> SRobosimEditor::WindCard()
 			];
 	};
 	return SNew(SBorder).BorderImage(CardBrush()).Padding(10)
-		.Visibility_Lambda([this] { return !bHasValues && bShowsWind ? EVisibility::Visible : EVisibility::Collapsed; })
+		.Visibility_Lambda([this] { return !bHasValues && Tab == EPart::Wind ? EVisibility::Visible : EVisibility::Collapsed; })
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Label(LOCTEXT("Wind", "Wind"), 11, true, FLinearColor::White)]
-				+ SHorizontalBox::Slot().AutoWidth()[Button(LOCTEXT("ToWeather", "Weather"), LOCTEXT("ToWeatherTip", "Fog, rain and snow"), [this] { bShowsWind = false; })]
-			]
+			+ SVerticalBox::Slot().AutoHeight()[EnvironmentTabs()]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[SNew(SWindPane, E->AsShared())]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("WindSpeed", "Speed, 10 m above the ground"), TEXT("WindSpeed"), {&rs_wind::speed, 25, true, TEXT("m/s")})]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("WindDirection", "Blows from (90 is X, 0 is Y)"), TEXT("WindDirection"), {&rs_wind::direction, 360, false, TEXT("\u00b0")})]
@@ -1333,6 +1326,132 @@ TSharedRef<SWidget> SRobosimEditor::WindCard()
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 2)[Label(LOCTEXT("Measured", "Measured wind, from ~/robosim/wind"), 9, false, Faint)]
 			+ SVerticalBox::Slot().AutoHeight().MaxHeight(110)[SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(WindRows, SVerticalBox)]]
 		];
+}
+
+/** Weather, temperature or wind: one card at a time. */
+TSharedRef<SWidget> SRobosimEditor::EnvironmentTabs()
+{
+	auto One = [this](const FText& Name, const FText& Tip, EPart Which)
+	{
+		return Button(Name, Tip, [this, Which] { Tab = Which; if (Which == EPart::Wind) ListWinds(); }, true, TAttribute<bool>::CreateLambda([this, Which] { return Tab == Which; }));
+	};
+	return SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 2, 0)[One(LOCTEXT("ToWeather", "Weather"), LOCTEXT("ToWeatherTip", "States of the sky, fog, rain and snow"), EPart::Weather)]
+		+ SHorizontalBox::Slot().FillWidth(1).Padding(1, 0)[One(LOCTEXT("ToTemperature", "Air"), LOCTEXT("ToTemperatureTip", "Temperature, day and night"), EPart::Temperature)]
+		+ SHorizontalBox::Slot().FillWidth(1).Padding(2, 0, 0, 0)[One(LOCTEXT("ToWind", "Wind"), LOCTEXT("ToWindTip", "Wind, gusts and measured winds"), EPart::Wind)];
+}
+
+void SRobosimEditor::ListSkies()
+{
+	FRobosimEditor* E = Editor.Pin().Get();
+	const TArray<FString> Names = E->Skies(&SkyNow);
+	if (SkyButtons->GetChildren()->Num() == Names.Num()) return;
+	SkyButtons->ClearChildren();
+	for (int32 I = 0; I < Names.Num(); ++I)
+	{
+		FString Title = Names[I].Replace(TEXT("_"), TEXT(" "));
+		Title[0] = FChar::ToUpper(Title[0]);
+		SkyButtons->AddSlot(I % 3, I / 3)
+		[
+			Button(FText::FromString(Title), LOCTEXT("SkyTip", "Makes the sky so; the sliders below change it further"), [E, Name = Names[I]] { E->SetSky(Name); }, true,
+				TAttribute<bool>::CreateLambda([this, Name = Names[I]] { return SkyNow == Name; }), true)
+		];
+	}
+}
+
+/** The temperature of the air: set, or that of the standard atmosphere. */
+TSharedRef<SWidget> SRobosimEditor::TemperatureCard()
+{
+	FRobosimEditor* E = Editor.Pin().Get();
+	struct FKind { const TCHAR* Key; double Least, Most; const TCHAR* Format; };
+	auto Slider = [this, E](const FText& Name, const TCHAR* Tag, int32 K, FKind Kind)
+	{
+		return SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 2)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1)[Label(Name, 9, false, Faint)]
+				+ SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Ink).Text_Lambda([this, K, Kind] { return FText::FromString(FString::Printf(TEXT("%.1f %s"), Warmth[K], Kind.Format)); })]
+			]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SSlider).Tag(Tag).MinValue(Kind.Least).MaxValue(Kind.Most).IndentHandle(false).SliderBarColor(Faint).SliderHandleColor(Accent).IsFocusable(false)
+				.Value_Lambda([this, K] { return float(Warmth[K]); })
+				.OnMouseCaptureBegin_Lambda([this, E] { bWarmthHeld = true; WarmthBefore = E->Tell("temperature"); })
+				.OnValueChanged_Lambda([this, E, K, Kind](float Value) { Warmth[K] = Value; E->Tell("temperature", FString::Printf(TEXT("%s=%.2f"), Kind.Key, Value)); })
+				.OnMouseCaptureEnd_Lambda([this, E] { bWarmthHeld = false; E->Told("temperature", WarmthBefore, E->Tell("temperature"), TEXT("Changed the temperature")); })
+			];
+	};
+	auto Set = [E](const FString& Words)
+	{
+		const FString Before = E->Tell("temperature"), After = E->Tell("temperature", Words);
+		if (!After.IsEmpty()) E->Told("temperature", Before, After, TEXT("Changed the temperature"));
+	};
+	auto Day = [this, Set](const FText& Name, const FText& Tip, double Seconds)
+	{
+		return SNew(SBox).Padding(FMargin(1, 0))[Button(Name, Tip, [Set, Seconds] { Set(FString::Printf(TEXT("day=%.0f"), Seconds)); }, true, TAttribute<bool>::CreateLambda([this, Seconds] { return bWarmthGiven && DayLength == Seconds; }), true)];
+	};
+	return SNew(SBorder).BorderImage(CardBrush()).Padding(10)
+		.Visibility_Lambda([this] { return !bHasValues && Tab == EPart::Temperature ? EVisibility::Visible : EVisibility::Collapsed; })
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[EnvironmentTabs()]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 0)
+			[
+				SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Ink).AutoWrapText(true).Text_Lambda([E]
+				{
+					// Where the viewer stands.
+					if (!E->World()) return FText();
+					const FVector Eye = E->EyePlace();
+					const rs_air A = E->World()->AirAt(Eye);
+					const TCHAR* Falls = A.snow > 0 && A.rain > 0 ? TEXT(", sleet") : A.snow > 0 ? TEXT(", snow") : A.rain > 0 ? TEXT(", rain") : TEXT("");
+					return FText::FromString(FString::Printf(TEXT("Here, %.0f m up: %.1f \u00b0C, %.0f hPa%s"), Eye.Z / 100, A.temperature, A.pressure / 100, Falls));
+				})
+			]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Warmth", "At the ground"), TEXT("Temperature"), 0, {TEXT("ground"), -30, 45, TEXT("\u00b0C")})]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Lapse", "Colder for each kilometre up"), TEXT("Lapse"), 1, {TEXT("lapse"), 0, 12, TEXT("\u00b0C")})]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Humidity", "Humidity"), TEXT("Humidity"), 4, {TEXT("humidity"), 0, 1, TEXT("")})]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Swing", "Day and night, up and down by"), TEXT("Swing"), 2, {TEXT("swing"), 0, 20, TEXT("\u00b0C")})]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Hour", "Hour of the day"), TEXT("Hour"), 3, {TEXT("hour"), 0, 23.9, TEXT("h")})]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 2)[Label(LOCTEXT("DayLasts", "A day lasts"), 9, false, Faint)]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SUniformGridPanel)
+				+ SUniformGridPanel::Slot(0, 0)[Day(LOCTEXT("Day24", "24 h"), LOCTEXT("Day24Tip", "As on Earth"), 86400)]
+				+ SUniformGridPanel::Slot(1, 0)[Day(LOCTEXT("Day1", "1 h"), LOCTEXT("DayTip", "Shorter, to see it change"), 3600)]
+				+ SUniformGridPanel::Slot(2, 0)[Day(LOCTEXT("Day10", "10 min"), LOCTEXT("DayTip", "Shorter, to see it change"), 600)]
+				+ SUniformGridPanel::Slot(3, 0)[Day(LOCTEXT("Day2", "2 min"), LOCTEXT("DayTip", "Shorter, to see it change"), 120)]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 2, 0)[Button(LOCTEXT("SunMoves", "Sun moves"), LOCTEXT("SunMovesTip", "The sun goes over the sky with the hour of the day"),
+					[this, Set] { Set(bSunMoves ? TEXT("sun=no") : TEXT("sun=yes")); }, true, TAttribute<bool>::CreateLambda([this] { return bSunMoves; }), true)]
+				+ SHorizontalBox::Slot().FillWidth(1).Padding(2, 0, 0, 0)[Button(LOCTEXT("Standard", "Standard air"), LOCTEXT("StandardTip", "The standard atmosphere for the height of the place; rain stays rain and snow stays snow"),
+					[Set] { Set(TEXT("given=no")); }, true, TAttribute<bool>::CreateLambda([this] { return !bWarmthGiven; }), true)]
+			]
+		];
+}
+
+void SRobosimEditor::HearTemperature()
+{
+	const FString Told = Editor.Pin()->Tell("temperature");
+	TArray<FString> All;
+	Told.ParseIntoArrayWS(All);
+	auto Number = [&](const TCHAR* Key, double& To)
+	{
+		for (const FString& One : All)
+			if (One.StartsWith(Key)) To = FCString::Atod(*One.Mid(FCString::Strlen(Key)));
+	};
+	bWarmthGiven = Told.Contains(TEXT("given=yes"));
+	bSunMoves = Told.Contains(TEXT("sun=yes"));
+	Number(TEXT("day="), DayLength);
+	Number(TEXT("hour="), Warmth[3]);
+	if (bWarmthHeld) return;
+	Number(TEXT("ground="), Warmth[0]);
+	Number(TEXT("lapse="), Warmth[1]);
+	Number(TEXT("swing="), Warmth[2]);
+	Number(TEXT("humidity="), Warmth[4]);
 }
 
 void SRobosimEditor::ListWinds()
@@ -1552,6 +1671,12 @@ void SRobosimEditor::Tick(const FGeometry& Geometry, const double Time, const fl
 	if (!bSunHeld) bHasSun = E->SunAngles(Sun[0], Sun[1]);
 	if (!bSkyHeld) FromWeather(E->GetWeather(), Sky);
 	if (!bAirHeld) Air = E->GetWind();
+	if (Time > NextLook && !E->Selected.Len())
+	{
+		NextLook = Time + 0.25;
+		if (Tab == EPart::Weather) ListSkies();
+		if (Tab == EPart::Temperature) HearTemperature();
+	}
 	if (LastDialog != E->Dialog)
 	{
 		LastDialog = E->Dialog;

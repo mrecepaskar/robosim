@@ -27,8 +27,9 @@ public:
 
 	/** Once a frame. `Eye` is where the viewer stands. */
 	void Tick(const rs_world* World, uint64 SceneVersion, const FVector& Eye, UDirectionalLightComponent* Sun);
-	/** Tells rain and snow how fast the next picture's camera moves, m/s in Unreal's frame; before it is drawn. */
-	void LookFrom(const FVector& Velocity);
+	/** Tells rain and snow where the next picture's camera is and how fast it moves, m/s in Unreal's frame; before it is
+	 * drawn. What is rain below can be snow higher up. */
+	void LookFrom(const rs_world* World, const FVector& Place, const FVector& Velocity);
 	const FVector& Eye() const { return EyeVelocity; } // of the window
 	/** Before the world closes: the map is made on another thread. */
 	void Finish();
@@ -45,6 +46,8 @@ private:
 	AActor& Owner;
 	const FRobosimApi& Api;
 	rs_weather Shown{-1, -1, -1, -1, -1, -1};
+	bool bByHeight = false; // rain and snow by the temperature
+	FLinearColor Falls = FLinearColor(0, 0, 0, 0);
 	TObjectPtr<UMaterialParameterCollection> Values;
 	TObjectPtr<UTextureRenderTarget2D> Cover;
 	TObjectPtr<UExponentialHeightFogComponent> Fog;

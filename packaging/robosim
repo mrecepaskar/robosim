@@ -72,6 +72,7 @@ WORLD="$(realpath "$w")"
 # Stay on this PC unless told otherwise. A firewall such as ufw also blocks
 # Gazebo's discovery on the network card, even between programs of one PC.
 export GZ_IP="${GZ_IP:-127.0.0.1}"
+export ROBOSIM_VIDEO_PORT="${ROBOSIM_VIDEO_PORT:-8554}"  # rtsp:// and http:// for every camera, see docs/video.md; 0: none
 # Folders the user added stay in front.
 export GZ_SIM_RESOURCE_PATH="${GZ_SIM_RESOURCE_PATH:+$GZ_SIM_RESOURCE_PATH:}$HERE/assets/models:$HERE/vehicles:$PX4_MODELS:$HERE/worlds:$PX4_WORLDS"
 export ROBOSIM_WIND_PATH="${ROBOSIM_WIND_PATH:+$ROBOSIM_WIND_PATH:}$HERE/wind"  # measured winds

@@ -18,6 +18,7 @@
 #include "drops.hpp"
 #include "ray_sensors.hpp"
 #include "robosim/core.h"
+#include "video.hpp"
 
 namespace robosim {
 
@@ -87,7 +88,7 @@ struct Haze {
 class CameraTopics {
  public:
   /// `c` says which images the camera makes; the rest of it is filled in.
-  CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const std::string &scope, const std::string &tf_name);
+  CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const std::string &scope, const std::string &tf_name, VideoHub *video = nullptr);
   bool Wanted() const;
   void Publish(rs_image_format format, int64_t time, const void *pixels, size_t size, std::vector<uint8_t> *taken = nullptr, const Haze *haze = nullptr);
   void PublishSide(uint32_t side, int64_t time, const void *rgb, size_t size, std::vector<uint8_t> *taken = nullptr);
@@ -104,6 +105,7 @@ class CameraTopics {
   gz::msgs::CameraInfo Info(int64_t time) const;
   float Noise();
   Lens lens_;
+  std::shared_ptr<VideoTap> video_;  // of the colours
   std::unique_ptr<WideLens> wide_;
   bool triggered_ = false;  // makes images only when told to
   mutable std::atomic<bool> pulled_{false};
@@ -126,5 +128,11 @@ class CameraTopics {
   std::vector<uint8_t> last_color_;
   std::vector<float> last_depth_;
 };
+
+/// "MODEL/SENSOR" out of the scoped name of a sensor.
+std::string ShortName(const std::string &scope);
+
+/// Starts what `<robosim:stream to="..." codec="..."/>` in the camera of a model asks for.
+void StreamAsAsked(const sdf::Camera &camera, VideoHub &video, const std::string &name);
 
 }  // namespace robosim

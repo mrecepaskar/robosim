@@ -64,8 +64,10 @@ cp "$PX4_DIR/LICENSE" "$OUT/licenses/PX4"; cp "$PX4_DIR/Tools/simulation/gz/LICE
 # The libraries all of these need, our own builds first, then Ubuntu's (PX4's plugins may name ROS's copies). glibc has to be the one of the host.
 "$ROOT/scripts/build_libraries.sh"; OWN="$ROOT/build/libraries"
 cp "$OWN/src/gdal-3.8.4/LICENSE.TXT" "$OUT/licenses/gdal"; cp "$OWN/src/tiff-4.5.1/LICENSE.md" "$OUT/licenses/libtiff"
+"$ROOT/scripts/build_video.sh"; VIDEO="$ROOT/build/video"  # sends and records the pictures of cameras
+cp "$VIDEO/src/ffmpeg-7.1.1/COPYING.LGPLv2.1" "$OUT/licenses/ffmpeg"; cp "$VIDEO/src/openh264-2.6.0/LICENSE" "$OUT/licenses/openh264"; cp "$VIDEO/src/kvazaar-2.3.1/LICENSE" "$OUT/licenses/kvazaar"
 mapfile -t BINARIES < <(find "$OUT/bin" "$OUT/lib" "$OUT/python" "$OUT/px4/bin" "$OUT/px4/plugins" -type f -exec sh -c 'head -c4 "$1" | grep -q ELF' _ {} \; -print)
-for f in "${BINARIES[@]}"; do LD_LIBRARY_PATH="$OWN/lib:$SYS" ldd "$f"; done | awk '/not found/ {print "MISSING", $1} $2=="=>" && $3 ~ /^\// {print $1, $3}' | sort -u >"$OUT/.libs"
+for f in "${BINARIES[@]}"; do LD_LIBRARY_PATH="$OWN/lib:$VIDEO/lib:$SYS" ldd "$f"; done | awk '/not found/ {print "MISSING", $1} $2=="=>" && $3 ~ /^\// {print $1, $3}' | sort -u >"$OUT/.libs"
 ! grep MISSING "$OUT/.libs" || exit 1
 while read -r name path; do
   case "$name" in libc.so.*|libm.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libresolv.so.*|libutil.so.*|ld-linux*|librobosim_core.so) continue ;; esac

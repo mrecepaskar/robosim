@@ -86,28 +86,39 @@ void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVe
 {
 	rs_environment Now;
 	Api.rs_get_environment(World, &Now);
-	if (FMemory::Memcmp(&Now.weather, &Shown, sizeof Shown) != 0) Show(Now, Sun);
+	if (FMemory::Memcmp(&Now.weather, &Shown, sizeof Shown) != 0 || bByHeight != bool(Now.temperature_given)) Show(Now, Sun);
 	if (Shown.rain > 0 || Shown.snow > 0)
 	{
 		if (UMaterialParameterCollectionInstance* Set = Values ? Owner.GetWorld()->GetParameterCollectionInstance(Values) : nullptr)
 		{
 			const double Time = FMath::Fmod(Api.rs_sim_time_ns(World) * 1e-9, 3600.0);
-			Set->SetVectorParameterValue(TEXT("Fall"), FLinearColor(Shown.rain, Time, FMath::Fmod(Now.wind_drift[0], Lap), FMath::Fmod(-Now.wind_drift[1], Lap)));
+			Falls = FLinearColor(Shown.rain, Time, FMath::Fmod(Now.wind_drift[0], Lap), FMath::Fmod(-Now.wind_drift[1], Lap));
 			Set->SetVectorParameterValue(TEXT("Wind"), FLinearColor(Now.wind[0], -Now.wind[1], Now.wind[2], Shutter));
 		}
 		const double At = FPlatformTime::Seconds();
 		EyeVelocity = (Eye - LastEye) / 100 / FMath::Max(At - LastLook, 1e-3);
 		LastEye = Eye, LastLook = At;
-		LookFrom(EyeVelocity);
+		LookFrom(World, Eye, EyeVelocity);
 	}
 	if (Shown.wet > 0 || Shown.rain > 0 || Shown.snow > 0 || Shown.snow_cover > 0) MakeCover(World, SceneVersion, Eye);
 }
 
-void FRobosimWeather::LookFrom(const FVector& Velocity)
+void FRobosimWeather::LookFrom(const rs_world* World, const FVector& Place, const FVector& Velocity)
 {
-	if (Shown.rain <= 0) return;
+	if (Shown.rain <= 0 && Shown.snow <= 0) return;
 	UMaterialParameterCollectionInstance* Set = Values ? Owner.GetWorld()->GetParameterCollectionInstance(Values) : nullptr;
 	if (!Set) return;
+	double OfRain = Shown.rain, OfSnow = Shown.snow;
+	if (bByHeight)
+	{
+		rs_air Here;
+		const double At[3] = {Place.X / 100, -Place.Y / 100, Place.Z / 100};
+		Api.rs_air_at(World, At, &Here);
+		OfRain = Here.rain, OfSnow = Here.snow;
+	}
+	Set->SetVectorParameterValue(TEXT("Fall"), FLinearColor(OfRain, Falls.G, Falls.B, Falls.A));
+	Set->SetVectorParameterValue(TEXT("Now"), FLinearColor(Shown.wet, FMath::Clamp(FMath::Sqrt(OfRain / HeavyRain), 0.0, 1.0), Shown.clouds, 0));
+	Set->SetVectorParameterValue(TEXT("Snow"), FLinearColor(Shown.snow_cover, FMath::Clamp(FMath::Sqrt(OfSnow / HeavySnow), 0.0, 1.0), 0, 0));
 	const FVector V = Velocity.SizeSquared() < 60 * 60 ? Velocity : FVector::ZeroVector; // it was put somewhere else
 	Set->SetVectorParameterValue(TEXT("Viewer"), FLinearColor(V.X, V.Y, V.Z, 0));
 	Set->DeferredUpdateRenderState(false); // the values reach the pictures in their order
@@ -116,6 +127,7 @@ void FRobosimWeather::LookFrom(const FVector& Velocity)
 void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent* Sun)
 {
 	Shown = Now.weather;
+	bByHeight = Now.temperature_given;
 	if (Now.extinction > 0 && !Fog)
 	{
 		Fog = NewObject<UExponentialHeightFogComponent>(&Owner);
@@ -153,11 +165,12 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 		Look->Settings.AutoExposureBias = -0.3f + 1.1f * Pale + 0.8f * float(Shown.snow_cover);
 	}
 	const float Flakes = FMath::Clamp(FMath::Sqrt(Shown.snow / HeavySnow), 0.0, 1.0);
-	if (Flakes > 0 && !Snow) Snow = MakeDrops(TEXT("/Game/Robosim/M_Snow.M_Snow"), {14000, 8000});
-	if (Snow) Snow->SetVisibility(Flakes > 0);
+	const bool bEither = bByHeight && Shown.rain + Shown.snow > 0;
+	if ((Flakes > 0 || bEither) && !Snow) Snow = MakeDrops(TEXT("/Game/Robosim/M_Snow.M_Snow"), {14000, 8000});
+	if (Snow) Snow->SetVisibility(Flakes > 0 || bEither);
 	const float Drops = FMath::Clamp(FMath::Sqrt(Shown.rain / HeavyRain), 0.0, 1.0);
-	if (Drops > 0 && !Rain) Rain = MakeDrops(TEXT("/Game/Robosim/M_Rain.M_Rain"), {90000, 30000, 8000}); // as in the material
-	if (Rain) Rain->SetVisibility(Drops > 0);
+	if ((Drops > 0 || bEither) && !Rain) Rain = MakeDrops(TEXT("/Game/Robosim/M_Rain.M_Rain"), {90000, 30000, 8000}); // as in the material
+	if (Rain) Rain->SetVisibility(Drops > 0 || bEither);
 	if (UMaterialParameterCollectionInstance* Set = Values ? Owner.GetWorld()->GetParameterCollectionInstance(Values) : nullptr)
 	{
 		Set->SetVectorParameterValue(TEXT("Now"), FLinearColor(Shown.wet, Drops, Covered, 0));

@@ -473,6 +473,7 @@ bool map = Place.z > 0 && all(c > 0.01) && all(c < 0.99);
 """
 
 RAIN = DROP + BELOW.join(("""
+if (Fall.x <= 0) return Eye - P; // snow falls at this height
 if (K.y > 1.5)
 {
     // Splashes: each jumps up within a tenth of a second, then another one elsewhere.

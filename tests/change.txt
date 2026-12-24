@@ -125,6 +125,44 @@ click Undo
 click Undo
 expect weather 0 0 0 0 0 0
 
+# States of the sky, each with one click
+click Partly cloudy
+expect told weather sky=partly_cloudy
+expect weather 0 0 0.45 0
+wait 3
+shot OUT/5_partly_cloudy.png
+click Dense fog
+expect told weather sky=dense_fog
+expect weather 50 0 1 0.4
+click Undo
+expect told weather sky=partly_cloudy
+click Undo
+expect weather 0 0 0 0 0 0
+
+# In the frost rain falls as snow; higher up it is colder
+click Air
+slide Temperature 0.4
+expect told temperature given=yes
+expect air 0 0 0.7
+expect air 1000 -6.5 0.7
+slide Temperature 0.2667
+expect air 0 -10 0.7
+click Weather
+click Heavy rain
+expect told weather falls=snow
+wait 4
+shot OUT/5_frost.png
+click Undo
+click Air
+shot OUT/5_air.png
+click Undo
+click Undo
+expect told temperature given=no
+click 2 min
+expect told temperature day=120
+click Undo
+expect told temperature given=no
+
 # The wind
 click Wind
 slide WindSpeed 0.6

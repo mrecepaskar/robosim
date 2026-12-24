@@ -27,8 +27,8 @@ J="${JOBS:-6}"
     --enable-muxer=rtp,mp4,matroska,mpegts,mpjpeg,yuv4mpegpipe,rawvideo,avi,h264,hevc,mjpeg,wav \
     --enable-demuxer=rtp,rtsp,sdp,mov,matroska,mpegts,mjpeg,mpjpeg,yuv4mpegpipe,rawvideo,avi,h264,hevc,wav \
     --enable-parser=h264,hevc,mjpeg,aac --enable-protocol=file,udp,rtp,tcp,http \
-    --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb,extract_extradata,dump_extra --enable-filter=null \
-    --disable-avdevice --disable-avfilter --disable-postproc --extra-ldflags="-Wl,-rpath,'\$\$ORIGIN'" >configure.txt
+    --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb,extract_extradata --enable-filter=null \
+    --disable-avdevice --disable-avfilter --disable-postproc --extra-ldflags='-Wl,-rpath,\$$ORIGIN' >configure.txt
   grep -q '^License: LGPL' configure.txt || { echo "video: FFmpeg would not be LGPL"; exit 1; }
   run make -s -j"$J"; run make -s install)
 touch "$W/.done-1"; echo "video: ok, $W/lib"

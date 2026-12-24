@@ -297,6 +297,18 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 			if (FMath::Abs(Values[K] - N(2 + K)) > 0.1 * FMath::Max(1.0, N(2 + K))) return false;
 		return true;
 	}
+	if (What == TEXT("told")) // what, key=value that rs_tell answers
+	{
+		FString Answer;
+		TArray<FString> Told;
+		World.Tell(TCHAR_TO_UTF8(*Name), FString(), Answer);
+		Answer.ParseIntoArrayWS(Told);
+		return W.IsValidIndex(3) && Told.Contains(W[3]);
+	}
+	if (What == TEXT("air")) // height, degrees there, tolerance
+	{
+		return FMath::Abs(World.AirAt(FVector(0, 0, N(2) * 100)).temperature - N(3)) <= N(4);
+	}
 	if (What == TEXT("wind")) // speed direction turbulence gust, as many as given, each within a tenth, and the name of the recording
 	{
 		const rs_wind Is = Editor.GetWind();

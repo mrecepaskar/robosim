@@ -5,6 +5,9 @@
 robosim                   Apache-2.0
 PX4                       BSD-3-Clause
 PX4-gazebo-models         BSD-3-Clause
+ffmpeg                    LGPL-2.1+ (built without its GPL parts)
+openh264                  BSD-2-Clause
+kvazaar                   BSD-3-Clause
 gdal                      MIT
 libassimp5                BSD-3-Clause
 libblas3                  BSD-3-Clause

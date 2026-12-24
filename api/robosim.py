@@ -17,6 +17,7 @@ Systems written in Python cannot be loaded into a world that Python itself steps
 import ctypes as C
 import math
 import os
+import re
 import sys
 
 ABI = 23
@@ -64,6 +65,10 @@ class _Weather(C.Structure):
 class _Wind(C.Structure):
     _fields_ = [(n, C.c_double) for n in ("speed", "direction", "turbulence", "gust", "gust_every", "gust_duration", "height", "roughness")]
     _fields_ += [("record", C.c_char * 512)]
+
+
+class _Air(C.Structure):
+    _fields_ = [(n, C.c_double) for n in ("temperature", "pressure", "density", "humidity", "rain", "snow")] + [("wind", C.c_double * 3)]
 
 
 _core = None
@@ -115,6 +120,7 @@ def _load():
         ("rs_set_weather", C.c_int, [world, C.POINTER(_Weather), *err]),
         ("rs_set_wind", C.c_int, [world, C.POINTER(_Wind), *err]), ("rs_get_wind", None, [world, C.POINTER(_Wind)]),
         ("rs_gust", C.c_int, [world, C.c_double, C.c_double, *err]), ("rs_wind_at", None, [world, C.c_double * 3, C.c_double * 3]),
+        ("rs_air_at", None, [world, C.c_double * 3, C.POINTER(_Air)]), ("rs_tell", C.c_int, [world, C.c_char_p, C.c_char_p, *err]),
         ("rs_set_sun", C.c_int, [world, C.c_double * 3, *err]),
     ]:
         function = getattr(core, name)
@@ -234,9 +240,9 @@ class World:
             raise Error(self._err.value.decode())
         self._version, self._poses, self._poses_at, self._place = None, None, -1, {}
 
-    def _check(self, result):
+    def _check(self, result, why=None):
         if result:
-            raise Error(self._err.value.decode())
+            raise Error((why or self._err).value.decode())
 
     def close(self):
         if self._handle:
@@ -363,6 +369,37 @@ class World:
         out = (C.c_double * 3)()
         self._core.rs_wind_at(self._handle, (C.c_double * 3)(*place), out)
         return tuple(out)
+
+    def air_at(self, place):
+        """The air there now: temperature (degrees Celsius), pressure (Pa), density (kg/m3), humidity (0 to 1), rain and snow
+        (mm of water an hour) and wind (m/s)."""
+        air = _Air()
+        self._core.rs_air_at(self._handle, (C.c_double * 3)(*place), C.byref(air))
+        return air
+
+    def tell(self, what, words="", **wanted):
+        """Settings as words, the same as the services /world/NAME/WHAT/set take (docs/services.md): tell("weather", sky="fog"),
+        tell("temperature", ground=-5). Without any it only asks. Returns what counts then as a dict of texts."""
+        for key, value in wanted.items():
+            value = {True: "yes", False: "no"}.get(value, value) if isinstance(value, bool) else value
+            words += f' {key}="{value}"' if isinstance(value, (str, os.PathLike)) else f" {key}={value}"
+        answer = C.create_string_buffer(16384)
+        self._check(self._core.rs_tell(self._handle, what.encode(), words.encode(), answer, len(answer)), answer)
+        return {key: quoted or plain for key, quoted, plain in re.findall(r'(\w+)=(?:"([^"]*)"|(\S*))', answer.value.decode())}
+
+    def set_sky(self, name):
+        """A state of the sky by its name: clear, partly_cloudy, overcast, fog, rain, storm, snow ... (docs/weather.md)"""
+        return self.tell("weather", sky=name)
+
+    def set_temperature(self, ground=None, **wanted):
+        """Degrees Celsius at z = 0. lapse: colder for each kilometre up (6.5). swing: warmer by day and colder by night by so
+        much, warmest: the hour of that; hour: now; day: seconds that a day lasts; sun=True: the sun follows. to, within: goes
+        there in so many seconds. humidity (0 to 1). given=False: back to the standard atmosphere."""
+        if ground is not None:
+            wanted["ground"] = ground
+        if "within" in wanted:
+            wanted["in"] = wanted.pop("within")
+        return self.tell("temperature", **wanted)
 
     def save(self, file):
         self._check(self._core.rs_save(self._handle, os.fspath(file).encode(), self._err, len(self._err)))

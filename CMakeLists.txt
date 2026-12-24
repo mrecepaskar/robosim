@@ -13,9 +13,18 @@ find_package(gz-common5 REQUIRED COMPONENTS graphics geospatial)
 find_package(gz-transport13 REQUIRED COMPONENTS log)
 
 add_library(robosim_core SHARED src/actors.cpp src/core.cpp src/gz_backend.cpp src/hands.cpp src/insight.cpp src/camera.cpp src/change.cpp src/climate.cpp src/control.cpp src/dataset.cpp src/drops.cpp src/dvl.cpp src/flow.cpp src/lidar.cpp src/markers.cpp src/mesh.cpp src/particles.cpp src/radar.cpp
-  src/ray_cameras.cpp src/ray_sensors.cpp src/rays.cpp src/settings.cpp src/terrain.cpp src/urdf.cpp src/views.cpp src/wind.cpp)
+  src/ray_cameras.cpp src/ray_sensors.cpp src/rays.cpp src/settings.cpp src/terrain.cpp src/urdf.cpp src/video.cpp src/video_output.cpp src/video_server.cpp src/views.cpp src/wind.cpp)
 target_include_directories(robosim_core PUBLIC include)
 find_package(PNG REQUIRED)
+# FFmpeg without its GPL parts, made by scripts/build_video.sh.
+set(VIDEO ${CMAKE_SOURCE_DIR}/build/video CACHE PATH "Where build_video.sh has put its libraries")
+if(NOT EXISTS ${VIDEO}/lib/libavformat.so)
+  message(FATAL_ERROR "Run scripts/build_video.sh first")
+endif()
+target_include_directories(robosim_core PRIVATE ${VIDEO}/include)
+add_link_options(LINKER:-rpath-link,${VIDEO}/lib)
+target_link_directories(robosim_core PRIVATE ${VIDEO}/lib)
+target_link_libraries(robosim_core PRIVATE avformat avcodec swscale avutil)
 target_link_libraries(robosim_core PRIVATE PNG::PNG gz-sim8::core gz-common5::graphics gz-common5::geospatial gz-transport13::log tinyxml2 ${CMAKE_DL_LIBS})
 # Only the C interface is exported.
 target_link_options(robosim_core PRIVATE
@@ -80,6 +89,15 @@ add_test(NAME embed COMMAND embed_test $<TARGET_FILE:robosim_core> ${CMAKE_SOURC
   ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_SOURCE_DIR}/tests/cube.obj)
 set_tests_properties(embed PROPERTIES TIMEOUT 40
   ENVIRONMENT "GZ_PARTITION=robosim_embed_test;GZ_IP=127.0.0.1")
+
+add_executable(video_test tests/video_test.cpp)
+target_include_directories(video_test PRIVATE ${VIDEO}/include)
+target_link_directories(video_test PRIVATE ${VIDEO}/lib)
+target_link_libraries(video_test robosim_core avformat avcodec swscale avutil pthread)
+add_test(NAME video COMMAND video_test ${CMAKE_SOURCE_DIR}/tests/video.sdf
+  ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR}/video_out)
+set_tests_properties(video PROPERTIES TIMEOUT 90
+  ENVIRONMENT "GZ_PARTITION=robosim_video_test;GZ_IP=127.0.0.1")
 
 add_executable(camera_test tests/camera_test.cpp)
 target_link_libraries(camera_test robosim_core gz-sim8::core)

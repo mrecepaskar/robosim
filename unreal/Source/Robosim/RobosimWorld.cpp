@@ -148,11 +148,31 @@ bool ARobosimWorld::IsPaused() const
 	return W && Api.rs_paused(W);
 }
 
-rs_weather ARobosimWorld::GetWeather() const
+rs_environment ARobosimWorld::GetEnvironment() const
 {
 	rs_environment Now{};
 	if (rs_world* W = Runner ? Runner->World() : nullptr) Api.rs_get_environment(W, &Now);
-	return Now.weather;
+	return Now;
+}
+
+rs_weather ARobosimWorld::GetWeather() const { return GetEnvironment().weather; }
+
+rs_air ARobosimWorld::AirAt(const FVector& Place) const
+{
+	rs_air Now{};
+	const double At[3] = {Place.X / 100, -Place.Y / 100, Place.Z / 100};
+	if (rs_world* W = Runner ? Runner->World() : nullptr) Api.rs_air_at(W, At, &Now);
+	return Now;
+}
+
+bool ARobosimWorld::Tell(const char* What, const FString& Words, FString& Answer) const
+{
+	rs_world* W = Runner ? Runner->World() : nullptr;
+	if (!W) return false;
+	char Told[4096] = "";
+	const bool bOk = Api.rs_tell(W, What, TCHAR_TO_UTF8(*Words), Told, sizeof Told) == 0;
+	Answer = UTF8_TO_TCHAR(Told);
+	return bOk;
 }
 
 rs_wind ARobosimWorld::GetWind() const
@@ -240,6 +260,12 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 		}
 	}
 	if (Walkers.Num()) MoveActors();
+	if (bHasSun) // the day goes on
+	{
+		const rs_environment Now = GetEnvironment();
+		const FVector Way(Now.sun[0], Now.sun[1], Now.sun[2]);
+		if (!Way.IsZero() && FVector::DotProduct(Way, SunDirection.GetSafeNormal()) < 1 - 1e-8) MoveSun(Way);
+	}
 	if (!Weather) Weather = MakeUnique<FRobosimWeather>(*this, Api);
 	const APlayerController* Viewer = GetWorld()->GetFirstPlayerController();
 	const FVector Eye = Viewer && Viewer->GetPawn() ? Viewer->GetPawn()->GetActorLocation() : FVector::ZeroVector;
@@ -248,10 +274,10 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	Markers->Tick(W, Eye);
 	if (!Particles) Particles = MakeUnique<FRobosimParticles>(*this, Api);
 	Particles->Tick(W, Eye);
-	ShootCameras();
+	ShootCameras(Eye);
 }
 
-void ARobosimWorld::ShootCameras()
+void ARobosimWorld::ShootCameras(const FVector& Eye)
 {
 	rs_world* W = Runner->World();
 	bool bLooked = false;
@@ -267,7 +293,7 @@ void ARobosimWorld::ShootCameras()
 		if (Camera.Captures.Num())
 		{
 			const FVector Place = Camera.Captures[0]->GetComponentLocation();
-			Weather->LookFrom(SimTime > Camera.LastShot && Camera.LastShot >= 0 ? (Place - Camera.LastPlace) / 100 / ((SimTime - Camera.LastShot) * 1e-9) : FVector::ZeroVector);
+			Weather->LookFrom(W, Place, SimTime > Camera.LastShot && Camera.LastShot >= 0 ? (Place - Camera.LastPlace) / 100 / ((SimTime - Camera.LastShot) * 1e-9) : FVector::ZeroVector);
 			Camera.LastPlace = Place;
 			bLooked = true;
 		}
@@ -275,7 +301,7 @@ void ARobosimWorld::ShootCameras()
 		for (URobosimCapture* Capture : Camera.Captures)
 			Capture->Shoot(SimTime);
 	}
-	if (bLooked) Weather->LookFrom(Weather->Eye()); // the window comes last
+	if (bLooked) Weather->LookFrom(W, Eye, Weather->Eye()); // the window comes last
 }
 
 void ARobosimWorld::BuildCameras()
@@ -418,6 +444,15 @@ void ARobosimWorld::Rebuild()
 		SceneVersion, Models.Num(), Parts.Num(), Meshes.Num(), Cameras.Num());
 }
 
+void ARobosimWorld::MoveSun(const FVector& Way)
+{
+	SunDirection = Way;
+	if (!Sun) return;
+	Sun->SetWorldRotation(FVector(Way.X, -Way.Y, Way.Z).Rotation());
+	if (Moon) Moon->SetVisibility(Way.Z > 0.07);
+	Sun->SetVisibility(Way.Z < 0.1); // six degrees down, its last light is gone
+}
+
 void ARobosimWorld::BuildLights()
 {
 	rs_world* W = Runner->World();
@@ -433,11 +468,8 @@ void ARobosimWorld::BuildLights()
 				if (P.id == L.id && Sun && !bHasSun)
 				{
 					const FVector Way = RobosimFrames::Rotation(P.pose.q).RotateVector(RobosimFrames::Direction(L.direction));
-					Sun->SetWorldRotation(Way.Rotation());
-					SunDirection = FVector(Way.X, -Way.Y, Way.Z);
 					bHasSun = true;
-					if (Moon) Moon->SetVisibility(Way.Z > 0.07);
-					Sun->SetVisibility(Way.Z < 0.1); // six degrees down, its last light is gone
+					MoveSun(FVector(Way.X, -Way.Y, Way.Z));
 				}
 			continue;
 		}

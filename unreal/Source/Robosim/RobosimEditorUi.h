@@ -37,6 +37,10 @@ private:
 	TSharedRef<SWidget> SunCard();
 	TSharedRef<SWidget> WeatherCard();
 	TSharedRef<SWidget> WindCard();
+	TSharedRef<SWidget> TemperatureCard();
+	TSharedRef<SWidget> EnvironmentTabs();
+	void ListSkies();
+	void HearTemperature(); // how it is set now
 	void ListWinds();
 	TSharedRef<SWidget> DialogBox();
 	TSharedRef<SWidget> StatusLine();
@@ -54,7 +58,15 @@ private:
 	double Sky[6] = {}, SkyBefore[6] = {}; // the sliders of the weather: fog, rain, clouds, wet, snow, snow cover; each 0 to 1
 	bool bSkyHeld = false;
 	rs_wind Air{}, AirBefore{}; // the sliders of the wind
-	bool bAirHeld = false, bShowsWind = false; // the wind instead of the weather
+	bool bAirHeld = false;
+	enum class EPart { Weather, Temperature, Wind } Tab = EPart::Weather; // of the surroundings, that is shown
+	FString SkyNow;
+	TSharedPtr<class SUniformGridPanel> SkyButtons;
+	/** The sliders of the temperature: at the ground, less per kilometre, half of day less night, hour, humidity. */
+	double Warmth[5] = {}, DayLength = 86400;
+	bool bWarmthHeld = false, bWarmthGiven = false, bSunMoves = false;
+	FString WarmthBefore;
+	double NextLook = 0;
 	TArray<FString> Winds; // measured ones
 	TSharedPtr<class SVerticalBox> WindRows;
 	FRobosimEditor::EDialog LastDialog = FRobosimEditor::EDialog::None;

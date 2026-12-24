@@ -23,7 +23,7 @@ struct FRobosimApi
 	X(rs_abi_version) X(rs_open) X(rs_close) X(rs_step) X(rs_set_paused) X(rs_paused) \
 	X(rs_requested_rtf) X(rs_world_name) X(rs_sim_time_ns) X(rs_step_size_ns) X(rs_scene_version) \
 	X(rs_entities) X(rs_visuals) X(rs_lights) X(rs_get_environment) X(rs_poses) \
-	X(rs_mesh_load) X(rs_mesh_free) X(rs_cameras) X(rs_camera_wanted) X(rs_publish_image) X(rs_publish_side) X(rs_spawn) X(rs_remove) X(rs_set_pose) X(rs_save) X(rs_model_sdf) X(rs_change_sdf) X(rs_settings) X(rs_set_setting) X(rs_set_sun) X(rs_set_weather) X(rs_set_wind) X(rs_get_wind) X(rs_gust) X(rs_wind_at) X(rs_wind_graph) X(rs_top) X(rs_markers) X(rs_markers_free) X(rs_particles) X(rs_particles_free) X(rs_joints) X(rs_move_joint) X(rs_drives) X(rs_drive) X(rs_pull) X(rs_let_go) X(rs_raycast) \
+	X(rs_mesh_load) X(rs_mesh_free) X(rs_cameras) X(rs_camera_wanted) X(rs_publish_image) X(rs_publish_side) X(rs_spawn) X(rs_remove) X(rs_set_pose) X(rs_save) X(rs_model_sdf) X(rs_change_sdf) X(rs_settings) X(rs_set_setting) X(rs_set_sun) X(rs_set_weather) X(rs_set_wind) X(rs_get_wind) X(rs_gust) X(rs_wind_at) X(rs_air_at) X(rs_tell) X(rs_wind_graph) X(rs_top) X(rs_markers) X(rs_markers_free) X(rs_particles) X(rs_particles_free) X(rs_joints) X(rs_move_joint) X(rs_drives) X(rs_drive) X(rs_pull) X(rs_let_go) X(rs_raycast) \
 	X(rs_mesh_instances) X(rs_mesh_levels) X(rs_heightmap_load) X(rs_heightmap_free) \
 	X(rs_topics) X(rs_view_open) X(rs_view_read) X(rs_view_close) X(rs_view_keep) X(rs_view_samples) X(rs_watch_contacts) X(rs_contacts) X(rs_frames) X(rs_collect) X(rs_collected)
 #define X(Name) decltype(&::Name) Name = nullptr;

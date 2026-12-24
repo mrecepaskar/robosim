@@ -545,9 +545,10 @@ def status():
                      f"{'paused' if stats.get('paused') else 'running'}, {stats.get('realTimeFactor', 0):.2f} x real time")
         if not sim.headless:
             now = sim.window_state()
-            lines.append("sun: height {} deg, direction {} deg; weather: visibility {} m (0: clear), rain {} mm/h, clouds {}, wet {}, snow {} mm/h, "
-                         "snow cover {}".format(*now["sun"], *now["weather"]))
-        lines.append(wind_told(sim))
+            lines.append("sun: height {} deg, direction {} deg".format(*now["sun"]))
+        lines.append(told(sim, "weather").split(" skies=")[0])
+        lines.append(told(sim, "temperature"))
+        lines.append(told(sim, "wind"))
         if sim.vehicle:
             with Link(sim) as link:
                 link.refresh(1.2)
@@ -930,17 +931,38 @@ def remove_model(name):
     return f"removed {name}"
 
 
-@tool("Changes the weather; what is not given stays. It reaches cameras and LiDARs, too. Not when headless.",
+SKIES = ["clear", "few_clouds", "partly_cloudy", "mostly_cloudy", "overcast", "haze", "mist", "fog", "dense_fog", "drizzle", "rain", "heavy_rain",
+         "storm", "light_snow", "snow", "blizzard", "after_snow"]
+
+
+@tool("Changes the weather: a state of the sky by its name, or single values, or both; what is not given stays. It reaches cameras and LiDARs, "
+      "too. When a temperature is set, it decides whether rain or snow falls. Without any value it only tells the weather.",
+      sky=({"type": "string", "enum": SKIES}, False),
       visibility=(number("how far one sees in fog, in metres; 0: clear"), False), rain=(number("mm/h, heavy: 20"), False),
       clouds=(number("0 to 1", minimum=0, maximum=1), False), wet=(number("wet ground, 0 to 1", minimum=0, maximum=1), False),
       snow=(number("falling snow in mm of water an hour, heavy: 4"), False), snow_cover=(number("lying snow, 0 to 1", minimum=0, maximum=1), False))
-def set_weather(**wanted):
-    sim = session()
-    names = ["visibility", "rain", "clouds", "wet", "snow", "snow_cover"]
-    now = dict(zip(names, sim.window_state()["weather"]))
-    now.update(wanted)
-    sim.window("weather", *(now[n] for n in names))
-    return "weather: " + ", ".join(f"{n} {now[n]}" for n in names)
+def set_weather(sky=None, **wanted):
+    asked = f"sky={sky} " if sky else ""
+    return told(session(), "weather", asked + " ".join(f"{k}={v}" for k, v in wanted.items())).split(" skies=")[0]
+
+
+@tool("Sets the temperature of the air. It falls with the height; below 0 degrees Celsius what falls is snow, and thin or dense air changes "
+      "the lift of propellers and wings. Fixed (ground), with day and night (swing, day), or on its way (to, within). "
+      "Without any value it only tells the temperature.",
+      ground=(number("degrees Celsius at z = 0", minimum=-80, maximum=60), False),
+      lapse=(number("colder for each kilometre up; usual: 6.5"), False),
+      humidity=(number("0 to 1", minimum=0, maximum=1), False),
+      swing=(number("warmer by day and colder by night, by so many degrees", minimum=0), False),
+      hour=(number("of the day, now", minimum=0, maximum=24), False),
+      day=(number("seconds that a day lasts; usual: 86400", minimum=1), False),
+      sun=(flag("the sun moves with the hour"), False),
+      to=(number("goes to so many degrees ...", minimum=-80, maximum=60), False), within=(number("... in so many seconds", minimum=0), False),
+      standard=(flag("true: back to the standard atmosphere, where rain stays rain"), False))
+def set_temperature(standard=None, **wanted):
+    if "within" in wanted:
+        wanted["in"] = wanted.pop("within")
+    asked = " ".join(f"{k}={('no', 'yes')[v] if isinstance(v, bool) else v}" for k, v in wanted.items())
+    return told(session(), "temperature", asked + (" given=no" if standard else ""))
 
 
 @tool("Sets the wind; what is not given stays. Vehicles, rain and snow feel it, headless, too. Speed 0, gust 0 and record '' make it calm. "
@@ -959,18 +981,19 @@ def set_wind(gust_now=None, **wanted):
     asked = " ".join(f"{k}={text(v) if k == 'record' else v}" for k, v in wanted.items())
     if gust_now:
         asked += f" blow={gust_now} for={wanted.get('gust_duration', 4)}"
-    return wind_told(sim, asked.strip())
+    return told(sim, "wind", asked.strip())
 
 
-def wind_told(sim, asked=""):
-    out = sim.service("wind/set", "StringMsg", "data: " + text(asked), "gz.msgs.StringMsg")
+def told(sim, what, asked=""):
+    """Settings as words, docs/services.md. The answer is what counts then."""
+    out = sim.service(what + "/set", "StringMsg", "data: " + text(asked), "gz.msgs.StringMsg")
     m = re.search(r'data: "(.*)"', out)
     if not m:
-        raise Failed("no answer about the wind")
-    told = m.group(1).replace('\\"', '"')
-    if told.startswith("error:"):
-        raise Failed(told[7:])
-    return "wind: " + told
+        raise Failed(f"no answer about the {what}")
+    answer = m.group(1).replace('\\"', '"')
+    if answer.startswith("error:"):
+        raise Failed(answer[7:])
+    return f"{what}: {answer}"
 
 
 @tool("Moves the sun: 60 is noon, 5 evening, below 0 night.", height=(number("degrees above the horizon, -90 to 90"), True),
