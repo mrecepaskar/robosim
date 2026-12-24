@@ -32,6 +32,7 @@ struct ClimateNow {
   double usual = 1.225;      // kg/m3 at z = 0 in the standard atmosphere
   double humidity = 0.5;     // 0 to 1
   bool given = false;        // the user has set it
+  double water = 0;          // 0 to 1: drops or wet flakes in the air, which freeze to what is cold
 
   double Kelvin(double z) const { return std::max(ground - lapse * z, 180.0); }
   double Pressure(double z) const {

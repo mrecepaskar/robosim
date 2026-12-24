@@ -63,6 +63,7 @@
 #include "gz/sim/System.hh"
 
 #include "../air.hpp"
+#include "../errors.hpp"
 #include "../wind.hpp"
 
 namespace gz
@@ -791,8 +792,13 @@ void MulticopterMotorModelPrivate::UpdateForcesAndMoments(
       }
       // Apply the filter on the motor's velocity.
       double refMotorRotVel;
+      // A battery that is full or empty turns them faster or slower.
+      double push = 1;
+      if (const auto *supply = _ecm.Component<robosim::SupplyComponent>(
+          topLevelModel(this->model.Entity(), _ecm)))
+        push = supply->Data().push;
       refMotorRotVel = this->rotorVelocityFilter->UpdateFilter(
-          this->refMotorInput, this->samplingTime);
+          this->refMotorInput * push, this->samplingTime);
 
       const auto jointVelCmd = _ecm.Component<components::JointVelocityCmd>(
           this->jointEntity);

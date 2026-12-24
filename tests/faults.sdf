@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<!-- Sensors with the errors of real ones, and batteries, for tests/faults_test.cpp. -->
+<sdf version="1.9" xmlns:robosim="https://robosim.dev"><world name="faults">
+<physics type="ode"><max_step_size>0.004</max_step_size></physics>
+<spherical_coordinates><surface_model>EARTH_WGS84</surface_model><world_frame_orientation>ENU</world_frame_orientation><latitude_deg>41.0</latitude_deg><longitude_deg>29.0</longitude_deg><elevation>0</elevation><heading_deg>0</heading_deg></spherical_coordinates>
+<model name="open"><static>true</static><pose>200 0 2 0 0 0</pose><link name="l">
+  <sensor name="imu" type="imu"><topic>open/imu</topic><update_rate>250</update_rate><robosim:errors accel_bias="0.1,0,0" gyro_bias="0,0,2" gyro_range="250" accel_range="16"/></sensor>
+  <sensor name="gps" type="navsat"><topic>open/gps</topic><update_rate>10</update_rate><robosim:errors accuracy="1.2" satellites="yes"/></sensor>
+  <sensor name="exact" type="navsat"><topic>open/exact</topic><update_rate>10</update_rate></sensor>
+  <sensor name="baro" type="air_pressure"><topic>open/baro</topic><update_rate>50</update_rate></sensor>
+  <sensor name="mag" type="magnetometer"><topic>open/mag</topic><update_rate>50</update_rate></sensor>
+</link></model>
+<!-- Between two walls of 25 m that stand 24 m apart, and one below a roof. -->
+<model name="street"><static>true</static><pose>0 0 1.5 0 0 0</pose><link name="l">
+  <sensor name="gps" type="navsat"><topic>street/gps</topic><update_rate>10</update_rate><robosim:errors accuracy="1.2" satellites="yes"/></sensor></link></model>
+<model name="inside"><static>true</static><pose>-100 0 1.5 0 0 0</pose><link name="l">
+  <sensor name="gps" type="navsat"><topic>inside/gps</topic><update_rate>10</update_rate><robosim:errors accuracy="1.2" satellites="yes"/></sensor></link></model>
+<model name="walls"><static>true</static><link name="l">
+  <visual name="a"><pose>13 0 12.5 0 0 0</pose><geometry><box><size>2 200 25</size></box></geometry></visual>
+  <visual name="b"><pose>-13 0 12.5 0 0 0</pose><geometry><box><size>2 200 25</size></box></geometry></visual>
+  <visual name="roof"><pose>-100 0 5 0 0 0</pose><geometry><box><size>60 60 0.2</size></box></geometry></visual></link></model>
+<!-- A tube that moves at 20 m/s through the still air. -->
+<model name="plane"><pose>0 300 100 0 0 0</pose><link name="l"><gravity>false</gravity><inertial><mass>1</mass></inertial>
+  <sensor name="pitot" type="air_speed"><topic>plane/pitot</topic><update_rate>50</update_rate></sensor></link>
+  <plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl"><initial_linear>20 0 0</initial_linear></plugin></model>
+<!-- A propeller on a post, with a battery. -->
+<model name="rotor"><pose>0 -300 2 0 0 0</pose>
+  <robosim:battery name="pack" cells="4" capacity="0.5" charge="1" idle="5"/>
+  <link name="body"><inertial><mass>50</mass><inertia><ixx>10</ixx><iyy>10</iyy><izz>10</izz></inertia></inertial></link>
+  <link name="blade"><pose>0 0 0.2 0 0 0</pose><inertial><mass>0.05</mass><inertia><ixx>0.001</ixx><iyy>0.001</iyy><izz>0.002</izz></inertia></inertial></link>
+  <joint name="turns" type="revolute"><parent>body</parent><child>blade</child><axis><xyz>0 0 1</xyz><limit><lower>-1e16</lower><upper>1e16</upper></limit></axis></joint>
+  <joint name="held" type="fixed"><parent>world</parent><child>body</child></joint>
+  <plugin filename="gz-sim-multicopter-motor-model-system" name="gz::sim::systems::MulticopterMotorModel">
+    <jointName>turns</jointName><linkName>blade</linkName><turningDirection>ccw</turningDirection><timeConstantUp>0.02</timeConstantUp><timeConstantDown>0.02</timeConstantDown>
+    <maxRotVelocity>1000</maxRotVelocity><motorConstant>8.54858e-06</motorConstant><momentConstant>0.016</momentConstant><commandSubTopic>command/motor_speed</commandSubTopic><motorNumber>0</motorNumber>
+    <rotorDragCoefficient>8.06428e-05</rotorDragCoefficient><rollingMomentCoefficient>1e-06</rollingMomentCoefficient><rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim><motorType>velocity</motorType></plugin>
+  <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher"><topic>rotor/joints</topic><joint_name>turns</joint_name></plugin>
+</model>
+</world></sdf>

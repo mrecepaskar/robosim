@@ -85,6 +85,8 @@
 #include "backend.hpp"
 #include "camera.hpp"
 #include "climate.hpp"
+#include "battery.hpp"
+#include "faults.hpp"
 #include "hearing.hpp"
 #include "markers.hpp"
 #include "mesh.hpp"
@@ -431,6 +433,8 @@ class SceneSystem : public System,
   mutable WindClock wind;
   bool wind_changed = false;  // the world's SDF does not know it yet
   VideoHub video;  // outlives the cameras
+  Batteries batteries;
+  Faults faults{[this](const Vec3 &from, const Vec3 &way) { return LookUp(from, way); }};
   Hearing hearing{[this](const Point &at, const Point &velocity) { return WeatherFor(at, velocity); }};
   mutable std::mutex climate_mutex;
   mutable ClimateClock climate;
@@ -502,6 +506,8 @@ class SceneSystem : public System,
     for (const auto &wish : wishes) wish(ecm);
     if (std::vector<std::string> sounds; hearing.Changed(sounds)) KeepSounds(ecm, sounds);
     MoveClimate(info, ecm);
+    batteries.PreUpdate(info, ecm);
+    faults.PreUpdate(info, ecm);
   }
 
   void PostUpdate(const UpdateInfo &info, const EntityComponentManager &ecm) override {
@@ -567,6 +573,17 @@ class SceneSystem : public System,
   }
 
   static bool Thunders(const rs_weather &w) { return w.rain >= 25 && w.clouds > 0.9; }
+
+  // Leaves let some through.
+  Sight LookUp(const Vec3 &from, const Vec3 &way) {
+    const auto now = Latest();
+    if (now->sim_time_ns <= 0) return Sight::kBlocked;  // the scene is not there yet; a receiver needs a moment as well
+    std::lock_guard lock(roofs_mutex_);
+    ReadyRoofs(now->scene);
+    if (looked_ != now->sim_time_ns) roofs_->Move(now->poses), looked_ = now->sim_time_ns;
+    if (std::isfinite(roofs_->Cast(from, way, 0, 3000, nullptr, false))) return Sight::kBlocked;
+    return roofs_->Blocked(from, way, 3000) ? Sight::kLeaves : Sight::kOpen;
+  }
 
   // What rain and wind do at an ear.
   Weathering WeatherFor(const Point &at, const Point &velocity) {
@@ -727,7 +744,7 @@ class SceneSystem : public System,
   std::deque<std::pair<int64_t, std::vector<rs_entity_pose>>> seen_poses_;  // of cameras, under mutex_
   std::mutex roofs_mutex_;  // for those two
   void ReadyRoofs(const std::shared_ptr<const Scene> &scene) {
-    if (!roofs_ || roofs_scene_ != scene) roofs_ = std::make_unique<RayScene>(scene->visuals), roofs_scene_ = scene;
+    if (!roofs_ || roofs_scene_ != scene) roofs_ = std::make_unique<RayScene>(scene->visuals), roofs_scene_ = scene, looked_ = -1;
   }
   struct RoofOver {
     Point place{};
@@ -735,6 +752,7 @@ class SceneSystem : public System,
     bool covered = false;
   };
   RoofOver roof_over_[2];
+  int64_t looked_ = -1;
   std::unique_ptr<RayScene> roofs_;
   std::shared_ptr<const Scene> roofs_scene_;
 
@@ -814,7 +832,9 @@ class SceneSystem : public System,
     if (climate_changed) climate_changed = false, KeepClimate(ecm);
     const double passed = info.paused ? 0 : std::max(0.0, std::chrono::duration<double>(info.dt).count());
     const double now = std::chrono::duration<double>(info.simTime).count();
-    ecm.SetComponentData<ClimateNowComponent>(world, climate.Step(now, passed, weather_));
+    ClimateNow air = climate.Step(now, passed, weather_);
+    air.water = weather_.rain > 0 || (weather_.visibility > 0 && weather_.visibility < 1000) ? 1 : weather_.snow > 0 ? 0.5 : 0;
+    ecm.SetComponentData<ClimateNowComponent>(world, air);
     if (climate.Settings().sun) {
       double way[3];
       climate.SunWay(way);
@@ -1411,7 +1431,7 @@ class GzBackend : public Backend {
     Step(0);
     name_ = scene_->world_name;
     // For programs without our interface; see docs/services.md.
-    for (const char *what : {"wind", "weather", "temperature", "video", "camera", "sound"}) {
+    for (const char *what : {"wind", "weather", "temperature", "video", "camera", "sound", "battery", "sensor"}) {
       std::function<bool(const gz::msgs::StringMsg &, gz::msgs::StringMsg &)> answer = [this, what](const gz::msgs::StringMsg &ask, gz::msgs::StringMsg &reply) {
         try {
           reply.set_data(Tell(what, ask.data()));
@@ -1648,6 +1668,8 @@ class GzBackend : public Backend {
     if (what == "temperature") return TellTemperature(text);
     if (what == "video") return scene_->video.Tell(text);
     if (what == "camera") return TellCamera(text);
+    if (what == "battery") return scene_->batteries.Tell(text);
+    if (what == "sensor") return scene_->faults.Tell(text);
     if (what == "sound") return scene_->hearing.Tell(text);
     throw std::runtime_error("there is nothing called " + what);
   }

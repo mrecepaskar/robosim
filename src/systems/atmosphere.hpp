@@ -1,5 +1,5 @@
-// What the barometer and the air speed sensor share. They take the place of Gazebo's own systems
-// (same library and class names), which take the ground of the world for the level of the sea.
+// What the barometer, the air speed sensor and the receiver for satellites share. They take the place of Gazebo's own systems
+// (same library and class names), which take the ground of the world for the level of the sea and know no errors.
 #pragma once
 
 #include <chrono>
@@ -23,6 +23,7 @@
 #include <sdf/Sensor.hh>
 
 #include "../air.hpp"
+#include "../errors.hpp"
 #include "../messages.hpp"
 
 namespace robosim {
@@ -73,11 +74,21 @@ class AirSensors : public sim::System, public sim::ISystemPreUpdate, public sim:
       const double passed = one.last < 0 || now < one.last ? 0 : now - one.last;
       one.last = now;
       if (!one.publisher.HasConnections()) continue;
+      const SensorErrors &errors = ErrorsOf(ecm, entity);
+      if (errors.Of("dead") > 0 || !Speaks(ecm, entity)) continue;
+      if (errors.Of("stuck") > 0 && said_.count(entity)) {
+        Message again = said_[entity];
+        *again.mutable_header()->mutable_stamp() = gz::msgs::Convert(info.simTime);
+        one.publisher.Publish(again);
+        continue;
+      }
       Message message;
       *message.mutable_header()->mutable_stamp() = gz::msgs::Convert(info.simTime);
       SetField(message.mutable_header(), "frame_id", one.frame);
       Measure(ecm, entity, one, passed, message);
       one.publisher.Publish(message);
+      if (errors.Any()) said_[entity] = message;
+      else if (!said_.empty()) said_.erase(entity);
     }
   }
 
@@ -97,12 +108,14 @@ class AirSensors : public sim::System, public sim::ISystemPreUpdate, public sim:
     }
   };
   explicit AirSensors(const char *suffix) : suffix_(suffix) {}
+  virtual bool Speaks(const sim::EntityComponentManager &, sim::Entity) { return true; }
   virtual void Measure(const sim::EntityComponentManager &ecm, sim::Entity entity, One &one, double passed, Message &out) = 0;
 
  private:
   std::string suffix_;
   bool started_ = false;
   std::unordered_map<sim::Entity, One> sensors_;
+  std::unordered_map<sim::Entity, Message> said_;  // the last word of those with errors
 };
 
 }  // namespace robosim

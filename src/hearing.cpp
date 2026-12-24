@@ -16,21 +16,14 @@
 #include <gz/common/SystemPaths.hh>
 #include <gz/common/Util.hh>
 #include <gz/msgs/float_v.pb.h>
-#include <gz/msgs/plugin_v.pb.h>
 #include <gz/sim/Util.hh>
-#include <gz/sim/components/ChildLinkName.hh>
 #include <gz/sim/components/CustomSensor.hh>
 #include <gz/sim/components/Inertial.hh>
-#include <gz/sim/components/Joint.hh>
-#include <gz/sim/components/JointAxis.hh>
-#include <gz/sim/components/JointVelocity.hh>
-#include <gz/sim/components/JointVelocityCmd.hh>
 #include <gz/sim/components/Link.hh>
 #include <gz/sim/components/Model.hh>
 #include <gz/sim/components/Name.hh>
 #include <gz/sim/components/ParentEntity.hh>
 #include <gz/sim/components/Static.hh>
-#include <gz/sim/components/SystemPluginInfo.hh>
 #include <gz/sim/components/World.hh>
 #include <gz/transport/Node.hh>
 #include <gz/transport/TopicUtils.hh>
@@ -40,6 +33,7 @@
 #include <sdf/World.hh>
 
 #include "messages.hpp"
+#include "motors.hpp"
 #include "ray_sensors.hpp"
 #include "words.hpp"
 
@@ -49,23 +43,6 @@ using namespace gz::sim;
 using Clock = std::chrono::steady_clock;
 
 Point ToPoint(const gz::math::Vector3d &v) { return {v.X(), v.Y(), v.Z()}; }
-
-// The text of <NAME>...</NAME>.
-std::string Inside(const std::string &xml, const std::string &name) {
-  const size_t from = xml.find('<' + name);
-  if (from == std::string::npos) return "";
-  const size_t begin = xml.find('>', from), end = xml.find("</" + name, from);
-  if (begin == std::string::npos || end == std::string::npos || end < begin) return "";
-  std::string text = xml.substr(begin + 1, end - begin - 1);
-  text.erase(0, text.find_first_not_of(" \t\r\n")), text.erase(text.find_last_not_of(" \t\r\n") + 1);
-  return text;
-}
-double NumberIn(const std::string &xml, const std::string &name, double usual) {
-  const std::string text = Inside(xml, name);
-  char *end = nullptr;
-  const double v = std::strtod(text.c_str(), &end);
-  return text.empty() || end == text.c_str() ? usual : v;
-}
 
 struct WavWriter {
   std::ofstream out;
@@ -142,10 +119,9 @@ struct Hearing::Impl {
   // Something that sounds.
   struct Thing {
     SoundSource sound;
-    Entity at = kNullEntity, model = kNullEntity, joint = kNullEntity;  // `at` moves with it; the model gives the speed
+    Entity at = kNullEntity, model = kNullEntity;  // `at` moves with it; the model gives the speed
     gz::math::Pose3d offset;
-    gz::math::Vector3d axis = gz::math::Vector3d::UnitZ;
-    double slowdown = 1;
+    Motor motor;  // of a propeller
   };
   struct Body {
     std::string name;
@@ -258,20 +234,11 @@ void Hearing::ReadScene(const EntityComponentManager &ecm) {
     const auto body = m.bodies.find(top);
     if (body == m.bodies.end()) return true;
     for (const auto &p : plugins->Data().plugins()) {
-      const std::string &name = p.name(), &xml = p.innerxml();
-      if (name.find("MulticopterMotorModel") != std::string::npos) {
-        const std::string joint = Inside(xml, "jointName");
-        Entity found = kNullEntity;
-        for (const Entity e : entitiesFromScopedName(joint, ecm, id))
-          if (ecm.Component<components::Joint>(e)) found = e;
-        if (found == kNullEntity) continue;
+      const std::string &name = p.name();
+      if (const Motor motor = MotorOf(ecm, id, p); motor.joint != kNullEntity) {
         Impl::Thing t;
-        t.joint = found, t.model = top, t.at = found;
-        if (const auto *child = ecm.Component<components::ChildLinkName>(found))
-          if (const Entity link = ecm.EntityByComponents(components::Link(), components::Name(child->Data()), components::ParentEntity(ecm.ParentEntity(found))); link != kNullEntity) t.at = link;
-        t.slowdown = NumberIn(xml, "rotorVelocitySlowdownSim", 10);
-        t.sound.kind = SoundSource::kRotor, t.sound.key = found, t.sound.size = RotorSize(NumberIn(xml, "motorConstant", 8.54858e-06));
-        if (const auto *axis = ecm.Component<components::JointAxis>(found)) t.axis = axis->Data().Xyz();
+        t.motor = motor, t.model = top, t.at = motor.link;
+        t.sound.kind = SoundSource::kRotor, t.sound.key = motor.joint, t.sound.size = RotorSize(motor.constant);
         m.things.push_back(t);
       } else if (!body->second.drives && !body->second.still &&
                  (name.find("DiffDrive") != std::string::npos || name.find("AckermannSteering") != std::string::npos || name.find("MecanumDrive") != std::string::npos || name.find("TrackedVehicle") != std::string::npos)) {
@@ -472,13 +439,8 @@ void Hearing::Update(const UpdateInfo &info, const EntityComponentManager &ecm) 
     const auto pose = worldPose(t.at, ecm) * t.offset;
     SoundSource s = t.sound;
     s.at = ToPoint(pose.Pos());
-    if (t.joint != kNullEntity) {
-      double speed = 0;
-      if (const auto *v = ecm.Component<components::JointVelocity>(t.joint); v && !v->Data().empty()) speed = v->Data()[0];
-      else if (const auto *c = ecm.Component<components::JointVelocityCmd>(t.joint); c && !c->Data().empty()) speed = c->Data()[0];
-      s.speed = std::fabs(speed) * t.slowdown;
-      const auto axis = pose.Rot().RotateVector(t.axis);
-      s.axis = ToPoint(axis);
+    if (t.motor.joint != kNullEntity) {
+      s.speed = t.motor.Speed(ecm), s.axis = ToPoint(pose.Rot().RotateVector(t.motor.axis));
     } else if (s.kind == SoundSource::kEngine || s.kind == SoundSource::kMotor) {
       s.speed = m.bodies[t.model].speed, s.load = m.bodies[t.model].load;
     }

@@ -1,4 +1,5 @@
-// Gazebo's IMU system (gz-sim 8.16, src/systems/imu), changed for robosim: it adds the vibration of the propellers.
+// Gazebo's IMU system (gz-sim 8.16, src/systems/imu), changed for robosim: it adds the vibration of the propellers, the errors of a real sensor, and
+// sensors that fail.
 /*
  * Copyright (C) 2019 Open Source Robotics Foundation
  *
@@ -16,6 +17,8 @@
  *
  */
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
 
 #include <string>
@@ -46,6 +49,8 @@
 #include "gz/sim/Util.hh"
 
 #include <gz/sim/System.hh>
+#include "../air.hpp"
+#include "../errors.hpp"
 #include "vibration.hpp"
 
 namespace gz::sim::systems
@@ -193,7 +198,8 @@ void Imu::PostUpdate(const UpdateInfo &_info,
     for (auto &it : this->dataPtr->entitySensorMap)
     {
       // Update measurement time
-      it.second->Update(_info.simTime, false);
+      if (robosim::ErrorsOf(_ecm, it.first).Of("dead") <= 0)
+        it.second->Update(_info.simTime, false);
     }
   }
 
@@ -331,6 +337,49 @@ void ImuPrivate::CreateSensors(const EntityComponentManager &_ecm)
 }
 
 //////////////////////////////////////////////////
+// What a real sensor makes of the true motion. `_push` comes without gravity.
+void Spoil(const robosim::SensorErrors &_errors, const Entity _entity,
+    const EntityComponentManager &_ecm,
+    const std::chrono::steady_clock::duration &_time,
+    const math::Pose3d &_pose, const math::Vector3d &_gravity,
+    math::Vector3d &_turning, math::Vector3d &_push)
+{
+  const auto weight = _pose.Rot().RotateVectorReverse(_gravity);
+  math::Vector3d felt = _push - weight;
+
+  // It sits a little askew.
+  if (const auto askew = _errors.Way("misalignment", _entity) * GZ_PI / 180;
+      askew.Length() > 0)
+  {
+    const math::Quaterniond turn(askew.Normalized(), askew.Length());
+    felt = turn.RotateVectorReverse(felt);
+    _turning = turn.RotateVectorReverse(_turning);
+  }
+  felt = felt * (1 + _errors.Of("accel_scale") / 100) +
+      _errors.Way("accel_bias", _entity);
+  _turning = _turning * (1 + _errors.Of("gyro_scale") / 100) +
+      _errors.Way("gyro_bias", _entity) * GZ_PI / 180;
+
+  // It is made for 25 degrees, and warms itself up after it is switched on.
+  const double passed = std::chrono::duration<double>(_time).count();
+  const double warmth = robosim::ClimateOf(_ecm).Kelvin(_pose.Pos().Z()) +
+      _errors.Of("warms") * (1 - std::exp(-passed / 200)) - 298.15;
+  felt += _errors.Way("accel_drift", _entity) * warmth;
+  _turning += _errors.Way("gyro_drift", _entity) * warmth * GZ_PI / 180;
+
+  const auto within = [](math::Vector3d &_value, double _most)
+  {
+    if (_most <= 0)
+      return;
+    for (int k = 0; k < 3; ++k)
+      _value[k] = std::clamp(_value[k], -_most, _most);
+  };
+  within(felt, _errors.Of("accel_range") * 9.80665);
+  within(_turning, _errors.Of("gyro_range") * GZ_PI / 180);
+  _push = felt + weight;
+}
+
+//////////////////////////////////////////////////
 void ImuPrivate::Update(const EntityComponentManager &_ecm,
     const std::chrono::steady_clock::duration &_time)
 {
@@ -356,11 +405,18 @@ void ImuPrivate::Update(const EntityComponentManager &_ecm,
           const auto &imuWorldPose = _worldPose->Data();
           it->second->SetWorldPose(imuWorldPose);
 
+          math::Vector3d turning = _angularVel->Data() + shake.second;
+          math::Vector3d push = _linearAccel->Data() + shake.first;
+          const auto &errors = robosim::ErrorsOf(_ecm, _entity);
+          if (errors.Any())
+            Spoil(errors, _entity, _ecm, _time, imuWorldPose,
+                it->second->Gravity(), turning, push);
+
           // Set the IMU angular velocity (defined in imu's local frame)
-          it->second->SetAngularVelocity(_angularVel->Data() + shake.second);
+          it->second->SetAngularVelocity(turning);
 
           // Set the IMU linear acceleration in the imu local frame
-          it->second->SetLinearAcceleration(_linearAccel->Data() + shake.first);
+          it->second->SetLinearAcceleration(push);
          }
         else
         {
