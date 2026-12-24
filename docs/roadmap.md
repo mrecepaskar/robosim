@@ -28,7 +28,7 @@ The order is: what stops somebody from using robosim for the work they do today,
 - [x] Topics in the window: a list and the last message
 - [x] Contacts, frames of the links, and a plot of a topic's numbers in the window
 - [x] Several models at once, size, colour, lamps, the sun's place
-- [ ] Edit mass and the settings of plugins and sensors
+- [x] Edit mass and the settings of plugins and sensors
 - [x] Drive by keyboard, move joints with sliders, pull at a body with the mouse
 - [x] Markers (`/marker`), particles (smoke, dust), actors (walking people), which Gazebo's worlds use
 - [x] URDF and xacro robots

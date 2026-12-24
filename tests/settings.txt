@@ -1,0 +1,48 @@
+# The settings of a model: editor_test.sh tests/settings.txt tests/insight.sdf
+look 1.2 -2.6 1.5  1.2 0.6 0.45
+model arm
+expect selected arm
+key G
+click Settings
+expect setting link_upper|mass 1.2
+wait 0.3
+click @FindSetting
+type upper mass
+wait 0.3
+click @link upper|mass
+type 3.5
+wait 0.3
+expect setting link_upper|mass 3.5
+click @FindSetting
+type imu rate
+wait 0.3
+click @sensor upper::imu|update_rate
+type 20
+wait 0.3
+shot OUT/settings.png
+click Apply 2
+expect mass upper 3.5
+click Topics
+click /arm/imu
+wait 4
+expect rate /arm/imu 18 22
+click Undo
+expect mass upper 1.2
+click Redo
+expect mass upper 3.5
+
+# What does not fit changes nothing
+click Settings
+expect setting sensor_upper::imu|update_rate 20
+wait 0.3
+click @FindSetting
+type upper mass
+wait 0.3
+click @link upper|mass
+type heavy
+wait 0.3
+click Apply 1
+wait 1
+expect model arm
+expect mass upper 3.5
+key Escape

@@ -642,6 +642,7 @@ void SRobosimEditor::Construct(const FArguments&, TSharedRef<FRobosimEditor> InE
 		+ SOverlay::Slot().HAlign(HAlign_Left).Padding(FMargin(10, 10, 10, 46))[LibraryPanel()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).Padding(FMargin(10, 10, 10, 46))[ScenePanel()]
 		+ SOverlay::Slot().VAlign(VAlign_Bottom).Padding(Edge)[StatusLine()]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(FMargin(270, 60, 290, 46))[SettingsBox()]
 		+ SOverlay::Slot()[DialogBox()]
 	];
 	Filter(FText());
@@ -990,7 +991,96 @@ TSharedRef<SWidget> SRobosimEditor::Details()
 				+ SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 4, 0)[Button(LOCTEXT("Copy", "Copy"), LOCTEXT("CopyTip", "Put a copy next to it (Ctrl+D)"), [E] { E->Duplicate(); })]
 				+ SHorizontalBox::Slot().FillWidth(1)[Button(LOCTEXT("Delete", "Delete"), LOCTEXT("DeleteTip", "Remove it (Delete)"), [E] { E->Remove(); })]
 			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
+			[Button(LOCTEXT("Settings", "Settings"), LOCTEXT("SettingsTip", "Masses, friction, joints, sensors and plugins"),
+				[E] { E->SettingsOf.IsEmpty() ? E->OpenSettings() : E->CloseSettings(); }, true, TAttribute<bool>::CreateLambda([E] { return !E->SettingsOf.IsEmpty(); }))]
 		];
+}
+
+/** The settings of the selected model, all in one list. */
+TSharedRef<SWidget> SRobosimEditor::SettingsBox()
+{
+	FRobosimEditor* E = Editor.Pin().Get();
+	auto Changes = [E] { int32 N = 0; for (const FSetting& S : E->Settings) N += S->Changed(); return N; };
+	return SNew(SBox).WidthOverride(560).HeightOverride(620)
+		.Visibility_Lambda([E] { return E->SettingsOf.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+		[
+			SNew(SBorder).BorderImage(Panel()).Padding(12)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
+					[SNew(STextBlock).Font(Font(12, true)).ColorAndOpacity(FLinearColor::White).Text_Lambda([E] { return FText::FromString(TEXT("Settings of ") + E->SettingsOf); })]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
+					[
+						SNew(SBox).Tag("ApplySettings")
+						[Button(TAttribute<FText>::CreateLambda([Changes] { const int32 N = Changes(); return N ? FText::Format(LOCTEXT("ApplyN", "Apply {0}"), N) : LOCTEXT("Apply", "Apply"); }),
+							LOCTEXT("ApplyTip", "Makes the model anew with these settings, where it is now. Joints start over."), [E] { E->ApplySettings(); },
+							TAttribute<bool>::CreateLambda([Changes] { return Changes() > 0; }), TAttribute<bool>::CreateLambda([Changes] { return Changes() > 0; }))]
+					]
+					+ SHorizontalBox::Slot().AutoWidth()[Button(LOCTEXT("CloseSettings", "x"), LOCTEXT("CloseSettingsTip", "Close without changes (Escape)"), [E] { E->CloseSettings(); })]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+				[
+					SNew(SEditableTextBox).Style(&TextStyle()).Tag("FindSetting").HintText(LOCTEXT("FindSetting", "Search, such as: imu noise"))
+					.OnTextChanged_Lambda([this](const FText& Text) { WantedSettings = Text.ToString(); ListSettings(); })
+				]
+				+ SVerticalBox::Slot().FillHeight(1)
+				[
+					SAssignNew(SettingRows, SListView<FSetting>).ListItemsSource(&ShownSettings).SelectionMode(ESelectionMode::None)
+					.OnGenerateRow_Lambda([](FSetting Item, const TSharedRef<STableViewBase>& Table) -> TSharedRef<ITableRow>
+					{
+						if (Item->Path.IsEmpty())
+							return SNew(STableRow<FSetting>, Table).Style(&RowStyle()).Padding(FMargin(2, 8, 2, 3))[Label(FText::FromString(Item->Group), 9, true, Faint)];
+						FString About = Item->Group + TEXT(": ") + Item->Name;
+						if (!Item->About.IsEmpty()) About += TEXT("\n\n") + Item->About;
+						// Yes or no is a click, all else is typed.
+						const bool bSwitch = Item->Value == TEXT("true") || Item->Value == TEXT("false");
+						const TSharedRef<SWidget> Field = bSwitch
+							? StaticCastSharedRef<SWidget>(SNew(SBox).Tag(FName(Item->Group + TEXT("|") + Item->Name))
+								[Button(TAttribute<FText>::CreateLambda([Item] { return Item->New == TEXT("true") ? LOCTEXT("Yes", "yes") : LOCTEXT("No", "no"); }), FText(),
+									[Item] { Item->New = Item->New == TEXT("true") ? TEXT("false") : TEXT("true"); }, true, TAttribute<bool>::CreateLambda([Item] { return Item->Changed(); }))])
+							: StaticCastSharedRef<SWidget>(SNew(SEditableTextBox).Style(&TextStyle()).Font(Font(9)).SelectAllTextWhenFocused(true).Tag(FName(Item->Group + TEXT("|") + Item->Name))
+								.Text(FText::FromString(Item->New))
+								.OnTextChanged_Lambda([Item](const FText& Text) { Item->New = Text.ToString().TrimStartAndEnd(); }));
+						return SNew(STableRow<FSetting>, Table).Style(&RowStyle()).Padding(FMargin(8, 2)).ToolTipText(FText::FromString(About))
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().FillWidth(1.2f).VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+								[
+									SNew(STextBlock).Font(Font(9)).Text(FText::FromString(Item->Name)).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+									.ColorAndOpacity_Lambda([Item] { return FSlateColor(Item->Changed() ? Accent : Ink); })
+								]
+								+ SHorizontalBox::Slot().FillWidth(1)[Field]
+							];
+					})
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 0)
+				[Label(LOCTEXT("SettingsHint", "The inertia goes along with a mass. Hold the mouse over a name for what it means."), 8, false, Faint)]
+			]
+		];
+}
+
+void SRobosimEditor::ListSettings()
+{
+	TArray<FString> Words;
+	WantedSettings.ParseIntoArrayWS(Words);
+	ShownSettings.Reset();
+	FString Group;
+	for (const FSetting& S : LastSettings)
+	{
+		if (Words.ContainsByPredicate([&](const FString& Word) { return !S->Name.Contains(Word) && !S->Group.Contains(Word); })) continue;
+		if (S->Group != Group)
+		{
+			Group = S->Group;
+			ShownSettings.Add(MakeShared<FRobosimEditor::FSetting>());
+			ShownSettings.Last()->Group = Group;
+		}
+		ShownSettings.Add(S);
+	}
+	SettingRows->RequestListRefresh();
 }
 
 /** Driving and joints of the selected robot. */
@@ -1235,6 +1325,11 @@ void SRobosimEditor::Tick(const FGeometry& Geometry, const double Time, const fl
 	{
 		Topics = E->Views().Topics();
 		TopicRows->RequestListRefresh();
+	}
+	if (LastSettings != E->Settings)
+	{
+		LastSettings = E->Settings;
+		ListSettings();
 	}
 	if (Views != E->Views().Views())
 	{

@@ -9,6 +9,7 @@
 #include "backend.hpp"
 #include "change.hpp"
 #include "rays.hpp"
+#include "settings.hpp"
 #include "terrain.hpp"
 #include "thread.hpp"
 #include "views.hpp"
@@ -155,6 +156,24 @@ size_t rs_change_sdf(const char *sdf, const rs_change *change, char *out, size_t
   Try(err, size, [&] {
     if (!sdf || !change) throw std::runtime_error("text and change are required");
     const std::string text = robosim::ChangeSdf(sdf, *change);
+    if (out && capacity) std::snprintf(out, capacity, "%s", text.c_str());
+    length = text.size();
+  });
+  return length;
+}
+size_t rs_settings(const char *sdf, rs_setting *out, size_t capacity, char *err, size_t size) {
+  size_t count = 0;
+  Try(err, size, [&] {
+    if (!sdf) throw std::runtime_error("a text is required");
+    count = Copy(robosim::Settings(sdf), out, capacity);
+  });
+  return count;
+}
+size_t rs_set_setting(const char *sdf, const char *path, const char *value, char *out, size_t capacity, char *err, size_t size) {
+  size_t length = 0;
+  Try(err, size, [&] {
+    if (!sdf || !path || !value) throw std::runtime_error("text, path and value are required");
+    const std::string text = robosim::SetSetting(sdf, path, value);
     if (out && capacity) std::snprintf(out, capacity, "%s", text.c_str());
     length = text.size();
   });

@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 18
+#define RS_ABI_VERSION 19
 
 #ifdef __cplusplus
 extern "C" {
@@ -257,6 +257,19 @@ typedef struct {
 /* The text `sdf` with the change made to it, for rs_spawn; returned like rs_model_sdf. */
 RS_API size_t rs_change_sdf(const char *sdf, const rs_change *change, char *out, size_t capacity, char *err,
                             size_t err_size);
+/* What can be set in the text of a model without giving it another shape: masses, friction,
+ * joints, sensors, lights and plugins. */
+typedef struct {
+  char path[128];  /* for rs_set_setting; valid for all texts that differ only in settings */
+  char group[256]; /* what it belongs to, such as "sensor base_link::imu" */
+  char name[256];  /* such as "imu.angular_velocity.x.noise.stddev" */
+  char value[1024];
+  char about[512]; /* what SDF says about it, or empty */
+} rs_setting;
+RS_API size_t rs_settings(const char *sdf, rs_setting *out, size_t capacity, char *err, size_t err_size);
+/* The text with one setting changed, returned like rs_model_sdf. The inertia goes along with a mass. */
+RS_API size_t rs_set_setting(const char *sdf, const char *path, const char *value, char *out, size_t capacity,
+                             char *err, size_t err_size);
 /* Lets the world's directional light shine along `direction`, world frame, not (0, 0, 0). */
 RS_API int rs_set_sun(rs_world *world, const double direction[3], char *err, size_t err_size);
 RS_API int rs_set_weather(rs_world *world, const rs_weather *weather, char *err, size_t err_size);

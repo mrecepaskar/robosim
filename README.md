@@ -87,6 +87,7 @@ ros2 service call /step_simulation simulation_interfaces/srv/StepSimulation "{st
 | Pull | Hold Shift and drag anything that is not static while the time runs: it hangs on a spring |
 | Topics | `T` or the tab on the left lists what sensors and programs publish. A click shows a camera's picture, a LiDAR's points in the scene, or the last message |
 | Curves | "Plot" on a message lists its numbers, also roll, pitch and yaw of every quaternion. A click draws one over time, up to four a topic; the wheel changes the time span, "CSV" saves them to `~/robosim/curves` |
+| Settings | "Settings" on a selected model lists its masses, friction, joints, sensors, lights and plugins, with a search and what SDF says about each. "Apply" makes the model anew with the changes, where it is; undo brings the old one back |
 | Contacts | `C` shows where bodies touch and the forces there |
 | Frames | `G` shows the links, joint axes, sensors and masses of the selected model. A mass is drawn as the box that has its inertia: one that does not look like the part has wrong numbers |
 | Copy, delete | `Ctrl+D`, `Delete` |
@@ -96,7 +97,7 @@ ros2 service call /step_simulation simulation_interfaces/srv/StepSimulation "{st
 | Camera | Hold the right button to look and fly with `WASD`, `Q`, `E`; middle button to pan; wheel to come closer |
 
 It is off while the camera follows a model or records. `scripts/editor_test.sh` works it with
-simulated mouse and keys and checks the result (`tests/topics.txt`, `tests/change.txt`, `tests/hands.txt` and `tests/insight.txt` are more scripts for it); it needs a graphics card but no screen.
+simulated mouse and keys and checks the result (`tests/topics.txt`, `tests/change.txt`, `tests/hands.txt`, `tests/insight.txt` and `tests/settings.txt` are more scripts for it); it needs a graphics card but no screen.
 
 ## People, smoke and marks
 

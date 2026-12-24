@@ -303,6 +303,24 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 			if (Name == UTF8_TO_TCHAR(J.name)) return FMath::Abs(J.position - N(3)) <= N(4);
 		return false;
 	}
+	if (What == TEXT("setting")) // group|name (_ for blanks), value
+	{
+		for (const auto& S : Editor.Settings)
+			if ((S->Group + TEXT("|") + S->Name).Replace(TEXT(" "), TEXT("_")) == Name && W.IsValidIndex(3)) return S->New == W[3];
+		return false;
+	}
+	if (What == TEXT("mass")) // of a link, while the frames are shown
+	{
+		for (const rs_frame& F : Editor.Insight.Frames())
+			if (F.kind == RS_FRAME_MASS && Name == UTF8_TO_TCHAR(F.name)) return FMath::Abs(F.mass - N(3)) < 1e-6;
+		return false;
+	}
+	if (What == TEXT("rate")) // topic, from, to
+	{
+		for (const auto& V : Editor.Views().Views())
+			if (V->Topic == Name) return V->Rate >= N(3) && V->Rate <= N(4);
+		return false;
+	}
 	if (What == TEXT("contacts")) return World.GetRunner() && Editor.Insight.Contacts().Num() >= int32(N(2)) && Editor.Insight.Contacts().Num() <= int32(N(3));
 	if (What == TEXT("frames")) return Editor.Insight.Frames().Num() == int32(N(2));
 	if (What == TEXT("curve")) // topic, number, at least so many samples

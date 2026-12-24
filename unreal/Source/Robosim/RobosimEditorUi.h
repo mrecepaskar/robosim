@@ -32,6 +32,8 @@ private:
 	TSharedRef<SWidget> ScenePanel();
 	TSharedRef<SWidget> Details();
 	TSharedRef<SWidget> HandsCard();
+	TSharedRef<SWidget> SettingsBox();
+	void ListSettings(); // those that contain the wanted words
 	TSharedRef<SWidget> SunCard();
 	TSharedRef<SWidget> WeatherCard();
 	TSharedRef<SWidget> DialogBox();
@@ -53,6 +55,11 @@ private:
 	double Values[6] = {}; // x y z in metres, roll pitch yaw in degrees
 	bool bHasValues = false;
 	TArray<rs_id> ShownJoints;
+	using FSetting = TSharedPtr<FRobosimEditor::FSetting>;
+	TArray<FSetting> ShownSettings; // those without a path are headings
+	TArray<FSetting> LastSettings;
+	FString WantedSettings;
+	TSharedPtr<SListView<FSetting>> SettingRows;
 	TSharedPtr<class SVerticalBox> JointRows;
 	int32 Typed = -1; // the number that is being edited
 	double FrameMs = 0;

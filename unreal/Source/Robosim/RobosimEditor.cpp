@@ -405,30 +405,91 @@ void FRobosimEditor::MoveTo(const FTransform& To)
 	Did(Named(TEXT("Moved"), New), [this, Old] { SetPoses(Old); }, [this, New] { SetPoses(New); });
 }
 
-void FRobosimEditor::Change(const rs_change& What, const FString& Label)
+void FRobosimEditor::Rewrite(FKeptList Old, FRewrite How, const FString& Label, TFunction<void()> Then)
 {
-	const FKeptList Old = Keep(), New = Keep();
 	if (Old->IsEmpty() || Grabbed != EHandle::None) return;
-	Edit([What, Old, New](const FRobosimApi& Api, rs_world* W)
+	const FKeptList New = MakeShared<TArray<FKept>, ESPMode::ThreadSafe>(*Old);
+	Edit([How = MoveTemp(How), Old, New](const FRobosimApi& Api, rs_world* W)
 	{
 		const FString Unread = ReadTexts(Api, W, *Old);
 		if (!Unread.IsEmpty()) return Unread;
 		for (int32 I = 0; I < Old->Num(); ++I)
 		{
 			char Error[512] = "";
-			const FTCHARToUTF8 From(*(*Old)[I].Sdf);
-			TArray<char> Buffer;
-			Buffer.SetNumZeroed(Api.rs_change_sdf(From.Get(), &What, nullptr, 0, Error, sizeof Error) + 1);
-			if (Buffer.Num() < 2) return (*Old)[I].Name + TEXT(": ") + Text(Error);
-			Api.rs_change_sdf(From.Get(), &What, Buffer.GetData(), Buffer.Num(), Error, sizeof Error);
-			(*New)[I].Sdf = UTF8_TO_TCHAR(Buffer.GetData());
+			const TArray<char> Made = How(Api, FTCHARToUTF8(*(*Old)[I].Sdf).Get(), Error);
+			if (Made.Num() < 2) return (*Old)[I].Name + TEXT(": ") + Text(Error);
+			(*New)[I].Sdf = UTF8_TO_TCHAR(Made.GetData());
 		}
 		return FString();
-	}, [this, Label, Old, New]
+	}, [this, Label, Old, New, Then = MoveTemp(Then)]
 	{
 		Replace(New);
 		Did(Named(*Label, *New), [this, Old] { Replace(Old); }, [this, New] { Replace(New); });
+		if (Then) Then();
 	});
+}
+
+void FRobosimEditor::Change(const rs_change& What, const FString& Label)
+{
+	Rewrite(Keep(), [What](const FRobosimApi& Api, const char* Sdf, char (&Error)[512])
+	{
+		TArray<char> Out;
+		Out.SetNumZeroed(Api.rs_change_sdf(Sdf, &What, nullptr, 0, Error, sizeof Error) + 1);
+		if (Out.Num() > 1) Api.rs_change_sdf(Sdf, &What, Out.GetData(), Out.Num(), Error, sizeof Error);
+		return Out;
+	}, Label);
+}
+
+void FRobosimEditor::OpenSettings()
+{
+	const FKeptList Kept = Keep();
+	if (Kept->IsEmpty()) return;
+	Kept->SetNum(1);
+	const TSharedRef<TArray<rs_setting>, ESPMode::ThreadSafe> Found = MakeShared<TArray<rs_setting>, ESPMode::ThreadSafe>();
+	Edit([Kept, Found](const FRobosimApi& Api, rs_world* W)
+	{
+		const FString Unread = ReadTexts(Api, W, *Kept);
+		if (!Unread.IsEmpty()) return Unread;
+		char Error[512] = "";
+		const FTCHARToUTF8 Sdf(*(*Kept)[0].Sdf);
+		Found->SetNumZeroed(Api.rs_settings(Sdf.Get(), nullptr, 0, Error, sizeof Error));
+		Api.rs_settings(Sdf.Get(), Found->GetData(), Found->Num(), Error, sizeof Error);
+		return Text(Error);
+	}, [this, Kept, Found]
+	{
+		Settings.Reset();
+		for (const rs_setting& S : *Found)
+		{
+			const FString Value = Text(S.value);
+			Settings.Add(MakeShared<FSetting>(FSetting{Text(S.path), Text(S.group), Text(S.name), Value, Text(S.about), Value}));
+		}
+		SettingsOf = (*Kept)[0].Name;
+	});
+}
+
+void FRobosimEditor::ApplySettings()
+{
+	const FKeptList Old = Keep();
+	Old->RemoveAll([&](const FKept& K) { return K.Name != SettingsOf; });
+	TArray<TPair<FString, FString>> Changes;
+	for (const TSharedPtr<FSetting>& S : Settings)
+		if (S->Changed()) Changes.Emplace(S->Path, S->New);
+	if (Old->IsEmpty() || Changes.IsEmpty()) return;
+	const FString Label = Changes.Num() == 1 ? TEXT("Changed a setting") : FString::Printf(TEXT("Changed %d settings"), Changes.Num());
+	Rewrite(Old, [Changes](const FRobosimApi& Api, const char* Sdf, char (&Error)[512])
+	{
+		TArray<char> Now(Sdf, FCStringAnsi::Strlen(Sdf) + 1);
+		for (const auto& [Path, Value] : Changes)
+		{
+			const FTCHARToUTF8 At(*Path), To(*Value);
+			TArray<char> Out;
+			Out.SetNumZeroed(Api.rs_set_setting(Now.GetData(), At.Get(), To.Get(), nullptr, 0, Error, sizeof Error) + 1);
+			if (Out.Num() < 2) return Out;
+			Api.rs_set_setting(Now.GetData(), At.Get(), To.Get(), Out.GetData(), Out.Num(), Error, sizeof Error);
+			Now = MoveTemp(Out);
+		}
+		return Now;
+	}, Label, [this] { CloseSettings(); });
 }
 
 bool FRobosimEditor::HasLamps() const
@@ -575,6 +636,7 @@ void FRobosimEditor::Open(const FString& Path)
 	Topics->CloseAll();
 	Hands.Forget();
 	Insight.Forget();
+	CloseSettings();
 	Robots->OpenWorld(Path);
 	Say(TEXT("Opened ") + Path);
 }
@@ -617,6 +679,7 @@ bool FRobosimEditor::Key(const FKey& K, bool bCtrl, bool bShift)
 	else if (K == EKeys::G) Insight.bFrames = !Insight.bFrames;
 	else if (K == EKeys::Delete) Remove();
 	else if (K == EKeys::SpaceBar) TogglePause();
+	else if (K == EKeys::Escape && !SettingsOf.IsEmpty()) CloseSettings();
 	else if (K == EKeys::Escape) Dialog != EDialog::None ? void(Dialog = EDialog::None) : Select(FString());
 	else return false;
 	return true;
@@ -647,6 +710,7 @@ void FRobosimEditor::Tick(float DeltaSeconds)
 		if (!Pose(Selected, At)) Selected = Others.Num() ? Others.Pop() : FString();
 	}
 	if (FPlatformTime::Seconds() > MessageUntil) Message.Empty();
+	if (!SettingsOf.IsEmpty() && Selected != SettingsOf) CloseSettings();
 	if (bLooking && Player && Player->GetPawn())
 	{
 		FVector Go = FVector::ZeroVector;

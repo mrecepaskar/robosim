@@ -63,6 +63,13 @@ public:
 	/** Size, colour and lamps of the selected models. They are made anew, so joints start over. */
 	void Change(const rs_change& What, const FString& Label);
 	bool HasLamps() const; // among the selected
+	/** What can be set in the first selected model, for a panel; changes are made together. */
+	struct FSetting { FString Path, Group, Name, Value, About, New; bool Changed() const { return New != Value; } };
+	TArray<TSharedPtr<FSetting>> Settings;
+	FString SettingsOf; // the panel is open while this names a model
+	void OpenSettings();
+	void ApplySettings();
+	void CloseSettings() { SettingsOf.Reset(), Settings.Reset(); }
 	/** Where the sun stands, in degrees: its height and its direction from x to y. */
 	bool SunAngles(double& Height, double& Direction) const;
 	void TurnSun(double Height, double Direction); // without undo, for every small move of a slider
@@ -117,6 +124,9 @@ private:
 	struct FKept { FString Name, Sdf; FTransform At; };
 	using FKeptList = TSharedRef<TArray<FKept>, ESPMode::ThreadSafe>;
 	FKeptList Keep() const; // the selected ones, the texts still empty
+	/** Gives every selected model, or only the first, the text that `How` makes of its own; an error in its char array ends all. */
+	using FRewrite = TFunction<TArray<char>(const FRobosimApi& Api, const char* Sdf, char (&Error)[512])>;
+	void Rewrite(FKeptList Old, FRewrite How, const FString& Label, TFunction<void()> Then = nullptr);
 	static FString ReadTexts(const FRobosimApi& Api, rs_world* W, TArray<FKept>& Models);
 	void Spawn(FKeptList Models, TFunction<void()> Then = nullptr); // fills in the names they get
 	void Remove(FKeptList Models);
