@@ -232,6 +232,13 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 		return bThere && (What == TEXT("yaw") ? FMath::Abs(FRotator::NormalizeAxis(Yaw - N(3))) <= N(4)
 			: FMath::Abs(P.p[0] - N(3)) <= N(6) && FMath::Abs(P.p[1] - N(4)) <= N(6) && FMath::Abs(P.p[2] - N(5)) <= N(6));
 	}
+	if (What == TEXT("view")) // topic, text that its message has to contain
+	{
+		for (const auto& V : Editor.Views().Views())
+			if (V->Topic == Name) return V->Kind != RS_VIEW_NOTHING && V->Rate >= N(3) && (!W.IsValidIndex(4) || V->Text.Contains(W[4]));
+		return false;
+	}
+	if (What == TEXT("noview")) return !Editor.Views().IsOpen(Name);
 	if (What == TEXT("selected")) return Editor.Selected == Name;
 	if (What == TEXT("model")) return bThere;
 	if (What == TEXT("gone")) return !World.ModelNames().Contains(Name);

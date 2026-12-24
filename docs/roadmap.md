@@ -24,8 +24,9 @@ The order is: what stops somebody from using robosim for the work they do today,
 **1. A daily tool**
 - [x] Sensors keep working after a reset; record a run and play it back
 - [x] The standard services of ROS 2 for simulators (`simulation_interfaces`: spawn, state, step, reset), as in Gazebo and Isaac Sim
-- [ ] See what the sensors see: camera pictures, LiDAR rays, contacts, frames of the links
-- [ ] Topics in the window: a list, the last message, a plot
+- [x] See what the sensors see: camera pictures and LiDAR points
+- [x] Topics in the window: a list and the last message
+- [ ] Contacts, frames of the links, and a plot of a topic's numbers in the window
 - [ ] Edit lights, colours, mass and the settings of plugins and sensors; select several models; scale
 - [ ] Drive by keyboard, move joints with sliders, push a body with the mouse
 - [ ] Markers (`/marker`), particles (smoke, dust), actors (walking people), which Gazebo's worlds use

@@ -1,6 +1,7 @@
 // LiDARs: distances along a grid of angles.
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <limits>
 #include <random>
@@ -79,11 +80,12 @@ struct Lidar : RaySensor {
       for (double &r : ranges)
         if (std::isfinite(r)) r = std::clamp(r + bias + stddev * noise(random), range_min, range_max);
     }
-    if (scan.HasConnections()) PublishScan(ranges, retro, view.time, turn, tilt);
+    if (scan.HasConnections()) PublishScan(ranges, retro, view.time, turn, tilt, pose);
     if (points.HasConnections()) PublishPoints(ranges, retro, rays, view.time);
   }
 
-  void PublishScan(const std::vector<double> &ranges, const std::vector<double> &retro, int64_t time, double turn, double tilt) {
+  void PublishScan(const std::vector<double> &ranges, const std::vector<double> &retro, int64_t time, double turn, double tilt,
+                   const rs_pose &pose) {
     gz::msgs::LaserScan m;
     SetTime(m.mutable_header(), time);
     SetField(m.mutable_header(), "frame_id", frame);
@@ -91,6 +93,10 @@ struct Lidar : RaySensor {
     // As in Gazebo this is the pose on the link, in spite of the name. PX4 finds out from it
     // which way a distance sensor looks.
     gz::msgs::Set(m.mutable_world_pose(), mount);
+    // Where it truly was, for those who draw the scan (views.cpp).
+    char text[256];
+    std::snprintf(text, sizeof text, "%.9g %.9g %.9g %.9g %.9g %.9g %.9g", pose.p[0], pose.p[1], pose.p[2], pose.q[0], pose.q[1], pose.q[2], pose.q[3]);
+    SetField(m.mutable_header(), "robosim_pose", text);
     m.set_angle_min(left), m.set_angle_max(right), m.set_angle_step(turn), m.set_count(columns);
     m.set_vertical_angle_min(low), m.set_vertical_angle_max(high);
     m.set_vertical_angle_step(tilt), m.set_vertical_count(rows);

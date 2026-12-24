@@ -26,6 +26,8 @@ private:
 	using FName_ = TSharedPtr<FString>;
 	TSharedRef<SWidget> Toolbar();
 	TSharedRef<SWidget> LibraryPanel();
+	TSharedRef<SWidget> TopicList();
+	TSharedRef<SWidget> Card(TSharedPtr<FRobosimViews::FView> View);
 	TSharedRef<SWidget> ScenePanel();
 	TSharedRef<SWidget> Details();
 	TSharedRef<SWidget> DialogBox();
@@ -45,6 +47,10 @@ private:
 	int32 Typed = -1; // the number that is being edited
 	double FrameMs = 0;
 	TSharedPtr<SListView<FAsset>> AssetList;
+	TArray<TSharedPtr<FRobosimViews::FTopic>> Topics;
+	TArray<TSharedPtr<FRobosimViews::FView>> Views;
+	TSharedPtr<SListView<TSharedPtr<FRobosimViews::FTopic>>> TopicRows;
+	TSharedPtr<class SHorizontalBox> Cards;
 	TSharedPtr<SListView<FName_>> ModelList, FileList;
 	TSharedPtr<SEditableTextBox> PathBox;
 };

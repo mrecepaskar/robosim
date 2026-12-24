@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 9
+#define RS_ABI_VERSION 10
 
 #ifdef __cplusplus
 extern "C" {
@@ -275,6 +275,39 @@ RS_API size_t rs_mesh_levels(const char *mesh_file, rs_mesh_level *out, size_t c
 RS_API const rs_heightmap *rs_heightmap_load(const rs_world *world, rs_id visual, char *err,
                                              size_t err_size);
 RS_API void rs_heightmap_free(const rs_heightmap *heightmap);
+
+/* Topics. A view listens to one of them and makes its messages fit for people. */
+typedef struct {
+  char name[256], type[128];
+} rs_topic;
+
+typedef enum {
+  RS_VIEW_NOTHING, /* no message yet */
+  RS_VIEW_TEXT,
+  RS_VIEW_IMAGE, /* depth and heat are scaled to grey from the lowest to the highest value */
+  RS_VIEW_POINTS /* what a LiDAR hit */
+} rs_view_kind;
+
+typedef struct {
+  int32_t kind;
+  uint64_t messages; /* received so far */
+  double rate;       /* messages per second of wall time, lately */
+  const char *type;  /* of the messages */
+  const char *text;  /* the message, or what there is to say about the image or the points */
+  uint32_t width, height;
+  const uint8_t *rgba; /* rows tightly packed, from the top */
+  size_t point_count;
+  const float *points; /* x, y, z in metres, world frame */
+} rs_view_data;
+
+typedef struct rs_view rs_view;
+
+/* Topics that somebody publishes now, by name. Returns their number. */
+RS_API size_t rs_topics(const rs_world *world, rs_topic *out, size_t capacity);
+RS_API rs_view *rs_view_open(const rs_world *world, const char *topic, char *err, size_t err_size);
+/* The newest message. What it points to lasts until the next read of this view or its end. */
+RS_API const rs_view_data *rs_view_read(rs_view *view);
+RS_API void rs_view_close(rs_view *view);
 
 #ifdef __cplusplus
 }

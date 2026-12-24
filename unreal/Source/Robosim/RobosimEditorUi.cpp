@@ -13,6 +13,8 @@
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
+#include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/SOverlay.h"
@@ -27,7 +29,7 @@ namespace
 	const FLinearColor Red(0.90f, 0.06f, 0.06f), Green(0.12f, 0.62f, 0.05f), Blue(0.05f, 0.22f, 1.f);
 
 	const FSlateBrush* Panel() { static const FSlateRoundedBoxBrush B(FLinearColor(0.012f, 0.014f, 0.018f, 0.93f), 8.f); return &B; }
-	const FSlateBrush* Card() { static const FSlateRoundedBoxBrush B(FLinearColor(0.03f, 0.034f, 0.042f, 1.f), 5.f); return &B; }
+	const FSlateBrush* CardBrush() { static const FSlateRoundedBoxBrush B(FLinearColor(0.03f, 0.034f, 0.042f, 1.f), 5.f); return &B; }
 	const FSlateBrush* Shade() { static const FSlateColorBrush B(FLinearColor(0, 0, 0, 0.55f)); return &B; }
 
 	FSlateFontInfo Font(int32 Size = 10, bool bBold = false) { return FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size); }
@@ -297,6 +299,7 @@ void SRobosimEditor::Construct(const FArguments&, TSharedRef<FRobosimEditor> InE
 		SNew(SOverlay)
 		+ SOverlay::Slot()[SNew(SScenePane, InEditor)]
 		+ SOverlay::Slot().VAlign(VAlign_Top).HAlign(HAlign_Center).Padding(Edge)[Toolbar()]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(FMargin(270, 60, 290, 46))[SAssignNew(Cards, SHorizontalBox)]
 		+ SOverlay::Slot().HAlign(HAlign_Left).Padding(FMargin(10, 10, 10, 46))[LibraryPanel()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).Padding(FMargin(10, 10, 10, 46))[ScenePanel()]
 		+ SOverlay::Slot().VAlign(VAlign_Bottom).Padding(Edge)[StatusLine()]
@@ -327,23 +330,109 @@ TSharedRef<SWidget> SRobosimEditor::Toolbar()
 	return SNew(SBorder).BorderImage(Panel()).Padding(6)[Row];
 }
 
+TSharedRef<SWidget> SRobosimEditor::TopicList()
+{
+	using FTopic = TSharedPtr<FRobosimViews::FTopic>;
+	return SAssignNew(TopicRows, SListView<FTopic>).ListItemsSource(&Topics).SelectionMode(ESelectionMode::None)
+		.OnGenerateRow_Lambda([this](FTopic Item, const TSharedRef<STableViewBase>& Table) -> TSharedRef<ITableRow>
+		{
+			FString Short = Item->Type;
+			Short.RemoveFromStart(TEXT("gz.msgs."));
+			// A list without selection reports no clicks, so the row's content takes them.
+			const FPointerEventHandler Clicked = FPointerEventHandler::CreateLambda([this, Name = Item->Name](const FGeometry&, const FPointerEvent& Event)
+			{
+				if (Event.GetEffectingButton() != EKeys::LeftMouseButton) return FReply::Unhandled();
+				if (const auto E = Editor.Pin()) E->ToggleView(Name);
+				return FReply::Handled();
+			});
+			return SNew(STableRow<FTopic>, Table).Style(&RowStyle()).ToolTipText(FText::FromString(Item->Name))
+			[
+				SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).Padding(FMargin(8, 3)).OnMouseButtonDown(Clicked).OnMouseDoubleClick(Clicked)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						// The end of a long name says more than its start.
+						SNew(STextBlock).Font(Font(9, true)).Text(FText::FromString(Item->Name.Len() > 33 ? TEXT("...") + Item->Name.Right(31) : Item->Name))
+						.ColorAndOpacity_Lambda([this, Name = Item->Name] { const auto E = Editor.Pin(); return FSlateColor(E && E->Views().IsOpen(Name) ? Accent : Ink); })
+					]
+					+ SVerticalBox::Slot().AutoHeight()[Label(FText::FromString(Short), 8, false, Faint)]
+				]
+			];
+		});
+}
+
+/** One open view: its picture or its text, and how often it comes. */
+TSharedRef<SWidget> SRobosimEditor::Card(TSharedPtr<FRobosimViews::FView> View)
+{
+	return SNew(SBox).WidthOverride(330).HeightOverride(280)
+	[
+		SNew(SBorder).BorderImage(Panel()).Padding(8)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
+				[SNew(STextBlock).Text(FText::FromString(View->Topic.Len() > 38 ? TEXT("...") + View->Topic.Right(36) : View->Topic)).Font(Font(9, true)).ColorAndOpacity(FLinearColor::White)]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6, 0)
+				[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Accent).Text_Lambda([View] { return FText::FromString(FString::Printf(TEXT("%.1f Hz"), View->Rate)); })]
+				+ SHorizontalBox::Slot().AutoWidth()[Button(LOCTEXT("CloseView", "x"), LOCTEXT("CloseViewTip", "Close"), [this, View] { if (const auto E = Editor.Pin()) E->ToggleView(View->Topic); })]
+			]
+			+ SVerticalBox::Slot().FillHeight(1)
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()
+				[SNew(SScaleBox).Stretch(EStretch::ScaleToFit).Visibility_Lambda([View] { return View->Kind == RS_VIEW_IMAGE ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })[SNew(SImage).Image(&View->Brush)]]
+				+ SOverlay::Slot()
+				[
+					SNew(SScrollBox).Visibility_Lambda([View] { return View->Kind == RS_VIEW_IMAGE ? EVisibility::Collapsed : EVisibility::Visible; })
+					+ SScrollBox::Slot()
+					[
+						SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Mono", 8)).ColorAndOpacity(Ink)
+						.Text_Lambda([View] { return View->Kind == RS_VIEW_NOTHING ? LOCTEXT("Waiting", "No message yet") : FText::FromString(View->Text); })
+					]
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 5, 0, 0)
+			[
+				SNew(STextBlock).Font(Font(8)).ColorAndOpacity(Faint).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+				.Text_Lambda([View] { return FText::FromString(View->Kind == RS_VIEW_IMAGE ? View->Text : View->Kind == RS_VIEW_POINTS ? TEXT("The points are drawn in the scene") : View->Type); })
+			]
+		]
+	];
+}
+
 TSharedRef<SWidget> SRobosimEditor::LibraryPanel()
 {
+	FRobosimEditor* E = Editor.Pin().Get(); // the editor owns this widget
 	return SNew(SBox).WidthOverride(250)
 	[
 		SNew(SBorder).BorderImage(Panel()).Padding(10)
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()[Label(LOCTEXT("Library", "Library"), 12, true)]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 8)[Label(LOCTEXT("LibraryHint", "Drag a model into the scene"), 9, false, Faint)]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 4, 0)[Button(LOCTEXT("Library", "Library"), LOCTEXT("LibraryTip", "Models to add"), [E] { E->bTopics = false; }, true,
+					TAttribute<bool>::CreateLambda([E] { return !E->bTopics; }))]
+				+ SHorizontalBox::Slot().FillWidth(1)[Button(LOCTEXT("Topics", "Topics"), LOCTEXT("TopicsTip", "What the sensors and programs publish (T)"), [E] { E->bTopics = true; }, true,
+					TAttribute<bool>::CreateLambda([E] { return E->bTopics; }))]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 8)
+			[
+				SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Faint)
+				.Text_Lambda([E] { return E->bTopics ? LOCTEXT("TopicsHint", "Click one to see it, again to close it") : LOCTEXT("LibraryHint", "Drag a model into the scene"); })
+			]
+			+ SVerticalBox::Slot().FillHeight(1)[SNew(SBox).Visibility_Lambda([E] { return E->bTopics ? EVisibility::Visible : EVisibility::Collapsed; })[TopicList()]]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
 			[
-				SNew(SEditableTextBox).Style(&TextStyle()).HintText(LOCTEXT("Search", "Search")).Tag("Search")
+				SNew(SEditableTextBox).Visibility_Lambda([E] { return E->bTopics ? EVisibility::Collapsed : EVisibility::Visible; }).Style(&TextStyle()).HintText(LOCTEXT("Search", "Search")).Tag("Search")
 				.OnTextChanged(this, &SRobosimEditor::Filter)
 			]
 			+ SVerticalBox::Slot().FillHeight(1)
 			[
-				SAssignNew(AssetList, SListView<FAsset>).ListItemsSource(&Shown).SelectionMode(ESelectionMode::Single)
+				SAssignNew(AssetList, SListView<FAsset>).Visibility_Lambda([E] { return E->bTopics ? EVisibility::Collapsed : EVisibility::Visible; }).ListItemsSource(&Shown).SelectionMode(ESelectionMode::Single)
 				.OnGenerateRow_Lambda([this](FAsset Item, const TSharedRef<STableViewBase>& Table) -> TSharedRef<ITableRow>
 				{
 					if (Item->Source.IsEmpty()) // a heading
@@ -468,7 +557,7 @@ TSharedRef<SWidget> SRobosimEditor::Details()
 				+ SHorizontalBox::Slot().FillWidth(1)[Number(C, First + 2, Blue)]
 			];
 	};
-	return SNew(SBorder).BorderImage(Card()).Padding(10)
+	return SNew(SBorder).BorderImage(CardBrush()).Padding(10)
 		.Visibility_Lambda([this] { return bHasValues ? EVisibility::Visible : EVisibility::Collapsed; })
 		[
 			SNew(SVerticalBox)
@@ -606,6 +695,17 @@ void SRobosimEditor::Tick(const FGeometry& Geometry, const double Time, const fl
 	if (!E || !E->World()) return;
 	FrameMs = FMath::Lerp(FrameMs, DeltaSeconds * 1000.0, 0.05);
 
+	if (E->bTopics && Topics != E->Views().Topics())
+	{
+		Topics = E->Views().Topics();
+		TopicRows->RequestListRefresh();
+	}
+	if (Views != E->Views().Views())
+	{
+		Views = E->Views().Views();
+		Cards->ClearChildren();
+		for (const auto& View : Views) Cards->AddSlot().AutoWidth().Padding(FMargin(4, 0))[Card(View)];
+	}
 	if (LastNames != E->World()->ModelNames())
 	{
 		LastNames = E->World()->ModelNames();

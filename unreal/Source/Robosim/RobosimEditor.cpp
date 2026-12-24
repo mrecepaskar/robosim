@@ -65,6 +65,7 @@ TSharedPtr<FRobosimEditor> FRobosimEditor::Create(ARobosimWorld& Robots)
 	TSharedPtr<FRobosimEditor> Editor = MakeShared<FRobosimEditor>();
 	Editor->Robots = &Robots;
 	Editor->FindAssets();
+	Editor->Topics = MakeUnique<FRobosimViews>(Robots);
 	Editor->Widget = SNew(SRobosimEditor, Editor.ToSharedRef());
 	Viewport->AddViewportWidgetContent(Editor->Widget.ToSharedRef(), 10);
 	Player->SetShowMouseCursor(true);
@@ -329,7 +330,8 @@ void FRobosimEditor::SaveOrAsk()
 void FRobosimEditor::Open(const FString& Path)
 {
 	FString Content;
-	if (!FFileHelper::LoadFileToString(Content, *Path) || !Content.Contains(TEXT("<world")))
+	const bool bRecording = FPaths::FileExists(Path / TEXT("state.tlog"));
+	if (!bRecording && (!FFileHelper::LoadFileToString(Content, *Path) || !Content.Contains(TEXT("<world"))))
 	{
 		Say(TEXT("There is no world in ") + Path, true);
 		return;
@@ -342,8 +344,15 @@ void FRobosimEditor::Open(const FString& Path)
 	bPoseUnderWay = bPoseWaiting = bResume = false;
 	SavedPath = FPaths::IsUnderDirectory(Path, UserWorlds()) ? Path : FString();
 	Dialog = EDialog::None;
+	Topics->CloseAll();
 	Robots->OpenWorld(Path);
 	Say(TEXT("Opened ") + Path);
+}
+
+void FRobosimEditor::ToggleView(const FString& Topic)
+{
+	const FString Error = Topics->Toggle(Topic);
+	if (!Error.IsEmpty()) Say(Error, true);
 }
 
 bool FRobosimEditor::Key(const FKey& K, bool bCtrl, bool bShift)
@@ -361,6 +370,7 @@ bool FRobosimEditor::Key(const FKey& K, bool bCtrl, bool bShift)
 	if (K == EKeys::W) Mode = EMode::Move;
 	else if (K == EKeys::E) Mode = EMode::Turn;
 	else if (K == EKeys::F) Focus();
+	else if (K == EKeys::T) bTopics = !bTopics;
 	else if (K == EKeys::Delete) Remove();
 	else if (K == EKeys::SpaceBar) TogglePause();
 	else if (K == EKeys::Escape) Dialog != EDialog::None ? void(Dialog = EDialog::None) : Selected.Empty();
@@ -382,6 +392,7 @@ void FRobosimEditor::Tick(float DeltaSeconds)
 		Inverse = ViewProjection.InverseFast();
 		Eye = View.ViewOrigin;
 	}
+	Topics->Tick(bTopics);
 	FTransform At;
 	if (!Selected.IsEmpty() && !Pose(Selected, At)) Selected.Empty();
 	if (FPlatformTime::Seconds() > MessageUntil) Message.Empty();

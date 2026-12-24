@@ -1,0 +1,24 @@
+# The list of topics and the views, on tests/topics.sdf: editor_test.sh tests/topics.txt tests/topics.sdf
+expect running
+click Topics
+click /rig/color
+expect view /rig/color 10 640
+click /rig/depth
+expect view /rig/depth 10 white
+click /rig/labels/colored_map
+expect view /rig/labels/colored_map 5 320
+click /rig/lidar
+expect view /rig/lidar 5 hits
+look -6 -5 5 4 0 0
+wait 2
+shot OUT/views.png
+click /clock
+expect noview /clock
+click x
+expect noview /rig/lidar
+click /clock
+expect view /clock 5 sim
+click Library
+key T
+click /clock
+expect noview /clock

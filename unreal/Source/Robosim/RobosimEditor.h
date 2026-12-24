@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "InputCoreTypes.h"
+#include "RobosimViews.h"
 #include "RobosimWorld.h"
 
 class FRobosimScript;
@@ -36,6 +37,10 @@ public:
 	EDialog Dialog = EDialog::None;
 	FString Message;
 	bool bError = false;
+	/** The left panel shows the topics in the place of the library. */
+	bool bTopics = false;
+	FRobosimViews& Views() const { return *Topics; }
+	void ToggleView(const FString& Topic);
 	bool HasChanges() const { return State() != SavedState; }
 	bool CanUndo() const { return Done.Num() > 0; }
 	bool CanRedo() const { return Undone.Num() > 0; }
@@ -97,6 +102,7 @@ private:
 	TWeakObjectPtr<ARobosimWorld> Robots;
 	TSharedPtr<SRobosimEditor> Widget;
 	TUniquePtr<FRobosimScript> Script;
+	TUniquePtr<FRobosimViews> Topics;
 	TArray<TSharedPtr<FAsset>> Assets;
 	TArray<FChange> Done, Undone;
 	int32 SavedState = 0, LastId = 0;

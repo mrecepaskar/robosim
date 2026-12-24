@@ -9,6 +9,7 @@
 #include "rays.hpp"
 #include "terrain.hpp"
 #include "thread.hpp"
+#include "views.hpp"
 
 struct rs_world {
   std::unique_ptr<robosim::Backend> backend;
@@ -18,6 +19,10 @@ struct rs_world {
   mutable std::unique_ptr<robosim::RayScene> rays;
 
   explicit rs_world(std::unique_ptr<robosim::Backend> b) : backend(std::move(b)) {}
+};
+
+struct rs_view {
+  robosim::View view;
 };
 
 namespace {
@@ -228,5 +233,25 @@ size_t rs_poses(const rs_world *w, rs_entity_pose *out, size_t capacity, int64_t
   const auto s = w->backend->Latest();
   if (time) *time = s->sim_time_ns;
   return Copy(s->poses, out, capacity);
+}
+
+size_t rs_topics(const rs_world *, rs_topic *out, size_t capacity) {
+  std::vector<rs_topic> topics;
+  char err[1];
+  Try(err, sizeof err, [&] { topics = robosim::Topics(); });
+  return Copy(topics, out, capacity);
+}
+rs_view *rs_view_open(const rs_world *, const char *topic, char *err, size_t size) {
+  rs_view *view = nullptr;
+  Try(err, size, [&] {
+    if (!topic) throw std::runtime_error("topic is required");
+    view = new rs_view{robosim::View(topic)};
+  });
+  return view;
+}
+const rs_view_data *rs_view_read(rs_view *view) { return &view->view.Read(); }
+void rs_view_close(rs_view *view) {
+  robosim::PrepareThread();
+  delete view;
 }
 }

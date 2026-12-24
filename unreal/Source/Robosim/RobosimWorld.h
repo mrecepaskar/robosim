@@ -44,6 +44,7 @@ public:
 
 	/** World transform of a top-level model; false if there is no such model. */
 	bool FindModel(const FString& Name, FTransform& Out) const;
+	const FRobosimApi& GetApi() const { return Api; }
 	const FRobosimRunner* GetRunner() const { return Runner.Get(); }
 	double SimSeconds() const { return SimTime * 1e-9; }
 	int64 SimNanoseconds() const { return SimTime; }
