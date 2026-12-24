@@ -144,6 +144,9 @@ set_tests_properties(wide PROPERTIES TIMEOUT 60 ENVIRONMENT "GZ_PARTITION=robosi
 
 add_test(NAME dataset COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/dataset_test.py $<TARGET_FILE:robosim_core> ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR}/dataset_test)
 set_tests_properties(dataset PROPERTIES TIMEOUT 60 ENVIRONMENT "GZ_PARTITION=robosim_dataset_test;GZ_IP=127.0.0.1")
+add_test(NAME python COMMAND robosim-headless ${CMAKE_SOURCE_DIR}/tests/python.sdf --config ${CMAKE_SOURCE_DIR}/config/server.config --speed 0 --duration 6 --track box)
+set_tests_properties(python PROPERTIES TIMEOUT 60 PASS_REGULAR_EXPRESSION "6.000,0.0000,0.0000,1.5000"
+  ENVIRONMENT "GZ_PARTITION=robosim_python_test;GZ_IP=127.0.0.1;GZ_SIM_SYSTEM_PLUGIN_PATH=${CMAKE_SOURCE_DIR}/tests/python")
 add_executable(radar_test tests/radar_test.cpp)
 target_link_libraries(radar_test robosim_core gz-transport13::core)
 add_test(NAME radar COMMAND radar_test ${CMAKE_SOURCE_DIR}/tests/radar.sdf ${CMAKE_SOURCE_DIR}/config/server.config)

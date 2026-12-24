@@ -26,23 +26,31 @@ cp "$ROOT/packaging/robosim" "$ROOT/packaging/NOTICE.txt" "$OUT/"; cp "$ROOT/pac
 cp "$ROOT/build/robosim-headless" "$OUT/bin/"; cp -L "$ROOT/build/librobosim_core.so" "$OUT/lib/"
 basename "$(readlink -f $SYS/libgz-sim8.so.8)" | sed 's/.*\.so\.//' >"$OUT/bin/gz-sim-version"
 
-# All of Gazebo's systems, so that other people's models work. Left out: its own
-# renderer (Unreal draws) and Python systems (they would need a whole Python).
+# All of Gazebo's systems, so that other people's models work. Left out: its own renderer (Unreal draws).
 for f in $SYS/gz-sim-8/plugins/libgz-sim*.so; do
-  case "$f" in *-sensors-system.so|*python*|*rendering*|*camera-video*) continue ;; esac
+  case "$f" in *-sensors-system.so|*rendering*|*camera-video*) continue ;; esac
   cp -L "$f" "$OUT/lib/gz-sim-8/plugins/"
 done
 # Ours, some of them in the place of Gazebo's.
 cp "$ROOT"/build/gazebo/lib/*/gz-sim-8/plugins/*.so "$OUT/lib/gz-sim-8/plugins/"
 cp -L $SYS/gz-physics-7/engine-plugins/libgz-physics*-plugin.so "$OUT/lib/gz-physics-7/engine-plugins/"
 
-# libgz-sim starts a Python interpreter in any case, and that needs its standard library.
+# Python for systems written in it; libgz-sim starts it in any case. Without the modules that bring
+# GPL libraries (readline, gdbm), without crypt, and without terminals, windows and Python's own tests.
 PY="$(ldd $SYS/libgz-sim8.so.8 | grep -om1 'python3\.[0-9]*' | head -1)"
 [ -f "/usr/lib/${PY:-none}/os.py" ] || { echo "package: no Python library found"; exit 1; }
 mkdir -p "$OUT/python/lib/$PY/lib-dynload"
 tar -C "/usr/lib/$PY" -c --exclude=__pycache__ --exclude=lib-dynload --exclude='config-*' --exclude=test --exclude=idlelib \
   --exclude=ensurepip --exclude=turtledemo --exclude=tkinter --exclude=lib2to3 --exclude=EXTERNALLY-MANAGED \
   --exclude=sitecustomize.py --exclude=_sysconfigdata* . | tar -C "$OUT/python/lib/$PY" -x
+for f in "/usr/lib/$PY"/lib-dynload/*.so; do
+  case "${f##*/}" in readline*|_crypt*|_gdbm*|_dbm*|_curses*|_tkinter*|*test*|xx*|_xx*|ossaudiodev*) ;; *) cp "$f" "$OUT/python/lib/$PY/lib-dynload/" ;; esac
+done
+PY_PACKAGES=(python3-gz-math7 python3-gz-msgs10 python3-gz-sim8 python3-gz-transport13 python3-sdformat14 python3-protobuf)
+for p in "${PY_PACKAGES[@]}"; do
+  dpkg -L "$p" | grep '^/usr/lib/python3/dist-packages/' | grep -v 'egg-info\|dist-info\|\.pth$' | while read -r f; do [ -f "$f" ] && echo "${f#/usr/}"; done
+  cp -L "/usr/share/doc/$p/copyright" "$OUT/licenses/$p"
+done | tar -C /usr -ch -T - | tar -C "$OUT/python" -x
 
 cp -a "$PX4_BUILD/bin" "$PX4_BUILD/etc" "$PX4_GZ_MODELS" "$PX4_GZ_WORLDS" "$OUT/px4/"
 mkdir "$OUT/px4/plugins"; cp "$PX4_BUILD"/src/modules/simulation/gz_plugins/*.so "$OUT/px4/plugins/"
@@ -53,7 +61,7 @@ cp "$PX4_DIR/LICENSE" "$OUT/licenses/PX4"; cp "$PX4_DIR/Tools/simulation/gz/LICE
 # The libraries all of these need, our own builds first, then Ubuntu's (PX4's plugins may name ROS's copies). glibc has to be the one of the host.
 "$ROOT/scripts/build_libraries.sh"; OWN="$ROOT/build/libraries"
 cp "$OWN/src/gdal-3.8.4/LICENSE.TXT" "$OUT/licenses/gdal"; cp "$OWN/src/tiff-4.5.1/LICENSE.md" "$OUT/licenses/libtiff"
-mapfile -t BINARIES < <(find "$OUT/bin" "$OUT/lib" "$OUT/px4/bin" "$OUT/px4/plugins" -type f -exec sh -c 'head -c4 "$1" | grep -q ELF' _ {} \; -print)
+mapfile -t BINARIES < <(find "$OUT/bin" "$OUT/lib" "$OUT/python" "$OUT/px4/bin" "$OUT/px4/plugins" -type f -exec sh -c 'head -c4 "$1" | grep -q ELF' _ {} \; -print)
 for f in "${BINARIES[@]}"; do LD_LIBRARY_PATH="$OWN/lib:$SYS" ldd "$f"; done | awk '/not found/ {print "MISSING", $1} $2=="=>" && $3 ~ /^\// {print $1, $3}' | sort -u >"$OUT/.libs"
 ! grep MISSING "$OUT/.libs" || exit 1
 while read -r name path; do
@@ -71,11 +79,11 @@ done
 cp "$ROOT/packaging/licenses.txt" "$OUT/licenses/README.txt"
 mkdir "$OUT/lib/proj"; cp /usr/share/proj/proj.db "$OUT/lib/proj/"
 ln -s . "$OUT/lib/x86_64-linux-gnu"  # where Gazebo looks below its install prefix
-rm "$OUT/.libs"; chmod -R u+w "$OUT/lib" "$OUT/bin" "$OUT/px4"
+rm "$OUT/.libs"; chmod -R u+w "$OUT/lib" "$OUT/bin" "$OUT/python" "$OUT/px4"
 
 # Every file finds lib/ from where it lies. DT_RPATH, unlike RUNPATH, wins over an
 # LD_LIBRARY_PATH, which a sourced ROS 2 fills with other builds of these libraries.
-find "$OUT/bin" "$OUT/lib" "$OUT/px4/bin" "$OUT/px4/plugins" -type f | while read -r f; do
+find "$OUT/bin" "$OUT/lib" "$OUT/python" "$OUT/px4/bin" "$OUT/px4/plugins" -type f | while read -r f; do
   head -c4 "$f" | grep -q ELF || continue
   patchelf --force-rpath --set-rpath "\$ORIGIN/$(realpath --relative-to="$(dirname "$f")" "$OUT/lib")" "$f"
 done

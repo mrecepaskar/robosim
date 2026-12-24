@@ -67,6 +67,9 @@ libprotobuf32t64          BSD-3-Clause
 libpsl5t64                MIT
 libpugixml1v5             MIT
 libpython3.12t64          PSF-2.0
+python3-gz-*              Apache-2.0
+python3-protobuf          BSD-3-Clause
+python3-sdformat14        Apache-2.0
 libraw23t64               LGPL-2.1
 librtmp1                  LGPL-2.1+ (the library alone; rtmpdump is GPL-2)
 libsasl2-2                BSD-3-Clause-Attribution

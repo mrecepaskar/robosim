@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<!-- A box that a system written in Python holds at 1.5 m: tests/python/robosim_lift.py. -->
+<sdf version="1.9"><world name="python">
+<physics name="p" type="ode"><max_step_size>0.004</max_step_size><real_time_factor>1</real_time_factor></physics>
+<light name="sun" type="directional"><direction>-0.5 0.1 -0.9</direction></light>
+<model name="ground"><static>true</static><link name="l"><collision name="c"><geometry><plane><normal>0 0 1</normal><size>100 100</size></plane></geometry></collision><visual name="v"><geometry><plane><normal>0 0 1</normal><size>100 100</size></plane></geometry></visual></link></model>
+<model name="box"><pose>0 0 0.25 0 0 0</pose><link name="l"><inertial><mass>2</mass><inertia><ixx>0.08</ixx><iyy>0.08</iyy><izz>0.08</izz></inertia></inertial>
+<collision name="c"><geometry><box><size>0.5 0.5 0.5</size></box></geometry></collision><visual name="v"><geometry><box><size>0.5 0.5 0.5</size></box></geometry></visual></link>
+<plugin filename="gz-sim-python-system-loader-system" name="gz::sim::systems::PythonSystemLoader"><module_name>robosim_lift</module_name><height>1.5</height></plugin></model>
+</world></sdf>
