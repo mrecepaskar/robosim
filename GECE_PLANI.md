@@ -37,3 +37,4 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 - [x] 24. Pencereden ayarlar: kütle, sürtünme, eklem, sensör, eklenti
 - [x] 25. Kar: yağış, örtü; LiDAR için yağmur damlası ve kar tanesinden yanlış dönüş
 - [x] 26. Radar: hızlı yankılar, yağmur kaybı; siste ve karda görür (Gazebo'da yok)
+- [x] 27. Eğitim verisi: görüntü, maske, derinlik, YOLO ve COCO kutuları doğrudan dosyaya; pencerede "Collect", pakette --dataset

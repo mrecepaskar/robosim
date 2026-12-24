@@ -73,6 +73,14 @@ uint32 FRobosimRunner::Run()
 		bFailed = true;
 		return 1;
 	}
+	// -RobosimDataset=FOLDER keeps what the cameras see for training, -RobosimDatasetEvery=SECONDS how often.
+	if (FString Dataset; FParse::Value(FCommandLine::Get(), TEXT("RobosimDataset="), Dataset))
+	{
+		double Every = 0.5;
+		FParse::Value(FCommandLine::Get(), TEXT("RobosimDatasetEvery="), Every);
+		if (Api.rs_collect(W, TCHAR_TO_UTF8(*Dataset), Every, Err, sizeof Err))
+			UE_LOG(LogRobosim, Error, TEXT("No training data: %s"), UTF8_TO_TCHAR(Err));
+	}
 	Opened = W;
 	UE_LOG(LogRobosim, Display, TEXT("Opened world %s"), UTF8_TO_TCHAR(Api.rs_world_name(W)));
 

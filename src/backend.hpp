@@ -22,12 +22,16 @@ struct Ground {
   std::string photo;
 };
 
+struct CameraLook;
+struct Marks;
+
 struct Scene {
   std::vector<rs_entity> entities;
   std::vector<rs_visual> visuals;
   std::vector<rs_light> lights;
   std::vector<rs_camera> cameras;
   std::map<rs_id, Ground> grounds;  // of the heightmaps
+  std::shared_ptr<const Marks> marks;  // labels and the like
 };
 
 struct Snapshot {
@@ -56,9 +60,12 @@ class Backend {
   virtual void Save(const std::string &path) = 0;
   // These two may be called from any thread.
   virtual bool CameraWanted(rs_id camera) const = 0;
+  // `taken`, when not null, gets the finished colour picture, lens and noise included.
   virtual void PublishImage(rs_id camera, rs_image_format format, int64_t sim_time_ns,
-                            const void *pixels, size_t size) = 0;
-  virtual void PublishSide(rs_id camera, uint32_t side, int64_t sim_time_ns, const void *rgb, size_t size) = 0;
+                            const void *pixels, size_t size, std::vector<uint8_t> *taken) = 0;
+  virtual void PublishSide(rs_id camera, uint32_t side, int64_t sim_time_ns, const void *rgb, size_t size, std::vector<uint8_t> *taken) = 0;
+  // Null when there is no such camera.
+  virtual std::shared_ptr<const CameraLook> Look(rs_id camera) const = 0;
   // The snapshot is immutable; a new one is published after every step.
   virtual std::shared_ptr<const Snapshot> Latest() const = 0;
   // Null when nothing changed since that version.

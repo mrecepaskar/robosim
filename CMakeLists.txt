@@ -12,10 +12,11 @@ find_package(gz-sim8 REQUIRED)
 find_package(gz-common5 REQUIRED COMPONENTS graphics geospatial)
 find_package(gz-transport13 REQUIRED COMPONENTS log)
 
-add_library(robosim_core SHARED src/actors.cpp src/core.cpp src/gz_backend.cpp src/hands.cpp src/insight.cpp src/camera.cpp src/change.cpp src/dvl.cpp src/flow.cpp src/lidar.cpp src/markers.cpp src/mesh.cpp src/particles.cpp src/radar.cpp
+add_library(robosim_core SHARED src/actors.cpp src/core.cpp src/gz_backend.cpp src/hands.cpp src/insight.cpp src/camera.cpp src/change.cpp src/dataset.cpp src/dvl.cpp src/flow.cpp src/lidar.cpp src/markers.cpp src/mesh.cpp src/particles.cpp src/radar.cpp
   src/ray_cameras.cpp src/ray_sensors.cpp src/rays.cpp src/settings.cpp src/terrain.cpp src/urdf.cpp src/views.cpp)
 target_include_directories(robosim_core PUBLIC include)
-target_link_libraries(robosim_core PRIVATE gz-sim8::core gz-common5::graphics gz-common5::geospatial gz-transport13::log tinyxml2 ${CMAKE_DL_LIBS})
+find_package(PNG REQUIRED)
+target_link_libraries(robosim_core PRIVATE PNG::PNG gz-sim8::core gz-common5::graphics gz-common5::geospatial gz-transport13::log tinyxml2 ${CMAKE_DL_LIBS})
 # Only the C interface is exported.
 target_link_options(robosim_core PRIVATE
   "LINKER:--version-script=${CMAKE_SOURCE_DIR}/src/exports.map")
@@ -141,6 +142,8 @@ target_link_libraries(wide_test robosim_core gz-transport13::core)
 add_test(NAME wide COMMAND wide_test ${CMAKE_SOURCE_DIR}/tests/wide.sdf ${CMAKE_SOURCE_DIR}/config/server.config)
 set_tests_properties(wide PROPERTIES TIMEOUT 60 ENVIRONMENT "GZ_PARTITION=robosim_wide_test;GZ_IP=127.0.0.1")
 
+add_test(NAME dataset COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/dataset_test.py $<TARGET_FILE:robosim_core> ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR}/dataset_test)
+set_tests_properties(dataset PROPERTIES TIMEOUT 60 ENVIRONMENT "GZ_PARTITION=robosim_dataset_test;GZ_IP=127.0.0.1")
 add_executable(radar_test tests/radar_test.cpp)
 target_link_libraries(radar_test robosim_core gz-transport13::core)
 add_test(NAME radar COMMAND radar_test ${CMAKE_SOURCE_DIR}/tests/radar.sdf ${CMAKE_SOURCE_DIR}/config/server.config)

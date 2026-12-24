@@ -637,6 +637,7 @@ void FRobosimEditor::Open(const FString& Path)
 	Hands.Forget();
 	Insight.Forget();
 	CloseSettings();
+	CollectFolder.Reset(); // the world that closes writes the rest
 	Robots->OpenWorld(Path);
 	Say(TEXT("Opened ") + Path);
 }
@@ -645,6 +646,41 @@ void FRobosimEditor::ToggleView(const FString& Topic)
 {
 	const FString Error = Topics->Toggle(Topic);
 	if (!Error.IsEmpty()) Say(Error, true);
+}
+
+void FRobosimEditor::ToggleCollect()
+{
+	if (!CollectFolder.IsEmpty())
+	{
+		const FString Folder = CollectFolder;
+		const int64 Kept = Collected();
+		CollectFolder.Reset();
+		Edit([](const FRobosimApi& Api, rs_world* W)
+		{
+			char Error[512] = "";
+			return Api.rs_collect(W, nullptr, 0, Error, sizeof Error) ? Text(Error) : FString();
+		}, [this, Folder, Kept] { Say(FString::Printf(TEXT("%lld pictures or more in %s"), Kept, *Folder)); });
+		return;
+	}
+	FString Folder = FPlatformMisc::GetEnvironmentVariable(TEXT("ROBOSIM_DATASETS"));
+	if (Folder.IsEmpty()) Folder = FPaths::GetPath(UserWorlds()) / TEXT("datasets");
+	Folder /= FPaths::GetBaseFilename(Robots->GetWorldFile()) + FDateTime::Now().ToString(TEXT("_%Y%m%d_%H%M%S"));
+	Edit([Folder](const FRobosimApi& Api, rs_world* W)
+	{
+		char Error[512] = "";
+		return Api.rs_collect(W, TCHAR_TO_UTF8(*Folder), 0.5, Error, sizeof Error) ? Text(Error) : FString();
+	}, [this, Folder]
+	{
+		CollectFolder = Folder;
+		const bool bCameras = Robots->GetRunner() && Robots->GetApi().rs_cameras(Robots->GetRunner()->World(), nullptr, 0) > 0;
+		Say(bCameras ? TEXT("Keeping a picture of every camera each 0.5 s in ") + Folder : FString(TEXT("There is no camera in this world yet: add a robot that has one")), !bCameras);
+	});
+}
+
+int64 FRobosimEditor::Collected() const
+{
+	const rs_world* W = !CollectFolder.IsEmpty() && Robots.IsValid() && Robots->GetRunner() ? Robots->GetRunner()->World() : nullptr;
+	return W ? int64(Robots->GetApi().rs_collected(W)) : -1;
 }
 
 void FRobosimEditor::SaveCurves(const FString& Topic)

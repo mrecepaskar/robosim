@@ -98,6 +98,8 @@ class RayScene {
   // `hit` gets the visual, when there is one. Rain and snow fall through leaves.
   // `facing` gets the cosine between the ray and the normal of the surface, 0 at an edge.
   double Cast(const Vec3 &origin, const Vec3 &dir, double tmin, double tmax, rs_id *hit = nullptr, bool leaves = true, double *facing = nullptr) const;
+  // A box in the world around a visual; empty (lo > hi) for endless planes.
+  Box3 Bounds(rs_id visual) const;
   // Points on the outside of a visual, in the world. None for the ground and for endless planes.
   std::vector<Vec3> Outline(rs_id visual) const;
 

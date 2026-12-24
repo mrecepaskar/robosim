@@ -8,6 +8,7 @@
 
 #include "backend.hpp"
 #include "change.hpp"
+#include "dataset.hpp"
 #include "rays.hpp"
 #include "settings.hpp"
 #include "terrain.hpp"
@@ -32,6 +33,14 @@ struct rs_world {
 
   // Views may outlive the world.
   std::shared_ptr<std::atomic<int64_t>> clock = std::make_shared<std::atomic<int64_t>>(0);
+
+  // Made and ended by rs_collect; the calls that use it hold a share.
+  std::shared_ptr<robosim::Collector> collector;
+  mutable std::mutex collector_mutex;
+  std::shared_ptr<robosim::Collector> Collecting() const {
+    std::lock_guard lock(collector_mutex);
+    return collector;
+  }
 
   explicit rs_world(std::unique_ptr<robosim::Backend> b) : backend(std::move(b)) {}
 };
@@ -217,20 +226,41 @@ size_t rs_cameras(const rs_world *w, rs_camera *out, size_t capacity) {
 }
 int rs_camera_wanted(const rs_world *w, rs_id camera) {
   robosim::PrepareThread();
-  return w->backend->CameraWanted(camera);
+  const auto collector = w->Collecting();
+  const bool mine = collector && collector->Wants(camera);
+  return w->backend->CameraWanted(camera) || mine;
 }
 int rs_publish_image(rs_world *w, rs_id camera, int32_t format, int64_t time, const void *pixels,
                      size_t bytes, char *err, size_t size) {
   return Try(err, size, [&] {
     if (!pixels) throw std::runtime_error("pixels are required");
-    w->backend->PublishImage(camera, static_cast<rs_image_format>(format), time, pixels, bytes);
+    const auto collector = w->Collecting();
+    std::vector<uint8_t> taken;
+    w->backend->PublishImage(camera, static_cast<rs_image_format>(format), time, pixels, bytes, collector ? &taken : nullptr);
+    if (!taken.empty()) collector->Take(camera, time, std::move(taken), w->backend->Look(camera));
   }) ? 0 : -1;
 }
 int rs_publish_side(rs_world *w, rs_id camera, uint32_t side, int64_t time, const void *rgb, size_t bytes, char *err, size_t size) {
   return Try(err, size, [&] {
     if (!rgb) throw std::runtime_error("pixels are required");
-    w->backend->PublishSide(camera, side, time, rgb, bytes);
+    const auto collector = w->Collecting();
+    std::vector<uint8_t> taken;
+    w->backend->PublishSide(camera, side, time, rgb, bytes, collector ? &taken : nullptr);
+    if (!taken.empty()) collector->Take(camera, time, std::move(taken), w->backend->Look(camera));
   }) ? 0 : -1;
+}
+int rs_collect(rs_world *w, const char *folder, double every, char *err, size_t size) {
+  return Try(err, size, [&] {
+    std::shared_ptr<robosim::Collector> last;
+    if (folder && w->Collecting()) throw std::runtime_error("training data is being collected already");
+    auto next = folder ? std::make_shared<robosim::Collector>(folder, every, w->backend->WorldName()) : nullptr;
+    std::lock_guard lock(w->collector_mutex);
+    last = std::move(w->collector), w->collector = std::move(next);
+  }) ? 0 : -1;
+}
+uint64_t rs_collected(const rs_world *w) {
+  const auto collector = w->Collecting();
+  return collector ? collector->Count() : 0;
 }
 int rs_raycast(const rs_world *w, const double origin[3], const double direction[3], double max_distance,
                rs_hit *hit) {
@@ -355,6 +385,7 @@ void rs_get_environment(const rs_world *w, rs_environment *out) {
 size_t rs_poses(const rs_world *w, rs_entity_pose *out, size_t capacity, int64_t *time) {
   const auto s = w->backend->Latest();
   if (time) *time = s->sim_time_ns;
+  if (const auto collector = out ? w->Collecting() : nullptr) collector->Saw(s);
   return Copy(s->poses, out, capacity);
 }
 

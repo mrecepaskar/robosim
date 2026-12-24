@@ -232,7 +232,7 @@ bool CameraTopics::Wanted() const {
   return heard && (!triggered_ || pulled_.exchange(false));
 }
 
-void CameraTopics::PublishSide(uint32_t side, int64_t time, const void *rgb, size_t size) {
+void CameraTopics::PublishSide(uint32_t side, int64_t time, const void *rgb, size_t size, std::vector<uint8_t> *taken) {
   if (!wide_ || side >= wide_->sides.size()) throw std::runtime_error("the camera has no such side");
   const size_t width = wide_->side_width;
   if (size != 3 * width * width) throw std::runtime_error("the image has the wrong size");
@@ -257,7 +257,38 @@ void CameraTopics::PublishSide(uint32_t side, int64_t time, const void *rgb, siz
       color[3 * i + k] = static_cast<uint8_t>((p[k] * (1 - a) + p[k + 3] * a) * (1 - b) + (q[k] * (1 - a) + q[k + 3] * a) * b + 0.5f);
   }
   rounds_.erase(rounds_.begin(), ++rounds_.find(time));  // older ones will not be completed
-  Finish(true, time, std::move(color), {});
+  Finish(true, time, std::move(color), {}, taken);
+}
+
+std::shared_ptr<const CameraLook> CameraTopics::Look() {
+  std::lock_guard lock(mutex_);
+  if (look_) return look_;
+  auto look = std::make_shared<CameraLook>();
+  look->width = lens_.width, look->height = lens_.height, look->near = camera.near_clip, look->far = camera.far_clip;
+  look->fx = lens_.fx, look->fy = lens_.fy, look->cx = lens_.cx, look->cy = lens_.cy;
+  look->distortion.assign(lens_.distortion, lens_.distortion + 5);
+  look->rays.resize(size_t{lens_.width} * lens_.height);
+  const auto unit = [](double x, double y, double z) {
+    const double l = std::sqrt(x * x + y * y + z * z);
+    return std::array<float, 3>{static_cast<float>(x / l), static_cast<float>(y / l), static_cast<float>(z / l)};
+  };
+  if (wide_) {
+    look->wide = true;
+    look->fx = look->fy = wide_->focal, look->cx = lens_.width / 2.0, look->cy = lens_.height / 2.0;
+    look->distortion.assign(wide_->k, wide_->k + 4);
+    const double middle = wide_->side_width / 2.0 - 0.5, focal = wide_->side_width / (2 * std::tan(wide_->side_fov / 2));
+    for (size_t i = 0; i < look->rays.size(); ++i) {
+      const auto &r = wide_->rays[i];
+      if (r.side < 0) continue;
+      const auto &q = wide_->sides[r.side];
+      const auto v = gz::math::Quaterniond(q[0], q[1], q[2], q[3]).RotateVector({1, (middle - r.u) / focal, (middle - r.v) / focal});
+      look->rays[i] = unit(v.X(), v.Y(), v.Z());
+    }
+  } else {
+    for (size_t i = 0; i < look->rays.size(); ++i)
+      if (const auto &r = lens_.Rays()[i]; lens_.Perfect() || r.u >= 0) look->rays[i] = unit(1, -r.x, -r.y);
+  }
+  return look_ = std::move(look);
 }
 
 gz::msgs::CameraInfo CameraTopics::Info(int64_t time) const {
@@ -274,7 +305,7 @@ float CameraTopics::Noise() {
   return static_cast<float>(noise_mean_ + noise_deviation_ * normal);
 }
 
-void CameraTopics::Publish(rs_image_format format, int64_t time, const void *pixels, size_t size) {
+void CameraTopics::Publish(rs_image_format format, int64_t time, const void *pixels, size_t size, std::vector<uint8_t> *taken) {
   const bool is_color = format == RS_IMAGE_RGB8;
   if (!is_color && format != RS_IMAGE_DEPTH32F) throw std::runtime_error("unknown image format");
   if (wide_) throw std::runtime_error("this camera wants its sides");
@@ -317,11 +348,11 @@ void CameraTopics::Publish(rs_image_format format, int64_t time, const void *pix
       std::memcpy(&depth[i], in + 4 * at, 4);
     }
   }
-  Finish(is_color, time, std::move(color), std::move(depth));
+  Finish(is_color, time, std::move(color), std::move(depth), taken);
 }
 
-// Noise and all that is sent, with mutex_ held.
-void CameraTopics::Finish(bool is_color, int64_t time, std::vector<uint8_t> &&color, std::vector<float> &&depth) {
+// Noise and all that is sent, with mutex_ held. `taken` gets the finished colours.
+void CameraTopics::Finish(bool is_color, int64_t time, std::vector<uint8_t> &&color, std::vector<float> &&depth, std::vector<uint8_t> *taken) {
   const size_t count = size_t{lens_.width} * lens_.height;
   const bool noisy = (noise_deviation_ > 0 || noise_mean_ != 0) && is_color == (camera.color != 0);
   if (noisy && !is_color)
@@ -337,6 +368,7 @@ void CameraTopics::Finish(bool is_color, int64_t time, std::vector<uint8_t> &&co
     }
   }
 
+  if (taken && is_color) *taken = color;
   auto &publisher = is_color ? color_ : depth_;
   if (publisher.HasConnections()) {
     gz::msgs::Image image;

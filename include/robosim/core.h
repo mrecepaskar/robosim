@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 20
+#define RS_ABI_VERSION 21
 
 #ifdef __cplusplus
 extern "C" {
@@ -339,6 +339,14 @@ RS_API size_t rs_mesh_levels(const char *mesh_file, rs_mesh_level *out, size_t c
 RS_API const rs_heightmap *rs_heightmap_load(const rs_world *world, rs_id visual, char *err,
                                              size_t err_size);
 RS_API void rs_heightmap_free(const rs_heightmap *heightmap);
+
+/* Training data: from now on the colour pictures of all cameras go to files in a new `folder`, one every
+ * `every` seconds of simulation (0: all), each with labels for YOLO and COCO, a mask of the things in it,
+ * and depth. The host has to draw what rs_poses gave it last when rs_camera_wanted says so. NULL for the
+ * folder ends it and waits until all is written. See docs/dataset.md. */
+RS_API int rs_collect(rs_world *world, const char *folder, double every, char *err, size_t err_size);
+/* Pictures written so far. */
+RS_API uint64_t rs_collected(const rs_world *world);
 
 /* Topics. A view listens to one of them and makes its messages fit for people. */
 typedef struct {

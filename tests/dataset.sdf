@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!-- Things with known places before a plain camera, one with a bent lens and a fisheye, for dataset_test.py. -->
+<sdf version="1.9"><world name="dataset">
+<physics name="p" type="ode"><max_step_size>0.01</max_step_size><real_time_factor>1</real_time_factor></physics>
+<gravity>0 0 0</gravity>
+<plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+<plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+<plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+<model name="floor"><static>true</static><pose>0 0 -3 0 0 0</pose><link name="l"><visual name="v"><geometry><plane><normal>0 0 1</normal><size>100 100</size></plane></geometry></visual></link></model>
+<model name="hall"><static>true</static><pose>40 0 0 0 0 0</pose><link name="l"><visual name="v"><geometry><box><size>1 60 30</size></box></geometry></visual></link></model>
+<model name="ball_1"><pose>10 1 0 0 0 0</pose><link name="l"><inertial><mass>1</mass></inertial><visual name="v"><geometry><sphere><radius>0.5</radius></sphere></geometry></visual></link>
+<plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl"><initial_linear>0 -1 0</initial_linear></plugin></model>
+<model name="ball_2"><static>true</static><pose>12 3 0 0 0 0</pose><link name="l"><visual name="v"><geometry><sphere><radius>0.5</radius></sphere></geometry></visual></link></model>
+<model name="crate"><static>true</static><pose>8 -2 0.5 0 0 0.6</pose><link name="l"><visual name="v"><geometry><box><size>1 2 0.6</size></box></geometry></visual></link></model>
+<model name="robot"><static>true</static><link name="l"><visual name="nose"><pose>0.6 0 -0.25 0 0 0</pose><geometry><box><size>0.2 0.2 0.1</size></box></geometry></visual>
+<sensor name="plain" type="camera"><update_rate>10</update_rate><camera><horizontal_fov>1.2</horizontal_fov><image><width>320</width><height>240</height></image><clip><near>0.1</near><far>100</far></clip></camera></sensor>
+<sensor name="bent" type="camera"><update_rate>10</update_rate><camera><horizontal_fov>1.2</horizontal_fov><image><width>320</width><height>240</height></image><clip><near>0.1</near><far>100</far></clip><distortion><k1>-0.2</k1><k2>0.03</k2><p1>0.001</p1><p2>-0.002</p2><k3>0</k3><center>0.5 0.5</center></distortion></camera></sensor>
+<sensor name="fisheye" type="wideanglecamera"><update_rate>10</update_rate><camera><horizontal_fov>3.0</horizontal_fov><image><width>320</width><height>320</height></image><clip><near>0.1</near><far>100</far></clip>
+<lens><type>equidistant</type><scale_to_hfov>true</scale_to_hfov><cutoff_angle>1.5</cutoff_angle><env_texture_size>256</env_texture_size></lens></camera></sensor>
+</link></model>
+</world></sdf>

@@ -63,18 +63,29 @@ class WideLens {
   double focal, k[4];
 };
 
+/// How a camera sees, for those who compute what is in its pictures.
+struct CameraLook {
+  uint32_t width = 0, height = 0;
+  bool wide = false;                       // OpenCV's fisheye model, else its usual one
+  double fx = 0, fy = 0, cx = 0, cy = 0;
+  std::vector<double> distortion;
+  double near = 0, far = 0;
+  std::vector<std::array<float, 3>> rays;  // unit vectors, x forwards, y left, z up; 0, 0, 0 where the lens sees nothing
+};
+
 /// Topic names follow gz-sim, so existing bridges keep working.
 class CameraTopics {
  public:
   /// `c` says which images the camera makes; the rest of it is filled in.
   CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const std::string &scope, const std::string &tf_name);
   bool Wanted() const;
-  void Publish(rs_image_format format, int64_t time, const void *pixels, size_t size);
-  void PublishSide(uint32_t side, int64_t time, const void *rgb, size_t size);
+  void Publish(rs_image_format format, int64_t time, const void *pixels, size_t size, std::vector<uint8_t> *taken = nullptr);
+  void PublishSide(uint32_t side, int64_t time, const void *rgb, size_t size, std::vector<uint8_t> *taken = nullptr);
+  std::shared_ptr<const CameraLook> Look();
   rs_camera camera;  // what the host has to draw
 
  private:
-  void Finish(bool is_color, int64_t time, std::vector<uint8_t> &&color, std::vector<float> &&depth);
+  void Finish(bool is_color, int64_t time, std::vector<uint8_t> &&color, std::vector<float> &&depth, std::vector<uint8_t> *taken);
   void PublishPoints(int64_t time);
   gz::msgs::CameraInfo Info(int64_t time) const;
   float Noise();
@@ -89,6 +100,7 @@ class CameraTopics {
   int32_t format_;  // of the colour image, gz::msgs::PixelFormatType
   double noise_mean_ = 0, noise_deviation_ = 0;
   std::mutex mutex_;  // for all below
+  std::shared_ptr<const CameraLook> look_;  // made when somebody asks
   // Images of sides that wait for the others of their time.
   std::map<int64_t, std::vector<std::vector<uint8_t>>> rounds_;
   std::vector<float> normal_;  // random numbers, made once

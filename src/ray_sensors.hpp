@@ -110,7 +110,7 @@ std::shared_ptr<RaySensor> MakeRadar(const RaySensorSpec &spec);
 bool IsCustom(const sdf::Sensor &sensor, const char *type);
 
 // Splits `count` pieces of work over a few threads when there are many.
-void InParts(size_t count, const std::function<void(size_t from, size_t to)> &work);
+void InParts(size_t count, const std::function<void(size_t from, size_t to)> &work, size_t threads = 4);
 
 class RaySensorSystem {
  public:

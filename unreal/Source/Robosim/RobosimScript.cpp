@@ -322,6 +322,7 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 		return false;
 	}
 	if (What == TEXT("contacts")) return World.GetRunner() && Editor.Insight.Contacts().Num() >= int32(N(2)) && Editor.Insight.Contacts().Num() <= int32(N(3));
+	if (What == TEXT("collected")) return Editor.Collected() >= int32(N(2)) && Editor.Collected() <= int32(N(3));
 	if (What == TEXT("frames")) return Editor.Insight.Frames().Num() == int32(N(2));
 	if (What == TEXT("curve")) // topic, number, at least so many samples
 	{

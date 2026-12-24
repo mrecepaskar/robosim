@@ -669,6 +669,9 @@ TSharedRef<SWidget> SRobosimEditor::Toolbar()
 		TAttribute<bool>::CreateLambda([E] { return E->Insight.bContacts; })));
 	Slot(Row, Button(LOCTEXT("Frames", "Frames"), LOCTEXT("FramesTip", "Links, joints, sensors and masses of the selected model (G)"), [E] { E->Insight.bFrames = !E->Insight.bFrames; }, true,
 		TAttribute<bool>::CreateLambda([E] { return E->Insight.bFrames; })), 14);
+	Slot(Row, Button(TAttribute<FText>::CreateLambda([E] { const int64 N = E->Collected(); return N < 0 ? LOCTEXT("Collect", "Collect") : FText::Format(LOCTEXT("Collecting", "Collect: {0}"), N); }),
+		LOCTEXT("CollectTip", "Keep what the cameras see for training: pictures, masks, depth and boxes (YOLO, COCO)"), [E] { E->ToggleCollect(); }, true,
+		TAttribute<bool>::CreateLambda([E] { return E->Collected() >= 0; })), 14);
 	Slot(Row, SNew(SBox).WidthOverride(74)[Button(TAttribute<FText>::CreateLambda([E] { return E->World() && E->World()->IsPaused() ? LOCTEXT("Play", "Play") : LOCTEXT("Pause", "Pause"); }),
 		LOCTEXT("PlayTip", "Run or stop the time (Space)"), [E] { E->TogglePause(); })]);
 	Slot(Row, Button(LOCTEXT("Step", "Step"), LOCTEXT("StepTip", "One physics step"), [E] { E->StepOnce(); },

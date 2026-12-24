@@ -44,7 +44,7 @@ The order is: what stops somebody from using robosim for the work they do today,
 - [x] DVL, wide-angle and triggered cameras
 - [x] Radar with speeds, which sees through fog and snow
 - [ ] Sonar, event cameras
-- [ ] Data for training: pictures with labels, depth and boxes, straight to files
+- [x] Data for training: pictures with masks, depth and boxes for YOLO and COCO, straight to files ([dataset.md](dataset.md))
 - [ ] Many copies of a world at once, without pictures, for learning
 
 **3. Our own engine**

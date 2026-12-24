@@ -34,8 +34,8 @@ double RayView::Drop(const Vec3 &from, const Vec3 &way, double range, double rea
   return std::isfinite(scene.Cast(at, {0, 0, 1}, 0, 1000, nullptr, false)) ? INFINITY : nearest;
 }
 
-void InParts(size_t count, const std::function<void(size_t, size_t)> &work) {
-  const size_t parts = count > 10000 ? 4 : 1;
+void InParts(size_t count, const std::function<void(size_t, size_t)> &work, size_t threads) {
+  const size_t parts = count > 10000 ? threads : 1;
   std::vector<std::future<void>> others;
   for (size_t p = 1; p < parts; ++p) others.push_back(std::async(std::launch::async, work, count * p / parts, count * (p + 1) / parts));
   work(0, count / parts);

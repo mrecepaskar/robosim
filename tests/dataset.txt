@@ -1,0 +1,10 @@
+# Training data from the window: editor_test.sh tests/dataset.txt tests/dataset.sdf
+look 4 -6 2  10 1 0
+expect running
+click Collect
+wait 3
+expect collected 9 40
+shot OUT/collect.png
+key T
+wait 1
+expect collected 12 60

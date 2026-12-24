@@ -48,6 +48,10 @@ public:
 	FRobosimViews& Views() const { return *Topics; }
 	void ToggleView(const FString& Topic);
 	void SaveCurves(const FString& Topic);
+	/** Starts or ends keeping what the cameras see for training, in ~/robosim/datasets. */
+	void ToggleCollect();
+	/** Pictures kept so far; negative when none are being kept. */
+	int64 Collected() const;
 	bool HasChanges() const { return State() != SavedState; }
 	bool CanUndo() const { return Done.Num() > 0; }
 	bool CanRedo() const { return Undone.Num() > 0; }
@@ -143,6 +147,7 @@ private:
 	void FindAssets();
 
 	TWeakObjectPtr<ARobosimWorld> Robots;
+	FString CollectFolder; // empty: not collecting
 	TSharedPtr<SRobosimEditor> Widget;
 	TUniquePtr<FRobosimScript> Script;
 	TUniquePtr<FRobosimViews> Topics;

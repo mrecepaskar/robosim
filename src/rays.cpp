@@ -367,6 +367,15 @@ double RayScene::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, rs
   return best < tmax ? best : kInf;
 }
 
+Box3 RayScene::Bounds(rs_id visual) const {
+  Box3 all;
+  for (const Group &group : groups_) {
+    if (!group.count || !group.present || visuals_[items_[group.first].visual].id != visual || items_[group.first].endless) continue;
+    for (uint32_t i = group.first; i < group.first + group.count; ++i) all.Add(items_[i].box);
+  }
+  return all;
+}
+
 std::vector<Vec3> RayScene::Outline(rs_id visual) const {
   std::vector<Vec3> out;
   for (const Group &group : groups_) {

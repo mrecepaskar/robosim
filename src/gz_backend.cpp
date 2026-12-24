@@ -551,7 +551,7 @@ class SceneSystem : public System,
         frames_.push_back({e.id, path(e.id), path(e.parent)});
   }
 
-  void ReadRaySensors(const EntityComponentManager &ecm) {
+  std::shared_ptr<const Marks> ReadRaySensors(const EntityComponentManager &ecm) {
     std::vector<RaySensorSpec> found;
     for (const auto &f : frames_) {
       const sdf::Sensor *sensor = nullptr;
@@ -565,7 +565,9 @@ class SceneSystem : public System,
       const auto *step = ecm.Component<components::TemperatureLinearResolution>(f.id);
       found.push_back({f.id, *sensor, scopedName(f.id, ecm, "/"), f.name, step ? step->Data() : 0});
     }
-    rays_.SetScene(found, ReadMarks(ecm));
+    auto marks = ReadMarks(ecm);
+    rays_.SetScene(found, marks);
+    return marks;
   }
 
   // Labels and temperatures stand at a visual or at something that holds it.
@@ -687,8 +689,7 @@ class SceneSystem : public System,
     ReadActors(ecm);
     ReadFrames();
     ReadCameras(ecm);
-    scene_ = std::make_shared<Scene>(Scene{entities_, visuals_, lights_, cameras_, grounds_});
-    ReadRaySensors(ecm);
+    scene_ = std::make_shared<Scene>(Scene{entities_, visuals_, lights_, cameras_, grounds_, ReadRaySensors(ecm)});
     ++version_;
   }
 
@@ -855,16 +856,21 @@ class GzBackend : public Backend {
   }
 
   void PublishImage(rs_id camera, rs_image_format format, int64_t time, const void *pixels,
-                    size_t size) override {
+                    size_t size, std::vector<uint8_t> *taken) override {
     const auto topics = scene_->Topics(camera);
     if (!topics) throw std::runtime_error("no camera " + std::to_string(camera));
-    topics->Publish(format, time, pixels, size);
+    topics->Publish(format, time, pixels, size, taken);
   }
 
-  void PublishSide(rs_id camera, uint32_t side, int64_t time, const void *rgb, size_t size) override {
+  void PublishSide(rs_id camera, uint32_t side, int64_t time, const void *rgb, size_t size, std::vector<uint8_t> *taken) override {
     const auto topics = scene_->Topics(camera);
     if (!topics) throw std::runtime_error("no camera " + std::to_string(camera));
-    topics->PublishSide(side, time, rgb, size);
+    topics->PublishSide(side, time, rgb, size, taken);
+  }
+
+  std::shared_ptr<const CameraLook> Look(rs_id camera) const override {
+    const auto topics = scene_->Topics(camera);
+    return topics ? topics->Look() : nullptr;
   }
 
   std::shared_ptr<const Snapshot> Latest() const override { return scene_->Latest(); }
