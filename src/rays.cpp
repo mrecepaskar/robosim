@@ -110,7 +110,14 @@ void Bvh::Split(uint32_t index, const std::vector<Box3> &items, int depth) {
 
 struct TriangleMesh {
   std::vector<std::array<Vec3, 3>> triangles;
-  std::vector<std::array<float, 6>> uvs;  // empty when the file has none
+  std::vector<std::array<float, 6>> uvs;
+  struct Part {
+    std::array<float, 3> diffuse;
+    float metallic;
+    std::string picture;
+  };
+  std::vector<Part> parts;
+  std::vector<uint16_t> part;  // of each triangle
   Bvh bvh;
 };
 
@@ -166,6 +173,7 @@ std::shared_ptr<const TriangleMesh> ReadMesh(const rs_visual &v, uint32_t frame 
   std::vector<Box3> boxes;
   for (size_t s = 0; s < source->submesh_count; ++s) {
     const rs_submesh &part = source->submeshes[s];
+    mesh->parts.push_back({{part.diffuse[0], part.diffuse[1], part.diffuse[2]}, part.metallic, part.albedo_map});
     for (size_t i = 0; i + 2 < part.index_count; i += 3) {
       std::array<Vec3, 3> t;
       std::array<float, 6> uv{};
@@ -178,6 +186,7 @@ std::shared_ptr<const TriangleMesh> ReadMesh(const rs_visual &v, uint32_t frame 
       }
       mesh->triangles.push_back(t);
       mesh->uvs.push_back(uv);
+      mesh->part.push_back(static_cast<uint16_t>(std::min<size_t>(s, 65535)));
       boxes.push_back(box);
     }
   }
@@ -327,6 +336,252 @@ void RayScene::Place(Item &item, const rs_pose &pose) const {
   }
 }
 
+// The colours of a visual: numbers and small copies of its pictures.
+struct Swatches {
+  struct Level {
+    uint32_t width = 0, height = 0;
+    std::vector<std::array<float, 3>> pixels;  // linear
+  };
+  std::vector<Level> levels;  // each half as large as the one before
+  std::array<float, 3> Pixel(double u, double v) const { return Smooth(levels[0], u, v); }
+  // `texels`: how many of the finest pixels one of the camera covers.
+  std::array<float, 3> At(double u, double v, double texels) const {
+    const auto level = static_cast<size_t>(std::clamp(std::log2(std::max(texels, 1.0)) + 0.5, 0.0, static_cast<double>(levels.size() - 1)));
+    return Smooth(levels[level], u, v);
+  }
+  static std::array<float, 3> Smooth(const Level &l, double u, double v) {
+    u = (u - std::floor(u)) * l.width - 0.5, v = (v - std::floor(v)) * l.height - 0.5;
+    const double x = std::floor(u), y = std::floor(v);
+    const auto a = static_cast<float>(u - x), b = static_cast<float>(v - y);
+    const auto at = [&](double i, double j) -> const std::array<float, 3> & {
+      const auto wrap = [](double k, uint32_t size) { return k < 0 ? size - 1 : std::min(static_cast<uint32_t>(k), size) % size; };
+      return l.pixels[size_t{wrap(j, l.height)} * l.width + wrap(i, l.width)];
+    };
+    const auto &p = at(x, y), &q = at(x + 1, y), &r = at(x, y + 1), &s = at(x + 1, y + 1);
+    std::array<float, 3> out;
+    for (int c = 0; c < 3; ++c) out[c] = (p[c] * (1 - a) + q[c] * a) * (1 - b) + (r[c] * (1 - a) + s[c] * a) * b;
+    return out;
+  }
+};
+struct Paint {
+  struct Part {
+    std::array<float, 3> diffuse{1, 1, 1};
+    float metallic = 0;
+    std::shared_ptr<const Swatches> picture;
+  };
+  std::vector<Part> parts;  // of a mesh with its own materials; else one
+  struct Layer {
+    std::shared_ptr<const Swatches> picture;
+    double size, from, fade, slope;
+  };
+  std::vector<Layer> layers;  // of the ground
+  std::shared_ptr<const Swatches> photo;
+};
+
+namespace {
+float Linear(double srgb) { return static_cast<float>(srgb <= 0.04045 ? srgb / 12.92 : std::pow((srgb + 0.055) / 1.055, 2.4)); }
+
+std::shared_ptr<const Swatches> ReadSwatches(const std::string &file, uint32_t most = 512) {
+  if (file.empty()) return nullptr;
+  static std::mutex mutex;
+  static std::map<std::string, std::shared_ptr<const Swatches>> cache;
+  std::lock_guard lock(mutex);
+  const auto [at, fresh] = cache.try_emplace(file);
+  if (!fresh) return at->second;
+  const gz::common::Image image(file);
+  if (!image.Valid()) return nullptr;
+  const auto data = image.RGBData();
+  const uint32_t w = image.Width(), h = image.Height();
+  if (!w || !h || data.size() < size_t{3} * w * h) return nullptr;
+  float table[256];
+  for (int i = 0; i < 256; ++i) table[i] = Linear(i / 255.0);
+  auto out = std::make_shared<Swatches>();
+  // Each small pixel is the mean of a few of the many below it.
+  Swatches::Level first;
+  first.width = std::min(w, most), first.height = std::min(h, most);
+  for (uint32_t y = 0; y < first.height; ++y)
+    for (uint32_t x = 0; x < first.width; ++x) {
+      std::array<float, 3> sum{};
+      for (int k = 0; k < 4; ++k) {
+        const size_t from = 3 * ((uint64_t{2 * y + k / 2} * h / (2 * first.height)) * w + uint64_t{2 * x + k % 2} * w / (2 * first.width));
+        for (int c = 0; c < 3; ++c) sum[c] += table[data[from + c]] / 4;
+      }
+      first.pixels.push_back(sum);
+    }
+  out->levels.push_back(std::move(first));
+  while (std::min(out->levels.back().width, out->levels.back().height) >= 2) {
+    const auto &big = out->levels.back();
+    Swatches::Level next;
+    next.width = big.width / 2, next.height = big.height / 2;
+    for (uint32_t y = 0; y < next.height; ++y)
+      for (uint32_t x = 0; x < next.width; ++x) {
+        std::array<float, 3> sum{};
+        for (int k = 0; k < 4; ++k)
+          for (int c = 0; c < 3; ++c) sum[c] += big.pixels[size_t{2 * y + k / 2} * big.width + 2 * x + k % 2][c] / 4;
+        next.pixels.push_back(sum);
+      }
+    out->levels.push_back(std::move(next));
+  }
+  return at->second = out;
+}
+}  // namespace
+
+double RayScene::PictureAt(const std::string &file, double u, double v) const {
+  thread_local std::pair<std::string, std::shared_ptr<const Swatches>> last;
+  if (last.first != file) last = {file, ReadSwatches(file)};
+  if (!last.second) return 0.5;
+  const double linear = last.second->Pixel(u, v)[0];
+  return linear <= 0.0031308 ? 12.92 * linear : 1.055 * std::pow(linear, 1 / 2.4) - 0.055;
+}
+
+void RayScene::ReadColours(const std::map<rs_id, GroundLook> &grounds) const {
+  if (paints_.size() == visuals_.size()) return;
+  paints_.assign(visuals_.size(), nullptr);
+  for (const Group &group : groups_) {
+    const Item &item = items_[group.first];
+    const rs_visual &v = visuals_[item.visual];
+    auto paint = std::make_shared<Paint>();
+    if (v.shape == RS_SHAPE_HEIGHTMAP) {
+      if (const auto look = grounds.find(v.id); look != grounds.end()) {
+        for (const auto &l : look->second.layers) paint->layers.push_back({ReadSwatches(l.diffuse), std::max(l.size, 0.01), l.min_height, l.fade, l.slope});
+        paint->photo = ReadSwatches(look->second.photo, 4096);
+      }
+      paint->parts.push_back({{0.2f, 0.2f, 0.2f}, 0, nullptr});
+    } else if (item.mesh && !v.has_material) {
+      for (const auto &p : item.mesh->parts) paint->parts.push_back({{Linear(p.diffuse[0]), Linear(p.diffuse[1]), Linear(p.diffuse[2])}, p.metallic, ReadSwatches(p.picture)});
+    } else if (v.has_material) {
+      Paint::Part p{{Linear(v.diffuse[0]), Linear(v.diffuse[1]), Linear(v.diffuse[2])}, v.metallic, ReadSwatches(v.albedo_map)};
+      if (const auto metal = ReadSwatches(v.metalness_map)) {
+        double sum = 0;
+        for (const auto &one : metal->levels.back().pixels) sum += one[0];
+        p.metallic = static_cast<float>(sum / static_cast<double>(metal->levels.back().pixels.size()));
+      }
+      paint->parts.push_back(p);
+    } else paint->parts.push_back({{0.4f, 0.4f, 0.4f}, 0, nullptr});
+    paints_[item.visual] = paint;
+  }
+}
+
+void RayScene::Describe(const Item &item, const Vec3 &at, const Spot &spot, double pixel, Surface &out) const {
+  const auto &r = item.rotation;
+  const std::array<double, 9> inverse{r[0], r[3], r[6], r[1], r[4], r[7], r[2], r[5], r[8]};
+  const Vec3 p = Rotate(inverse, Sub(at, item.position));
+  const auto &s = item.size;
+  Vec3 n{0, 0, 1};
+  const Paint *paint = item.visual < paints_.size() ? paints_[item.visual].get() : nullptr;
+  size_t part = 0;
+  double fine = 1 / std::max(s[0], 1e-3);  // pictures for each metre
+  out.u = out.v = 0;
+  switch (visuals_[item.visual].shape) {
+    case RS_SHAPE_BOX: {
+      int k = 0;
+      for (int i = 1; i < 3; ++i)
+        if (s[i] / 2 - std::fabs(p[i]) < s[k] / 2 - std::fabs(p[k])) k = i;
+      n = {0, 0, 0}, n[k] = p[k] > 0 ? 1 : -1;
+      const int a = k == 0 ? 1 : 0, b = k == 2 ? 1 : 2;
+      out.u = p[a] / s[a] + 0.5, out.v = 0.5 - p[b] / s[b];
+      break;
+    }
+    case RS_SHAPE_SPHERE:
+      n = p, out.u = std::atan2(p[1], p[0]) / (2 * M_PI) + 0.5, out.v = std::acos(std::clamp(p[2] / s[0], -1.0, 1.0)) / M_PI;
+      break;
+    case RS_SHAPE_CYLINDER:
+      if (s[1] / 2 - std::fabs(p[2]) < s[0] - std::hypot(p[0], p[1])) n = {0, 0, p[2]}, out.u = p[0] / s[0] / 2 + 0.5, out.v = 0.5 - p[1] / s[0] / 2;
+      else n = {p[0], p[1], 0}, out.u = std::atan2(p[1], p[0]) / (2 * M_PI) + 0.5, out.v = 0.5 - p[2] / s[1];
+      break;
+    case RS_SHAPE_PLANE: out.u = p[0] / s[0] + 0.5, out.v = 0.5 - p[1] / s[1]; break;
+    case RS_SHAPE_HEIGHTMAP: {
+      const Heights &h = *item.ground;
+      const double *offset = visuals_[item.visual].offset;
+      const double cx = s[0] / (h.columns - 1), cy = s[1] / (h.rows - 1);
+      const double x = (p[0] - offset[0] + s[0] / 2) / cx, y = (p[1] - offset[1] + s[1] / 2) / cy;
+      const auto i = static_cast<uint32_t>(std::clamp(x, 0.0, h.columns - 1.001)), j = static_cast<uint32_t>(std::clamp(y, 0.0, h.rows - 1.001));
+      const double u = x - i, v = y - j;
+      const double z00 = h.At(i, j), z10 = h.At(i + 1, j), z01 = h.At(i, j + 1), z11 = h.At(i + 1, j + 1);
+      // Even over the cell, so that the triangles are not seen.
+      const double gx = ((z10 - z00) * (1 - v) + (z11 - z01) * v) / cx, gy = ((z01 - z00) * (1 - u) + (z11 - z10) * u) / cy;
+      n = {-gx, -gy, 1};
+      out.u = x / (h.columns - 1), out.v = 1 - y / (h.rows - 1);
+      out.metallic = 0, out.colour = {0.2f, 0.2f, 0.2f};
+      if (paint && paint->photo) out.colour = paint->photo->At(out.u, out.v, pixel / s[0] * paint->photo->levels[0].width);
+      else if (paint) {
+        const double steep = std::atan(std::hypot(gx, gy)) * 180 / M_PI;
+        bool first = true;
+        for (const auto &layer : paint->layers) {
+          const double above = layer.slope > 0 ? (steep - layer.slope) / 5 + 0.5 : first ? 1 : (p[2] - offset[2] - layer.from) / std::max(layer.fade, 0.01);
+          const auto share = static_cast<float>(first ? 1 : std::clamp(above, 0.0, 1.0));
+          first = false;
+          if (share <= 0 || !layer.picture) continue;
+          const auto c = layer.picture->At(p[0] / layer.size, p[1] / layer.size, pixel / layer.size * layer.picture->levels[0].width);
+          for (int k = 0; k < 3; ++k) out.colour[k] += share * (c[k] - out.colour[k]);
+        }
+      }
+      break;
+    }
+    default: {
+      const auto &t = item.mesh->triangles[spot.triangle];
+      Vec3 e1 = Sub(t[1], t[0]), e2 = Sub(t[2], t[0]);
+      for (int k = 0; k < 3; ++k) e1[k] *= s[k], e2[k] *= s[k];
+      n = Cross(e1, e2);
+      const auto &uv = item.mesh->uvs[spot.triangle];
+      out.u = uv[0] + spot.u * (uv[2] - uv[0]) + spot.v * (uv[4] - uv[0]), out.v = uv[1] + spot.u * (uv[3] - uv[1]) + spot.v * (uv[5] - uv[1]);
+      part = item.mesh->part[spot.triangle];
+      const double area = std::sqrt(Dot(n, n)), painted = std::fabs((uv[2] - uv[0]) * (uv[5] - uv[1]) - (uv[4] - uv[0]) * (uv[3] - uv[1]));
+      fine = area > 0 ? std::sqrt(painted / area) : 0;
+    }
+  }
+  if (paint && visuals_[item.visual].shape != RS_SHAPE_HEIGHTMAP && !paint->parts.empty()) {
+    const auto &own = paint->parts[std::min(part, paint->parts.size() - 1)];
+    out.colour = own.diffuse, out.metallic = own.metallic;
+    if (own.picture) {
+      const auto c = own.picture->At(out.u, out.v, pixel * fine * own.picture->levels[0].width);
+      for (int k = 0; k < 3; ++k) out.colour[k] *= c[k];
+    }
+  }
+  const double length = std::sqrt(Dot(n, n));
+  if (length > 0)
+    for (double &v : n) v /= length;
+  out.normal = Rotate(r, n);
+}
+
+bool RayScene::Blocked(const Vec3 &o, const Vec3 &d, double tmax) const {
+  for (uint32_t i : endless_)
+    if (CastItem(items_[i], o, d, 0, tmax) < tmax) return true;
+  bool met = false;
+  for (const Set *set : {&moving_, &still_}) {
+    set->bvh.Cast(o, d, 0, tmax, [&](uint32_t i, double t) {
+      if (met) return -kInf;
+      met = CastItem(items_[set->items[i]], o, d, 0, tmax, nullptr, true) < tmax;
+      return met ? -kInf : t;
+    });
+    if (met) return true;
+  }
+  return false;
+}
+
+bool RayScene::Look(const Vec3 &o, const Vec3 &d, double tmin, double tmax, double pixel, Surface &out) const {
+  const Item *last = nullptr;
+  Spot spot;
+  const auto nearer = [&](const Item &item, double limit) {
+    Spot here;
+    const double t = CastItem(item, o, d, tmin, limit, &here);
+    if (t >= limit) return limit;
+    last = &item, spot = here;
+    return t;
+  };
+  double best = tmax;
+  for (const Set *set : {&still_, &moving_})
+    best = set->bvh.Cast(o, d, tmin, best, [&](uint32_t i, double t) { return nearer(items_[set->items[i]], t); });
+  for (uint32_t i : endless_) best = nearer(items_[i], best);
+  out.visual = 0, out.range = kInf;
+  if (!last) return false;
+  out.visual = visuals_[last->visual].id, out.range = best;
+  Describe(*last, {o[0] + best * d[0], o[1] + best * d[1], o[2] + best * d[2]}, spot, pixel * best, out);
+  if (Dot(out.normal, d) > 0)
+    for (double &v : out.normal) v = -v;
+  return true;
+}
+
 double RayScene::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, rs_id *hit, bool leaves, double *facing) const {
   const Item *last = nullptr;
   const auto nearer = [&](const Item &item, double limit) {
@@ -426,14 +681,39 @@ double CastGround(const Heights &h, const Vec3 &size, Vec3 o, const Vec3 &d, dou
   int64_t at[2];
   int step[2];
   double next[2], across[2];
+  const auto aim = [&] {
+    for (int k = 0; k < 2; ++k) next[k] = d[k] != 0 ? (static_cast<double>(at[k] + (d[k] > 0)) * cell[k] - o[k]) / d[k] : kInf;
+  };
   for (int k = 0; k < 2; ++k) {
     o[k] += size[k] / 2;
     at[k] = std::clamp(static_cast<int64_t>(std::floor((o[k] + near * d[k]) / cell[k])), int64_t{0}, last[k]);
     step[k] = d[k] > 0 ? 1 : -1;
     across[k] = d[k] != 0 ? cell[k] / std::fabs(d[k]) : kInf;
-    next[k] = d[k] != 0 ? (static_cast<double>(at[k] + (d[k] > 0)) * cell[k] - o[k]) / d[k] : kInf;
   }
+  aim();
+  constexpr int64_t kBlock = Heights::kBlock;
+  int64_t block[2] = {-1, -1};
+  double entry = near;
   while (true) {
+    if (at[0] / kBlock != block[0] || at[1] / kBlock != block[1]) {
+      block[0] = at[0] / kBlock, block[1] = at[1] / kBlock;
+      double leave[2];
+      for (int k = 0; k < 2; ++k) {
+        const int64_t edge = d[k] > 0 ? std::min((block[k] + 1) * kBlock, last[k] + 1) : block[k] * kBlock;
+        leave[k] = d[k] != 0 ? (static_cast<double>(edge) * cell[k] - o[k]) / d[k] : kInf;
+      }
+      const int k = leave[0] < leave[1] ? 0 : 1;
+      const double out = std::min(leave[k], far);
+      if (std::min(o[2] + entry * d[2], o[2] + out * d[2]) > h.tops[static_cast<size_t>(block[1]) * h.blocks + static_cast<size_t>(block[0])] + 1e-6) {
+        if (leave[k] > far) return kInf;
+        const int m = 1 - k;
+        at[k] = d[k] > 0 ? (block[k] + 1) * kBlock : block[k] * kBlock - 1;
+        if (at[k] < 0 || at[k] > last[k]) return kInf;
+        at[m] = std::clamp(static_cast<int64_t>(std::floor((o[m] + out * d[m]) / cell[m])), block[m] * kBlock, std::min((block[m] + 1) * kBlock - 1, last[m]));
+        entry = out, aim();
+        continue;
+      }
+    }
     const double x = static_cast<double>(at[0]) * cell[0], y = static_cast<double>(at[1]) * cell[1];
     const auto i = static_cast<uint32_t>(at[0]), j = static_cast<uint32_t>(at[1]);
     const double z00 = h.At(i, j), z10 = h.At(i + 1, j), z01 = h.At(i, j + 1), z11 = h.At(i + 1, j + 1);
@@ -453,6 +733,7 @@ double CastGround(const Heights &h, const Vec3 &size, Vec3 o, const Vec3 &d, dou
     if (best < kInf) return best;
     const int k = next[0] < next[1] ? 0 : 1;
     if (next[k] > far) return kInf;
+    entry = next[k];
     at[k] += step[k];
     if (at[k] < 0 || at[k] > last[k]) return kInf;
     next[k] += across[k];
@@ -460,7 +741,7 @@ double CastGround(const Heights &h, const Vec3 &size, Vec3 o, const Vec3 &d, dou
 }
 }  // namespace
 
-double RayScene::CastItem(const Item &item, const Vec3 &origin, const Vec3 &dir, double tmin, double tmax) const {
+double RayScene::CastItem(const Item &item, const Vec3 &origin, const Vec3 &dir, double tmin, double tmax, Spot *spot, bool any) const {
   // Into the frame of the shape; distances along the ray stay the same.
   const auto &r = item.rotation;
   const std::array<double, 9> inverse{r[0], r[3], r[6], r[1], r[4], r[7], r[2], r[5], r[8]};
@@ -514,6 +795,7 @@ double RayScene::CastItem(const Item &item, const Vec3 &origin, const Vec3 &dir,
     if (s[k] == 0) return kInf;
     o[k] /= s[k], d[k] /= s[k];
   }
+  bool met = false;
   const double t = item.mesh->bvh.Cast(o, d, tmin, tmax, [&](uint32_t i, double limit) {
     const auto &tri = item.mesh->triangles[i];
     const Vec3 e1 = Sub(tri[1], tri[0]), e2 = Sub(tri[2], tri[0]), p = Cross(d, e2);
@@ -526,8 +808,11 @@ double RayScene::CastItem(const Item &item, const Vec3 &origin, const Vec3 &dir,
       const auto &uv = item.mesh->uvs[i];
       if (!item.alpha->Solid(uv[0] + u * (uv[2] - uv[0]) + v * (uv[4] - uv[0]), uv[1] + u * (uv[3] - uv[1]) + v * (uv[5] - uv[1]))) return limit;
     }
-    return hit;
+    if (spot) *spot = {i, u, v};
+    met = true;
+    return any ? -kInf : hit;  // nothing is nearer than that, so the search ends
   });
+  if (any) return met ? tmin : kInf;
   return t < tmax ? t : kInf;
 }
 

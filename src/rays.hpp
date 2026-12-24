@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -84,9 +85,26 @@ double Bvh::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, F &&hit
   return tmax;
 }
 
+// What the ground of a heightmap is painted with.
+struct GroundLook {
+  std::vector<rs_ground_layer> layers;
+  std::string photo;
+};
+
 struct TriangleMesh;
 struct Alpha;
 struct Heights;
+struct Paint;
+
+// Where a ray ends, as a camera needs it.
+struct Surface {
+  rs_id visual = 0;  // 0: the sky
+  double range = 0;
+  Vec3 normal{0, 0, 1};  // towards where the ray comes from
+  std::array<float, 3> colour{0.5f, 0.5f, 0.5f};  // linear, 0 to 1
+  float metallic = 0;
+  double u = 0, v = 0;   // on its picture
+};
 
 class RayScene {
  public:
@@ -98,6 +116,14 @@ class RayScene {
   // `hit` gets the visual, when there is one. Rain and snow fall through leaves.
   // `facing` gets the cosine between the ray and the normal of the surface, 0 at an edge.
   double Cast(const Vec3 &origin, const Vec3 &dir, double tmin, double tmax, rs_id *hit = nullptr, bool leaves = true, double *facing = nullptr) const;
+  // Whether anything stands in the way; quicker than Cast.
+  bool Blocked(const Vec3 &origin, const Vec3 &dir, double tmax) const;
+  // The same as Cast with what the surface looks like. Call ReadColours once before it.
+  // `pixel` is how wide the ray opens, in radians, for the fineness of the pictures.
+  bool Look(const Vec3 &origin, const Vec3 &dir, double tmin, double tmax, double pixel, Surface &out) const;
+  // How bright a picture in a file is, 0 to 1, as it is written there.
+  double PictureAt(const std::string &file, double u, double v) const;
+  void ReadColours(const std::map<rs_id, GroundLook> &grounds) const;
   // A box in the world around a visual; empty (lo > hi) for endless planes.
   Box3 Bounds(rs_id visual) const;
   // Points on the outside of a visual, in the world. None for the ground and for endless planes.
@@ -132,12 +158,19 @@ class RayScene {
   };
   void Place(Item &item, const rs_pose &pose) const;
   void Collect(Set &set, bool moving) const;
-  double CastItem(const Item &item, const Vec3 &origin, const Vec3 &dir, double tmin, double tmax) const;
+  // Which triangle of a mesh, and where on it.
+  struct Spot {
+    uint32_t triangle = 0;
+    double u = 0, v = 0;
+  };
+  double CastItem(const Item &item, const Vec3 &origin, const Vec3 &dir, double tmin, double tmax, Spot *spot = nullptr, bool any = false) const;
+  void Describe(const Item &item, const Vec3 &at, const Spot &spot, double pixel, Surface &out) const;
   std::vector<rs_visual> visuals_;
   std::vector<Item> items_;
   std::vector<Group> groups_;
   Set still_, moving_;
   std::vector<uint32_t> endless_;
+  mutable std::vector<std::shared_ptr<const Paint>> paints_;  // one per visual
 };
 
 std::array<double, 9> RotationOf(const double q[4]);

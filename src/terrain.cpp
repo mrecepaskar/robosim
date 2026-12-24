@@ -57,6 +57,15 @@ std::shared_ptr<const Heights> ReadHeights(const rs_visual &v) {
     std::copy_n(rows.begin() + size_t{points - 1 - y} * points, points, out->values.begin() + size_t{y} * points);
   const auto [lo, hi] = std::minmax_element(out->values.begin(), out->values.end());
   out->lowest = *lo, out->highest = *hi;
+  constexpr uint32_t kBlock = Heights::kBlock;
+  out->blocks = (out->columns - 1 + kBlock - 1) / kBlock;
+  for (uint32_t j = 0; j * kBlock < out->rows - 1; ++j)
+    for (uint32_t i = 0; i < out->blocks; ++i) {
+      float top = -INFINITY;
+      for (uint32_t y = j * kBlock; y <= std::min((j + 1) * kBlock, out->rows - 1); ++y)
+        for (uint32_t x = i * kBlock; x <= std::min((i + 1) * kBlock, out->columns - 1); ++x) top = std::max(top, out->At(x, y));
+      out->tops.push_back(top);
+    }
   known = out;
   return out;
 }

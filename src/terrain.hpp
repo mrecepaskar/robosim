@@ -13,6 +13,10 @@ struct Heights {
   std::vector<float> values;       // metres
   double size[2] = {};             // metres, between the outer points
   float lowest = 0, highest = 0;
+  // The highest point of each square of kBlock x kBlock cells, its edges too: rays pass above most of them.
+  static constexpr uint32_t kBlock = 16;
+  uint32_t blocks = 0;  // in a row
+  std::vector<float> tops;
   float At(uint32_t x, uint32_t y) const { return values[size_t{y} * columns + x]; }
 };
 

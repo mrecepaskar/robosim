@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!-- What cameras for the four infrared bands see, for tests/infrared_test.cpp. Plates of 2 x 2 m lie on dark ground, 10 m below
+     the cameras, which look down with north to the left: grass, white paint, bare metal, a body with a temperature of its own. -->
+<sdf version="1.9" xmlns:robosim="https://robosim.dev"><world name="infrared">
+<physics type="ode"><max_step_size>0.01</max_step_size></physics>
+<light name="sun" type="directional"><pose>0 0 10 0 0 0</pose><direction>0 0.6 -0.8</direction><diffuse>1 1 1 1</diffuse></light>
+<light name="lamp" type="point"><pose>-3 -3 1 0 0 0</pose><diffuse>1 1 1 1</diffuse><intensity>1</intensity><attenuation><range>6</range></attenuation></light>
+<model name="ground"><static>true</static><link name="l"><visual name="v"><geometry><plane><normal>0 0 1</normal><size>200 200</size></plane></geometry><material><diffuse>0.25 0.25 0.25 1</diffuse></material></visual></link></model>
+<model name="grass"><static>true</static><pose>3 0 0.05 0 0 0</pose><link name="l"><visual name="v"><geometry><box><size>2 2 0.1</size></box></geometry><material><diffuse>0.2 0.42 0.12 1</diffuse></material></visual></link></model>
+<model name="white"><static>true</static><pose>0 0 0.05 0 0 0</pose><link name="l"><visual name="v"><geometry><box><size>2 2 0.1</size></box></geometry><material><diffuse>0.9 0.9 0.9 1</diffuse></material></visual></link></model>
+<model name="metal"><static>true</static><pose>-3 0 0.05 0 0 0</pose><link name="l"><visual name="v"><geometry><box><size>2 2 0.1</size></box></geometry><material><diffuse>0.6 0.6 0.6 1</diffuse><pbr><metal><metalness>1</metalness><roughness>0.4</roughness></metal></pbr></material></visual></link></model>
+<model name="hot"><static>true</static><pose>3 -3 0.05 0 0 0</pose><link name="l"><visual name="v"><geometry><box><size>2 2 0.1</size></box></geometry><material><diffuse>0.25 0.25 0.25 1</diffuse></material>
+  <plugin filename="gz-sim-thermal-system" name="gz::sim::systems::Thermal"><temperature>360</temperature></plugin></visual></link></model>
+<!-- Its shadow falls 3 m to the north. -->
+<model name="roof"><static>true</static><pose>0 -2 4 0 0 0</pose><link name="l"><visual name="v"><geometry><box><size>2 2 0.1</size></box></geometry><material><diffuse>0.5 0.5 0.5 1</diffuse></material></visual></link></model>
+<model name="eyes"><static>true</static><pose>0 0 10 0 1.5707963 0</pose><link name="l">
+  <sensor name="nir" type="thermal_camera"><topic>nir</topic><update_rate>10</update_rate><camera><horizontal_fov>1.0471975512</horizontal_fov><image><width>320</width><height>256</height><format>L16</format></image><clip><near>0.1</near><far>1000</far></clip><robosim:infrared band="nir" gain="manual" high="100" blur="0"/></camera></sensor>
+  <sensor name="swir" type="thermal_camera"><topic>swir</topic><update_rate>10</update_rate><camera><horizontal_fov>1.0471975512</horizontal_fov><image><width>320</width><height>256</height><format>L16</format></image><clip><near>0.1</near><far>1000</far></clip><robosim:infrared band="swir" gain="manual" high="100" blur="0"/></camera></sensor>
+  <sensor name="mwir" type="thermal_camera"><topic>mwir</topic><update_rate>10</update_rate><camera><horizontal_fov>1.0471975512</horizontal_fov><image><width>320</width><height>256</height></image><clip><near>0.1</near><far>1000</far></clip><robosim:infrared band="mwir" palette="black_hot" blur="0"/></camera></sensor>
+  <sensor name="lwir" type="thermal_camera"><topic>lwir</topic><update_rate>10</update_rate><camera><horizontal_fov>1.0471975512</horizontal_fov><image><width>320</width><height>256</height></image><clip><near>0.1</near><far>1000</far></clip><robosim:infrared band="lwir" palette="ironbow" netd="0.06" blur="0"/></camera></sensor>
+</link></model>
+<model name="far"><static>true</static><pose>0 0 10 0 0 0</pose><link name="l">
+  <sensor name="sky" type="thermal_camera"><topic>sky</topic><update_rate>10</update_rate><camera><horizontal_fov>1.5707963</horizontal_fov><image><width>160</width><height>160</height></image><clip><near>0.1</near><far>20000</far></clip><robosim:infrared band="lwir" blur="0"/></camera></sensor>
+</link></model>
+</world></sdf>

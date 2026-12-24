@@ -14,15 +14,13 @@
 #include "insight.hpp"
 #include "markers.hpp"
 #include "particles.hpp"
+#include "rays.hpp"
 #include "robosim/core.h"
 
 namespace robosim {
 
 // What changes only when entities come or go; shared by all steps in between.
-struct Ground {
-  std::vector<rs_ground_layer> layers;
-  std::string photo;
-};
+using Ground = GroundLook;
 
 struct CameraLook;
 struct Marks;

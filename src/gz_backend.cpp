@@ -64,6 +64,7 @@
 #include <gz/sim/components/SemanticLabel.hh>
 #include <gz/sim/components/Sensor.hh>
 #include <gz/sim/components/SphericalCoordinates.hh>
+#include <gz/sim/components/SourceFilePath.hh>
 #include <gz/sim/components/Static.hh>
 #include <gz/sim/components/Temperature.hh>
 #include <gz/sim/components/TemperatureRange.hh>
@@ -328,6 +329,16 @@ Air AirOf(const rs_weather &w, const ClimateNow *climate = nullptr) {
   return a;
 }
 
+// The same with what cameras for infrared light need.
+Air Outside(const Snapshot &now) {
+  Air a = AirOf(now.environment.weather, &now.climate);
+  const auto &e = now.environment;
+  std::copy(e.sun, e.sun + 3, a.sun);
+  a.clouds = e.weather.clouds, a.wet = e.weather.wet, a.cover = e.weather.snow_cover, a.rate = e.weather.rain, a.humidity = e.humidity;
+  a.wind = std::hypot(e.wind[0], e.wind[1]);
+  return a;
+}
+
 constexpr char kTemperature[] = "robosim:temperature";
 struct ClimateKey {
   const char *name;
@@ -514,7 +525,7 @@ class SceneSystem : public System,
       next->poses.push_back({e.id, ToPose(worldPose(e.id, ecm)), 0});
     MoveActors(ecm, next->sim_time_ns * 1e-9, next->poses);
     MoveParticles(ecm, info.paused, next->sim_time_ns);
-    if (!info.paused) rays_.Update(next->sim_time_ns, next->poses, AirOf(next->environment.weather, &next->climate), [&] { return SmokeNow(); });
+    if (!info.paused) rays_.Update(next->sim_time_ns, next->poses, Outside(*next), [&] { return SmokeNow(); });
 
     std::vector<rs_entity_pose> seeing;
     for (const auto &c : cameras_)
@@ -633,6 +644,11 @@ class SceneSystem : public System,
     for (const auto &[id, one] : topics_) all.push_back(one);
     std::sort(all.begin(), all.end(), [](const auto &a, const auto &b) { return a->Name() < b->Name(); });
     return all;
+  }
+
+  std::vector<std::shared_ptr<RaySensor>> InfraredCameras() const {
+    std::lock_guard lock(mutex_);
+    return infrared_;
   }
 
   // Null when there is no such camera (any more).
@@ -975,17 +991,19 @@ class SceneSystem : public System,
       else if (const auto *c = ecm.Component<components::CustomSensor>(f.id); c && (IsCustom(c->Data(), "optical_flow") || IsCustom(c->Data(), "dvl") || IsCustom(c->Data(), "radar"))) sensor = &c->Data();
       if (!sensor || (!sensor->LidarSensor() && !sensor->CameraSensor() && sensor->Type() != sdf::SensorType::CUSTOM)) continue;
       const auto *step = ecm.Component<components::TemperatureLinearResolution>(f.id);
-      found.push_back({f.id, *sensor, scopedName(f.id, ecm, "/"), f.name, step ? step->Data() : 0});
+      found.push_back({f.id, *sensor, scopedName(f.id, ecm, "/"), f.name, step ? step->Data() : 0, &video});
     }
     auto marks = ReadMarks(ecm);
     rays_.SetScene(found, marks);
+    std::lock_guard lock(mutex_);
+    infrared_ = rays_.Cameras();
     return marks;
   }
 
   // Labels and temperatures stand at a visual or at something that holds it.
   std::shared_ptr<const Marks> ReadMarks(const EntityComponentManager &ecm) const {
     auto out = std::make_shared<Marks>();
-    out->visuals = visuals_;
+    out->visuals = visuals_, out->lights = lights_, out->grounds = grounds_;
     if (const auto *air = ecm.Component<components::Atmosphere>(worldEntity(ecm))) out->temperature = air->Data().Temperature().Kelvin();
     std::map<uint32_t, uint32_t> count;  // of the instances with a label
     std::unordered_map<rs_id, uint32_t> instance;
@@ -999,10 +1017,14 @@ class SceneSystem : public System,
           if (!n) n = ++count[mark.label];
           mark.instance = n;
         }
+        if (ecm.Component<components::Actor>(at)) mark.person = true;
         if (mark.temperature > 0) continue;
         if (const auto *heat = ecm.Component<components::Temperature>(at)) mark.temperature = heat->Data().Kelvin();
-        else if (const auto *range = ecm.Component<components::TemperatureRange>(at))
-          mark.temperature = (range->Data().min.Kelvin() + range->Data().max.Kelvin()) / 2;
+        else if (const auto *range = ecm.Component<components::TemperatureRange>(at)) {
+          mark.coldest = range->Data().min.Kelvin(), mark.hottest = range->Data().max.Kelvin();
+          mark.temperature = (mark.coldest + mark.hottest) / 2;
+          if (const auto *file = ecm.Component<components::SourceFilePath>(at)) mark.heat = file->Data();
+        }
       }
       out->marks.push_back(mark);
       out->index[visuals_[i].id] = i;
@@ -1120,6 +1142,7 @@ class SceneSystem : public System,
   gz::transport::Node node_;
   gz::transport::Node::Publisher tf_;
   RaySensorSystem rays_;
+  std::vector<std::shared_ptr<RaySensor>> infrared_;  // guarded by mutex_
   std::shared_ptr<const Scene> scene_ = std::make_shared<Scene>();
   std::chrono::steady_clock::duration last_tf_{0};
   rs_weather weather_{};
@@ -1562,20 +1585,21 @@ class GzBackend : public Backend {
       if (it->key == "camera") name = it->text, it = words.erase(it);
       else ++it;
     }
-    const auto all = scene_->AllTopics();
+    std::vector<std::pair<std::string, std::function<std::string()>>> all;
+    for (const auto &c : scene_->AllTopics()) all.emplace_back(c->Name(), [c, &words] { return c->Tell(words); });
+    for (const auto &c : scene_->InfraredCameras()) all.emplace_back(c->Name(), [c, &words] { return c->Tell(words); });
     std::string names;
-    std::shared_ptr<CameraTopics> one;
+    const std::function<std::string()> *one = nullptr;
     int fit = 0;
-    for (const auto &c : all) {
-      const std::string own = c->Name();
+    for (const auto &[own, tell] : all) {
       if (own.empty()) continue;
       names += (names.empty() ? "" : " ") + own;
-      if (own == name) one = c, fit = -1000;
-      else if (!name.empty() && fit >= 0 && (own.rfind(name + "/", 0) == 0 || (own.size() > name.size() && own.compare(own.size() - name.size() - 1, std::string::npos, "/" + name) == 0))) one = c, ++fit;
+      if (own == name) one = &tell, fit = -1000;
+      else if (!name.empty() && fit >= 0 && (own.rfind(name + "/", 0) == 0 || (own.size() > name.size() && own.compare(own.size() - name.size() - 1, std::string::npos, "/" + name) == 0))) one = &tell, ++fit;
     }
     if (name.empty() && words.empty()) return "cameras=\"" + names + "\"";
     if (!one || fit > 1) throw std::runtime_error("there is no camera " + name + (names.empty() ? "; this world has none" : "; there are: " + names));
-    return one->Tell(words);
+    return (*one)();
   }
 
   // "speed=6 direction=270 gust=4", "record=NAME" or "blow=8 for=3" (one gust now).

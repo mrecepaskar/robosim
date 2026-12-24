@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -16,6 +17,8 @@
 #include "particles.hpp"
 #include "rays.hpp"
 #include "robosim/core.h"
+#include "video.hpp"
+#include "words.hpp"
 
 namespace robosim {
 
@@ -25,6 +28,7 @@ struct RaySensorSpec {
   std::string scope;    // default topic prefix
   std::string tf_name;  // default frame
   double resolution = 0;  // of a thermal camera, kelvin per step; 0: usual
+  VideoHub *video = nullptr;
 };
 
 // What such sensors know about a visual, beyond its shape.
@@ -34,11 +38,17 @@ struct Mark {
   uint8_t label = 0;       // 0: none
   double temperature = 0;  // kelvin, 0: that of the air
   double retro = 0;        // how strongly it sends a laser back
+  bool person = false;
+  // Its temperature as a picture: black is `coldest`, white `hottest`.
+  std::string heat;
+  double coldest = 0, hottest = 0;
 };
 struct Marks {
   std::vector<rs_visual> visuals;
   std::vector<Mark> marks;     // one per visual
   double temperature = 288.15;  // of the air
+  std::vector<rs_light> lights;
+  std::map<rs_id, GroundLook> grounds;
   std::unordered_map<rs_id, uint32_t> index;  // from a visual to its place above
   const Mark &Of(rs_id visual) const {
     static const Mark none;
@@ -56,6 +66,10 @@ struct Air {
   double extinction = 0;      // all together
   double rain = 0, snow = 0;  // the parts that drops and flakes take
   double kelvin = 0, lapse = 0;  // at z = 0 and less for each metre up; 0 K: nobody has set it
+  // For the cameras that see heat and infrared light.
+  double sun[3] = {0, 0, 0};     // along which way it shines; 0 0 0: there is none
+  double clouds = 0, wet = 0, cover = 0, humidity = 0.5, wind = 0;
+  double rate = 0;               // rain, millimetres an hour
 };
 
 struct RayView {
@@ -91,6 +105,9 @@ class RaySensor {
   virtual bool Wanted() const = 0;
   virtual bool NeedsMotion() const { return false; }  // its own
   virtual bool NeedsAllMotion() const { return false; }
+  /// For a camera that has settings: MODEL/SENSOR, and what it does with "zoom=2".
+  virtual std::string Name() const { return ""; }
+  virtual std::string Tell(const std::vector<Word> &) { return ""; }
   virtual void Scan(const RayView &view, const rs_pose &pose) = 0;
   const rs_id id;
   double period_ns = 1;
@@ -104,6 +121,9 @@ class RaySensor {
 std::shared_ptr<RaySensor> MakeLidar(const RaySensorSpec &spec);
 std::shared_ptr<RaySensor> MakeLabelCamera(const RaySensorSpec &spec);
 std::shared_ptr<RaySensor> MakeThermalCamera(const RaySensorSpec &spec);
+std::shared_ptr<RaySensor> MakeInfraredCamera(const RaySensorSpec &spec);
+/// Whether a thermal camera asks for more than what Gazebo's does.
+bool IsInfrared(const sdf::Sensor &sensor);
 std::shared_ptr<RaySensor> MakeFlowSensor(const RaySensorSpec &spec);
 std::shared_ptr<RaySensor> MakeDvl(const RaySensorSpec &spec);
 std::shared_ptr<RaySensor> MakeRadar(const RaySensorSpec &spec);
@@ -121,6 +141,8 @@ class RaySensorSystem {
   void SetScene(const std::vector<RaySensorSpec> &sensors, std::shared_ptr<const Marks> marks);
   // Call after every step. Starts the scans that are due and wanted; waits only
   // when the previous ones are not done, so no scan is ever left out.
+  /// The cameras among them that have settings.
+  std::vector<std::shared_ptr<RaySensor>> Cameras() const;
   void Update(int64_t sim_time_ns, const std::vector<rs_entity_pose> &poses, const Air &air,
               const std::function<std::shared_ptr<const Smoke>()> &smoke);
 

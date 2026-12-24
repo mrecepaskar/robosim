@@ -47,7 +47,7 @@ std::shared_ptr<RaySensor> Make(const RaySensorSpec &spec) {
   switch (spec.sensor.Type()) {
     case sdf::SensorType::SEGMENTATION_CAMERA:
     case sdf::SensorType::BOUNDINGBOX_CAMERA: return MakeLabelCamera(spec);
-    case sdf::SensorType::THERMAL_CAMERA: return MakeThermalCamera(spec);
+    case sdf::SensorType::THERMAL_CAMERA: return IsInfrared(spec.sensor) ? MakeInfraredCamera(spec) : MakeThermalCamera(spec);
     case sdf::SensorType::CUSTOM: 
       return IsCustom(spec.sensor, "dvl") ? MakeDvl(spec) : IsCustom(spec.sensor, "radar") ? MakeRadar(spec) : MakeFlowSensor(spec);
     default: return MakeLidar(spec);
@@ -127,6 +127,13 @@ void RaySensorSystem::SetScene(const std::vector<RaySensorSpec> &specs, std::sha
   }
   impl_->sensors = std::move(next);
   impl_->marks = std::move(marks);
+}
+
+std::vector<std::shared_ptr<RaySensor>> RaySensorSystem::Cameras() const {
+  std::vector<std::shared_ptr<RaySensor>> all;
+  for (const auto &s : impl_->sensors)
+    if (!s->Name().empty()) all.push_back(s);
+  return all;
 }
 
 void RaySensorSystem::Update(int64_t time, const std::vector<rs_entity_pose> &poses, const Air &air,
