@@ -99,7 +99,7 @@ void FRobosimScript::Button(const FKey& Key, bool bDown)
 {
 	if (bDown) Down.Add(Key);
 	else Down.Remove(Key);
-	const FPointerEvent Event(0u, 0u, Mouse, Mouse, Down, Key, 0.f, FModifierKeysState());
+	const FPointerEvent Event(0u, 0u, Mouse, Mouse, Down, Key, 0.f, FModifierKeysState(false, false, bCtrlHeld, false, false, false, false, false, false));
 	if (bDown) FSlateApplication::Get().ProcessMouseButtonDownEvent(nullptr, Event);
 	else FSlateApplication::Get().ProcessMouseButtonUpEvent(Event);
 }
@@ -144,6 +144,22 @@ bool FRobosimScript::Run(const FString& Line)
 		FTransform Pose;
 		if (!Editor.Pose(Rest, Pose) || !ToScreen(Pose.TransformPosition(Editor.World()->ModelBox(Rest).GetCenter()), At)) return false;
 		ClickAt(At);
+	}
+	else if (W[0] == TEXT("addmodel")) // a click with Ctrl
+	{
+		FTransform Pose;
+		if (!Editor.Pose(Rest, Pose) || !ToScreen(Pose.TransformPosition(Editor.World()->ModelBox(Rest).GetCenter()), At)) return false;
+		bCtrlHeld = true;
+		ClickAt(At);
+		Queue([this] { bCtrlHeld = false; });
+	}
+	else if (W[0] == TEXT("slide")) // TAG, how far from 0 to 1
+	{
+		const TSharedPtr<SWidget> Target = Find(TEXT("@") + W[1]);
+		if (!Target) return false;
+		const FGeometry& G = Target->GetTickSpaceGeometry();
+		const FVector2D Size(G.GetLocalSize());
+		DragPath(FVector2D(G.LocalToAbsolute(Size / 2)), FVector2D(G.LocalToAbsolute(FVector2D(Size.X * N(2), Size.Y / 2))), EKeys::LeftMouseButton);
 	}
 	else if (W[0] == TEXT("ground"))
 	{
@@ -240,6 +256,17 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 	}
 	if (What == TEXT("noview")) return !Editor.Views().IsOpen(Name);
 	if (What == TEXT("selected")) return Editor.Selected == Name;
+	if (What == TEXT("count")) return Editor.Selection().Num() == int32(N(2)); // of the selected models
+	if (What == TEXT("size")) // of the box around it: x y z tolerance
+	{
+		const FVector Size = World.ModelBox(Name).GetSize() / 100;
+		return bThere && Size.Equals(FVector(N(3), N(4), N(5)), N(6));
+	}
+	if (What == TEXT("sun")) // height direction tolerance
+	{
+		double Height = 0, Direction = 0;
+		return Editor.SunAngles(Height, Direction) && FMath::Abs(Height - N(2)) <= N(4) && FMath::Abs(FRotator::NormalizeAxis(Direction - N(3))) <= N(4);
+	}
 	if (What == TEXT("model")) return bThere;
 	if (What == TEXT("gone")) return !World.ModelNames().Contains(Name);
 	if (What == TEXT("paused")) return World.IsPaused();

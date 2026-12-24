@@ -76,8 +76,11 @@ ros2 service call /step_simulation simulation_interfaces/srv/StepSimulation "{st
 | | |
 |---|---|
 | Add | Drag a model from the library to where it should stand. The library lists every model on `GZ_SIM_RESOURCE_PATH` |
-| Select | Click it in the picture or in the list; `F` brings it into view |
+| Select | Click it in the picture or in the list, with Ctrl for several; `F` brings it into view |
 | Move, turn | `W` and `E` choose the handles; hold Ctrl for steps of 0.25 m and 15 degrees; or type exact numbers |
+| Size, colour | Below the numbers, for all that is selected. Models with plugins, such as drones, keep their size |
+| Lights | Lamps are in the library and shine in the colour they are given. With nothing selected, two sliders move the sun, down to night |
+| Topics | `T` or the tab on the left lists what sensors and programs publish. A click shows a camera's picture, a LiDAR's points in the scene, or the last message |
 | Copy, delete | `Ctrl+D`, `Delete` |
 | Undo, redo | `Ctrl+Z`, `Ctrl+Shift+Z` |
 | Time | Space runs and stops it. It also stops while a model is in the hand |
@@ -85,7 +88,7 @@ ros2 service call /step_simulation simulation_interfaces/srv/StepSimulation "{st
 | Camera | Hold the right button to look and fly with `WASD`, `Q`, `E`; middle button to pan; wheel to come closer |
 
 It is off while the camera follows a model or records. `scripts/editor_test.sh` works it with
-simulated mouse and keys and checks the result; it needs a graphics card but no screen.
+simulated mouse and keys and checks the result (`tests/topics.txt` and `tests/change.txt` are two more scripts for it); it needs a graphics card but no screen.
 
 ## Recordings
 

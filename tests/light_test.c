@@ -50,6 +50,27 @@ int main(int argc, char **argv) {
     if (!pass) CHECK(rs_save(w, argv[3], err, sizeof err) == 0);
     rs_close(w);
   }
+  /* the sun turns, by the direction that counts in the world, and is saved so */
+  stage = "turned";
+  rs_config c = {RS_ABI_VERSION, argv[1], argv[2], NULL};
+  rs_world *w = rs_open(&c, err, sizeof err);
+  if (!w) return printf("open failed: %s\n", err), 1;
+  const double evening[3] = {0, 3, -1}, nowhere[3] = {0, 0, 0};
+  const uint64_t version = rs_scene_version(w);
+  CHECK(rs_set_sun(w, nowhere, err, sizeof err) != 0 && rs_scene_version(w) == version);
+  CHECK(rs_set_sun(w, evening, err, sizeof err) == 0 && rs_scene_version(w) > version);
+  for (int pass = 0; w && pass < 2; pass++) {
+    rs_light l[4];
+    const size_t n = rs_lights(w, l, 4);
+    CHECK(n == 2);
+    for (size_t i = 0; i < n; i++)
+      if (l[i].type == RS_LIGHT_DIRECTIONAL) CHECK(NEAR(l[i].direction[1], 0.948683) && NEAR(l[i].direction[2], -0.316228));
+    if (!pass) CHECK(rs_save(w, argv[3], err, sizeof err) == 0);
+    rs_close(w);
+    c.world_file = argv[3];
+    w = pass ? NULL : rs_open(&c, err, sizeof err);
+    stage = "turned and saved";
+  }
   printf(failures ? "%d failure(s)\n" : "all checks passed\n", failures);
   return failures != 0;
 }

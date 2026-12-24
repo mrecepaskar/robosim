@@ -1,5 +1,7 @@
 #include "RobosimEditorUi.h"
 
+#include "Widgets/Input/SSlider.h"
+
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Fonts/FontMeasure.h"
@@ -29,6 +31,7 @@ namespace
 	const FLinearColor Red(0.90f, 0.06f, 0.06f), Green(0.12f, 0.62f, 0.05f), Blue(0.05f, 0.22f, 1.f);
 
 	const FSlateBrush* Panel() { static const FSlateRoundedBoxBrush B(FLinearColor(0.012f, 0.014f, 0.018f, 0.93f), 8.f); return &B; }
+	const FSlateBrush* White() { static const FSlateRoundedBoxBrush B(FLinearColor::White, 4.f); return &B; }
 	const FSlateBrush* CardBrush() { static const FSlateRoundedBoxBrush B(FLinearColor(0.03f, 0.034f, 0.042f, 1.f), 5.f); return &B; }
 	const FSlateBrush* Shade() { static const FSlateColorBrush B(FLinearColor(0, 0, 0, 0.55f)); return &B; }
 
@@ -138,7 +141,7 @@ public:
 		if (!Ed) return FReply::Unhandled();
 		const FKey Key = E.GetEffectingButton();
 		FReply Reply = FReply::Handled().CaptureMouse(SharedThis(this)).SetUserFocus(GetParentWidget().ToSharedRef(), EFocusCause::Mouse);
-		if (Key == EKeys::LeftMouseButton) Ed->Pressed(At(G, E), G.GetLocalSize());
+		if (Key == EKeys::LeftMouseButton) Ed->Pressed(At(G, E), G.GetLocalSize(), E.IsControlDown());
 		else if (Key == EKeys::RightMouseButton)
 		{
 			Ed->bLooking = true;
@@ -229,24 +232,25 @@ public:
 		};
 
 		FTransform Pose;
-		if (Ed->Pose(Ed->Selected, Pose))
+		for (const FString& Name : Ed->Selection())
 		{
-			const FBox Box = Ed->World()->ModelBox(Ed->Selected);
-			if (Box.IsValid)
+			const FBox Box = Ed->World()->ModelBox(Name);
+			if (!Box.IsValid || !Ed->Pose(Name, Pose)) continue;
+			// Only the corners: the model stays free to look at.
+			const FVector E = Box.GetSize(), M = Box.Min;
+			for (int32 C = 0; C < 8; ++C)
 			{
-				// Only the corners: the model stays free to look at.
-				const FVector E = Box.GetSize(), M = Box.Min;
-				for (int32 C = 0; C < 8; ++C)
+				const FVector Corner = M + E * FVector(C & 1, (C >> 1) & 1, (C >> 2) & 1);
+				for (int32 K = 0; K < 3; ++K)
 				{
-					const FVector Corner = M + E * FVector(C & 1, (C >> 1) & 1, (C >> 2) & 1);
-					for (int32 K = 0; K < 3; ++K)
-					{
-						FVector Way = FVector::ZeroVector;
-						Way[K] = ((C >> K) & 1 ? -1 : 1) * E[K] * 0.22;
-						Line({Pose.TransformPosition(Corner), Pose.TransformPosition(Corner + Way)}, Accent, 2);
-					}
+					FVector Way = FVector::ZeroVector;
+					Way[K] = ((C >> K) & 1 ? -1 : 1) * E[K] * 0.22;
+					Line({Pose.TransformPosition(Corner), Pose.TransformPosition(Corner + Way)}, Accent, 2);
 				}
 			}
+		}
+		if (Ed->Pose(Ed->Selected, Pose))
+		{
 			using EHandle = FRobosimEditor::EHandle;
 			for (const EHandle H : {EHandle::Ground, EHandle::X, EHandle::Y, EHandle::Z})
 			{
@@ -488,18 +492,25 @@ TSharedRef<SWidget> SRobosimEditor::ScenePanel()
 			]
 			+ SVerticalBox::Slot().FillHeight(1)
 			[
-				SAssignNew(ModelList, SListView<FName_>).ListItemsSource(&Models).SelectionMode(ESelectionMode::Single)
+				SAssignNew(ModelList, SListView<FName_>).ListItemsSource(&Models).SelectionMode(ESelectionMode::Multi)
 				.OnGenerateRow_Lambda([](FName_ Item, const TSharedRef<STableViewBase>& Table) -> TSharedRef<ITableRow>
 				{
 					return SNew(STableRow<FName_>, Table).Style(&RowStyle()).Padding(FMargin(8, 4))[Label(FText::FromString(*Item))];
 				})
 				.OnSelectionChanged_Lambda([this](FName_ Item, ESelectInfo::Type How)
 				{
-					if (const auto E = Editor.Pin(); E && Item && How != ESelectInfo::Direct) E->Selected = *Item;
+					const auto E = Editor.Pin();
+					if (!E || How == ESelectInfo::Direct) return;
+					E->Select(FString());
+					for (const FName_& One : ModelList->GetSelectedItems())
+						if (One != Item) E->Select(*One, true);
+					if (Item && ModelList->IsItemSelected(Item)) E->Select(*Item, true); // the handles go to the last one
+					LastSelected = E->Selection();
 				})
 				.OnMouseButtonDoubleClick_Lambda([this](FName_) { if (const auto E = Editor.Pin()) E->Focus(); })
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 0)[Details()]
+			+ SVerticalBox::Slot().AutoHeight()[SunCard()]
 		]
 	];
 }
@@ -557,14 +568,57 @@ TSharedRef<SWidget> SRobosimEditor::Details()
 				+ SHorizontalBox::Slot().FillWidth(1)[Number(C, First + 2, Blue)]
 			];
 	};
+	auto Change = [E](double Scale, const FLinearColor* Color, double Brightness, const TCHAR* Label)
+	{
+		rs_change C{Scale, Color != nullptr, {}, Brightness};
+		if (Color) C.color[0] = Color->R, C.color[1] = Color->G, C.color[2] = Color->B;
+		E->Change(C, Label);
+	};
+	const TSharedRef<SHorizontalBox> Sizes = SNew(SHorizontalBox);
+	int32 Index = 0;
+	for (const double Factor : {0.5, 0.9, 1.1, 2.0})
+		Sizes->AddSlot().FillWidth(1).Padding(0, 0, 4, 0)[Button(FText::FromString(FString::SanitizeFloat(Factor)), LOCTEXT("SizeTip", "Makes it so many times as large"),
+			[Change, Factor] { Change(Factor, nullptr, 1, TEXT("Resized")); })];
+	Sizes->AddSlot().FillWidth(1)
+	[
+		SNew(SEditableTextBox).Style(&TextStyle()).Font(Font(9)).Tag("Scale").HintText(LOCTEXT("Times", "x")).SelectAllTextWhenFocused(true)
+		.OnTextCommitted_Lambda([E, Change](const FText& Text, ETextCommit::Type How)
+		{
+			double Value = 0;
+			if (How != ETextCommit::OnEnter || Text.IsEmpty()) return;
+			if (LexTryParseString(Value, *Text.ToString().TrimStartAndEnd().Replace(TEXT(","), TEXT("."))) && Value > 0) Change(Value, nullptr, 1, TEXT("Resized"));
+			else E->Say(TEXT("Not a size: ") + Text.ToString(), true);
+		})
+	];
+	const TSharedRef<SHorizontalBox> Colors = SNew(SHorizontalBox);
+	for (const FLinearColor Color : {FLinearColor(0.8f, 0.8f, 0.8f), FLinearColor(0.2f, 0.2f, 0.2f), FLinearColor(0.02f, 0.02f, 0.02f), FLinearColor(0.7f, 0.03f, 0.02f),
+		FLinearColor(0.8f, 0.25f, 0.01f), FLinearColor(0.8f, 0.6f, 0.02f), FLinearColor(0.04f, 0.35f, 0.06f), FLinearColor(0.02f, 0.1f, 0.6f)})
+	{
+		Colors->AddSlot().FillWidth(1).Padding(0, 0, 4, 0)
+		[
+			SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Color).Padding(FMargin(0, 9)).Tag(FName(*FString::Printf(TEXT("Color%d"), Index++)))
+			.ToolTipText(LOCTEXT("ColorTip", "Paints it; a lamp shines in this colour"))
+			.OnMouseButtonDown_Lambda([Change, Color](const FGeometry&, const FPointerEvent&) { Change(1, &Color, 1, TEXT("Painted")); return FReply::Handled(); })
+		];
+	}
 	return SNew(SBorder).BorderImage(CardBrush()).Padding(10)
 		.Visibility_Lambda([this] { return bHasValues ? EVisibility::Visible : EVisibility::Collapsed; })
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(11, true)).ColorAndOpacity(FLinearColor::White).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
-				.Text_Lambda([E] { return FText::FromString(E->Selected); })]
+				.Text_Lambda([E] { return FText::FromString(E->Others.Num() ? FString::Printf(TEXT("%s and %d more"), *E->Selected, E->Others.Num()) : E->Selected); })]
 			+ SVerticalBox::Slot().AutoHeight()[Three(LOCTEXT("Position", "Position, m"), LOCTEXT("X", "X"), LOCTEXT("Y", "Y"), LOCTEXT("Z", "Z"), 0)]
 			+ SVerticalBox::Slot().AutoHeight()[Three(LOCTEXT("Rotation", "Roll, pitch, yaw, degrees"), LOCTEXT("R", "R"), LOCTEXT("P", "P"), LOCTEXT("Yaw", "Y"), 3)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 4)[Label(LOCTEXT("Size", "Size, times"), 9, false, Faint)]
+			+ SVerticalBox::Slot().AutoHeight()[Sizes]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 4)[Label(LOCTEXT("Color", "Colour"), 9, false, Faint)]
+			+ SVerticalBox::Slot().AutoHeight()[Colors]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
+			[
+				SNew(SHorizontalBox).Visibility_Lambda([E] { return E->HasLamps() ? EVisibility::Visible : EVisibility::Collapsed; })
+				+ SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 4, 0)[Button(LOCTEXT("Dimmer", "Dimmer"), LOCTEXT("DimmerTip", "Half the light"), [Change] { Change(1, nullptr, 0.5, TEXT("Dimmed")); })]
+				+ SHorizontalBox::Slot().FillWidth(1)[Button(LOCTEXT("Brighter", "Brighter"), LOCTEXT("BrighterTip", "Twice the light"), [Change] { Change(1, nullptr, 2, TEXT("Brightened")); })]
+			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 0)
 			[
 				SNew(SHorizontalBox)
@@ -572,6 +626,38 @@ TSharedRef<SWidget> SRobosimEditor::Details()
 				+ SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 4, 0)[Button(LOCTEXT("Copy", "Copy"), LOCTEXT("CopyTip", "Put a copy next to it (Ctrl+D)"), [E] { E->Duplicate(); })]
 				+ SHorizontalBox::Slot().FillWidth(1)[Button(LOCTEXT("Delete", "Delete"), LOCTEXT("DeleteTip", "Remove it (Delete)"), [E] { E->Remove(); })]
 			]
+		];
+}
+
+/** Where the sun stands, while no model is selected. */
+TSharedRef<SWidget> SRobosimEditor::SunCard()
+{
+	FRobosimEditor* E = Editor.Pin().Get();
+	auto Slider = [this, E](const FText& Name, const TCHAR* Tag, int32 K, double Low, double High)
+	{
+		return SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 2)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1)[Label(Name, 9, false, Faint)]
+				+ SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Ink).Text_Lambda([this, K] { return FText::FromString(FString::Printf(TEXT("%.0f"), Sun[K])); })]
+			]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SSlider).Tag(Tag).MinValue(Low).MaxValue(High).IndentHandle(false).SliderBarColor(Faint).SliderHandleColor(Accent).IsFocusable(false)
+				.Value_Lambda([this, K] { return float(Sun[K]); })
+				.OnMouseCaptureBegin_Lambda([this] { bSunHeld = true; SunBefore[0] = Sun[0], SunBefore[1] = Sun[1]; })
+				.OnValueChanged_Lambda([this, E, K](float Value) { Sun[K] = Value; E->TurnSun(Sun[0], Sun[1]); })
+				.OnMouseCaptureEnd_Lambda([this, E] { bSunHeld = false; E->SunTurned(SunBefore[0], SunBefore[1], Sun[0], Sun[1]); })
+			];
+	};
+	return SNew(SBorder).BorderImage(CardBrush()).Padding(10)
+		.Visibility_Lambda([this] { return !bHasValues && bHasSun ? EVisibility::Visible : EVisibility::Collapsed; })
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[Label(LOCTEXT("Sun", "Sun"), 11, true, FLinearColor::White)]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("SunHeight", "Height, degrees"), TEXT("SunHeight"), 0, -10, 90)]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("SunDirection", "Direction, degrees from X to Y"), TEXT("SunDirection"), 1, -180, 180)]
 		];
 }
 
@@ -712,19 +798,20 @@ void SRobosimEditor::Tick(const FGeometry& Geometry, const double Time, const fl
 		Models.Reset();
 		for (const FString& Name : LastNames) Models.Add(MakeShared<FString>(Name));
 		ModelList->RequestListRefresh();
-		LastSelected = TEXT("\n"); // show the selection again
+		LastSelected = {TEXT("\n")}; // show the selection again
 	}
-	if (LastSelected != E->Selected)
+	if (LastSelected != E->Selection())
 	{
-		LastSelected = E->Selected;
-		const FName_* Item = Models.FindByPredicate([&](const FName_& M) { return *M == E->Selected; });
-		if (Item)
+		LastSelected = E->Selection();
+		ModelList->ClearSelection();
+		for (const FName_& Item : Models)
 		{
-			ModelList->SetSelection(*Item, ESelectInfo::Direct);
-			ModelList->RequestScrollIntoView(*Item);
+			if (!LastSelected.Contains(*Item)) continue;
+			ModelList->SetItemSelection(Item, true, ESelectInfo::Direct);
+			if (*Item == E->Selected) ModelList->RequestScrollIntoView(Item);
 		}
-		else ModelList->ClearSelection();
 	}
+	if (!bSunHeld) bHasSun = E->SunAngles(Sun[0], Sun[1]);
 	if (LastDialog != E->Dialog)
 	{
 		LastDialog = E->Dialog;

@@ -85,7 +85,26 @@ void FRobosimEditor::FindAssets()
 	auto Basic = [this](const TCHAR* Name, const FString& Source) { Assets.Add(MakeShared<FAsset>(FAsset{Name, TEXT("Shapes"), Source})); };
 	Basic(TEXT("Box"), Shape(TEXT("box"), TEXT("<box><size>1 1 1</size></box>"), 1, 0.1667));
 	Basic(TEXT("Sphere"), Shape(TEXT("sphere"), TEXT("<sphere><radius>0.5</radius></sphere>"), 1, 0.1));
+	auto Light = [this](const TCHAR* Name, const TCHAR* Source) { Assets.Add(MakeShared<FAsset>(FAsset{Name, TEXT("Lights"), Source})); };
 	Basic(TEXT("Cylinder"), Shape(TEXT("cylinder"), TEXT("<cylinder><radius>0.5</radius><length>1</length></cylinder>"), 1, 0.1458));
+	// The light stands free of the parts, which would keep it in otherwise.
+	Light(TEXT("Lamp"), TEXT("<sdf version='1.9'><model name='lamp'><static>true</static><link name='link'>"
+		"<visual name='foot'><pose>0 0 0.02 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.04</length></cylinder></geometry>"
+		"<material><diffuse>0.1 0.1 0.1 1</diffuse></material></visual>"
+		"<visual name='post'><pose>0 0 0.7 0 0 0</pose><geometry><cylinder><radius>0.015</radius><length>1.4</length></cylinder></geometry>"
+		"<material><diffuse>0.1 0.1 0.1 1</diffuse></material></visual>"
+		"<collision name='post'><pose>0 0 0.7 0 0 0</pose><geometry><cylinder><radius>0.03</radius><length>1.4</length></cylinder></geometry></collision>"
+		"<light name='light' type='point'><pose>0 0 1.5 0 0 0</pose><cast_shadows>true</cast_shadows><intensity>1</intensity>"
+		"<diffuse>1 0.85 0.65 1</diffuse><attenuation><range>20</range></attenuation></light></link></model></sdf>"));
+	Light(TEXT("Street lamp"), TEXT("<sdf version='1.9'><model name='street_lamp'><static>true</static><link name='link'>"
+		"<visual name='post'><pose>0 0 3 0 0 0</pose><geometry><cylinder><radius>0.06</radius><length>6</length></cylinder></geometry>"
+		"<material><diffuse>0.15 0.16 0.17 1</diffuse></material></visual>"
+		"<collision name='post'><pose>0 0 3 0 0 0</pose><geometry><cylinder><radius>0.06</radius><length>6</length></cylinder></geometry></collision>"
+		"<visual name='head'><pose>0.6 0 6 0 0 0</pose><geometry><box><size>1.4 0.25 0.1</size></box></geometry>"
+		"<material><diffuse>0.15 0.16 0.17 1</diffuse></material></visual>"
+		"<light name='light' type='spot'><pose>1 0 5.9 0 0 0</pose><cast_shadows>true</cast_shadows><intensity>8</intensity>"
+		"<diffuse>1 0.85 0.65 1</diffuse><direction>0 0 -1</direction><attenuation><range>25</range></attenuation>"
+		"<spot><inner_angle>1</inner_angle><outer_angle>2.2</outer_angle><falloff>1</falloff></spot></light></link></model></sdf>"));
 	TSet<FString> Seen;
 	for (const FString& Folder : ResourceFolders())
 	{
@@ -173,47 +192,159 @@ void FRobosimEditor::Redo()
 	Done.Add(MoveTemp(Next));
 }
 
-void FRobosimEditor::Spawn(const FString& Source, const FString& Name, const FTransform& At, TFunction<void(const FString&)> Then)
+// Selection
+
+TArray<FString> FRobosimEditor::Selection() const
 {
-	TSharedRef<FString, ESPMode::ThreadSafe> Given = MakeShared<FString, ESPMode::ThreadSafe>();
-	Edit([=, Pose = RobosimFrames::Pose(At)](const FRobosimApi& Api, rs_world* W)
+	TArray<FString> All = Others;
+	if (!Selected.IsEmpty()) All.Insert(Selected, 0);
+	return All;
+}
+
+void FRobosimEditor::Select(const FString& Name, bool bToggle)
+{
+	if (!bToggle)
+	{
+		Selected = Name;
+		Others.Reset();
+	}
+	else if (Name.IsEmpty()) return;
+	else if (Selected == Name)
+	{
+		Selected = Others.Num() ? Others.Pop() : FString();
+	}
+	else if (!Others.Remove(Name))
+	{
+		if (!Selected.IsEmpty()) Others.Add(Selected);
+		Selected = Name;
+	}
+}
+
+// Models as a group
+
+FRobosimEditor::FKeptList FRobosimEditor::Keep() const
+{
+	FKeptList List = MakeShared<TArray<FKept>, ESPMode::ThreadSafe>();
+	FTransform At;
+	for (const FString& Name : Selection())
+		if (Pose(Name, At)) List->Add({Name, FString(), At});
+	return List;
+}
+
+FString FRobosimEditor::ReadTexts(const FRobosimApi& Api, rs_world* W, TArray<FKept>& Kept)
+{
+	for (FKept& M : Kept)
 	{
 		char Error[512] = "";
-		const rs_id Id = Api.rs_spawn(W, TCHAR_TO_UTF8(*Source), Name.IsEmpty() ? nullptr : TCHAR_TO_UTF8(*Name), &Pose, Error, sizeof Error);
-		if (Id) *Given = NameOf(Api, W, Id);
-		return Id ? FString() : Text(Error);
-	}, [this, Given, Then = MoveTemp(Then)]
+		const rs_id Id = IdOf(Api, W, M.Name);
+		TArray<char> Buffer;
+		Buffer.SetNumZeroed(Api.rs_model_sdf(W, Id, nullptr, 0, Error, sizeof Error) + 1);
+		if (Buffer.Num() < 2 || !Api.rs_model_sdf(W, Id, Buffer.GetData(), Buffer.Num(), Error, sizeof Error)) return Text(Error);
+		M.Sdf = UTF8_TO_TCHAR(Buffer.GetData());
+	}
+	return FString();
+}
+
+void FRobosimEditor::Spawn(FKeptList Models, TFunction<void()> Then)
+{
+	Edit([Models](const FRobosimApi& Api, rs_world* W)
 	{
-		Selected = *Given;
-		if (Then) Then(*Given);
+		for (FKept& M : *Models)
+		{
+			char Error[512] = "";
+			const rs_pose At = RobosimFrames::Pose(M.At);
+			const rs_id Id = Api.rs_spawn(W, TCHAR_TO_UTF8(*M.Sdf), M.Name.IsEmpty() ? nullptr : TCHAR_TO_UTF8(*M.Name), &At, Error, sizeof Error);
+			if (!Id) return Text(Error);
+			M.Name = NameOf(Api, W, Id);
+		}
+		return FString();
+	}, [this, Models, Then = MoveTemp(Then)]
+	{
+		Select(FString());
+		for (const FKept& M : *Models) Select(M.Name, true);
+		if (Then) Then();
 	});
 }
 
-void FRobosimEditor::RemoveModel(const FString& Name)
+void FRobosimEditor::Remove(FKeptList Models)
 {
-	Edit([Name](const FRobosimApi& Api, rs_world* W)
+	Edit([Models](const FRobosimApi& Api, rs_world* W)
 	{
-		char Error[512] = "";
-		return Api.rs_remove(W, IdOf(Api, W, Name), Error, sizeof Error) ? Text(Error) : FString();
+		for (const FKept& M : *Models)
+		{
+			char Error[512] = "";
+			if (Api.rs_remove(W, IdOf(Api, W, M.Name), Error, sizeof Error)) return Text(Error);
+		}
+		return FString();
 	});
 }
 
-void FRobosimEditor::SetPose(const FString& Name, const FTransform& To)
+void FRobosimEditor::Replace(FKeptList Models)
 {
-	Edit([Name, Pose = RobosimFrames::Pose(To)](const FRobosimApi& Api, rs_world* W)
+	Edit([Models](const FRobosimApi& Api, rs_world* W)
 	{
-		char Error[512] = "";
-		return Api.rs_set_pose(W, IdOf(Api, W, Name), &Pose, Error, sizeof Error) ? Text(Error) : FString();
+		TArray<FKept> Old = *Models;
+		const FString Unread = ReadTexts(Api, W, Old);
+		if (!Unread.IsEmpty()) return Unread;
+		TArray<rs_entity_pose> Poses;
+		Poses.SetNumZeroed(Api.rs_poses(W, nullptr, 0, nullptr));
+		Api.rs_poses(W, Poses.GetData(), Poses.Num(), nullptr);
+		for (int32 I = 0; I < Old.Num(); ++I)
+		{
+			char Error[512] = "", Ignored[512] = "";
+			const rs_id Id = IdOf(Api, W, Old[I].Name);
+			const rs_entity_pose* Where = Poses.FindByPredicate([Id](const rs_entity_pose& P) { return P.id == Id; });
+			const FTCHARToUTF8 Name(*Old[I].Name);
+			if (!Where || Api.rs_remove(W, Id, Error, sizeof Error)) return Text(Error);
+			if (Api.rs_spawn(W, TCHAR_TO_UTF8(*(*Models)[I].Sdf), Name.Get(), &Where->pose, Error, sizeof Error)) continue;
+			Api.rs_spawn(W, TCHAR_TO_UTF8(*Old[I].Sdf), Name.Get(), &Where->pose, Ignored, sizeof Ignored);
+			return Text(Error);
+		}
+		return FString();
 	});
+}
+
+FRobosimEditor::FPoses FRobosimEditor::Together(const FTransform& From, const FTransform& To) const
+{
+	FPoses All;
+	FTransform At;
+	for (const FString& Name : Selection())
+		if (Pose(Name, At)) All.Emplace(Name, Name == Selected ? To : At.GetRelativeTransform(From) * To);
+	return All;
+}
+
+void FRobosimEditor::SetPoses(const FPoses& To)
+{
+	Edit([To](const FRobosimApi& Api, rs_world* W)
+	{
+		for (const auto& [Name, At] : To)
+		{
+			char Error[512] = "";
+			const rs_pose P = RobosimFrames::Pose(At);
+			if (Api.rs_set_pose(W, IdOf(Api, W, Name), &P, Error, sizeof Error)) return Text(Error);
+		}
+		return FString();
+	});
+}
+
+namespace
+{
+	template <typename T>
+	FString Named(const TCHAR* What, const T& Models)
+	{
+		return Models.Num() == 1 ? FString(What) + TEXT(" ") + Models[0].Name : FString::Printf(TEXT("%s %d models"), What, Models.Num());
+	}
+	FString Named(const TCHAR* What, const TArray<TPair<FString, FTransform>>& Models)
+	{
+		return Models.Num() == 1 ? FString(What) + TEXT(" ") + Models[0].Key : FString::Printf(TEXT("%s %d models"), What, Models.Num());
+	}
 }
 
 void FRobosimEditor::Add(const FAsset& Asset, const FVector& Point)
 {
-	const FTransform At(FQuat::Identity, Point);
-	Spawn(Asset.Source, FString(), At, [this, Source = Asset.Source, At](const FString& Name)
-	{
-		Did(TEXT("Added ") + Name, [this, Name] { RemoveModel(Name); }, [this, Source, Name, At] { Spawn(Source, Name, At); });
-	});
+	FKeptList One = MakeShared<TArray<FKept>, ESPMode::ThreadSafe>();
+	One->Add({FString(), Asset.Source, FTransform(FQuat::Identity, Point)});
+	Spawn(One, [this, One] { Did(Named(TEXT("Added"), *One), [this, One] { Remove(One); }, [this, One] { Spawn(One); }); });
 }
 
 void FRobosimEditor::AddInView(const FAsset& Asset)
@@ -224,49 +355,36 @@ void FRobosimEditor::AddInView(const FAsset& Asset)
 
 void FRobosimEditor::Remove()
 {
-	FTransform At;
-	if (!Pose(Selected, At) || Grabbed != EHandle::None) return;
-	const FString Name = Selected;
-	TSharedRef<FString, ESPMode::ThreadSafe> Source = MakeShared<FString, ESPMode::ThreadSafe>();
-	Edit([Name, Source](const FRobosimApi& Api, rs_world* W)
+	const FKeptList Models = Keep();
+	if (Models->IsEmpty() || Grabbed != EHandle::None) return;
+	// Without their texts they could not come back, so those are taken first.
+	Edit([Models](const FRobosimApi& Api, rs_world* W) { return ReadTexts(Api, W, *Models); }, [this, Models]
 	{
-		char Error[512] = "";
-		const rs_id Id = IdOf(Api, W, Name);
-		// Without its text it could not come back, so it is taken first.
-		TArray<char> Buffer;
-		Buffer.SetNumZeroed(Api.rs_model_sdf(W, Id, nullptr, 0, Error, sizeof Error) + 1);
-		if (Buffer.Num() < 2 || !Api.rs_model_sdf(W, Id, Buffer.GetData(), Buffer.Num(), Error, sizeof Error)) return Text(Error);
-		*Source = UTF8_TO_TCHAR(Buffer.GetData());
-		return Api.rs_remove(W, Id, Error, sizeof Error) ? Text(Error) : FString();
-	}, [this, Name, Source, At]
-	{
-		if (Selected == Name) Selected.Empty();
-		Did(TEXT("Removed ") + Name, [this, Name, Source, At] { Spawn(*Source, Name, At); }, [this, Name] { RemoveModel(Name); });
+		Select(FString());
+		Remove(Models);
+		Did(Named(TEXT("Removed"), *Models), [this, Models] { Spawn(Models); }, [this, Models] { Remove(Models); });
 	});
 }
 
 void FRobosimEditor::Duplicate()
 {
-	FTransform At;
-	if (!Pose(Selected, At)) return;
-	const FBox Box = Robots->ModelBox(Selected);
-	At.AddToTranslation(FVector(Box.IsValid ? FMath::Clamp(Box.GetSize().GetMax() + 20.0, 50.0, 1500.0) : 100.0, 0, 0));
-	TSharedRef<FString, ESPMode::ThreadSafe> Source = MakeShared<FString, ESPMode::ThreadSafe>();
-	Edit([Name = Selected, Source](const FRobosimApi& Api, rs_world* W)
+	const FKeptList Models = Keep();
+	if (Models->IsEmpty()) return;
+	FBox All(ForceInit);
+	for (const FKept& M : *Models)
 	{
-		char Error[512] = "";
-		const rs_id Id = IdOf(Api, W, Name);
-		TArray<char> Buffer;
-		Buffer.SetNumZeroed(Api.rs_model_sdf(W, Id, nullptr, 0, Error, sizeof Error) + 1);
-		if (Buffer.Num() < 2 || !Api.rs_model_sdf(W, Id, Buffer.GetData(), Buffer.Num(), Error, sizeof Error)) return Text(Error);
-		*Source = UTF8_TO_TCHAR(Buffer.GetData());
-		return FString();
-	}, [this, Source, At]
+		const FBox Box = Robots->ModelBox(M.Name);
+		if (Box.IsValid) All += Box.TransformBy(M.At);
+	}
+	const FVector Aside(All.IsValid ? FMath::Clamp(All.GetSize().X + 20.0, 50.0, 1500.0) : 100.0, 0, 0);
+	Edit([Models](const FRobosimApi& Api, rs_world* W) { return ReadTexts(Api, W, *Models); }, [this, Models, Aside]
 	{
-		Spawn(*Source, FString(), At, [this, Source, At](const FString& Name)
+		for (FKept& M : *Models)
 		{
-			Did(TEXT("Copied to ") + Name, [this, Name] { RemoveModel(Name); }, [this, Source, Name, At] { Spawn(*Source, Name, At); });
-		});
+			M.Name.Empty(); // its own, with a number
+			M.At.AddToTranslation(Aside);
+		}
+		Spawn(Models, [this, Models] { Did(Named(TEXT("Copied to"), *Models), [this, Models] { Remove(Models); }, [this, Models] { Spawn(Models); }); });
 	});
 }
 
@@ -274,8 +392,79 @@ void FRobosimEditor::MoveTo(const FTransform& To)
 {
 	FTransform From;
 	if (!Pose(Selected, From)) return;
-	SetPose(Selected, To);
-	Did(TEXT("Moved ") + Selected, [this, Name = Selected, From] { SetPose(Name, From); }, [this, Name = Selected, To] { SetPose(Name, To); });
+	const FPoses Old = Together(From, From), New = Together(From, To);
+	SetPoses(New);
+	Did(Named(TEXT("Moved"), New), [this, Old] { SetPoses(Old); }, [this, New] { SetPoses(New); });
+}
+
+void FRobosimEditor::Change(const rs_change& What, const FString& Label)
+{
+	const FKeptList Old = Keep(), New = Keep();
+	if (Old->IsEmpty() || Grabbed != EHandle::None) return;
+	Edit([What, Old, New](const FRobosimApi& Api, rs_world* W)
+	{
+		const FString Unread = ReadTexts(Api, W, *Old);
+		if (!Unread.IsEmpty()) return Unread;
+		for (int32 I = 0; I < Old->Num(); ++I)
+		{
+			char Error[512] = "";
+			const FTCHARToUTF8 From(*(*Old)[I].Sdf);
+			TArray<char> Buffer;
+			Buffer.SetNumZeroed(Api.rs_change_sdf(From.Get(), &What, nullptr, 0, Error, sizeof Error) + 1);
+			if (Buffer.Num() < 2) return (*Old)[I].Name + TEXT(": ") + Text(Error);
+			Api.rs_change_sdf(From.Get(), &What, Buffer.GetData(), Buffer.Num(), Error, sizeof Error);
+			(*New)[I].Sdf = UTF8_TO_TCHAR(Buffer.GetData());
+		}
+		return FString();
+	}, [this, Label, Old, New]
+	{
+		Replace(New);
+		Did(Named(*Label, *New), [this, Old] { Replace(Old); }, [this, New] { Replace(New); });
+	});
+}
+
+bool FRobosimEditor::HasLamps() const
+{
+	if (Robots.IsValid())
+		for (const FString& Name : Selection())
+			if (Robots->HasLamps(Name)) return true;
+	return false;
+}
+
+// The sun
+
+bool FRobosimEditor::SunAngles(double& Height, double& Direction) const
+{
+	FVector Way; // of the light, as in SDF
+	if (!Robots.IsValid() || !Robots->SunWay(Way)) return false;
+	Height = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(-Way.Z, -1.0, 1.0)));
+	Direction = FMath::RadiansToDegrees(FMath::Atan2(-Way.Y, -Way.X));
+	return true;
+}
+
+void FRobosimEditor::SetSun(double Height, double Direction)
+{
+	const double H = FMath::DegreesToRadians(Height), D = FMath::DegreesToRadians(Direction);
+	const FVector Way(-FMath::Cos(H) * FMath::Cos(D), -FMath::Cos(H) * FMath::Sin(D), -FMath::Sin(H));
+	bSunUnderWay = true;
+	Edit([this, Way](const FRobosimApi& Api, rs_world* W)
+	{
+		char Error[512] = "";
+		const double V[3] = {Way.X, Way.Y, Way.Z};
+		const bool bFailed = Api.rs_set_sun(W, V, Error, sizeof Error) != 0;
+		return bFailed ? Text(Error) : FString();
+	}, [this] { bSunUnderWay = false; });
+}
+
+void FRobosimEditor::TurnSun(double Height, double Direction)
+{
+	if (!bSunUnderWay) SetSun(Height, Direction);
+}
+
+void FRobosimEditor::SunTurned(double FromHeight, double FromDirection, double Height, double Direction)
+{
+	SetSun(Height, Direction);
+	Did(TEXT("Turned the sun"), [=, this] { SetSun(FromHeight, FromDirection); }, [=, this] { SetSun(Height, Direction); });
 }
 
 void FRobosimEditor::TogglePause()
@@ -339,7 +528,8 @@ void FRobosimEditor::Open(const FString& Path)
 	Done.Reset();
 	Undone.Reset();
 	SavedState = 0;
-	Selected.Empty();
+	Select(FString());
+	bSunUnderWay = false;
 	Grabbed = EHandle::None;
 	bPoseUnderWay = bPoseWaiting = bResume = false;
 	SavedPath = FPaths::IsUnderDirectory(Path, UserWorlds()) ? Path : FString();
@@ -373,7 +563,7 @@ bool FRobosimEditor::Key(const FKey& K, bool bCtrl, bool bShift)
 	else if (K == EKeys::T) bTopics = !bTopics;
 	else if (K == EKeys::Delete) Remove();
 	else if (K == EKeys::SpaceBar) TogglePause();
-	else if (K == EKeys::Escape) Dialog != EDialog::None ? void(Dialog = EDialog::None) : Selected.Empty();
+	else if (K == EKeys::Escape) Dialog != EDialog::None ? void(Dialog = EDialog::None) : Select(FString());
 	else return false;
 	return true;
 }
@@ -394,7 +584,14 @@ void FRobosimEditor::Tick(float DeltaSeconds)
 	}
 	Topics->Tick(bTopics);
 	FTransform At;
-	if (!Selected.IsEmpty() && !Pose(Selected, At)) Selected.Empty();
+	// A model that is replaced is gone for a moment; it stays selected.
+	const double Time = FPlatformTime::Seconds();
+	if (!Selection().ContainsByPredicate([&](const FString& Name) { return !Pose(Name, At); })) AllThere = Time;
+	else if (Time > AllThere + 1)
+	{
+		Others.RemoveAll([&](const FString& Name) { return !Pose(Name, At); });
+		if (!Pose(Selected, At)) Selected = Others.Num() ? Others.Pop() : FString();
+	}
 	if (FPlatformTime::Seconds() > MessageUntil) Message.Empty();
 	if (bLooking && Player && Player->GetPawn())
 	{
@@ -553,27 +750,41 @@ void FRobosimEditor::Moved(const FVector2D& At, const FVector2D& Size, bool bSna
 	}
 	bPoseUnderWay = true;
 	bPoseWaiting = false;
-	Robots->Do([Name = Selected, Pose = RobosimFrames::Pose(Now)](const FRobosimApi& Api, rs_world* W)
+	Robots->Do([Poses = Carried()](const FRobosimApi& Api, rs_world* W)
 	{
-		char Error[512] = "";
-		return Api.rs_set_pose(W, IdOf(Api, W, Name), &Pose, Error, sizeof Error) ? Text(Error) : FString();
+		for (const auto& [Name, Where] : Poses)
+		{
+			char Error[512] = "";
+			const rs_pose P = RobosimFrames::Pose(Where);
+			if (Api.rs_set_pose(W, IdOf(Api, W, Name), &P, Error, sizeof Error)) return Text(Error);
+		}
+		return FString();
 	}, [Weak = AsWeak(), At, Size, bSnap](const FString& Error)
 	{
 		const TSharedPtr<FRobosimEditor> Self = Weak.Pin();
 		if (!Self) return;
 		Self->bPoseUnderWay = false;
 		if (!Error.IsEmpty()) Self->Say(Error, true);
-		else if (Self->bPoseWaiting && Self->Grabbed != EHandle::None) Self->SetPose(Self->Selected, Self->Now);
+		else if (Self->bPoseWaiting && Self->Grabbed != EHandle::None) Self->SetPoses(Self->Carried());
 		Self->bPoseWaiting = false;
 	});
 }
 
-bool FRobosimEditor::Pressed(const FVector2D& At, const FVector2D& Size)
+// Where all that is in the hand has to be.
+FRobosimEditor::FPoses FRobosimEditor::Carried() const
+{
+	FPoses All = AllBefore;
+	for (auto& [Name, At] : All) At = Name == Selected ? Now : At.GetRelativeTransform(Before) * Now;
+	return All;
+}
+
+bool FRobosimEditor::Pressed(const FVector2D& At, const FVector2D& Size, bool bToggle)
 {
 	Grabbed = HandleAt(At, Size);
 	if (Grabbed != EHandle::None && Pose(Selected, Before) && OnHandle(At, GrabPoint))
 	{
 		Now = Before;
+		AllBefore = Together(Before, Before);
 		// Time stands still in the hand; otherwise the physics would pull as well.
 		bResume = !Robots->IsPaused();
 		if (bResume) Edit([](const FRobosimApi& Api, rs_world* W) { Api.rs_set_paused(W, 1); return FString(); });
@@ -583,7 +794,7 @@ bool FRobosimEditor::Pressed(const FVector2D& At, const FVector2D& Size)
 	FVector Origin, Direction;
 	Ray(At, Origin, Direction);
 	ARobosimWorld::FHit Hit;
-	Selected = Robots->Raycast(Origin, Direction, Hit) && !Hit.bGround ? Hit.Model : FString();
+	Select(Robots->Raycast(Origin, Direction, Hit) && !Hit.bGround ? Hit.Model : FString(), bToggle);
 	return false;
 }
 
@@ -593,9 +804,9 @@ void FRobosimEditor::Released()
 	Grabbed = EHandle::None;
 	if (!Now.Equals(Before, 1e-3))
 	{
-		SetPose(Selected, Now);
-		Did((Mode == EMode::Move ? TEXT("Moved ") : TEXT("Turned ")) + Selected,
-			[this, Name = Selected, To = Before] { SetPose(Name, To); }, [this, Name = Selected, To = Now] { SetPose(Name, To); });
+		const FPoses New = Carried();
+		SetPoses(New);
+		Did(Named(Mode == EMode::Move ? TEXT("Moved") : TEXT("Turned"), New), [this, Old = AllBefore] { SetPoses(Old); }, [this, New] { SetPoses(New); });
 	}
 	if (bResume) Edit([](const FRobosimApi& Api, rs_world* W) { Api.rs_set_paused(W, 0); return FString(); });
 	bResume = false;

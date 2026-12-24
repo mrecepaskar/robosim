@@ -283,6 +283,7 @@ class SceneSystem : public System,
   // Set by the stepping thread between updates, so it needs no lock.
   Edit edit;
   std::exception_ptr edit_error;
+  bool changed = false;  // the edit changed something that is read only with new entities
   std::string world_name;  // these two from the start on
   double step = 0.001;
   std::vector<sdf::Heightmap> recorded_grounds;  // when a recording plays
@@ -308,8 +309,9 @@ class SceneSystem : public System,
   }
 
   void PostUpdate(const UpdateInfo &info, const EntityComponentManager &ecm) override {
-    if (ecm.HasNewEntities() || ecm.HasEntitiesMarkedForRemoval() || entities_.empty())
+    if (ecm.HasNewEntities() || ecm.HasEntitiesMarkedForRemoval() || entities_.empty() || changed)
       ReadScene(ecm);
+    changed = false;
     PublishTf(info, ecm);
 
     auto next = std::make_shared<Snapshot>();
@@ -558,7 +560,9 @@ std::unordered_set<std::string> SystemsOf(const std::string &world_file) {
 
 // Systems of ours with the names of Gazebo's lie in a folder beside this library that looks like an
 // installed Gazebo. That is searched before GZ_SIM_SYSTEM_PLUGIN_PATH, where the real one goes.
-void UseOwnSystems() {
+// It happens while this library is loaded: later, threads of gz-transport read the environment,
+// and changing it at the same time crashes now and then.
+__attribute__((constructor)) void UseOwnSystems() {
   Dl_info self;
   if (std::getenv("GZ_SIM_INSTALL_PREFIX") || !dladdr(reinterpret_cast<void *>(&UseOwnSystems), &self) || !self.dli_fname) return;
   std::error_code none;
@@ -576,7 +580,6 @@ void UseOwnSystems() {
 class GzBackend : public Backend {
  public:
   GzBackend(const std::string &world_file, const std::string &server_config, const std::string &record_folder) {
-    UseOwnSystems();
     ServerConfig config;
     const std::filesystem::path recording = std::filesystem::path(world_file) / "state.tlog";
     const bool plays = std::filesystem::exists(recording);
@@ -707,6 +710,26 @@ class GzBackend : public Backend {
       text = "<sdf version='" SDF_PROTOCOL_VERSION "'>" + copy.ToElement()->ToString("") + "</sdf>";
     });
     return text;
+  }
+
+  void SetSun(const double direction[3]) override {
+    const gz::math::Vector3d way(direction[0], direction[1], direction[2]);
+    if (!way.IsFinite() || way.Length() < 1e-9) throw std::runtime_error("the sun needs a direction");
+    Apply([&](EntityComponentManager &ecm, SdfEntityCreator &) {
+      Entity sun = kNullEntity;
+      ecm.Each<components::Light, components::ParentEntity>([&](const Entity &id, const auto *l, const auto *p) {
+        if (l->Data().Type() != sdf::LightType::DIRECTIONAL || !ecm.Component<components::World>(p->Data())) return true;
+        sun = id;
+        return false;
+      });
+      if (sun == kNullEntity) throw std::runtime_error("this world has no sun");
+      // The direction counts in the light's own frame.
+      auto light = ecm.ComponentData<components::Light>(sun).value();
+      light.SetDirection(ecm.ComponentData<components::Pose>(sun).value_or(gz::math::Pose3d::Zero).Rot().RotateVectorReverse(way.Normalized()));
+      ecm.SetComponentData<components::Light>(sun, light);
+      ecm.SetChanged(sun, components::Light::typeId, ComponentState::OneTimeChange);
+      scene_->changed = true;
+    });
   }
 
   void Save(const std::string &path) override {

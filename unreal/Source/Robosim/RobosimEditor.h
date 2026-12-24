@@ -31,7 +31,11 @@ public:
 
 	// State
 	ARobosimWorld* World() const { return Robots.Get(); }
-	FString Selected;
+	FString Selected; // the handles stand at this one
+	TArray<FString> Others; // selected as well
+	TArray<FString> Selection() const; // all of them
+	bool IsSelected(const FString& Name) const { return Selected == Name || Others.Contains(Name); }
+	void Select(const FString& Name, bool bToggle = false); // toggling keeps the rest
 	EMode Mode = EMode::Move;
 	EHandle Hover = EHandle::None, Grabbed = EHandle::None;
 	EDialog Dialog = EDialog::None;
@@ -52,7 +56,14 @@ public:
 	void AddInView(const FAsset& Asset);
 	void Remove();
 	void Duplicate();
-	void MoveTo(const FTransform& To); // the selected model, with undo
+	void MoveTo(const FTransform& To); // the selected model and the others with it, with undo
+	/** Size, colour and lamps of the selected models. They are made anew, so joints start over. */
+	void Change(const rs_change& What, const FString& Label);
+	bool HasLamps() const; // among the selected
+	/** Where the sun stands, in degrees: its height and its direction from x to y. */
+	bool SunAngles(double& Height, double& Direction) const;
+	void TurnSun(double Height, double Direction); // without undo, for every small move of a slider
+	void SunTurned(double FromHeight, double FromDirection, double Height, double Direction); // remembers the whole move
 	void Undo();
 	void Redo();
 	void TogglePause();
@@ -75,7 +86,7 @@ public:
 
 	// Mouse. Aspect turns fractions into pixels.
 	void Moved(const FVector2D& At, const FVector2D& Size, bool bSnap);
-	bool Pressed(const FVector2D& At, const FVector2D& Size);
+	bool Pressed(const FVector2D& At, const FVector2D& Size, bool bToggle = false);
 	void Released();
 	bool bLooking = false;
 	void Look(const FVector2D& Pixels);
@@ -91,9 +102,19 @@ private:
 	void Did(const FString& Label, TFunction<void()> Undo, TFunction<void()> Redo);
 	int32 State() const { return Done.Num() ? Done.Last().Id : 0; }
 	void Edit(ARobosimWorld::FEdit What, TFunction<void()> Then = nullptr); // says so when it fails
-	void Spawn(const FString& Source, const FString& Name, const FTransform& At, TFunction<void(const FString& Name)> Then = nullptr);
-	void RemoveModel(const FString& Name);
-	void SetPose(const FString& Name, const FTransform& To);
+	/** Models with all that is needed to bring them back. */
+	struct FKept { FString Name, Sdf; FTransform At; };
+	using FKeptList = TSharedRef<TArray<FKept>, ESPMode::ThreadSafe>;
+	FKeptList Keep() const; // the selected ones, the texts still empty
+	static FString ReadTexts(const FRobosimApi& Api, rs_world* W, TArray<FKept>& Models);
+	void Spawn(FKeptList Models, TFunction<void()> Then = nullptr); // fills in the names they get
+	void Remove(FKeptList Models);
+	void Replace(FKeptList Models); // by the same with other texts, where they are now
+	using FPoses = TArray<TPair<FString, FTransform>>;
+	FPoses Together(const FTransform& From, const FTransform& To) const; // the selection when its first model moves so
+	void SetPoses(const FPoses& To);
+	FPoses Carried() const;
+	void SetSun(double Height, double Direction);
 	double HandleSize() const;
 	EHandle HandleAt(const FVector2D& At, const FVector2D& Size) const;
 	bool OnHandle(const FVector2D& At, FVector& Out) const; // the mouse on the grabbed axis or plane
@@ -107,7 +128,7 @@ private:
 	TArray<FChange> Done, Undone;
 	int32 SavedState = 0, LastId = 0;
 	FString SavedPath;
-	double MessageUntil = 0;
+	double MessageUntil = 0, AllThere = 0;
 
 	FMatrix ViewProjection = FMatrix::Identity, Inverse = FMatrix::Identity;
 	FVector Eye = FVector::ZeroVector;
@@ -115,6 +136,8 @@ private:
 
 	// While a handle is dragged
 	FTransform Before, Now;
+	FPoses AllBefore;
+	bool bSunUnderWay = false;
 	FVector GrabPoint = FVector::ZeroVector;
 	bool bResume = false, bPoseUnderWay = false, bPoseWaiting = false;
 };

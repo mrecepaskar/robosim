@@ -30,6 +30,7 @@ private:
 	TSharedRef<SWidget> Card(TSharedPtr<FRobosimViews::FView> View);
 	TSharedRef<SWidget> ScenePanel();
 	TSharedRef<SWidget> Details();
+	TSharedRef<SWidget> SunCard();
 	TSharedRef<SWidget> DialogBox();
 	TSharedRef<SWidget> StatusLine();
 	TSharedRef<SWidget> Number(const FText& Label, int32 Index, const FLinearColor& Color);
@@ -40,7 +41,9 @@ private:
 	TArray<FAsset> Shown;
 	TArray<FName_> Models, Files;
 	TArray<FString> LastNames;
-	FString LastSelected;
+	TArray<FString> LastSelected;
+	double Sun[2] = {}, SunBefore[2] = {}; // height and direction
+	bool bHasSun = false, bSunHeld = false;
 	FRobosimEditor::EDialog LastDialog = FRobosimEditor::EDialog::None;
 	double Values[6] = {}; // x y z in metres, roll pitch yaw in degrees
 	bool bHasValues = false;

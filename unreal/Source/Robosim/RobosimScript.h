@@ -47,5 +47,6 @@ private:
 	TArray<TFunction<void()>> Steps; // one for each frame
 	FVector2D Mouse = FVector2D::ZeroVector;
 	TSet<FKey> Down;
+	bool bCtrlHeld = false;
 	bool bOver = false;
 };

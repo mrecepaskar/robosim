@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 10
+#define RS_ABI_VERSION 11
 
 #ifdef __cplusplus
 extern "C" {
@@ -222,10 +222,22 @@ RS_API int rs_set_pose(rs_world *world, rs_id model, const rs_pose *pose, char *
  * length without it; 0 on failure. The pose in it is the one it was made with. */
 RS_API size_t rs_model_sdf(rs_world *world, rs_id model, char *out, size_t capacity, char *err,
                            size_t err_size);
+/* Changes to the text of a model. */
+typedef struct {
+  double scale;      /* 1 = as it is. Masses follow the volume. Refused for models with plugins */
+  int32_t set_color; /* paints all surfaces; in a model with lights, colours those instead */
+  float color[3];
+  double brightness; /* factor for its lights, 1 = as they are */
+} rs_change;
+/* The text `sdf` with the change made to it, for rs_spawn; returned like rs_model_sdf. */
+RS_API size_t rs_change_sdf(const char *sdf, const rs_change *change, char *out, size_t capacity, char *err,
+                            size_t err_size);
+/* Lets the world's directional light shine along `direction`, world frame, not (0, 0, 0). */
+RS_API int rs_set_sun(rs_world *world, const double direction[3], char *err, size_t err_size);
 /* Writes the world as it is now, edits included, to an SDF file. */
 RS_API int rs_save(rs_world *world, const char *path, char *err, size_t err_size);
 
-/* Increases whenever an entity is added or removed. */
+/* Increases whenever an entity is added or removed, or the sun turned. */
 RS_API uint64_t rs_scene_version(const rs_world *world);
 
 /* These copy up to `capacity` items and return the total available. */

@@ -36,6 +36,17 @@ void ARobosimGameMode::StartPlay()
 	SunLight->SetIntensity(75000.f); // lux, clear day
 	SunLight->SetAtmosphereSunLight(true);
 	SunLight->SetLightSourceAngle(0.53f);
+	SunLight->SetForwardShadingPriority(1); // before the moon
+
+	// Shines only while the sun is down. Brighter than the real one, so that a night is not black.
+	ADirectionalLight* Moon = W->SpawnActor<ADirectionalLight>(FVector::ZeroVector, FRotator(-50, -60, 0));
+	Moon->SetMobility(EComponentMobility::Movable);
+	UDirectionalLightComponent* MoonLight = Cast<UDirectionalLightComponent>(Moon->GetLightComponent());
+	MoonLight->SetIntensity(2.f);
+	MoonLight->SetLightColor(FLinearColor(0.6f, 0.75f, 1.f));
+	MoonLight->SetAtmosphereSunLight(true);
+	MoonLight->SetAtmosphereSunLightIndex(1);
+	MoonLight->SetVisibility(false);
 
 	W->SpawnActor<ASkyAtmosphere>();
 	W->SpawnActor<AVolumetricCloud>();
@@ -45,7 +56,9 @@ void ARobosimGameMode::StartPlay()
 	APostProcessVolume* Look = W->SpawnActor<APostProcessVolume>();
 	Look->bUnbound = true;
 	Look->Settings.bOverride_AutoExposureMinBrightness = true;
-	Look->Settings.AutoExposureMinBrightness = 3.f; // EV100, a hall with few lamps
+	Look->Settings.AutoExposureMinBrightness = 0.f; // EV100, a night with a moon
+	Look->Settings.bOverride_AutoExposureSpeedDown = true;
+	Look->Settings.AutoExposureSpeedDown = 3.f; // f-stops a second
 	Look->Settings.bOverride_AutoExposureMaxBrightness = true;
 	Look->Settings.AutoExposureMaxBrightness = 16.f;
 	Look->Settings.bOverride_AutoExposureBias = true;
@@ -59,6 +72,7 @@ void ARobosimGameMode::StartPlay()
 
 	Robots = W->SpawnActor<ARobosimWorld>();
 	Robots->Sun = SunLight;
+	Robots->Moon = MoonLight;
 	Super::StartPlay();
 
 	const TCHAR* Line = FCommandLine::Get();

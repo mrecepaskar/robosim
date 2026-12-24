@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<!-- A box on the ground under a sun, for tests/change.txt. -->
+<sdf version="1.9"><world name="change">
+<light name="sun" type="directional"><direction>-0.5 -0.5 -0.7</direction></light>
+<model name="ground"><static>true</static><link name="l"><collision name="c"><geometry><plane><normal>0 0 1</normal><size>100 100</size></plane></geometry></collision>
+<visual name="v"><geometry><plane><normal>0 0 1</normal><size>100 100</size></plane></geometry></visual></link></model>
+<model name="box"><pose>6 -4 0.5 0 0 0</pose><link name="l"><collision name="c"><geometry><box><size>1 1 1</size></box></geometry></collision>
+<visual name="v"><geometry><box><size>1 1 1</size></box></geometry></visual></link></model>
+</world></sdf>

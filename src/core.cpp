@@ -6,6 +6,7 @@
 #include <stdexcept>
 
 #include "backend.hpp"
+#include "change.hpp"
 #include "rays.hpp"
 #include "terrain.hpp"
 #include "thread.hpp"
@@ -132,6 +133,19 @@ size_t rs_model_sdf(rs_world *w, rs_id model, char *out, size_t capacity, char *
     length = text.size();
   });
   return length;
+}
+size_t rs_change_sdf(const char *sdf, const rs_change *change, char *out, size_t capacity, char *err, size_t size) {
+  size_t length = 0;
+  Try(err, size, [&] {
+    if (!sdf || !change) throw std::runtime_error("text and change are required");
+    const std::string text = robosim::ChangeSdf(sdf, *change);
+    if (out && capacity) std::snprintf(out, capacity, "%s", text.c_str());
+    length = text.size();
+  });
+  return length;
+}
+int rs_set_sun(rs_world *w, const double direction[3], char *err, size_t size) {
+  return Try(err, size, [&] { w->backend->SetSun(direction); }) ? 0 : -1;
 }
 int rs_save(rs_world *w, const char *path, char *err, size_t size) {
   return Try(err, size, [&] {

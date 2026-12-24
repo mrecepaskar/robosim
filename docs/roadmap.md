@@ -27,13 +27,15 @@ The order is: what stops somebody from using robosim for the work they do today,
 - [x] See what the sensors see: camera pictures and LiDAR points
 - [x] Topics in the window: a list and the last message
 - [ ] Contacts, frames of the links, and a plot of a topic's numbers in the window
-- [ ] Edit lights, colours, mass and the settings of plugins and sensors; select several models; scale
+- [x] Several models at once, size, colour, lamps, the sun's place
+- [ ] Edit mass and the settings of plugins and sensors
 - [ ] Drive by keyboard, move joints with sliders, push a body with the mouse
 - [ ] Markers (`/marker`), particles (smoke, dust), actors (walking people), which Gazebo's worlds use
 - [ ] Worlds in SDF 1.12, URDF robots, Python systems in the package
 
 **2. Better than Gazebo**
-- [ ] Time of day, clouds, rain, fog, wet ground, night, which also reach cameras and LiDAR
+- [x] Time of day by the sun's height, night with a moon
+- [ ] Clouds, rain, fog, wet ground, which also reach cameras and LiDAR
 - [ ] A library of worlds and vehicles with pictures; building a room from walls, doors and windows (Gazebo Classic had it, the new one does not)
 - [ ] Camera effects: motion blur, exposure, rolling shutter, lens flare
 - [ ] Radar, sonar, event cameras, DVL, wide-angle and triggered cameras

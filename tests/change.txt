@@ -1,0 +1,95 @@
+# Size, colour, lights, the sun and several models at once: editor_test.sh tests/change.txt tests/change.sdf
+look -7 -7 5  0 0 0.5
+click Pause
+click @Search
+type box
+drop Box 2 -1
+expect selected box_1
+drop Box 2 1.5
+expect selected box_2
+expect count 1
+
+# Size and colour, and back
+expect size box_2 1 1 1 0.01
+click 2.0
+expect size box_2 2 2 2 0.01
+expect selected box_2
+click @Scale
+type 0.25
+key Enter
+expect size box_2 0.5 0.5 0.5 0.01
+click @Color3
+wait 0.5
+click Undo
+click Undo
+expect size box_2 2 2 2 0.01
+click Undo
+expect size box_2 1 1 1 0.01
+click Redo
+expect size box_2 2 2 2 0.01
+click @Color3
+wait 0.5
+
+# Two at once
+model box_1
+expect count 1
+addmodel box_2
+expect count 2
+addmodel box_1
+expect count 1
+addmodel box_1
+expect count 2
+expect selected box_1
+ground -3 -3
+model box_1
+addmodel box_2
+expect selected box_2
+click @Color6
+wait 0.5
+expect count 2
+shot OUT/1_two.png
+click @Value0
+type 3
+key Enter
+expect pose box_2 3 1.5 0 0.05
+expect pose box_1 3 -1 0 0.05
+click @Value5
+type 90
+key Enter
+expect yaw box_1 90 0.1
+expect pose box_1 5.5 1.5 0 0.05
+click Undo
+expect pose box_1 3 -1 0 0.05
+click Copy
+expect count 2
+expect model box_1_1
+expect model box_2_1
+key Delete
+expect gone box_1_1
+expect gone box_2_1
+click Undo
+expect model box_1_1
+expect model box_2_1
+ground -3 -3
+expect count 0
+
+# Lights and the sun
+click @Search
+type amp
+drop Lamp 0 -2
+expect selected lamp
+click Brighter
+click @Color4
+wait 0.5
+expect selected lamp
+ground -3 -3
+expect count 0
+slide SunHeight 0.18
+expect sun 8 45 1.5
+shot OUT/2_evening.png
+wait 1
+slide SunHeight 0.03
+wait 6
+shot OUT/3_night.png
+click Undo
+expect sun 8 45 1.5

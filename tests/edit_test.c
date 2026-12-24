@@ -86,6 +86,26 @@ int main(int argc, char **argv) {
   CHECK(copy && copy == id_of(w, "ball_1_1") && at(pose_of(w, copy), -6, 0, 2));
   CHECK(rs_remove(w, copy, err, sizeof err) == 0);
 
+  /* twice as large and red: eight times the mass, found by rays; a lamp's light instead of its post */
+  static char changed[100000];
+  rs_change change = {2, 1, {0.9f, 0.1f, 0.2f}, 1};
+  CHECK(rs_change_sdf(text, &change, changed, sizeof changed, err, sizeof err) == strlen(changed));
+  CHECK(strstr(changed, "<mass>8</mass>") && strstr(changed, "<radius>1</radius>") && !strstr(changed, "<radius>0.5</radius>"));
+  copy = rs_spawn(w, changed, "big", &third, err, sizeof err);
+  const double side[3] = {-6, -10, 2};
+  CHECK(copy && rs_raycast(w, side, along, 100, &hit) && hit.model == copy && fabs(hit.distance - 9) < 1e-6);
+  static rs_visual visuals[16];
+  const size_t count = rs_visuals(w, visuals, 16);
+  int red = 0;
+  for (size_t i = 0; i < count && i < 16; i++)
+    red += visuals[i].has_material && fabs(visuals[i].diffuse[0] - 0.9) < 1e-6 && fabs(visuals[i].size[0] - 1) < 1e-9;
+  CHECK(count == 5 && red == 1);
+  CHECK(rs_remove(w, copy, err, sizeof err) == 0);
+  change.scale = 1, change.brightness = 3;
+  CHECK(rs_change_sdf("<sdf version='1.9'><model name='m'><link name='l'><visual name='v'/><light name='b' type='point'>"
+                      "<intensity>0.5</intensity></light></link></model></sdf>", &change, changed, sizeof changed, err, sizeof err));
+  CHECK(strstr(changed, "<intensity>1.5</intensity>") && strstr(changed, "<diffuse>0.9 0.1 0.2 1</diffuse>") && !strstr(changed, "material"));
+
   CHECK(rs_remove(w, ball2, err, sizeof err) == 0);
   CHECK(!id_of(w, "ball_1") && !pose_of(w, ball2) && rs_entities(w, NULL, 0) == 9);
   CHECK(rs_step(w, 1) == 0 && !id_of(w, "ball_1"));
@@ -101,6 +121,12 @@ int main(int argc, char **argv) {
   REFUSED(rs_set_pose(w, 999999, &start, err, sizeof err));
   REFUSED(rs_remove(w, ball2, err, sizeof err));
   REFUSED(!rs_model_sdf(w, ball2, text, sizeof text, err, sizeof err));
+  REFUSED(rs_set_sun(w, along, err, sizeof err)); /* there is none */
+  change.scale = -1;
+  REFUSED(!rs_change_sdf(BALL, &change, changed, sizeof changed, err, sizeof err));
+  change.scale = 2;
+  REFUSED(!rs_change_sdf("<sdf version='1.9'><model name='m'><plugin name='p' filename='f'/></model></sdf>", &change, changed,
+                         sizeof changed, err, sizeof err));
   REFUSED(rs_save(w, "/no/such/dir/w.sdf", err, sizeof err));
   CHECK(rs_entities(w, NULL, 0) == 9);
 

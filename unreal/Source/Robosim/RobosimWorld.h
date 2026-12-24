@@ -42,6 +42,10 @@ public:
 	/** Box around all parts of a model, in the model's frame. Not valid for a ground. */
 	FBox ModelBox(const FString& Name) const;
 
+	bool HasLamps(const FString& Name) const { const rs_id* Id = Models.Find(Name); return Id && Lamps.Contains(*Id); }
+	/** Along which way the sun shines, in SDF's frame; false when the world has none. */
+	bool SunWay(FVector& Out) const { Out = SunDirection; return bHasSun; }
+
 	/** World transform of a top-level model; false if there is no such model. */
 	bool FindModel(const FString& Name, FTransform& Out) const;
 	const FRobosimApi& GetApi() const { return Api; }
@@ -51,6 +55,7 @@ public:
 
 	// The one sun of the level. Takes its direction from the world's directional light.
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
+	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Moon;
 
 private:
 	struct FCamera
@@ -81,6 +86,9 @@ private:
 	TFuture<void> Warming; // reads the meshes for Raycast
 	TArray<FString> Names;
 	TMap<uint64, rs_id> ModelOf; // by visual
+	TSet<uint64> Lamps; // models with a light
+	FVector SunDirection = FVector::ZeroVector;
+	bool bHasSun = false;
 	TSet<uint64> Grounds;        // visuals that are planes; a click on one selects nothing
 	TUniquePtr<FRobosimRunner> Runner;
 	uint64 SceneVersion = 0;

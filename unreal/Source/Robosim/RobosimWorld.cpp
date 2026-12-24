@@ -293,6 +293,8 @@ void ARobosimWorld::Rebuild()
 	Models.Reset();
 	Names.Reset();
 	ModelOf.Reset();
+	Lamps.Reset();
+	bHasSun = false;
 	Grounds.Reset();
 	const TArray<rs_entity> Entities = Fetch<rs_entity>([&](rs_entity* Out, size_t N) { return Api.rs_entities(W, Out, N); });
 	TMap<rs_id, rs_id> ParentOf;
@@ -305,14 +307,15 @@ void ARobosimWorld::Rebuild()
 	Names.Sort();
 	for (const rs_entity& E : Entities)
 	{
-		if (E.kind != RS_VISUAL) continue;
+		if (E.kind != RS_VISUAL && E.kind != RS_LIGHT) continue;
 		rs_id Top = E.id;
 		while (const rs_id* Parent = ParentOf.Find(Top))
 		{
 			if (*Parent == 0) break;
 			Top = *Parent;
 		}
-		ModelOf.Add(E.id, Top);
+		if (E.kind == RS_LIGHT) Lamps.Add(Top);
+		else ModelOf.Add(E.id, Top);
 	}
 
 	// Ids are never reused, so what is already drawn can stay.
@@ -362,8 +365,14 @@ void ARobosimWorld::BuildLights()
 		{
 			// `Poses` is still of the last frame here, so ask again.
 			for (const rs_entity_pose& P : Fetch<rs_entity_pose>([&](rs_entity_pose* Out, size_t N) { return Api.rs_poses(W, Out, N, nullptr); }))
-				if (P.id == L.id && Sun)
-					Sun->SetWorldRotation(RobosimFrames::Rotation(P.pose.q).RotateVector(RobosimFrames::Direction(L.direction)).Rotation());
+				if (P.id == L.id && Sun && !bHasSun)
+				{
+					const FVector Way = RobosimFrames::Rotation(P.pose.q).RotateVector(RobosimFrames::Direction(L.direction));
+					Sun->SetWorldRotation(Way.Rotation());
+					SunDirection = FVector(Way.X, -Way.Y, Way.Z);
+					bHasSun = true;
+					if (Moon) Moon->SetVisibility(Way.Z > 0.07); // the last light is gone
+				}
 			continue;
 		}
 		UPointLightComponent* Light = L.type == RS_LIGHT_SPOT
