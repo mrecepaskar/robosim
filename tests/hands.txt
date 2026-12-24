@@ -5,8 +5,9 @@ model car
 expect selected car
 wait 1
 hold Up 1.2
-shot OUT/drive.png
 expect pose car 1.2 0 0.2 0.15
+wait 0.5
+shot OUT/drive.png
 hold Left 1
 expect yaw car 50 15
 wait 1
