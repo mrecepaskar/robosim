@@ -60,7 +60,6 @@ The order is: what stops somebody from using robosim for the work they do today,
 
 ## What we know is wrong
 
-- Depth cameras look through smoke; LiDARs do not. In Gazebo both are disturbed.
 - Actors move and carry sensors, but cannot be selected in the editor. Our own worlds have no people yet: that needs figures with a clear licence.
 - PX4 leaves the planned path by up to 1.3 m on the 100 m tour. That is its own tuning, and the same in Gazebo.
 - `3k_shapes` and `tunnel`, worlds with thousands of parts, open slowly.

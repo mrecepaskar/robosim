@@ -4,11 +4,13 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <mutex>
 #include <thread>
 #include <vector>
 
+#include <gz/msgs/image.pb.h>
 #include <gz/msgs/laserscan.pb.h>
 #include <gz/msgs/particle_emitter.pb.h>
 #include <gz/transport/Node.hh>
@@ -70,6 +72,58 @@ int main(int argc, char **argv) {
   }
   std::printf("%d of %d rays through the middle met smoke, %d at the side\n", middle, all, side);
   CHECK(middle > 0.25 * all && middle < 0.45 * all && side == 0);
+
+  // A depth camera at the same place, whose picture shows the wall alone.
+  std::vector<float> depth;
+  std::atomic<int> images{0};
+  std::function<void(const gz::msgs::Image &)> look = [&](const gz::msgs::Image &m) {
+    std::lock_guard lock(mutex);
+    depth.resize(m.data().size() / 4);
+    std::memcpy(depth.data(), m.data().data(), m.data().size());
+    ++images;
+  };
+  CHECK(node.Subscribe("/depth", look));
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  rs_camera camera{};
+  CHECK(rs_cameras(w, &camera, 1) == 1 && camera.depth);
+  // How many pixels of some columns are nearer than the wall, and how many see nothing.
+  struct Seen { double middle = 0, side = 0, none = 0, nearest = 1e9; };
+  const auto picture = [&] {
+    const std::vector<float> wall(640 * 480, 11.9f);
+    const int before = images;
+    const auto start = std::chrono::steady_clock::now();
+    CHECK(!rs_publish_image(w, camera.id, RS_IMAGE_DEPTH32F, rs_sim_time_ns(w), wall.data(), 4 * wall.size(), err, sizeof err));
+    const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    for (int i = 0; i < 100 && images == before; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    std::lock_guard lock(mutex);
+    CHECK(images > before && depth.size() == wall.size());
+    Seen s;
+    for (int y = 200; y < 280; ++y)
+      for (int x = 0; x < 640; ++x) {
+        const float d = depth[y * 640 + x];
+        if (!std::isfinite(d)) s.none += 1.0 / (80 * 640);
+        if (d > 11.8f) continue;
+        s.nearest = std::min<double>(s.nearest, d);
+        if (x >= 300 && x < 340) s.middle += 1.0 / (80 * 40);
+        if (x < 60) s.side += 1.0 / (80 * 60);
+      }
+    std::printf("depth: %.1f %% of the middle, %.1f %% of the side come early, %.1f %% see nothing, nearest %.2f m, %.0f ms\n", 100 * s.middle, 100 * s.side,
+                100 * s.none, s.nearest, 1e3 * took);
+    return s;
+  };
+  Seen s = picture();
+  CHECK(s.middle > 0.25 && s.middle < 0.45 && s.side == 0 && s.none == 0 && s.nearest > 4.4);
+  rs_weather snow{0, 0, 1, 0, 5, 1}, fog{10, 0, 0, 0, 0, 0}, clear{};
+  CHECK(!rs_set_weather(w, &snow, err, sizeof err));
+  steps(1);
+  s = picture();
+  CHECK(s.side > 0.03 && s.side < 0.12 && s.nearest < 1);
+  CHECK(!rs_set_weather(w, &fog, err, sizeof err));
+  steps(1);
+  s = picture();
+  CHECK(s.none > 0.5);
+  CHECK(!rs_set_weather(w, &clear, err, sizeof err));
+  steps(1);
 
   // Dust for one second, then none; again when asked again.
   auto dusty = node.Advertise<gz::msgs::ParticleEmitter>("/dust");

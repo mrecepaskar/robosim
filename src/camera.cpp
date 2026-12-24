@@ -305,7 +305,8 @@ float CameraTopics::Noise() {
   return static_cast<float>(noise_mean_ + noise_deviation_ * normal);
 }
 
-void CameraTopics::Publish(rs_image_format format, int64_t time, const void *pixels, size_t size, std::vector<uint8_t> *taken) {
+void CameraTopics::Publish(rs_image_format format, int64_t time, const void *pixels, size_t size, std::vector<uint8_t> *taken,
+                           const Haze *haze) {
   const bool is_color = format == RS_IMAGE_RGB8;
   if (!is_color && format != RS_IMAGE_DEPTH32F) throw std::runtime_error("unknown image format");
   if (wide_) throw std::runtime_error("this camera wants its sides");
@@ -313,6 +314,7 @@ void CameraTopics::Publish(rs_image_format format, int64_t time, const void *pix
   const uint32_t from_width = camera.width, from_height = camera.height;
   if (size != size_t{from_width} * (is_color ? 3 : 4) * from_height) throw std::runtime_error("the image has the wrong size");
 
+  const auto look = haze && !is_color ? Look() : nullptr;
   std::lock_guard lock(mutex_);
   const size_t count = size_t{lens_.width} * lens_.height;
   std::vector<uint8_t> color;
@@ -347,8 +349,39 @@ void CameraTopics::Publish(rs_image_format format, int64_t time, const void *pix
       }
       std::memcpy(&depth[i], in + 4 * at, 4);
     }
+    if (look) Blur(*haze, time, *look, depth);
   }
   Finish(is_color, time, std::move(color), std::move(depth), taken);
+}
+
+// Smoke, fog, drops and flakes do to depth what they do to the ranges of a LiDAR.
+void CameraTopics::Blur(const Haze &haze, int64_t time, const CameraLook &look, std::vector<float> &depth) const {
+  static const Marks none;
+  static const std::vector<rs_entity_pose> still;
+  static const Motions slow;
+  const RayView view{*haze.scene, none, still, time, slow, haze.air, haze.smoke.get()};
+  const Vec3 origin{haze.pose.p[0], haze.pose.p[1], haze.pose.p[2]};
+  const auto rotation = RotationOf(haze.pose.q);
+  const uint64_t seed = static_cast<uint64_t>(time) * 0x2545f4914f6cdd1du ^ camera.id;
+  InParts(depth.size(), [&](size_t from, size_t to) {
+    for (size_t i = from; i < to; ++i) {
+      const auto &r = look.rays[i];
+      if (r[0] <= 0) continue;
+      const Vec3 dir = Rotate(rotation, {r[0], r[1], r[2]});
+      const double near = camera.depth_near / r[0], far = camera.depth_far / r[0], before = std::isfinite(depth[i]) ? depth[i] / r[0] : INFINITY;
+      double range = before;
+      if (haze.smoke) {
+        const double back = haze.smoke->Cast(origin, dir, near, std::min(range, far), seed ^ (static_cast<uint64_t>(i) << 32));
+        if (back < std::min(range, far)) range = back;
+      }
+      if (haze.air.rain > 0 || haze.air.snow > 0) {
+        const double back = view.Drop(origin, dir, std::min(range, far), far, ~seed ^ (static_cast<uint64_t>(i) << 32));
+        if (back >= near && std::isfinite(back)) range = back;
+      }
+      range = view.Echo(range, far);
+      if (range != before) depth[i] = static_cast<float>(range * r[0]);
+    }
+  });
 }
 
 // Noise and all that is sent, with mutex_ held. `taken` gets the finished colours.

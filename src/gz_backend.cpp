@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <deque>
 #include <functional>
 #include <map>
 #include <regex>
@@ -398,7 +399,13 @@ class SceneSystem : public System,
     MoveParticles(ecm, info.paused, next->sim_time_ns);
     if (!info.paused) rays_.Update(next->sim_time_ns, next->poses, AirOf(weather_), [&] { return SmokeNow(); });
 
+    std::vector<rs_entity_pose> seeing;
+    for (const auto &c : cameras_)
+      if (c.depth) seeing.push_back({c.id, ToPose(worldPose(c.id, ecm)), 0});
     std::lock_guard lock(mutex_);
+    if (!depth_poses_.empty() && next->sim_time_ns < depth_poses_.back().first) depth_poses_.clear();
+    if (!seeing.empty()) depth_poses_.emplace_back(next->sim_time_ns, std::move(seeing));
+    if (depth_poses_.size() > 500) depth_poses_.pop_front();
     latest_ = std::move(next);
   }
 
@@ -417,6 +424,31 @@ class SceneSystem : public System,
     return latest_;
   }
 
+  void PublishImage(CameraTopics &topics, rs_image_format format, int64_t time, const void *pixels, size_t size, std::vector<uint8_t> *taken) {
+    Haze haze{};
+    std::shared_ptr<const Scene> scene;
+    bool found = false;
+    if (format == RS_IMAGE_DEPTH32F) {
+      // The picture was drawn a few steps ago.
+      std::lock_guard lock(mutex_);
+      for (auto at = depth_poses_.rbegin(); at != depth_poses_.rend() && !found; ++at)
+        for (const auto &one : at->second)
+          if (at->first <= time && one.id == topics.camera.id) haze.pose = one.pose, found = true;
+      haze.air = AirOf(latest_->environment.weather);
+      scene = latest_->scene;
+    }
+    if (found) {
+      haze.smoke = SmokeAt(time);
+      if (haze.air.extinction <= 0 && !haze.smoke) found = false;
+    }
+    if (!found) return topics.Publish(format, time, pixels, size, taken);
+    std::lock_guard lock(roofs_mutex_);
+    if (!roofs_ || roofs_scene_ != scene) roofs_ = std::make_unique<RayScene>(scene->visuals), roofs_scene_ = scene;
+    if (haze.air.rain > 0 || haze.air.snow > 0) roofs_->Move(Latest()->poses);
+    haze.scene = roofs_.get();
+    topics.Publish(format, time, pixels, size, taken, &haze);
+  }
+
   // Null when there is no such camera (any more).
   std::shared_ptr<CameraTopics> Topics(rs_id camera) const {
     std::lock_guard lock(mutex_);
@@ -425,6 +457,11 @@ class SceneSystem : public System,
   }
 
  private:
+  std::deque<std::pair<int64_t, std::vector<rs_entity_pose>>> depth_poses_;  // of cameras, under mutex_
+  std::mutex roofs_mutex_;  // for those two
+  std::unique_ptr<RayScene> roofs_;
+  std::shared_ptr<const Scene> roofs_scene_;
+
   struct Frame {
     Entity id;
     std::string name, parent;
@@ -460,6 +497,18 @@ class SceneSystem : public System,
   std::shared_ptr<const Smoke> SmokeNow() const {
     if (emitters_.empty()) return nullptr;
     auto smoke = std::make_shared<const Smoke>(*Particles(0));
+    return smoke->Empty() ? nullptr : smoke;
+  }
+
+  // From any thread: as it was a little while ago.
+  std::shared_ptr<const Smoke> SmokeAt(int64_t time) const {
+    ParticleSet set;
+    {
+      std::lock_guard lock(particles_mutex_);
+      for (const auto &[id, e] : emitters_) e.Read(time * 1e-9, set);
+    }
+    for (size_t i = 0; i < set.emitters.size(); ++i) set.emitters[i].count = set.particles[i].size(), set.emitters[i].particles = set.particles[i].data();
+    auto smoke = std::make_shared<const Smoke>(set);
     return smoke->Empty() ? nullptr : smoke;
   }
 
@@ -934,7 +983,7 @@ class GzBackend : public Backend {
                     size_t size, std::vector<uint8_t> *taken) override {
     const auto topics = scene_->Topics(camera);
     if (!topics) throw std::runtime_error("no camera " + std::to_string(camera));
-    topics->Publish(format, time, pixels, size, taken);
+    scene_->PublishImage(*topics, format, time, pixels, size, taken);
   }
 
   void PublishSide(rs_id camera, uint32_t side, int64_t time, const void *rgb, size_t size, std::vector<uint8_t> *taken) override {

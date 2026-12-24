@@ -15,6 +15,7 @@
 #include <gz/transport/Node.hh>
 #include <sdf/Sensor.hh>
 
+#include "ray_sensors.hpp"
 #include "robosim/core.h"
 
 namespace robosim {
@@ -73,18 +74,27 @@ struct CameraLook {
   std::vector<std::array<float, 3>> rays;  // unit vectors, x forwards, y left, z up; 0, 0, 0 where the lens sees nothing
 };
 
+/// What is in the air before a depth camera when it makes an image.
+struct Haze {
+  rs_pose pose;  // of the camera
+  Air air;
+  std::shared_ptr<const Smoke> smoke;  // or null
+  const RayScene *scene;               // for the roofs that keep drops off
+};
+
 /// Topic names follow gz-sim, so existing bridges keep working.
 class CameraTopics {
  public:
   /// `c` says which images the camera makes; the rest of it is filled in.
   CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const std::string &scope, const std::string &tf_name);
   bool Wanted() const;
-  void Publish(rs_image_format format, int64_t time, const void *pixels, size_t size, std::vector<uint8_t> *taken = nullptr);
+  void Publish(rs_image_format format, int64_t time, const void *pixels, size_t size, std::vector<uint8_t> *taken = nullptr, const Haze *haze = nullptr);
   void PublishSide(uint32_t side, int64_t time, const void *rgb, size_t size, std::vector<uint8_t> *taken = nullptr);
   std::shared_ptr<const CameraLook> Look();
   rs_camera camera;  // what the host has to draw
 
  private:
+  void Blur(const Haze &haze, int64_t time, const CameraLook &look, std::vector<float> &depth) const;
   void Finish(bool is_color, int64_t time, std::vector<uint8_t> &&color, std::vector<float> &&depth, std::vector<uint8_t> *taken);
   void PublishPoints(int64_t time);
   gz::msgs::CameraInfo Info(int64_t time) const;

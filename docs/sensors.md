@@ -19,7 +19,7 @@ They are switched on in every world; a world file does not have to load any syst
 | `boundingbox_camera` (`2d`, `full_2d`, `3d`) | robosim, rays on the CPU | Gazebo's boxes, within 1 pixel |
 | `thermal` | robosim, rays on the CPU | temperatures of the world file |
 | `camera` | Unreal, lens and noise by the core | known colours, `camera_info` |
-| `depth_camera`, `rgbd_camera`, with point clouds | Unreal, lens and noise by the core | a known wall |
+| `depth_camera`, `rgbd_camera`, with point clouds | Unreal; lens, noise, smoke, fog, drops and flakes by the core | a known wall, with smoke, snow and fog before it |
 | `optical_flow` of PX4's models | robosim, from geometry | flights of the x500 without GPS |
 | `dvl` (Doppler velocity log) | robosim, rays on the CPU | Gazebo's messages, speeds within 0.001 m/s |
 | `wide_angle_camera`, `triggered` cameras | Unreal, lens by the core | fisheye: Gazebo's pixels |
