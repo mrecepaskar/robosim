@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "markers.hpp"
 #include "robosim/core.h"
 
 namespace robosim {
@@ -57,6 +58,8 @@ class Backend {
   virtual void PublishSide(rs_id camera, uint32_t side, int64_t sim_time_ns, const void *rgb, size_t size) = 0;
   // The snapshot is immutable; a new one is published after every step.
   virtual std::shared_ptr<const Snapshot> Latest() const = 0;
+  // Null when nothing changed since that version.
+  virtual std::unique_ptr<MarkerSet> Markers(uint64_t seen) const = 0;
   virtual const std::string &WorldName() const = 0;
   virtual int64_t StepSizeNs() const = 0;
 };

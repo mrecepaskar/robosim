@@ -418,6 +418,23 @@ def rain():
     finish(m)
 
 
+def marker(name, clear):
+    """What programs draw into the scene: the colour of the marker times that of its points."""
+    m = new_material(name)
+    m.set_editor_property("two_sided", True)
+    color = node(m, "VectorParameter", -700, 0, parameter_name="BaseColor", default_value=unreal.LinearColor(1, 1, 1, 1))
+    both = custom(m, "return C.rgb * V.rgb;", {"C": (color, "RGBA"), "V": (node(m, "VertexColor", -700, 200), "")}, "FLOAT3", -300, 0)
+    lib.connect_material_property(both, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    lib.connect_material_property(node(m, "Constant", -300, 300, r=0.6), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    if clear:
+        m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+        m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE)
+        lib.connect_material_property(color, "A", unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+
+
+marker("M_Marker", False)
+marker("M_MarkerClear", True)
 rain()
 surface()
 foliage()

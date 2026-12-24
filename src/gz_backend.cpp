@@ -76,6 +76,7 @@
 #include "actors.hpp"
 #include "backend.hpp"
 #include "camera.hpp"
+#include "markers.hpp"
 #include "ray_sensors.hpp"
 #include "messages.hpp"
 
@@ -766,6 +767,10 @@ class GzBackend : public Backend {
   }
 
   std::shared_ptr<const Snapshot> Latest() const override { return scene_->Latest(); }
+  std::unique_ptr<MarkerSet> Markers(uint64_t seen) const override {
+    const auto now = scene_->Latest();
+    return markers_.Get(seen, now->sim_time_ns, now->scene->entities);
+  }
   const std::string &WorldName() const override { return name_; }
   int64_t StepSizeNs() const override { return step_ns_; }
 
@@ -921,6 +926,7 @@ class GzBackend : public Backend {
   gz::transport::Node node_;
   std::unique_ptr<Server> server_;
   std::shared_ptr<SceneSystem> scene_;
+  MarkerBoard markers_;
   std::string name_;
   int64_t step_ns_ = 1'000'000;
   std::atomic<bool> paused_{false};

@@ -4,6 +4,7 @@
 #include "Async/Future.h"
 #include "GameFramework/Actor.h"
 #include "RobosimCore.h"
+#include "RobosimMarkers.h"
 #include "RobosimWeather.h"
 #include "RobosimWorld.generated.h"
 
@@ -43,6 +44,9 @@ public:
 	/** Box around all parts of a model, in the model's frame. Not valid for a ground. */
 	FBox ModelBox(const FString& Name) const;
 
+	/** Where anything with an id is now. */
+	const FTransform* PoseOfId(rs_id Id) const { return PoseOf.Find(Id); }
+	int32 NumMarkers() const { return Markers ? Markers->Num() : 0; }
 	bool HasLamps(const FString& Name) const { const rs_id* Id = Models.Find(Name); return Id && Lamps.Contains(*Id); }
 	/** Along which way the sun shines, in SDF's frame; false when the world has none. */
 	bool SunWay(FVector& Out) const { Out = SunDirection; return bHasSun; }
@@ -101,6 +105,7 @@ private:
 	TSet<uint64> Grounds;        // visuals that are planes; a click on one selects nothing
 	TUniquePtr<FRobosimRunner> Runner;
 	TUniquePtr<FRobosimWeather> Weather;
+	TUniquePtr<FRobosimMarkers> Markers;
 	uint64 SceneVersion = 0;
 	int64_t SimTime = 0;
 	int32 LogFrames = 0;

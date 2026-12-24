@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 14
+#define RS_ABI_VERSION 15
 
 #ifdef __cplusplus
 extern "C" {
@@ -346,6 +346,37 @@ typedef struct {
 } rs_view_data;
 
 typedef struct rs_view rs_view;
+
+/* Marks that programs draw into the scene with the service /marker of Gazebo. */
+typedef enum {
+  RS_MARKER_SOLID = 1, /* points: triangles, three each */
+  RS_MARKER_LINES,     /* points: from, to */
+  RS_MARKER_POINTS,
+  RS_MARKER_TEXT       /* `size` is the height of the letters */
+} rs_marker_kind;
+typedef struct {
+  uint64_t id;     /* the same while a program changes one marker */
+  uint64_t shape;  /* equal for equal points */
+  int32_t kind;    /* rs_marker_kind */
+  int32_t for_all; /* cameras of robots see it, too */
+  rs_id parent;    /* the pose is relative to this entity; 0 = the world */
+  rs_pose pose;
+  double scale[3]; /* of the points */
+  double size;     /* metres */
+  float color[4];
+  size_t point_count;
+  const float *points; /* x, y, z each */
+  const float *colors; /* r, g, b, a for each point, or null */
+  const char *text;
+} rs_marker;
+typedef struct {
+  uint64_t version;
+  size_t count;
+  const rs_marker *markers;
+} rs_marker_set;
+/* All markers, or null when nothing changed since the set with the version `seen` (0 = none). */
+RS_API const rs_marker_set *rs_markers(const rs_world *world, uint64_t seen);
+RS_API void rs_markers_free(const rs_marker_set *set);
 
 /* Topics that somebody publishes now, by name. Returns their number. */
 RS_API size_t rs_topics(const rs_world *world, rs_topic *out, size_t capacity);

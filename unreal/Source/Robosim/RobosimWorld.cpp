@@ -120,6 +120,7 @@ void ARobosimWorld::OpenWorld(const FString& File)
 	ModelOf.Reset();
 	Grounds.Reset();
 	Walkers.Reset();
+	Markers.Reset();
 	SceneVersion = 0;
 	SimTime = 0;
 	WorldFile = File;
@@ -187,6 +188,7 @@ FBox ARobosimWorld::ModelBox(const FString& Name) const
 void ARobosimWorld::EndPlay(const EEndPlayReason::Type Reason)
 {
 	Clear();
+	Markers.Reset();
 	Weather.Reset();
 	Super::EndPlay(Reason);
 }
@@ -231,7 +233,10 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	if (Walkers.Num()) MoveActors();
 	if (!Weather) Weather = MakeUnique<FRobosimWeather>(*this, Api);
 	const APlayerController* Viewer = GetWorld()->GetFirstPlayerController();
-	Weather->Tick(W, SceneVersion, Viewer && Viewer->GetPawn() ? Viewer->GetPawn()->GetActorLocation() : FVector::ZeroVector, Sun);
+	const FVector Eye = Viewer && Viewer->GetPawn() ? Viewer->GetPawn()->GetActorLocation() : FVector::ZeroVector;
+	Weather->Tick(W, SceneVersion, Eye, Sun);
+	if (!Markers) Markers = MakeUnique<FRobosimMarkers>(*this, Api);
+	Markers->Tick(W, Eye);
 	ShootCameras();
 }
 

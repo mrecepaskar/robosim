@@ -249,6 +249,14 @@ int rs_top(const rs_world *w, double x, double y, double step, uint32_t columns,
     }
   }) ? 0 : -1;
 }
+const rs_marker_set *rs_markers(const rs_world *w, uint64_t seen) {
+  const rs_marker_set *out = nullptr;
+  Try(nullptr, 0, [&] {
+    if (auto set = w->backend->Markers(seen)) out = &set.release()->view;
+  });
+  return out;
+}
+void rs_markers_free(const rs_marker_set *set) { delete reinterpret_cast<const robosim::MarkerSet *>(set); }
 const rs_heightmap *rs_heightmap_load(const rs_world *w, rs_id visual, char *err, size_t size) {
   const rs_heightmap *out = nullptr;
   Try(err, size, [&] {
