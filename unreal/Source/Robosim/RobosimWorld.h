@@ -4,6 +4,7 @@
 #include "Async/Future.h"
 #include "GameFramework/Actor.h"
 #include "RobosimCore.h"
+#include "RobosimLightning.h"
 #include "RobosimMarkers.h"
 #include "RobosimParticles.h"
 #include "RobosimWeather.h"
@@ -80,6 +81,7 @@ private:
 		rs_camera Spec;
 		TArray<URobosimCapture*, TInlineAllocator<2>> Captures; // kept alive by Captures below
 		int64 LastShot = -1;
+		float Bias = 1e9f; // of the weather, as the captures have it
 		FVector LastPlace = FVector::ZeroVector;
 	};
 
@@ -89,6 +91,8 @@ private:
 	void BuildLights();
 	void MoveSun(const FVector& Way); // of its light, in SDF's frame
 	void BuildCameras();
+	void AddCaptures(FCamera& Camera, USceneComponent* Mount);
+	void RemoveCaptures(FCamera& Camera);
 	void ShootCameras(const FVector& Eye); // where the window looks from
 	/** Shows walking people as they are now, in RobosimActors.cpp. */
 	void MoveActors();
@@ -116,6 +120,8 @@ private:
 	TUniquePtr<FRobosimRunner> Runner;
 	TUniquePtr<FRobosimWeather> Weather;
 	TUniquePtr<FRobosimMarkers> Markers;
+	TUniquePtr<FRobosimLightning> Lightning;
+	UPROPERTY() TObjectPtr<class URobosimSound> Sound;
 	TUniquePtr<FRobosimParticles> Particles;
 	uint64 SceneVersion = 0;
 	int64_t SimTime = 0;

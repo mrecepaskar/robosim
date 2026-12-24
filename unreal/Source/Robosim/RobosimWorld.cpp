@@ -15,6 +15,7 @@
 #include "ImageUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "RobosimCapture.h"
+#include "RobosimSound.h"
 #include "MeshDescription.h"
 #include "DynamicRHI.h"
 #include "RHIStats.h"
@@ -96,6 +97,7 @@ void ARobosimWorld::StartWorld()
 void ARobosimWorld::Clear()
 {
 	for (URobosimCapture* Capture : Captures) Capture->Finish(); // they still call the core
+	if (Sound) Sound->Forget();
 	if (Warming.IsValid()) Warming.Wait();
 	if (Weather) Weather->Finish();
 	for (auto& [Name, Frame] : ActorFrames)
@@ -218,6 +220,7 @@ void ARobosimWorld::EndPlay(const EEndPlayReason::Type Reason)
 	Clear();
 	Markers.Reset();
 	Particles.Reset();
+	Lightning.Reset();
 	Weather.Reset();
 	Super::EndPlay(Reason);
 }
@@ -274,6 +277,10 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	Markers->Tick(W, Eye);
 	if (!Particles) Particles = MakeUnique<FRobosimParticles>(*this, Api);
 	Particles->Tick(W, Eye);
+	if (!Lightning) Lightning = MakeUnique<FRobosimLightning>(*this);
+	Lightning->Tick(GetEnvironment(), Eye);
+	if (!Sound) Sound = URobosimSound::Create(*this);
+	if (Sound) Sound->Hear(Api, W, Viewer && Viewer->PlayerCameraManager ? FTransform(Viewer->PlayerCameraManager->GetCameraRotation(), Viewer->PlayerCameraManager->GetCameraLocation()) : FTransform(Eye));
 	ShootCameras(Eye);
 }
 
@@ -297,11 +304,76 @@ void ARobosimWorld::ShootCameras(const FVector& Eye)
 			Camera.LastPlace = Place;
 			bLooked = true;
 		}
+		if (rs_camera Spec; Api.rs_get_camera(W, Id, &Spec) == 0 && (Spec.version != Camera.Spec.version || Camera.Bias != Weather->Bias()))
+		{
+			const rs_camera& Old = Camera.Spec;
+			const bool bOther = Spec.width != Old.width || Spec.height != Old.height || Spec.side_count != Old.side_count || Spec.near_clip != Old.near_clip ||
+				Spec.far_clip != Old.far_clip || FMemory::Memcmp(Spec.sides, Old.sides, sizeof Spec.sides) != 0;
+			Camera.Spec = Spec;
+			Camera.Bias = Weather->Bias();
+			if (bOther)
+			{
+				RemoveCaptures(Camera);
+				AddCaptures(Camera, Parts.FindRef(Id));
+			}
+			for (URobosimCapture* Capture : Camera.Captures) Capture->Follow(Spec, Camera.Bias);
+		}
 		Camera.LastShot = SimTime;
 		for (URobosimCapture* Capture : Camera.Captures)
 			Capture->Shoot(SimTime);
 	}
 	if (bLooked) Weather->LookFrom(W, Eye, Weather->Eye()); // the window comes last
+}
+
+void ARobosimWorld::RemoveCaptures(FCamera& Camera)
+{
+	for (URobosimCapture* Capture : Camera.Captures)
+	{
+		Capture->Finish();
+		Captures.Remove(Capture);
+		Capture->DestroyComponent();
+	}
+	Camera.Captures.Reset();
+}
+
+void ARobosimWorld::AddCaptures(FCamera& Camera, USceneComponent* Mount)
+{
+	rs_world* W = Runner->World();
+	const rs_camera& C = Camera.Spec;
+	Camera.Bias = 1e9f;
+	const TSharedPtr<FRobosimExposure, ESPMode::ThreadSafe> Exposure = MakeShared<FRobosimExposure, ESPMode::ThreadSafe>();
+	for (uint32 Side = 0; Side < C.side_count; ++Side)
+	{
+		URobosimCapture* Capture = NewObject<URobosimCapture>(this);
+		Capture->SetupImage(C.width, C.height, C.horizontal_fov, C.near_clip, C.far_clip, false, [this, W, Id = C.id, Side](int64 Time, TArray<uint8>&& Pixels)
+		{
+			char Err[256] = "";
+			if (Api.rs_publish_side(W, Id, Side, Time, Pixels.GetData(), Pixels.Num(), Err, sizeof Err))
+				ROBOSIM_LOG(Warning, TEXT("Image not published: %s"), UTF8_TO_TCHAR(Err));
+		});
+		Capture->ShareExposure(Exposure);
+		Capture->SetupAttachment(Mount);
+		Capture->SetRelativeRotation(RobosimFrames::Rotation(C.sides[Side]));
+		Capture->RegisterComponent();
+		Captures.Add(Capture);
+		Camera.Captures.Add(Capture);
+	}
+	for (const bool bDepth : {false, true})
+	{
+		if (C.side_count || !(bDepth ? C.depth : C.color)) continue;
+		URobosimCapture* Capture = NewObject<URobosimCapture>(this);
+		Capture->SetupImage(C.width, C.height, C.horizontal_fov, bDepth ? C.depth_near : C.near_clip,
+			bDepth ? C.depth_far : C.far_clip, bDepth, [this, W, Id = C.id, bDepth](int64 Time, TArray<uint8>&& Pixels)
+			{
+				char Err[256] = "";
+				if (Api.rs_publish_image(W, Id, bDepth ? RS_IMAGE_DEPTH32F : RS_IMAGE_RGB8, Time, Pixels.GetData(), Pixels.Num(), Err, sizeof Err))
+					ROBOSIM_LOG(Warning, TEXT("Image not published: %s"), UTF8_TO_TCHAR(Err));
+			});
+		Capture->SetupAttachment(Mount);
+		Capture->RegisterComponent();
+		Captures.Add(Capture);
+		Camera.Captures.Add(Capture);
+	}
 }
 
 void ARobosimWorld::BuildCameras()
@@ -319,50 +391,13 @@ void ARobosimWorld::BuildCameras()
 		Parts.Add(C.id, Mount);
 		FCamera& Camera = Cameras.Add(C.id);
 		Camera.Spec = C;
-		const TSharedPtr<FRobosimExposure, ESPMode::ThreadSafe> Exposure = MakeShared<FRobosimExposure, ESPMode::ThreadSafe>();
-		for (uint32 Side = 0; Side < C.side_count; ++Side)
-		{
-			URobosimCapture* Capture = NewObject<URobosimCapture>(this);
-			Capture->SetupImage(C.width, C.height, C.horizontal_fov, C.near_clip, C.far_clip, false, [this, W, Id = C.id, Side](int64 Time, TArray<uint8>&& Pixels)
-			{
-				char Err[256] = "";
-				if (Api.rs_publish_side(W, Id, Side, Time, Pixels.GetData(), Pixels.Num(), Err, sizeof Err))
-					ROBOSIM_LOG(Warning, TEXT("Image not published: %s"), UTF8_TO_TCHAR(Err));
-			});
-			Capture->ShareExposure(Exposure);
-			Capture->SetupAttachment(Mount);
-			Capture->SetRelativeRotation(RobosimFrames::Rotation(C.sides[Side]));
-			Capture->RegisterComponent();
-			Captures.Add(Capture);
-			Camera.Captures.Add(Capture);
-		}
-		for (const bool bDepth : {false, true})
-		{
-			if (C.side_count || !(bDepth ? C.depth : C.color)) continue;
-			URobosimCapture* Capture = NewObject<URobosimCapture>(this);
-			Capture->SetupImage(C.width, C.height, C.horizontal_fov, bDepth ? C.depth_near : C.near_clip,
-				bDepth ? C.depth_far : C.far_clip, bDepth, [this, W, Id = C.id, bDepth](int64 Time, TArray<uint8>&& Pixels)
-				{
-					char Err[256] = "";
-					if (Api.rs_publish_image(W, Id, bDepth ? RS_IMAGE_DEPTH32F : RS_IMAGE_RGB8, Time, Pixels.GetData(), Pixels.Num(), Err, sizeof Err))
-						ROBOSIM_LOG(Warning, TEXT("Image not published: %s"), UTF8_TO_TCHAR(Err));
-				});
-			Capture->SetupAttachment(Mount);
-			Capture->RegisterComponent();
-			Captures.Add(Capture);
-			Camera.Captures.Add(Capture);
-		}
+		AddCaptures(Camera, Mount);
 		ROBOSIM_LOG(Display, TEXT("Camera %ux%u at %.0f Hz on %s"), C.width, C.height, C.update_rate, UTF8_TO_TCHAR(C.topic));
 	}
 	for (auto It = Cameras.CreateIterator(); It; ++It)
 	{
 		if (Alive.Contains(It.Key())) continue;
-		for (URobosimCapture* Capture : It.Value().Captures)
-		{
-			Capture->Finish();
-			Captures.Remove(Capture);
-			Capture->DestroyComponent();
-		}
+		RemoveCaptures(It.Value());
 		It.RemoveCurrent();
 	}
 }

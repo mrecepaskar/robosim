@@ -596,6 +596,16 @@ def marker(name, clear):
     finish(m)
 
 
+def glow():
+    """Shines by itself, as bright as its colour: lightning."""
+    m = new_material("M_Glow")
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    color = node(m, "VectorParameter", -400, 0, parameter_name="Color", default_value=unreal.LinearColor(1, 1, 1, 1))
+    lib.connect_material_property(color, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(m)
+
+
 FACE = """
 float3 flat = float3((U.x - 0.5) * S.x, (U.y - 0.5) * S.y, 0);
 float3 look = normalize(Eye - (P - flat));
@@ -664,6 +674,7 @@ def puff():
 
 
 puff()
+glow()
 marker("M_Marker", False)
 marker("M_MarkerClear", True)
 rain()

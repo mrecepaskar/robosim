@@ -63,6 +63,8 @@ FRobosimWeather::FRobosimWeather(AActor& InOwner, const FRobosimApi& InApi) : Ow
 
 FRobosimWeather::~FRobosimWeather() { Finish(); }
 
+float FRobosimWeather::Bias() const { return Look ? Look->Settings.AutoExposureBias : 0; }
+
 void FRobosimWeather::Finish()
 {
 	if (Making.IsValid()) Making.Wait();

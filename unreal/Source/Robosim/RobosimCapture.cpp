@@ -143,6 +143,40 @@ void URobosimCapture::SetupImage(uint32 Width, uint32 Height, double HorizontalF
 	}
 }
 
+void URobosimCapture::Follow(const rs_camera& Spec, float Bias)
+{
+	FOVAngle = FMath::RadiansToDegrees(Spec.horizontal_fov);
+	if (State->bDepth) return;
+	FPostProcessSettings& To = PostProcessSettings;
+	if (!Exposure)
+	{
+		const bool bManual = Spec.manual_exposure != 0;
+		To.bOverride_AutoExposureMethod = To.bOverride_AutoExposureApplyPhysicalCameraExposure = bManual;
+		To.AutoExposureMethod = AEM_Manual;
+		To.AutoExposureApplyPhysicalCameraExposure = false;
+		To.bOverride_AutoExposureBias = bManual || Spec.stops != 0;
+		To.AutoExposureBias = bManual ? Spec.stops : Bias + Spec.stops;
+		// A camera that holds its exposure does not see into the shadows, either.
+		To.bOverride_LocalExposureShadowContrastScale = To.bOverride_LocalExposureHighlightContrastScale = bManual;
+		To.LocalExposureShadowContrastScale = To.LocalExposureHighlightContrastScale = 1;
+		To.bOverride_BloomIntensity = Spec.bloom != 1;
+		To.BloomIntensity = 0.675 * Spec.bloom;
+		To.bOverride_LensFlareIntensity = Spec.flare != 1;
+		To.LensFlareIntensity = Spec.flare;
+		To.bOverride_MotionBlurAmount = To.bOverride_MotionBlurMax = To.bOverride_MotionBlurTargetFPS = Spec.shutter > 0;
+		To.MotionBlurAmount = FMath::Clamp(Spec.shutter * (Spec.update_rate > 0 ? Spec.update_rate : 60), 0.0, 1.0);
+		To.MotionBlurMax = 20;
+		To.MotionBlurTargetFPS = 0; // from the image before to this one
+	}
+	const bool bDepthOfField = Spec.f_number > 0;
+	To.bOverride_DepthOfFieldFstop = To.bOverride_DepthOfFieldFocalDistance = To.bOverride_DepthOfFieldSensorWidth = To.bOverride_DepthOfFieldMinFstop = bDepthOfField;
+	To.DepthOfFieldFstop = Spec.f_number;
+	To.DepthOfFieldMinFstop = 0;
+	To.DepthOfFieldFocalDistance = Spec.focus > 0 ? Spec.focus * 100 : 1e7;
+	To.DepthOfFieldSensorWidth = Spec.sensor_width > 0 ? Spec.sensor_width : 24;
+	ShowFlags.SetDepthOfField(bDepthOfField);
+}
+
 void FRobosimExposure::Learn(const TArray<uint8>& Rgb)
 {
 	double Sum = 0;

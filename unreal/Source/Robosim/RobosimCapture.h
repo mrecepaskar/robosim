@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/SceneCaptureComponent2D.h"
+#include "RobosimCore.h"
 #include <atomic>
 #include "RobosimCapture.generated.h"
 
@@ -32,6 +33,8 @@ public:
 
 	/** Call before registering. Distances in metres, HorizontalFov in radians. */
 	void SetupImage(uint32 Width, uint32 Height, double HorizontalFov, double Near, double Far, bool bInDepth, FOnImage OnImage);
+	/** The lens, the exposure and the shutter as they are set now. `Bias` is what the weather adds to the automatic brightness. */
+	void Follow(const rs_camera& Spec, float Bias);
 	/** Call after SetupImage, for images that become one. */
 	void ShareExposure(TSharedPtr<FRobosimExposure, ESPMode::ThreadSafe> With);
 	/** Draws now. Skips the image when too many are still on their way. */

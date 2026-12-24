@@ -115,6 +115,10 @@ add_test(NAME hearing COMMAND hearing_test ${CMAKE_SOURCE_DIR}/tests/hearing.sdf
   ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR}/sound)
 set_tests_properties(hearing PROPERTIES TIMEOUT 60
   ENVIRONMENT "GZ_PARTITION=robosim_hearing_test;GZ_IP=127.0.0.1")
+# Compares worlds in robosim and in Gazebo as installed: scripts/parity.py.
+add_executable(parity tests/parity.cpp)
+target_link_libraries(parity robosim_core gz-sim8::core)
+target_compile_definitions(parity PRIVATE ROBOSIM_SERVER_CONFIG="${CMAKE_SOURCE_DIR}/config/server.config")
 add_executable(faults_test tests/faults_test.cpp src/battery.cpp src/faults.cpp)
 target_link_libraries(faults_test robosim_core gz-sim8::core)
 add_test(NAME faults COMMAND faults_test ${CMAKE_SOURCE_DIR}/tests/faults.sdf ${CMAKE_SOURCE_DIR}/config/server.config)
