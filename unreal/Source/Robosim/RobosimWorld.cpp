@@ -279,6 +279,7 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	Particles->Tick(W, Eye);
 	if (!Lightning) Lightning = MakeUnique<FRobosimLightning>(*this);
 	Lightning->Tick(GetEnvironment(), Eye);
+	Weather->Flash(Lightning->Shine);
 	if (!Sound) Sound = URobosimSound::Create(*this);
 	if (Sound) Sound->Hear(Api, W, Viewer && Viewer->PlayerCameraManager ? FTransform(Viewer->PlayerCameraManager->GetCameraRotation(), Viewer->PlayerCameraManager->GetCameraLocation()) : FTransform(Eye));
 	ShootCameras(Eye);

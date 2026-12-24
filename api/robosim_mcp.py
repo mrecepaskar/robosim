@@ -451,7 +451,7 @@ def list_library():
 @tool("Opens the simulator with a world and, if wanted, PX4 with a vehicle. Returns when it is ready, or after 100 s with what it is doing. "
       "Only one simulator runs at a time; one that the user has opened is used as it is.",
       world=(string("a name from list_library or the path of an .sdf file; default industrial_yard. airfield has the runway for aeroplanes"), False),
-      vehicle=(string("a PX4 vehicle, such as x500 (multicopter), x500_depth (with cameras), robosim_trainer (aeroplane); none: no PX4"), False),
+      vehicle=(string("a PX4 vehicle, such as x500 (multicopter), x500_depth (with cameras), robosim_scout (multicopter with a day and a thermal camera and a battery), robosim_trainer (aeroplane); none: no PX4"), False),
       view=({"type": "string", "enum": ["window", "offscreen", "headless"],
              "description": "window: the user sees it, too (default when there is a screen); offscreen: pictures without a window; headless: no pictures at all, "
                             "needs no graphics card"}, False),
@@ -549,6 +549,8 @@ def status():
         lines.append(told(sim, "weather").split(" skies=")[0])
         lines.append(told(sim, "temperature"))
         lines.append(told(sim, "wind"))
+        if sim.vehicle and sim.vehicle_model() in told(sim, "battery"):
+            lines.append(told(sim, "battery", f"model={sim.vehicle_model()}"))
         if sim.vehicle:
             with Link(sim) as link:
                 link.refresh(1.2)
@@ -824,8 +826,14 @@ def image_message(m, width):
       topic=(string("the topic of the camera, see list_topics"), False), width=(number("at most this wide in pixels, default 960"), False))
 def camera(topic=None, width=960):
     sim = session()
+    names = sim.gz("topic", "-l").split()
+    if topic and topic not in names:  # MODEL/SENSOR, as set_camera calls them
+        parts = topic.strip("/").split("/")
+        found = [t for t in names if t.endswith("/image") and f"/sensor/{parts[-1]}/" in t and (len(parts) == 1 or f"/model/{parts[0]}/" in t)]
+        topic = found[0] if len(found) == 1 else topic
+    if topic and topic + "/colored" in names:
+        topic += "/colored"
     if not topic:
-        names = sim.gz("topic", "-l").split()
         folders = {t.rsplit("/", 1)[0] for t in names if t.endswith("/camera_info")}
         cameras = [t for t in names if t + "/camera_info" in names or t.endswith("/image") and t.rsplit("/", 1)[0] in folders
                    or re.fullmatch(r"/\w*camera\w*", t) and not t.endswith("camera_info")]
@@ -837,6 +845,8 @@ def camera(topic=None, width=960):
     if not message or "pixelFormatType" not in message:
         raise Failed(f"no picture came on {topic}; is the simulation paused or headless? The topic may also not be a camera")
     data, about = image_message(message, max(16, width))
+    if topic.endswith("/colored"):  # a thermal camera: which temperatures its colours stand for
+        about += "; " + told(sim, "camera", "camera=" + "/".join(topic.split("/")[i] for i in (4, 8)))[:300] if topic.count("/") >= 9 else ""
     return [{"type": "text", "text": f"{topic}: {about}"}, {"type": "image", "data": base64.b64encode(data).decode(), "mimeType": "image/png"}]
 
 
@@ -996,6 +1006,72 @@ def told(sim, what, asked=""):
     return f"{what}: {answer}"
 
 
+def words(wanted):
+    """key=value for told()."""
+    return " ".join(f"{k}={('no', 'yes')[v] if isinstance(v, bool) else text(v) if isinstance(v, str) else v}" for k, v in wanted.items())
+
+
+@tool("The settings of a camera while it runs, like those of a real one: lens, distortion, exposure, damage. For infrared cameras: fov, zoom, "
+      "netd, blur, gain, low, high, palette, lamp. Without `camera`: the names of all cameras. Without a value: how it is set.",
+      camera=(string("MODEL/SENSOR, or a part of it that is clear"), False),
+      fov=(number("degrees from left to right"), False), zoom=(number("times the usual focal length", minimum=0.05), False), focal=(number("mm, with the width of the sensor"), False),
+      k1=(number("radial distortion as in OpenCV; -0.3 is a strong barrel"), False), k2=(number("radial distortion"), False), k3=(number("radial distortion"), False),
+      p1=(number("tangential distortion"), False), p2=(number("tangential distortion"), False),
+      exposure=(string("auto or manual"), False), shutter=(number("seconds; manual exposure, and the blur of motion"), False), iso=(number("sensitivity; more is noisier"), False),
+      f_number=(number("aperture; with it things out of focus are blurred, 0 is all sharp"), False), focus=(number("metres to what is sharp, 0 far away"), False),
+      ev=(number("brighter by so many stops"), False), sensor=(number("width of the sensor in mm"), False),
+      vignetting=(number("0 to 1"), False), aberration=(number("coloured edges, pixels"), False), blur=(number("pixels"), False), rolling=(number("seconds a rolling shutter takes"), False),
+      bloom=(number("1 is usual"), False), flare=(number("1 is usual"), False),
+      dirt=(number("0 to 1"), False), scratches=(number("0 to 1"), False), crack=(number("0 to 1"), False), mist=(number("fogged up, 0 to 1"), False), dead=(number("share of dead pixels"), False),
+      gain=(string("auto or manual, infrared"), False), low=(number("degrees Celsius that are darkest, manual gain"), False), high=(number("degrees Celsius that are brightest"), False),
+      palette=(string("white_hot, black_hot, ironbow, green"), False), netd=(number("noise of an infrared camera, kelvin"), False), lamp=(number("metres that its own infrared lamp reaches"), False))
+def set_camera(camera=None, **wanted):
+    return told(session(), "camera", words({**({"camera": camera} if camera else {}), **wanted}))
+
+
+@tool("Sends the picture of a camera somewhere or records it. `to`: a file (.mp4, .mkv, .avi, .mov, .ts), rtp://HOST:PORT (QGroundControl takes H.264 on 5600), "
+      "or udp://HOST:PORT (MPEG-TS). In names {time} and {camera} are filled in. Besides, each camera is always at rtsp://127.0.0.1:8554/MODEL/SENSOR "
+      "(add /h265, /mjpeg, /raw) and http://127.0.0.1:8554/. Without a value: what runs.",
+      camera=(string("MODEL/SENSOR, or a part of it that is clear"), False), to=(string("file or address"), False),
+      codec=(string("h264 (usual), h265, mjpeg, raw (YUV without compression), ffv1 (without loss, files only)"), False), size=(string("such as 640x360; usual: as the camera"), False),
+      rate=(number("pictures a second, at most those of the camera"), False), bitrate=(number("kbit/s"), False), pixels=(string("for raw: uyvy422, yuv420p, rgb24 ..."), False),
+      stop=(string("ends what goes to this file or address, all of this camera, or `all`"), False))
+def stream_camera(**wanted):
+    if "to" in wanted and "://" not in wanted["to"]:
+        wanted["to"] = os.path.abspath(os.path.expanduser(wanted["to"]))
+        os.makedirs(os.path.dirname(wanted["to"]), exist_ok=True)
+    return told(session(), "video", words(wanted))
+
+
+@tool("Makes a sensor fail or err like a real one, or tells how it is set. Without `sensor`: the names of all. `errors`, by the kind of sensor (vectors as \"x,y,z\"): "
+      "imu: accel_bias (m/s2), gyro_bias (deg/s), accel_scale, gyro_scale (%), misalignment (deg), accel_range (g), gyro_range (deg/s), accel_drift, gyro_drift (each K), warms (K); "
+      "navsat: satellites (buildings hide them), accuracy (m), jamming (dB, 25 kills), spoof (m east,north,up), delay (s); air_pressure: bias (Pa), drift (Pa/K), wander (Pa), airspeed; "
+      "air_speed: blocked (0 to 1), ice, heater, bias, scale; magnetometer: iron (uT), soft (%), motors (uT); all: dead, stuck.",
+      sensor=(string("MODEL/SENSOR"), False), errors=({"type": "object", "description": "such as {\"gyro_bias\": \"0,0,2\", \"dead\": true}; 0 or false takes one away"}, False),
+      reset=(flag("first back to what the model says"), False), clear=(flag("first without any error"), False))
+def set_sensor(sensor=None, errors=None, reset=False, clear=False):
+    first = (["reset"] if reset else []) + (["clear"] if clear else [])
+    return told(session(), "sensor", " ".join(([f"sensor={text(sensor)}"] if sensor else []) + first + [words(errors or {})]).strip())
+
+
+@tool("The battery of a model: how full it is, voltage, current, minutes left; and sets it. A model without one gets one with cells and capacity. Its motors get weaker "
+      "with the voltage and stop when it is empty. Without `model`: which models have one. (PX4 keeps a battery of its own.)",
+      model=(string("its name"), False), charge=(number("0 to 1", minimum=0, maximum=1), False), cells=(number("lithium cells in series"), False), capacity=(number("Ah"), False),
+      temperature=(number("of the cells, degrees Celsius"), False), resistance=(number("of a cell, milliohm"), False), idle=(number("W for the electronics"), False))
+def set_battery(model=None, **wanted):
+    return told(session(), "battery", words({**({"model": model} if model else {}), **wanted}))
+
+
+@tool("The sounds of the world: which models sound, how loud all is, and the sound of one model. Propellers and vehicles sound by themselves. Records what a microphone "
+      "of a robot hears into a .wav file. Without a value: what sounds now.",
+      volume=(number("of the loudspeakers, 1 is usual", minimum=0, maximum=10), False), on=(flag("loudspeakers on or off"), False),
+      model=(string("the model that gets a sound"), False), kind=(string("auto, none, rotor, engine, motor, fan, hum, siren, beep, file"), False), level=(number("dB 1 m away; a siren has 110"), False),
+      pitch=(number("times as high"), False), file=(string("a .wav file for the kind `file`"), False), loop=(flag("again and again"), False),
+      record=(string("a new .wav file"), False), microphone=(string("MODEL/SENSOR, when there are several"), False), stop=(string("ends the recording into this file, or `all`"), False))
+def set_sound(**wanted):
+    return told(session(), "sound", words(wanted))
+
+
 @tool("Moves the sun: 60 is noon, 5 evening, below 0 night.", height=(number("degrees above the horizon, -90 to 90"), True),
       direction=(number("degrees counter-clockwise from x; default: as it is"), False))
 def set_sun(height, direction=None):
@@ -1043,6 +1119,8 @@ def read_guide(name=None):
 INSTRUCTIONS = """robosim is a robot simulator with realistic pictures, PX4 inside, and Gazebo's topics.
 Usual course: status (does the user already have one open?), list_library, start(world, vehicle), takeoff, picture(model="x500_0"), fly_to or fly_mission, land, stop.
 Metres and degrees; x east, y north, z up. A vehicle NAME from the library is called NAME_0 in the world.
+Settings while it runs: set_weather (sky="fog", "snow", "storm" ...), set_temperature, set_wind, set_sun, set_camera (lens, exposure, damage, infrared), stream_camera (video to a file
+or an address), set_sensor (errors and failures), set_battery, set_sound. Called without a value they tell how it is.
 Nothing avoids obstacles by itself: check with picture and list_models, or fly higher than everything around.
 Aeroplanes (robosim_trainer) need the world airfield and room: points at least 100 m apart.
 Look at a picture before you tell the user that something looks right. Do not close a simulator that the user opened without asking."""

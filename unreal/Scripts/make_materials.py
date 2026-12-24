@@ -600,6 +600,7 @@ def glow():
     """Shines by itself, as bright as its colour: lightning."""
     m = new_material("M_Glow")
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)  # it never darkens what is behind it
     m.set_editor_property("used_with_instanced_static_meshes", True)
     color = node(m, "VectorParameter", -400, 0, parameter_name="Color", default_value=unreal.LinearColor(1, 1, 1, 1))
     lib.connect_material_property(color, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)

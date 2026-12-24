@@ -154,8 +154,10 @@ struct InfraredCamera : RayCamera {
     focal = focal_next, netd = netd_next, lamp = lamp_next, blur = blur_next, low = low_next, high = high_next, automatic = auto_next, palette = palette_next;
     std::ostringstream out;
     out << "camera=" << Quoted(name) << " size=" << width << 'x' << height << " rate=" << rate << " band=" << NameOf(band) << " topic=" << Quoted(topic) << " fov=" << 2 * std::atan(width / (2 * focal)) * 180 / M_PI
-        << " palette=" << palette->name << " gain=" << (automatic ? "auto" : "manual") << " low=" << (automatic ? SeesHeat(band) ? shown_low - 273.15 : 0 : low)
-        << " high=" << (automatic ? SeesHeat(band) ? shown_high - 273.15 : 0 : high) << " blur=" << blur;
+        << " palette=" << palette->name << " gain=" << (automatic ? "auto" : "manual") ;
+    if (!automatic) out << " low=" << low << " high=" << high;
+    else if (SeesHeat(band) && shown_high > shown_low) out << " low=" << shown_low - 273.15 << " high=" << shown_high - 273.15;  // of the last picture
+    out << " blur=" << blur;
     if (SeesHeat(band)) out << " netd=" << netd;
     else out << " lamp=" << lamp;
     return out.str();

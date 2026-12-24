@@ -303,12 +303,18 @@ rs_weather ReadWeather(const EntityComponentManager &ecm) {
     }
     return std::min(value, most);
   };
-  w.visibility = read("visibility", 1e6, 0);
-  w.rain = read("rain", 200, 0);
-  w.clouds = read("clouds", 1, 0);
-  w.wet = read("wet", 1, w.rain > 0 ? 1 : 0);
-  w.snow = read("snow", 50, 0);
-  w.snow_cover = read("snow_cover", 1, w.snow > 0 ? 1 : 0);
+  // sky="storm" gives the values that are not written.
+  if (const auto sky = from->GetAttribute("sky")) try {
+      w = SkyNamed(sky->GetAsString()).weather;
+    } catch (const std::exception &error) {
+      std::fprintf(stderr, "[robosim] weather: %s\n", error.what());
+    }
+  w.visibility = read("visibility", 1e6, w.visibility);
+  w.rain = read("rain", 200, w.rain);
+  w.clouds = read("clouds", 1, w.clouds);
+  w.wet = read("wet", 1, std::max(w.wet, w.rain > 0 ? 1.0 : 0.0));
+  w.snow = read("snow", 50, w.snow);
+  w.snow_cover = read("snow_cover", 1, std::max(w.snow_cover, w.snow > 0 && !from->GetAttribute("sky") ? 1.0 : 0.0));
   return w;
 }
 

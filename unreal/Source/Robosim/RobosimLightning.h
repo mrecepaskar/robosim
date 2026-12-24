@@ -16,6 +16,9 @@ public:
 	/** Once a frame. `Eye` is where the viewer stands. */
 	void Tick(const rs_environment& Now, const FVector& Eye);
 
+	/** How bright the flash makes fog and clouds now, candela for each square metre. */
+	double Shine = 0;
+
 	virtual void AddReferencedObjects(FReferenceCollector& Collector) override;
 	virtual FString GetReferencerName() const override { return TEXT("FRobosimLightning"); }
 

@@ -30,6 +30,8 @@ public:
 	/** Tells rain and snow where the next picture's camera is and how fast it moves, m/s in Unreal's frame; before it is
 	 * drawn. What is rain below can be snow higher up. */
 	void LookFrom(const rs_world* World, const FVector& Place, const FVector& Velocity);
+	/** The light of a flash in the fog. */
+	void Flash(double Luminance);
 	/** f-stops that the automatic exposure adds in this weather. */
 	float Bias() const;
 	const FVector& Eye() const { return EyeVelocity; } // of the window
@@ -59,7 +61,7 @@ private:
 	TObjectPtr<APostProcessVolume> Look;
 
 	FVector LastEye = FVector::ZeroVector, EyeVelocity = FVector::ZeroVector;
-	double LastLook = 0;
+	double LastLook = 0, Flashing = 0;
 
 	struct FMap { FVector2D Corner; TArray<float> Heights; };
 	TFuture<FMap> Making;

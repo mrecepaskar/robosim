@@ -63,6 +63,12 @@ FRobosimWeather::FRobosimWeather(AActor& InOwner, const FRobosimApi& InApi) : Ow
 
 FRobosimWeather::~FRobosimWeather() { Finish(); }
 
+void FRobosimWeather::Flash(double Luminance)
+{
+	if (Fog && Luminance != Flashing) Fog->SetFogInscatteringColor(FLinearColor(0.75f, 0.82f, 1.f) * float(Luminance));
+	Flashing = Luminance;
+}
+
 float FRobosimWeather::Bias() const { return Look ? Look->Settings.AutoExposureBias : 0; }
 
 void FRobosimWeather::Finish()
@@ -164,7 +170,8 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 	{
 		// The eye takes fog, snow and a closed sky for bright, not for grey.
 		const float Pale = FMath::Max(1 - FMath::Exp(-300 * float(Now.extinction)), 0.8f * FMath::Square(Covered));
-		Look->Settings.AutoExposureBias = -0.3f + 1.1f * Pale + 0.8f * float(Shown.snow_cover);
+		Look->Settings.AutoExposureBias = -0.3f + 1.1f * Pale + 0.8f * float(Shown.snow_cover)
+			- 1.1f * FMath::Clamp(float(Shown.rain - 8) / 32, 0.f, 1.f); // but a storm is dark
 	}
 	const float Flakes = FMath::Clamp(FMath::Sqrt(Shown.snow / HeavySnow), 0.0, 1.0);
 	const bool bEither = bByHeight && Shown.rain + Shown.snow > 0;

@@ -542,7 +542,7 @@ void Hearing::Listen(const rs_pose &pose, float *stereo, size_t frames) {
     const double from_left = (to[0] * side[0] + to[1] * side[1] + to[2] * side[2]) / all;
     for (size_t i = 0; i < count; ++i) {
       m.fade = std::clamp(m.fade + (quiet ? -1 : 1) / 4800.0, 0.0, 1.0);
-      const double gain = 8 * volume * m.fade;
+      const double gain = 4 * volume * m.fade;
       stereo[2 * (done + i)] = static_cast<float>(std::tanh(gain * (1 + 0.35 * std::min(from_left, 0.0)) * ears[0][i]));
       stereo[2 * (done + i) + 1] = static_cast<float>(std::tanh(gain * (1 - 0.35 * std::max(from_left, 0.0)) * ears[1][i]));
     }

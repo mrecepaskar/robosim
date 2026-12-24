@@ -91,15 +91,19 @@ void FRobosimLightning::Tick(const rs_environment& Now, const FVector& Eye)
 	{
 		if (Bolt) Bolt->SetVisibility(false), Light->SetVisibility(false);
 		Last = 0;
+		Shine = 0;
 		return;
 	}
-	const FVector Foot = RobosimFrames::Position(Now.lightning_place);
+	FVector Foot = RobosimFrames::Position(Now.lightning_place); // the middle of it, where the thunder comes from
+	Foot.Z = 0;
 	if (Last != Now.lightning) Strike(Now.lightning, Foot, Eye);
 	Last = Now.lightning;
 	const double Strength = Brightness(Now.lightning, Now.lightning_age), Far = FMath::Max((Eye - Foot).Size() / 100, 200.0);
-	// About a thousand million candela from the whole channel; what the weather takes on the way is gone.
-	const double Left = FMath::Exp(-Now.extinction * Far);
-	Light->SetIntensity(FMath::Min(1.5e9 / (Far * Far), 40000.0) * Strength * Left);
+	// About ten thousand million candela from the whole channel. Rain and cloud scatter it forward, so more of it
+	// arrives than of a sharp picture; that part comes from all of the sky.
+	const double Left = FMath::Exp(-Now.extinction * Far), Lux = FMath::Min(1e10 / (Far * Far), 60000.0) * Strength * FMath::Pow(Left, 0.3);
+	Light->SetIntensity(Lux);
+	Shine = Lux * 0.25 / UE_PI;
 	Light->SetWorldRotation((Eye - (Foot + FVector(0, 0, Cloud * 60))).Rotation());
 	Light->SetVisibility(Strength > 0.01);
 	Glow->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.8f, 0.88f, 1.f) * float(3e5 * Strength * FMath::Max(Left, 0.02)));

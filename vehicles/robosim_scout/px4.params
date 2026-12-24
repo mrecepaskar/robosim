@@ -1,0 +1,2 @@
+# PX4 for this vehicle: the airframe it starts from, and what differs.
+AIRFRAME=4001

@@ -67,8 +67,8 @@ if "plane" in what:
     call("land", "landed|on the ground", wait=60)
     call("status", r"on the ground.*x=-?\d+\.\d+ y=-?[0-9]\.")
 else:
-    call("start", "^ready", world="industrial_yard", vehicle="x500_depth" if view != "headless" else "x500", view=view)
-    drone = "x500_depth_0" if view != "headless" else "x500_0"
+    call("start", "^ready", world="industrial_yard", vehicle="x500_depth" if view != "headless" else "robosim_scout", view=view)
+    drone = "x500_depth_0" if view != "headless" else "robosim_scout_0"
     call("start", "already runs", wrong=True)
     call("list_models", drone + ": x=")
     call("add_model", "added target", shape="box", size=[1, 1, 2], position=[6, 0, 1], colour=[1, 0.2, 0.1], name="target")
@@ -91,12 +91,31 @@ else:
     call("set_weather", "rain=8 .*falls=snow", rain=8, clouds=1, wet=1)
     call("set_temperature", "to=10 in=", to=10, within=5)
     call("set_temperature", "ground=10 .*given=no", ground=10, standard=True)
+    sensors = call("set_sensor", "imu_sensor")
+    call("set_sensor", "gyro_bias=0,0,1", sensor=f"{drone}/imu_sensor", errors={"gyro_bias": "0,0,1"})
+    call("set_sensor", "type=imu can", sensor=f"{drone}/imu_sensor", clear=True)
+    call("set_sensor", "has no", wrong=True, sensor=f"{drone}/imu_sensor", errors={"smell": 1})
+    call("set_battery", "voltage=1[4-7]", model=drone, cells=4, capacity=5)
+    time.sleep(1)
+    call("set_battery", r"charge=0.6 .*power=[1-9]\d\d", model=drone, charge=0.6)
+    call("set_sound", f"{drone}:rotor")
+    call("set_sound", "target:siren", model="target", kind="siren", level=95)
     call("list_topics", "/imu", filter="imu")
     call("read_topic", "orientation|linearAcceleration", topic=[t for t in call("list_topics", "", filter="imu").split() if t.endswith("imu")][0])
     if view != "headless":
         call("picture", "picture", model=drone, distance=5)
         call("camera", "IMX214.*picture")
         call("camera", "picture", topic="/depth_camera")
+        call("set_camera", "IMX214", )
+        call("set_camera", "fov=40 .*k1=-0.2 ", camera=f"{drone}/IMX214", fov=40, k1=-0.2, dirt=0.4)
+        call("camera", "IMX214.*picture")
+        film = os.path.abspath(out) + "/film.mp4"
+        call("stream_camera", "outputs=1", camera="IMX214", to=film)
+        call("stream_camera", "outputs=2", camera="IMX214", to="rtp://127.0.0.1:5600", codec="h265")
+        time.sleep(4)
+        call("stream_camera", "frames1=[1-9]")
+        call("stream_camera", "outputs=0", stop="all")
+        assert os.path.getsize(film) > 20000
         call("set_sun", "moved", height=12)
         time.sleep(2)
         call("status", r"(?s)height 1[12].*sky=\w+ .*rain=8")
@@ -105,6 +124,14 @@ else:
         assert "target" in open(out + "/saved.sdf").read()
     else:
         call("picture", "without pictures", wrong=True)
+        # The thermal camera needs no graphics card.
+        call("set_camera", "palette=ironbow", camera="thermal", palette="ironbow")
+        call("camera", "colored.*low=.*picture", topic="robosim_scout_0/thermal")
+        film = os.path.abspath(out) + "/thermal.mp4"
+        call("stream_camera", "outputs=1", camera="thermal", to=film)
+        time.sleep(3)
+        call("stream_camera", "outputs=0", stop="all")
+        assert os.path.getsize(film) > 5000
     call("fly_mission", "landed", points=[[0, 6, 4], [0, 0, 4]], wait=80)
     call("remove_model", "removed", name="target")
     call("read_guide", "sensors")
