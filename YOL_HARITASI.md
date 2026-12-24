@@ -44,7 +44,7 @@ Editörü gerçek ekranda 10-15 dakika kullan, takıldığın her şeyi yaz. Ben
 NVIDIA ve Intel ekran kartı, Ubuntu 22.04 ve 26.04. Windows sonraya kalsın: ROS 2, PX4 ve Gazebo kütüphaneleri orada ayrı bir iş.
 
 ### 3.4 Gerçekle karşılaştırma (ilk adım bitti)
-İlk adım: herkese açık 14 gerçek uçuşla sensör gürültüsü ve takip karşılaştırıldı. Sıradaki: aynı rotayı rüzgârla uçurup farkı eğrilerle göstermek, sabit kanat kayıtları.
+İlk adım: herkese açık 14 gerçek uçuşla sensör gürültüsü ve takip karşılaştırıldı. Rüzgâr eklendi (ayarlanan, hamleli, ölçülmüş kayıttan): aynı rota rüzgârla uçuruldu, dönüş hızı hatası gerçek uçuşların aralığına girdi. Sıradaki: rüzgârı ölçülmüş bir uçuşla karşılaştırmak, sabit kanat kayıtları.
 Bence bizi diğerlerinden ayıracak iş bu: "güzel görünüyor" yerine "gerçekten şu kadar sapıyor" diyebiliriz.
 
 ### 3.5 Kendi motorumuz (en büyük iş; adım adım, her adımda program çalışır kalır)

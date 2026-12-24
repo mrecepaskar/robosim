@@ -19,7 +19,7 @@ import math
 import os
 import sys
 
-ABI = 21
+ABI = 22
 _HERE = os.path.dirname(os.path.realpath(__file__))
 _ROOT = os.path.dirname(_HERE)
 
@@ -61,6 +61,11 @@ class _Weather(C.Structure):
     _fields_ = [(n, C.c_double) for n in ("visibility", "rain", "clouds", "wet", "snow", "snow_cover")]
 
 
+class _Wind(C.Structure):
+    _fields_ = [(n, C.c_double) for n in ("speed", "direction", "turbulence", "gust", "gust_every", "gust_duration", "height", "roughness")]
+    _fields_ += [("record", C.c_char * 512)]
+
+
 _core = None
 
 
@@ -81,6 +86,7 @@ def _load():
 
     os.environ.setdefault("GZ_IP", "127.0.0.1")
     os.environ.setdefault("GZ_PARTITION", f"robosim_{os.getpid()}")
+    front("ROBOSIM_WIND_PATH", _ROOT + "/wind")
     front("GZ_SIM_RESOURCE_PATH", _ROOT + "/assets/models", _ROOT + "/vehicles", _ROOT + "/worlds", _ROOT + "/px4/models", _ROOT + "/px4/worlds")
     if package:
         front("GZ_SIM_SYSTEM_PLUGIN_PATH", _ROOT + "/px4/plugins", _ROOT + "/lib/gz-sim-8/plugins")
@@ -106,7 +112,10 @@ def _load():
         ("rs_drive", C.c_int, [world, ident, C.c_double * 3, C.c_double * 3, *err]),
         ("rs_raycast", C.c_int, [world, C.c_double * 3, C.c_double * 3, C.c_double, C.POINTER(_Hit)]),
         ("rs_watch_contacts", None, [world, C.c_int]), ("rs_contacts", size, [world, C.POINTER(_Contact), size]),
-        ("rs_set_weather", C.c_int, [world, C.POINTER(_Weather), *err]), ("rs_set_sun", C.c_int, [world, C.c_double * 3, *err]),
+        ("rs_set_weather", C.c_int, [world, C.POINTER(_Weather), *err]),
+        ("rs_set_wind", C.c_int, [world, C.POINTER(_Wind), *err]), ("rs_get_wind", None, [world, C.POINTER(_Wind)]),
+        ("rs_gust", C.c_int, [world, C.c_double, C.c_double, *err]), ("rs_wind_at", None, [world, C.c_double * 3, C.c_double * 3]),
+        ("rs_set_sun", C.c_int, [world, C.c_double * 3, *err]),
     ]:
         function = getattr(core, name)
         function.restype, function.argtypes = result, arguments
@@ -332,6 +341,28 @@ class World:
         """Metres (0: clear), mm/h, and 0 to 1. LiDARs feel it, and pictures that are made of a recording."""
         weather = _Weather(visibility, rain, clouds, wet, snow, snow_cover)
         self._check(self._core.rs_set_weather(self._handle, C.byref(weather), self._err, len(self._err)))
+
+    def set_wind(self, **wanted):
+        """What is not given stays: speed (m/s, the mean at `height`), direction (degrees it blows from: 90 from +x, 0 from +y),
+        turbulence (1: usual), gust (m/s on top, now and then), gust_every, gust_duration (s), height, roughness (m), and
+        record: a measured wind, the name of a CSV file (docs/wind.md); "" ends it."""
+        wind = _Wind()
+        self._core.rs_get_wind(self._handle, C.byref(wind))
+        for name, value in wanted.items():
+            if name not in {f[0] for f in _Wind._fields_}:
+                raise Error(f"the wind has no {name}")
+            setattr(wind, name, os.fspath(value).encode() if name == "record" else value)
+        self._check(self._core.rs_set_wind(self._handle, C.byref(wind), self._err, len(self._err)))
+
+    def gust(self, speed, duration=4.0):
+        """One gust now, m/s on top of the wind."""
+        self._check(self._core.rs_gust(self._handle, speed, duration, self._err, len(self._err)))
+
+    def wind_at(self, place):
+        """The velocity of the air there now, m/s, the way it goes."""
+        out = (C.c_double * 3)()
+        self._core.rs_wind_at(self._handle, (C.c_double * 3)(*place), out)
+        return tuple(out)
 
     def save(self, file):
         self._check(self._core.rs_save(self._handle, os.fspath(file).encode(), self._err, len(self._err)))

@@ -33,7 +33,7 @@ The tests are `tests/sensor_test.cpp`, `labels_test.cpp`, `lens_test.cpp`, `lida
   environment variable `ROBOSIM_VIBRATION=0`, gives Gazebo's smooth motors back.
 - The barometer and the pitot tube know the elevation of the world. Gazebo takes the ground for the level of the sea unless
   the sensor has a `<reference_altitude>`, which also counts here.
-- The pitot tube feels the wind, and the speed of the place where it sits.
+- The pitot tube feels the [wind](wind.md), turbulence included, and the speed of the place where it sits.
 - `<distortion>` and `<lens><intrinsics>` follow OpenCV and ROS: the numbers in `camera_info` describe the image exactly. The
   corners stay filled, because the picture is drawn larger and then bent.
 - Everything except `camera`, `depth_camera` and `rgbd_camera` also works with `--headless` and without a graphics card.
@@ -43,16 +43,22 @@ The tests are `tests/sensor_test.cpp`, `labels_test.cpp`, `lens_test.cpp`, `lida
 
 ## Rain on the lens
 
-A camera with `<robosim:glass>` gets drops on the glass before its lens when it rains; the number is the width of that glass in
-millimetres. The smaller it is, the larger the drops look.
+Before every colour camera of a robot is a small glass, and when it rains drops land on it. In the window of robosim there are none: that is
+the naked eye. `<robosim:glass>` tells how wide the glass is in millimetres. The smaller it is, the larger the drops look; 0 is a camera
+that stays dry.
 
 ```xml
-<camera xmlns:robosim="https://github.com/mrecepaskar/robosim"> <robosim:glass>30</robosim:glass> ... </camera>
+<camera xmlns:robosim="https://github.com/mrecepaskar/robosim"> <robosim:glass>30</robosim:glass> ... </camera>   <!-- unless given: 12 -->
 ```
 
-As many come as the rain and the motion bring: many when the camera drives fast or looks up, few when it stands and looks
-ahead, none below a roof. They run down, join and dry within about 20 s. They are in the topic and in the
-[training data](dataset.md), not in the window of robosim. Nothing wipes the glass.
+As many come as the rain, the wind and the motion bring: many when the camera flies fast, looks up or into the [wind](wind.md), few when it
+hovers and looks ahead, none below a roof. Their sizes are those of rain. They lie out of focus, run down, join, and dry within about
+20 s. They are in the topic and in the [training data](dataset.md). Nothing wipes the glass.
+
+## Falling rain
+
+Drops are drawn as a camera with 1/100 s sees them: a few centimetres long, faint, and hardly visible before a bright sky. How many there are of each size
+is Marshall and Palmer's law (1948), how fast they fall Atlas' (1973); the wind and the speed of the camera slant them. What is farther than about 8 m is haze.
 
 ## Radar
 

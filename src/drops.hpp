@@ -2,7 +2,7 @@
 //
 // Each lies out of focus, so it is soft, and works as a tiny lens itself: in it the whole scene
 // stands on its head. Drops come as the rain and the motion of the camera bring them, run down
-// when they are heavy, and dry.
+// when they are heavy, and dry. The smaller the glass, the more a drop hides, and the softer it is.
 #pragma once
 
 #include <array>
@@ -15,6 +15,7 @@ namespace robosim {
 // What meets the glass now.
 struct Wetting {
   double hits = 0;                    // drops per square metre and second
+  double slope = 2.5;                 // of their sizes: exp(-slope * mm)
   std::array<double, 2> down{0, 1};  // where a drop runs in the picture (right, down), up to length 1
 };
 
@@ -42,8 +43,8 @@ class LensDrops {
   std::vector<float> small_;  // the picture, blurred
 };
 
-// Drops that `rain` (mm an hour) brings to a square metre in a second, when its normal points along
-// `way` and it moves with `speed` (both in the world frame).
-double RainHits(double rain, const std::array<double, 3> &way, const std::array<double, 3> &speed);
+// The drops that `rain` (mm an hour) brings to a square metre, when its normal points along `way` and it
+// moves with `speed` through the air (both in the world frame).
+void RainHits(double rain, const std::array<double, 3> &way, const std::array<double, 3> &speed, Wetting &out);
 
 }  // namespace robosim

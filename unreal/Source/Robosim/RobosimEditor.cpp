@@ -563,6 +563,54 @@ void FRobosimEditor::WeatherChanged(const rs_weather& From, const rs_weather& To
 	Did(TEXT("Changed the weather"), [=, this] { SetWeather(From); }, [=, this] { SetWeather(To); });
 }
 
+void FRobosimEditor::SetWind(const rs_wind& To)
+{
+	bWindUnderWay = true;
+	Edit([To](const FRobosimApi& Api, rs_world* W)
+	{
+		char Error[512] = "";
+		const bool bFailed = Api.rs_set_wind(W, &To, Error, sizeof Error) != 0;
+		return bFailed ? Text(Error) : FString();
+	}, [this] { bWindUnderWay = false; });
+}
+
+void FRobosimEditor::ChangeWind(const rs_wind& To)
+{
+	if (!bWindUnderWay) SetWind(To);
+}
+
+void FRobosimEditor::WindChanged(const rs_wind& From, const rs_wind& To)
+{
+	SetWind(To);
+	Did(TEXT("Changed the wind"), [=, this] { SetWind(From); }, [=, this] { SetWind(To); });
+}
+
+void FRobosimEditor::Gust(double Strength, double Duration)
+{
+	Edit([=](const FRobosimApi& Api, rs_world* W)
+	{
+		char Error[512] = "";
+		const bool bFailed = Api.rs_gust(W, Strength, Duration, Error, sizeof Error) != 0;
+		return bFailed ? Text(Error) : FString();
+	});
+	Say(FString::Printf(TEXT("A gust of %.0f m/s"), Strength));
+}
+
+TArray<FString> FRobosimEditor::WindRecords()
+{
+	TArray<FString> Folders, Names;
+	FPlatformMisc::GetEnvironmentVariable(TEXT("ROBOSIM_WIND_PATH")).ParseIntoArray(Folders, TEXT(":"));
+	Folders.Insert(FPlatformMisc::GetEnvironmentVariable(TEXT("HOME")) / TEXT("robosim/wind"), 0);
+	for (const FString& Folder : Folders)
+	{
+		TArray<FString> Files;
+		IFileManager::Get().FindFiles(Files, *(Folder / TEXT("*.csv")), true, false);
+		Files.Sort();
+		for (const FString& File : Files) Names.AddUnique(FPaths::GetBaseFilename(File));
+	}
+	return Names;
+}
+
 void FRobosimEditor::TogglePause()
 {
 	if (Grabbed != EHandle::None || !Robots.IsValid()) return;

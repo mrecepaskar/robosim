@@ -21,7 +21,7 @@ All in SI units and radians, in the frame of the link: x forwards, y left, z up.
 | `link_name` | The link that all forces act on | `base_link` |
 | `body_drag` | Drag area (coefficient times area, m²) along x, y, z of what is no surface | 0 |
 | `body_centre` | Where that drag acts | 0 |
-| `turbulence` | Wind speed 6 m above the ground (m/s) for gusts after the Dryden model; 0: none. The mean wind is the `<wind>` of the world | 0 |
+| `turbulence` | Wind speed 6 m above the ground (m/s) for gusts after the Dryden model; 0: none. An older way, on top of the [wind](wind.md) of the world, which each strip and propeller feels at its own place | 0 |
 | `seed` | Of the gusts | 1 |
 
 ## surface

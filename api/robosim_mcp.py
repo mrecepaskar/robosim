@@ -79,9 +79,10 @@ class Session:
             raise Failed(f"the simulator refused {name}: {out.strip() or 'no answer'}")
         return out
 
-    def message(self, topic, timeout=5.0):
-        out = self.gz("topic", "-e", "-t", topic, "-n", "1", "--json-output", timeout=timeout)
-        return json.loads(out.splitlines()[0]) if out.strip() else None
+    def message(self, topic, timeout=5.0, count=1):
+        """The last of so many."""
+        out = self.gz("topic", "-e", "-t", topic, "-n", str(count), "--json-output", timeout=timeout)
+        return json.loads(out.strip().splitlines()[-1]) if out.strip() else None
 
     def models(self):
         """Name: (position, (roll, pitch, yaw) in degrees)."""
@@ -546,6 +547,7 @@ def status():
             now = sim.window_state()
             lines.append("sun: height {} deg, direction {} deg; weather: visibility {} m (0: clear), rain {} mm/h, clouds {}, wet {}, snow {} mm/h, "
                          "snow cover {}".format(*now["sun"], *now["weather"]))
+        lines.append(wind_told(sim))
         if sim.vehicle:
             with Link(sim) as link:
                 link.refresh(1.2)
@@ -830,7 +832,7 @@ def camera(topic=None, width=960):
         if not cameras:
             raise Failed("no camera found; start a vehicle with one, such as x500_depth or x500_mono_cam, or name the topic")
         topic = cameras[0]
-    message = sim.message(topic, 10)
+    message = sim.message(topic, 10, 4) or sim.message(topic, 10)  # the first pictures after a pause are still finding their light
     if not message or "pixelFormatType" not in message:
         raise Failed(f"no picture came on {topic}; is the simulation paused or headless? The topic may also not be a camera")
     data, about = image_message(message, max(16, width))
@@ -939,6 +941,36 @@ def set_weather(**wanted):
     now.update(wanted)
     sim.window("weather", *(now[n] for n in names))
     return "weather: " + ", ".join(f"{n} {now[n]}" for n in names)
+
+
+@tool("Sets the wind; what is not given stays. Vehicles, rain and snow feel it, headless, too. Speed 0, gust 0 and record '' make it calm. "
+      "Without any value it only tells the wind.",
+      speed=(number("m/s, the mean 10 m above the ground; 5 a breeze, 10 fresh, 15 too much for most small drones", minimum=0, maximum=60), False),
+      direction=(number("degrees it blows from: 90 from +x (east), 0 from +y (north), 270 from -x"), False),
+      turbulence=(number("0 smooth, 1 as usual over open ground, 2 very rough", minimum=0, maximum=5), False),
+      gust=(number("m/s of the gusts that come on top now and then; 0: none", minimum=0, maximum=40), False),
+      gust_every=(number("seconds between these gusts, on average; default 20"), False),
+      gust_duration=(number("how long each lasts, default 4 s"), False),
+      record=(string("a measured wind that plays again and again instead of speed and direction: mountain_gusts (7 m/s, gusts to 16), "
+                     "mountain_strong (9 m/s, even), field_calm (2 m/s), or a CSV file with time, speed, direction; '' ends it"), False),
+      gust_now=(number("one gust of so many m/s right now"), False))
+def set_wind(gust_now=None, **wanted):
+    sim = session()
+    asked = " ".join(f"{k}={text(v) if k == 'record' else v}" for k, v in wanted.items())
+    if gust_now:
+        asked += f" blow={gust_now} for={wanted.get('gust_duration', 4)}"
+    return wind_told(sim, asked.strip())
+
+
+def wind_told(sim, asked=""):
+    out = sim.service("wind/set", "StringMsg", "data: " + text(asked), "gz.msgs.StringMsg")
+    m = re.search(r'data: "(.*)"', out)
+    if not m:
+        raise Failed("no answer about the wind")
+    told = m.group(1).replace('\\"', '"')
+    if told.startswith("error:"):
+        raise Failed(told[7:])
+    return "wind: " + told
 
 
 @tool("Moves the sun: 60 is noon, 5 evening, below 0 night.", height=(number("degrees above the horizon, -90 to 90"), True),

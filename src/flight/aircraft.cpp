@@ -24,6 +24,7 @@
 #include <gz/sim/components/Wind.hh>
 #include <gz/transport/Node.hh>
 
+#include "../wind.hpp"
 #include "surface.hpp"
 
 namespace robosim {
@@ -135,12 +136,12 @@ class Aircraft : public sim::System, public sim::ISystemConfigure, public sim::I
     if (const auto where = ecm.Component<sim::components::SphericalCoordinates>(sim::worldEntity(ecm))) height += where->Data().ElevationReference();
     const double density = flight::AirDensity(height);
 
-    Vector3d wind;
-    if (const auto entity = ecm.EntityByComponents(sim::components::Wind()); entity != sim::kNullEntity)
-      if (const auto w = ecm.Component<sim::components::WorldLinearVelocity>(entity)) wind = w->Data();
+    const Vector3d wind = air_.At(ecm, pose->Pos());
     // All of this in the frame of the link: how it moves through the air.
     const Vector3d through = q.RotateVectorReverse(*velocity - wind) - Gust((*velocity - wind).Length(), pose->Pos().Z(), dt);
     const Vector3d turning = q.RotateVectorReverse(*rate);
+    // A gust does not reach both wing tips, nor nose and tail, at once.
+    const auto differs = [&](const Vector3d &at) { return q.RotateVectorReverse(wind - air_.At(ecm, pose->Pos() + q.RotateVector(at))); };
     Vector3d force, torque;  // about the origin of the link
 
     double current = 0, thrust = 0;
@@ -150,7 +151,7 @@ class Aircraft : public sim::System, public sim::ISystemConfigure, public sim::I
         std::lock_guard lock(mutex_);
         if (const auto it = commands_.find(g.number); it != commands_.end()) command = it->second;
       }
-      const Vector3d hub = through + turning.Cross(g.pose.Pos()), axis = g.pose.Rot().RotateVector(Vector3d::UnitX);
+      const Vector3d hub = through + turning.Cross(g.pose.Pos()) + differs(g.pose.Pos()), axis = g.pose.Rot().RotateVector(Vector3d::UnitX);
       const double axial = hub.Dot(axis);
       g.load = g.propeller.Load(g.motor.speed, axial, density);
       g.motor.Step(command / g.full, g.load.torque, dt);
@@ -178,7 +179,7 @@ class Aircraft : public sim::System, public sim::ISystemConfigure, public sim::I
         for (int i = 0; i < s.strips; ++i) {
           const double along = (i + 0.5) / s.strips, chord = s.root + (s.tip - s.root) * std::fabs(2 * along - 1);
           const Vector3d at = s.pose.CoordPositionAdd(Vector3d(0, (along - 0.5) * s.span, 0));
-          Vector3d air = through + turning.Cross(at);
+          Vector3d air = through + turning.Cross(at) + differs(at);
           for (const auto &g : engines_) {  // in the slipstream of a propeller
             const Vector3d behind = g.pose.Rot().RotateVectorReverse(at - g.pose.Pos());
             const double away = std::hypot(behind.Y(), behind.Z()), radius = g.propeller.diameter * 0.40;
@@ -264,6 +265,7 @@ class Aircraft : public sim::System, public sim::ISystemConfigure, public sim::I
   std::string name_;
   std::vector<Surface> surfaces_;
   std::vector<Engine> engines_;
+  AirAround air_;
   Vector3d body_drag_, body_centre_, gust_;
   double turbulence_ = 0;
   std::mt19937 random_;

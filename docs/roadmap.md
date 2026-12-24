@@ -13,9 +13,10 @@ installed here, from its release notes, and from surveys of simulator users, set
 | ROS 2 through `ros_gz_bridge`; PX4, bundled or your own | works |
 | Multicopters and aeroplanes; other people's plugins | works |
 | Sensors | [sensors.md](sensors.md) |
+| Wind: with turbulence and gusts, set or measured | works, [wind.md](wind.md) |
 | Without a window, faster than real time | works |
 | Add, move, turn, copy, delete, undo, save | works |
-| Wheels, tracks, joints, trajectories, buoyancy, thrusters, wind, battery, radio, lifts | comes along |
+| Wheels, tracks, joints, trajectories, buoyancy, thrusters, battery, radio, lifts | comes along |
 
 ## What is missing, in this order
 

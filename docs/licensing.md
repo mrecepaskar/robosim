@@ -41,6 +41,7 @@ downloaded sources beside it, because we cannot promise that Ubuntu keeps every 
 |---|---|---|
 | Textures, plants, objects of Poly Haven | CC0 | none |
 | Alpine valley: heights and pictures of swisstopo | free use, also commercial | name the source: "Source: Federal Office of Topography swisstopo" |
+| Measured winds: Alexa and Wildmann, TEAMx-PC22 (Zenodo); a public log of PX4 Flight Review | CC BY 4.0 | name them, as in `wind/*.csv`, [wind.md](wind.md) and NOTICE |
 | PX4, its models and airframes | BSD-3-Clause | keep the licence text (`licenses/`) |
 
 ## Licence of our own code: Apache-2.0

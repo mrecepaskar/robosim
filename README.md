@@ -5,7 +5,7 @@ world editor, an independent C++ core for the simulation, and the interfaces rob
 already uses (SDF, gz-transport, ROS 2, PX4).
 
 **Status: early, but it flies.** An unmodified PX4 takes off, flies a tour and lands in it, with cameras and LiDARs in ROS 2.
-There are five realistic worlds, an editor inside the picture, weather that reaches the sensors, a [radar](docs/sensors.md#radar),
+There are five realistic worlds, an editor inside the picture, weather that reaches the sensors, [wind](docs/wind.md) with gusts, set or measured, a [radar](docs/sensors.md#radar),
 [training data](docs/dataset.md), an [aeroplane](docs/aircraft.md) and a [Python interface](docs/python.md). Physics is still
 Gazebo's. It has been tried on one PC only. Start with the [first steps](docs/first_steps.md); what is missing is in the
 [roadmap](docs/roadmap.md).

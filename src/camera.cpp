@@ -216,10 +216,12 @@ CameraTopics::CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const 
     case sdf::PixelFormatType::BGR_INT8: format_ = gz::msgs::PixelFormatType::BGR_INT8; break;
     default: format_ = gz::msgs::PixelFormatType::RGB_INT8;
   }
-  if (const auto e = settings.Element(); c.color && e && e->HasElement("robosim:glass")) {
-    const double glass = e->Get<double>("robosim:glass");
-    if (!(glass >= 2 && glass <= 500)) throw std::runtime_error("robosim:glass is the width of the glass before the lens, 2 to 500 mm");
-    drops_ = std::make_unique<LensDrops>(glass, static_cast<uint32_t>(c.id) + 1);
+  if (c.color) {
+    // Rain hits the glass of every camera, unless the model says that it has none that could get wet.
+    const auto e = settings.Element();
+    const double glass = e && e->HasElement("robosim:glass") ? e->Get<double>("robosim:glass") : 12;
+    if (glass != 0 && !(glass >= 2 && glass <= 500)) throw std::runtime_error("robosim:glass is the width of the glass before the lens, 2 to 500 mm, or 0 for a dry one");
+    if (glass > 0) drops_ = std::make_unique<LensDrops>(glass, static_cast<uint32_t>(c.id) + 1);
   }
   if (const sdf::Noise &noise = settings.ImageNoise(); noise.Type() != sdf::NoiseType::NONE)
     noise_mean_ = noise.Mean(), noise_deviation_ = noise.StdDev();

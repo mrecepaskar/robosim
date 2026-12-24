@@ -203,6 +203,7 @@ void URobosimCapture::Shoot(int64 SimTimeNs)
 		for (int32 I = 0; I < 30; ++I) (Part((Low + High) / 2) > 0.7 ? High : Low) = (Low + High) / 2;
 		Speed = Low;
 	}
+	if (Passed > 1) bCameraCutThisFrame = true; // what it saw then says nothing about now
 	LastShot = SimTimeNs;
 	PostProcessSettings.bOverride_AutoExposureSpeedUp = PostProcessSettings.bOverride_AutoExposureSpeedDown = true;
 	PostProcessSettings.AutoExposureSpeedUp = PostProcessSettings.AutoExposureSpeedDown = float(FMath::Max(Speed, 0.01));

@@ -142,6 +142,76 @@ namespace
 	}
 }
 
+/** The wind over time: a whole recording, or the last minute. The line stands at the present. */
+class SWindPane : public SLeafWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SWindPane) {}
+	SLATE_END_ARGS()
+	void Construct(const FArguments&, TSharedRef<FRobosimEditor> InEditor)
+	{
+		Editor = InEditor;
+		SetClipping(EWidgetClipping::ClipToBounds);
+	}
+	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(200, 96); }
+	virtual void Tick(const FGeometry&, const double Time, const float) override
+	{
+		const auto E = Editor.Pin();
+		if (!E || !E->World() || Time - Read < 0.1) return;
+		const FRobosimRunner* Runner = E->World()->GetRunner();
+		const rs_world* W = Runner ? Runner->World() : nullptr;
+		if (!W) return;
+		Read = Time;
+		Speeds.SetNum(180), From.SetNum(180);
+		E->World()->GetApi().rs_wind_graph(W, Speeds.Num(), Speeds.GetData(), From.GetData(), &Span, &At);
+		bRecord = E->GetWind().record[0] != 0;
+	}
+	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
+	{
+		const FVector2f Size = G.GetLocalSize();
+		auto Text = [&](float X, float Y, const FString& What, const FLinearColor& Color)
+		{
+			FSlateDrawElement::MakeText(Out, Layer + 3, G.ToPaintGeometry(FVector2f(Size.X, 14), FSlateLayoutTransform(FVector2f(X, Y))), What, Font(8), ESlateDrawEffect::None, Color);
+		};
+		auto Lines = [&](const TArray<FVector2f>& Points, const FLinearColor& Color, float Width, int32 Above)
+		{
+			FSlateDrawElement::MakeLines(Out, Layer + Above, G.ToPaintGeometry(), Points, ESlateDrawEffect::None, Color, true, Width);
+		};
+		if (Speeds.Num() < 2 || Span <= 0) return Layer;
+		constexpr float Left = 20, Head = 17, Foot = 15;
+		float Most = 2;
+		for (const float V : Speeds) if (FMath::IsFinite(V)) Most = FMath::Max(Most, V);
+		const float Mark = Most > 20 ? 10 : Most > 8 ? 5 : Most > 4 ? 2 : 1, Top = FMath::CeilToFloat(Most / Mark) * Mark;
+		auto Y = [&](float V) { return Head + (1 - V / Top) * (Size.Y - Head - Foot); };
+		auto X = [&](double T) { return Left + float(FMath::Clamp(T / Span, 0., 1.)) * (Size.X - Left - 2); };
+		for (float V = 0; V <= Top + 0.01f; V += Mark)
+		{
+			Lines({FVector2f(Left, Y(V)), FVector2f(Size.X, Y(V))}, FLinearColor(0.05f, 0.055f, 0.065f), 1, 0);
+			Text(4, Y(V) - 6, FString::Printf(TEXT("%.0f"), V), Faint);
+		}
+		TArray<FVector2f> Points;
+		for (int32 I = 0; I < Speeds.Num(); ++I)
+			if (FMath::IsFinite(Speeds[I])) Points.Add(FVector2f(X(Span * I / (Speeds.Num() - 1)), Y(Speeds[I])));
+		if (Points.Num() > 1) Lines(Points, FLinearColor(FColor(0x33, 0x8c, 0xed)), 1.5f, 1);
+		const int32 Now = FMath::Clamp(FMath::RoundToInt32(At / Span * (Speeds.Num() - 1)), 0, Speeds.Num() - 1);
+		if (bRecord) Lines({FVector2f(X(At), Head), FVector2f(X(At), Size.Y - Foot)}, Accent, 1.5f, 2);
+		// An arrow as on a map with x to the right: the way the air goes.
+		const float Way = FMath::DegreesToRadians(From[Now] + 180);
+		const FVector2f Along(FMath::Sin(Way), -FMath::Cos(Way)), Side(-Along.Y, Along.X), Middle(Size.X - 9, 7);
+		if (Speeds[Now] > 0.05f)
+			Lines({Middle - Along * 6, Middle + Along * 6, Middle + Along * 1.5f + Side * 3.5f, Middle + Along * 6, Middle + Along * 1.5f - Side * 3.5f}, Accent, 1.5f, 2);
+		Text(Left, 0, FString::Printf(TEXT("%.1f m/s from %.0f\u00b0"), Speeds[Now], FMath::Fmod(From[Now] + 360.f, 360.f)), Ink);
+		Text(Left, Size.Y - 13, bRecord ? FString::Printf(TEXT("%.0f of %.0f s, then again"), At, Span) : FString::Printf(TEXT("the last %.0f s"), Span), Faint);
+		return Layer + 4;
+	}
+
+private:
+	TWeakPtr<FRobosimEditor> Editor;
+	TArray<float> Speeds, From;
+	double Span = 0, At = 0, Read = 0;
+	bool bRecord = false;
+};
+
 /** The picture itself: takes the mouse, and paints the selection and its handles. */
 class SScenePane : public SLeafWidget
 {
@@ -881,6 +951,7 @@ TSharedRef<SWidget> SRobosimEditor::ScenePanel()
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[HandsCard()]
 			+ SVerticalBox::Slot().AutoHeight()[SunCard()]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[WeatherCard()]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[WindCard()]
 		]
 	];
 }
@@ -1196,10 +1267,15 @@ TSharedRef<SWidget> SRobosimEditor::WeatherCard()
 			];
 	};
 	return SNew(SBorder).BorderImage(CardBrush()).Padding(10)
-		.Visibility_Lambda([this] { return !bHasValues ? EVisibility::Visible : EVisibility::Collapsed; })
+		.Visibility_Lambda([this] { return !bHasValues && !bShowsWind ? EVisibility::Visible : EVisibility::Collapsed; })
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()[Label(LOCTEXT("Weather", "Weather"), 11, true, FLinearColor::White)]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Label(LOCTEXT("Weather", "Weather"), 11, true, FLinearColor::White)]
+				+ SHorizontalBox::Slot().AutoWidth()[Button(LOCTEXT("ToWind", "Wind"), LOCTEXT("ToWindTip", "Wind, gusts and measured winds"), [this] { bShowsWind = true; ListWinds(); })]
+			]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Fog", "Fog"), TEXT("Fog"), 0)]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Rain", "Rain"), TEXT("Rain"), 1)]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Clouds", "Clouds"), TEXT("Clouds"), 2)]
@@ -1207,6 +1283,78 @@ TSharedRef<SWidget> SRobosimEditor::WeatherCard()
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Snow", "Snow"), TEXT("Snow"), 4)]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("SnowCover", "Snow on the ground"), TEXT("SnowCover"), 5)]
 		];
+}
+
+/** The wind, in the place of the weather. */
+TSharedRef<SWidget> SRobosimEditor::WindCard()
+{
+	FRobosimEditor* E = Editor.Pin().Get();
+	struct FKind { double rs_wind::*Value; double Most; bool bFine; const TCHAR* Format; }; // bFine: small values get more room
+	auto Slider = [this, E](const FText& Name, const TCHAR* Tag, FKind K)
+	{
+		return SNew(SVerticalBox)
+			// The recording tells speed and direction.
+			.IsEnabled_Lambda([this, K] { return !Air.record[0] || (K.Value != &rs_wind::speed && K.Value != &rs_wind::direction); })
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 2)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1)[Label(Name, 9, false, Faint)]
+				+ SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Ink).Text_Lambda([this, K] { return FText::FromString(FString::Printf(TEXT("%.1f %s"), Air.*K.Value, K.Format)); })]
+			]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SSlider).Tag(Tag).IndentHandle(false).SliderBarColor(Faint).SliderHandleColor(Accent).IsFocusable(false)
+				.Value_Lambda([this, K] { const double Part = FMath::Clamp(Air.*K.Value / K.Most, 0., 1.); return float(K.bFine ? FMath::Sqrt(Part) : Part); })
+				.OnMouseCaptureBegin_Lambda([this] { bAirHeld = true; AirBefore = Air; })
+				.OnValueChanged_Lambda([this, E, K](float Value) { Air.*K.Value = K.Most * (K.bFine ? Value * Value : Value); E->ChangeWind(Air); })
+				.OnMouseCaptureEnd_Lambda([this, E] { bAirHeld = false; E->WindChanged(AirBefore, Air); })
+			];
+	};
+	return SNew(SBorder).BorderImage(CardBrush()).Padding(10)
+		.Visibility_Lambda([this] { return !bHasValues && bShowsWind ? EVisibility::Visible : EVisibility::Collapsed; })
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Label(LOCTEXT("Wind", "Wind"), 11, true, FLinearColor::White)]
+				+ SHorizontalBox::Slot().AutoWidth()[Button(LOCTEXT("ToWeather", "Weather"), LOCTEXT("ToWeatherTip", "Fog, rain and snow"), [this] { bShowsWind = false; })]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[SNew(SWindPane, E->AsShared())]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("WindSpeed", "Speed, 10 m above the ground"), TEXT("WindSpeed"), {&rs_wind::speed, 25, true, TEXT("m/s")})]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("WindDirection", "Blows from (90 is X, 0 is Y)"), TEXT("WindDirection"), {&rs_wind::direction, 360, false, TEXT("\u00b0")})]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Turbulence", "Turbulence (1 is usual)"), TEXT("Turbulence"), {&rs_wind::turbulence, 2, false, TEXT("")})]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Gusts", "Gusts now and then"), TEXT("Gusts"), {&rs_wind::gust, 20, true, TEXT("m/s")})]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
+			[
+				Button(LOCTEXT("GustNow", "Gust now"), LOCTEXT("GustNowTip", "One gust, as strong as the slider says, or else 6 m/s"),
+					[this, E] { E->Gust(Air.gust > 0.1 ? Air.gust : 6, Air.gust_duration > 0 ? Air.gust_duration : 4); })
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 2)[Label(LOCTEXT("Measured", "Measured wind, from ~/robosim/wind"), 9, false, Faint)]
+			+ SVerticalBox::Slot().AutoHeight().MaxHeight(110)[SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(WindRows, SVerticalBox)]]
+		];
+}
+
+void SRobosimEditor::ListWinds()
+{
+	FRobosimEditor* E = Editor.Pin().Get();
+	Winds = FRobosimEditor::WindRecords();
+	WindRows->ClearChildren();
+	for (int32 I = -1; I < Winds.Num(); ++I)
+	{
+		const FString Name = I < 0 ? FString() : Winds[I];
+		WindRows->AddSlot().AutoHeight().Padding(0, 2)
+		[
+			Button(I < 0 ? LOCTEXT("NoRecord", "None: as set above") : FText::FromString(Name), LOCTEXT("RecordTip", "Blows as it was measured, again and again"),
+				[this, E, Name]
+				{
+					const rs_wind Before = E->GetWind();
+					rs_wind To = Before;
+					FCStringAnsi::Strncpy(To.record, TCHAR_TO_UTF8(*Name), sizeof To.record);
+					E->WindChanged(Before, To);
+				}, true, TAttribute<bool>::CreateLambda([this, Name] { return Name.Equals(UTF8_TO_TCHAR(Air.record)); }))
+		];
+	}
 }
 
 TSharedRef<SWidget> SRobosimEditor::StatusLine()
@@ -1403,6 +1551,7 @@ void SRobosimEditor::Tick(const FGeometry& Geometry, const double Time, const fl
 	}
 	if (!bSunHeld) bHasSun = E->SunAngles(Sun[0], Sun[1]);
 	if (!bSkyHeld) FromWeather(E->GetWeather(), Sky);
+	if (!bAirHeld) Air = E->GetWind();
 	if (LastDialog != E->Dialog)
 	{
 		LastDialog = E->Dialog;

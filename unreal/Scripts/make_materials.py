@@ -78,7 +78,9 @@ def shared_assets():
     vectors = []
     # Now: how wet, how much rain (both 0 to 1). CoverPlace: corner and size of the cover, metres.
     # Snow: how much lies, how much falls (both 0 to 1).
-    for name in ("Now", "CoverPlace", "Snow"):
+    # Fall: rain in mm/h, seconds of the world, how far the wind has come (metres, x and y).
+    # Wind: m/s, and how long the shutter is open. Viewer: how fast whoever looks moves, m/s.
+    for name in ("Now", "CoverPlace", "Snow", "Fall", "Wind", "Viewer"):
         v = unreal.CollectionVectorParameter()
         v.set_editor_property("parameter_name", name)
         v.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
@@ -429,21 +431,93 @@ def terrain():
     finish(m)
 
 
-# Streaks around whoever looks. Every quad of the mesh is a drop: its place is the seed, the
-# second UV tells its kind and in how much rain it falls.
-RAIN = """
-float3 seed = P / 1000;
-bool far = K.y > 0.5;
-float box = far ? 4500 : 1400;
-float3 speed = float3(70, 45, -820) * (0.85 + 0.3 * frac(K.x * 37.7)) * (far ? 1.1 : 1);
-float3 d = (frac(seed + (speed * View.GameTime - Eye) / box) - 0.5) * box;
-float3 at = Eye + d;
-if (K.x > Now.y) return Eye - P;
+def falling_inputs(material, x, y):
+    out = {}
+    for i, name in enumerate(("Fall", "Wind", "Viewer")):
+        parameter = node(material, "CollectionParameter", x, y + 100 * i, collection=WEATHER, parameter_name=name)
+        out[name] = (parameter, "")
+    return out
+
+
+# What a quad of the rain stands for. There are as many drops of each size as Marshall and Palmer
+# measured (1948), and they fall as fast as Atlas found (1973). While the shutter is open a drop
+# draws a line: a few centimetres long, and as faint as it is longer than the drop. The second UV
+# is the drop's own number from 0 to 1 and its kind: 0 near, 1 far, 2 a splash.
+DROP = """
+struct Drops
+{
+    float size, share, weight, box;     // mm; whether it falls at all; how many it stands for; cm
+    float3 falls, seen;                 // m/s through the world, and past whoever looks
+    void Set(float2 K, float4 Fall, float4 Wind, float4 Viewer)
+    {
+        bool far = K.y > 0.5;
+        box = far ? 1600 : 500;
+        float least = far ? 1.7 : 0.9, quads = far ? 30000 : 90000;
+        float slope = 4.1 * pow(max(Fall.x, 0.05), -0.21);
+        float many = 8000 / slope * exp(-slope * least) * box * box * box * 1e-6;
+        share = min(many / quads, 1);
+        weight = clamp(many / quads, 1, 3);
+        size = min(least - log(max(1 - K.x / share, 1e-4)) / slope, 6);
+        falls = float3(Wind.xy, Wind.z - (9.65 - 10.3 * exp(-0.6 * size)));
+        seen = falls - Viewer.xyz;
+    }
+} drop;
+drop.Set(K, Fall, Wind, Viewer);
+float pixel = 2 * ResolvedView.ViewSizeAndInvSize.z / ResolvedView.ViewToClip[0][0]; // radians
+"""
+
+# Below a roof nothing falls. In m, the place, and `top`, the highest surface there.
+BELOW = """
 float2 c = (at.xy / 100 - Place.xy) / max(Place.z, 1);
-if (Place.z > 0 && all(c > 0) && all(c < 1) && at.z / 100 < Cover.Load(int3(c * 320, 0)).r) return Eye - P;
-float3 along = normalize(speed);
-float width = max(0.1, 0.0009 * length(d));
-return at + along * U.y * (far ? 40 : 17) + normalize(cross(along, d)) * U.x * width - P;
+bool map = Place.z > 0 && all(c > 0.01) && all(c < 0.99);
+"""
+
+RAIN = DROP + BELOW.join(("""
+if (K.y > 1.5)
+{
+    // Splashes: each jumps up within a tenth of a second, then another one elsewhere.
+    float t = Fall.y * 9 + 71 * K.x, turn = floor(t), age = t - turn;
+    float2 dice = frac(sin(float2(turn * 12.9898 + K.x * 7823.3, turn * 78.233 + K.x * 3571.7)) * 43758.5453);
+    if (K.x > saturate(Fall.x / 30)) return Eye - P;
+    float2 around = (frac(P.xy / 1000 + dice - Eye.xy / 900) - 0.5) * 900;
+    float3 at = float3(Eye.xy + around, 0);
+    """, """
+    if (!map) return Eye - P;
+    int2 i = int2(c * 320);
+    float top = Cover.Load(int3(i, 0)).r;
+    // Only where it is flat: elsewhere the map does not know the height well enough.
+    float bend = abs(Cover.Load(int3(i + int2(1, 0), 0)).r - top) + abs(Cover.Load(int3(i - int2(1, 0), 0)).r - top)
+               + abs(Cover.Load(int3(i + int2(0, 1), 0)).r - top) + abs(Cover.Load(int3(i - int2(0, 1), 0)).r - top);
+    if (bend > 0.02 || top < -1e6) return Eye - P;
+    at.z = top * 100;
+    float3 d = at - Eye;
+    if (d.z > 0) return Eye - P;
+    float high = (0.6 + 1.6 * dice.x) * 4 * age * (1 - age);
+    float wide = max((0.4 + 0.8 * dice.y) * (0.4 + 0.6 * age), 0.6 * pixel * length(d));
+    return at + float3(0, 0, 1) * max(high, pixel * length(d)) * (U.y * 0.5 + 0.5) + normalize(cross(float3(0, 0, 1), d)) * U.x * wide - P;
+}
+if (K.x > drop.share) return Eye - P;
+float3 d = (frac(P / 1000 + (float3(Fall.zw, drop.falls.z * Fall.y) * 100 - Eye) / drop.box) - 0.5) * drop.box;
+float3 at = Eye + d;
+""", """
+if (map && at.z / 100 < Cover.Load(int3(c * 320, 0)).r) return Eye - P;
+float3 along = normalize(drop.seen);
+// Close drops are out of focus by the width of the pupil. No line is thinner than a pixel.
+float wide = max(0.05 * sqrt(drop.size * drop.size + 9), 0.75 * pixel * length(d));
+float tall = 0.5 * (length(drop.seen) * Wind.w * 100 + 0.1 * drop.size) + wide;
+return at + along * U.y * tall + normalize(cross(along, d)) * U.x * wide - P;
+"""))
+
+# How much of what is behind a drop hides, the light it bends towards the viewer instead.
+RAIN_SEEN = DROP + """
+if (K.y > 1.5) return 0.35 * (1 - U.x * U.x) * saturate(1 - 0.5 * (U.y + 1)) * saturate(1.2 - D / 900) * saturate(0.7 / (pixel * D));
+float wide = max(0.05 * sqrt(drop.size * drop.size + 9), 0.75 * pixel * D);
+float trace = length(drop.seen) * Wind.w * 100 + 0.1 * drop.size;
+float ends = saturate((1 - abs(U.y)) * (0.5 * trace + wide) / (2 * wide));
+// Drops swing between flat and tall while they fall, some hundred times a second.
+float swing = 1 + 0.35 * sin(6.28 * (U.y * (0.4 + 0.5 * frac(K.x * 91.7)) + frac(K.x * 53.3)));
+float hides = 0.1 * drop.size / trace * drop.weight * 0.05 * drop.size / wide * 1.5;
+return saturate(GAIN * hides * swing) * (1 - U.x * U.x) * ends * saturate((D - 25) / 50) * saturate((1 - D / (0.5 * drop.box)) * 4);
 """
 
 
@@ -452,15 +526,17 @@ def rain():
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("two_sided", True)
     m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL)
-    u = node(m, "TextureCoordinate", -900, 300, coordinate_index=0)
-    k = node(m, "TextureCoordinate", -900, 400, coordinate_index=1)
+    # After the smoothing over time, which takes what is thin and quick for noise.
+    m.set_editor_property("translucency_pass", unreal.MaterialTranslucencyPass.MTP_AFTER_MOTION_BLUR)
+    u = (node(m, "TextureCoordinate", -900, 300, coordinate_index=0), "")
+    k = (node(m, "TextureCoordinate", -900, 400, coordinate_index=1), "")
+    falling = falling_inputs(m, -900, 1000)
     place = custom(m, RAIN, {"P": (node(m, "WorldPosition", -900, 0, world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS), ""),
-                             "Eye": (node(m, "CameraPositionWS", -900, 150), ""), "U": (u, ""), "K": (k, ""), **weather_inputs(m, -900, 500)},
+                             "Eye": (node(m, "CameraPositionWS", -900, 150), ""), "U": u, "K": k, **weather_inputs(m, -900, 500), **falling},
                    "FLOAT3", -400, 200)
     lib.connect_material_property(place, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
-    lib.connect_material_property(node(m, "Constant", -400, 0, r=0.9), "", unreal.MaterialProperty.MP_BASE_COLOR)
-    seen = custom(m, "return 0.75 * (1 - U.x * U.x) * saturate(1.3 - abs(U.y)) * saturate((D - 40) / 100) * saturate(0.25 + 0.1 / max(0.0009 * D, 0.1));",
-                  {"U": (u, ""), "D": (node(m, "PixelDepth", -900, 900), "")}, "FLOAT1", -400, 600)
+    lib.connect_material_property(node(m, "Constant", -400, 0, r=0.95), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    seen = custom(m, RAIN_SEEN.replace("GAIN", "1.0"), {"U": u, "K": k, "D": (node(m, "PixelDepth", -900, 900), ""), **falling}, "FLOAT1", -400, 600)
     lib.connect_material_property(seen, "", unreal.MaterialProperty.MP_OPACITY)
     finish(m)
 
@@ -469,11 +545,11 @@ def rain():
 FLAKES = """
 float3 seed = P / 1000;
 bool far = K.y > 0.5;
-float box = far ? 2400 : 600;
-float own = frac(K.x * 37.7), t = View.GameTime;
-float3 speed = float3(45, 30, -115) * (0.75 + 0.5 * own);
+float box = far ? 2500 : 500;
+float own = frac(K.x * 37.7), t = Fall.y;
+float3 fallen = float3(Fall.zw * 100, -115 * (0.75 + 0.5 * own) * t);
 float2 sway = 14 * float2(sin(t * (1.1 + own) + 40 * K.x), cos(t * (0.9 + own) + 90 * K.x));
-float3 d = (frac(seed + (speed * t + float3(sway, 0) - Eye) / box) - 0.5) * box;
+float3 d = (frac(seed + (fallen + float3(sway, 0) - Eye) / box) - 0.5) * box;
 float3 at = Eye + d;
 if (K.x > Snow.y) return Eye - P;
 float2 c = (at.xy / 100 - Place.xy) / max(Place.z, 1);
@@ -489,10 +565,12 @@ def snow():
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("two_sided", True)
     m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL)
+    # After the smoothing over time, which takes what is thin and quick for noise.
+    m.set_editor_property("translucency_pass", unreal.MaterialTranslucencyPass.MTP_AFTER_MOTION_BLUR)
     u = node(m, "TextureCoordinate", -900, 300, coordinate_index=0)
     k = node(m, "TextureCoordinate", -900, 400, coordinate_index=1)
     place = custom(m, FLAKES, {"P": (node(m, "WorldPosition", -900, 0, world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS), ""),
-                               "Eye": (node(m, "CameraPositionWS", -900, 150), ""), "U": (u, ""), "K": (k, ""), **weather_inputs(m, -900, 500)},
+                               "Eye": (node(m, "CameraPositionWS", -900, 150), ""), "U": (u, ""), "K": (k, ""), **weather_inputs(m, -900, 500), **falling_inputs(m, -900, 1000)},
                    "FLOAT3", -400, 200)
     lib.connect_material_property(place, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     lib.connect_material_property(node(m, "Constant", -400, 0, r=0.95), "", unreal.MaterialProperty.MP_BASE_COLOR)

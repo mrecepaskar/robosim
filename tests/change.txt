@@ -124,3 +124,29 @@ expect weather 0 0 0 0 0 1
 click Undo
 click Undo
 expect weather 0 0 0 0 0 0
+
+# The wind
+click Wind
+slide WindSpeed 0.6
+expect wind 9
+slide WindDirection 0.25
+expect wind 9 90 1 0
+slide Turbulence 0.75
+slide Gusts 0.5
+expect wind 9 90 1.5 5
+click Gust now
+wait 6
+shot OUT/6_wind.png
+click field_calm
+expect wind 9 90 1.5 5 field_calm
+wait 3
+shot OUT/7_measured.png
+click Undo
+expect wind 9 90 1.5 5
+click Undo
+click Undo
+click Undo
+click Undo
+expect wind 0 270 1 0
+click Weather
+slide Fog 0

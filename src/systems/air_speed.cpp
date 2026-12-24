@@ -4,6 +4,7 @@
 #include <gz/sim/components/AirSpeedSensor.hh>
 #include <sdf/AirSpeed.hh>
 
+#include "../wind.hpp"
 #include "atmosphere.hpp"
 
 namespace gz::sim::systems {
@@ -18,8 +19,7 @@ class AirSpeed : public robosim::AirSensors<components::AirSpeedSensor, msgs::Ai
     const auto link = worldPose(one.link.Entity(), ecm);
     // Where the tube is, not where the link is: it moves when the link turns.
     math::Vector3d velocity = one.link.WorldLinearVelocity(ecm, link.Rot().RotateVectorReverse(pose.Pos() - link.Pos())).value_or(math::Vector3d::Zero);
-    if (const auto wind = ecm.EntityByComponents(components::Wind()); wind != kNullEntity)
-      if (const auto blows = ecm.Component<components::WorldLinearVelocity>(wind)) velocity -= blows->Data();
+    velocity -= air_.At(ecm, pose.Pos());
     const double speed = pose.Rot().RotateVectorReverse(velocity).X();
     const robosim::Air air(robosim::Elevation(ecm) + pose.Pos().Z());
     const double pressure = 0.5 * air.density * speed * std::fabs(speed);
@@ -27,6 +27,8 @@ class AirSpeed : public robosim::AirSensors<components::AirSpeedSensor, msgs::Ai
     out.set_diff_pressure(settings ? one.Noisy(settings->PressureNoise(), pressure, passed) : pressure);
     out.set_temperature(air.temperature);
   }
+
+  robosim::AirAround air_;
 };
 
 }  // namespace gz::sim::systems

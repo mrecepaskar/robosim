@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 21
+#define RS_ABI_VERSION 22
 
 #ifdef __cplusplus
 extern "C" {
@@ -98,6 +98,22 @@ typedef struct {
   double snow_cover; /* lying on what looks up, 0 to 1; unless given, 1 when it snows */
 } rs_weather;
 
+/* In a world file: <robosim:wind speed="6" direction="270" turbulence="1" gust="4"/> inside <world>;
+ * what is not given has the value in brackets. Propellers, wings, pitot tubes, rain and snow feel it, each at its
+ * own place. All zero is calm; then the <wind> of the world counts, as in Gazebo. */
+typedef struct {
+  double speed;         /* m/s at `height`, the mean */
+  double direction;     /* where it blows from, degrees like a compass: 0 = from +y, 90 = from +x (270) */
+  double turbulence;    /* 0 = smooth, 1 = as usual for this wind over open ground, 2 = very rough (1) */
+  double gust;          /* single gusts on top, m/s; 0 = none */
+  double gust_every;    /* seconds between them, on average (20) */
+  double gust_duration; /* seconds (4) */
+  double height;        /* metres above z = 0 where the wind has this speed (10) */
+  double roughness;     /* of the ground, metres: 0.0002 sea, 0.03 grass, 0.5 suburb, 1 town (0.03) */
+  char record[512];     /* measured wind instead of speed and direction, again and again: a CSV file with time (s),
+                         * speed (m/s), direction (degrees). See docs/wind.md */
+} rs_wind;
+
 typedef struct {
   float ambient[3], background[3];
   int32_t sky;         /* the world asks for a sky instead of the background colour */
@@ -107,6 +123,8 @@ typedef struct {
   double elevation;           /* metres */
   double heading;             /* degrees */
   rs_weather weather;         /* may change without a new scene version */
+  double wind[3];             /* m/s, the mean wind of the moment at its height, world frame */
+  double wind_drift[2];       /* metres that this wind has come so far: what floats has moved by it */
   double extinction;          /* what the weather takes from light, per metre: exp(-extinction * metres) is left */
 } rs_environment;
 
@@ -276,6 +294,16 @@ RS_API size_t rs_set_setting(const char *sdf, const char *path, const char *valu
 /* Lets the world's directional light shine along `direction`, world frame, not (0, 0, 0). */
 RS_API int rs_set_sun(rs_world *world, const double direction[3], char *err, size_t err_size);
 RS_API int rs_set_weather(rs_world *world, const rs_weather *weather, char *err, size_t err_size);
+/* Fails without changing anything when a value is not valid or the recording cannot be read. */
+RS_API int rs_set_wind(rs_world *world, const rs_wind *wind, char *err, size_t err_size);
+RS_API void rs_get_wind(const rs_world *world, rs_wind *out);
+/* One gust now, on top of everything. */
+RS_API int rs_gust(rs_world *world, double speed, double duration, char *err, size_t err_size);
+/* The velocity of the air at a place now, turbulence included, world frame. May be called from any thread. */
+RS_API void rs_wind_at(const rs_world *world, const double place[3], double out[3]);
+/* A curve of speed (m/s) and direction (degrees it blows from): the whole recording when one plays, or else the last
+ * minute at the reference height. `span` gets its length in seconds, `now` the present in it. */
+RS_API void rs_wind_graph(const rs_world *world, uint32_t points, float *speed, float *direction, double *span, double *now);
 /* Writes the world as it is now, edits included, to an SDF file. */
 RS_API int rs_save(rs_world *world, const char *path, char *err, size_t err_size);
 

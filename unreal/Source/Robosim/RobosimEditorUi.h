@@ -36,6 +36,8 @@ private:
 	void ListSettings(); // those that contain the wanted words
 	TSharedRef<SWidget> SunCard();
 	TSharedRef<SWidget> WeatherCard();
+	TSharedRef<SWidget> WindCard();
+	void ListWinds();
 	TSharedRef<SWidget> DialogBox();
 	TSharedRef<SWidget> StatusLine();
 	TSharedRef<SWidget> Number(const FText& Label, int32 Index, const FLinearColor& Color);
@@ -51,6 +53,10 @@ private:
 	bool bHasSun = false, bSunHeld = false;
 	double Sky[6] = {}, SkyBefore[6] = {}; // the sliders of the weather: fog, rain, clouds, wet, snow, snow cover; each 0 to 1
 	bool bSkyHeld = false;
+	rs_wind Air{}, AirBefore{}; // the sliders of the wind
+	bool bAirHeld = false, bShowsWind = false; // the wind instead of the weather
+	TArray<FString> Winds; // measured ones
+	TSharedPtr<class SVerticalBox> WindRows;
 	FRobosimEditor::EDialog LastDialog = FRobosimEditor::EDialog::None;
 	double Values[6] = {}; // x y z in metres, roll pitch yaw in degrees
 	bool bHasValues = false;

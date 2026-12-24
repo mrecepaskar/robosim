@@ -81,6 +81,11 @@ else:
     call("fly_to", "^there", to=[3, 3, 4], yaw=0)
     call("list_models", rf"{drone}: x=(2\.[2-9]|3\.[0-7])\d* y=(2\.[2-9]|3\.[0-7])", filter=drone)
     call("px4_console", "MPC_XY_VEL_MAX", command="param show MPC_XY_VEL_MAX")
+    call("set_wind", "speed=6 direction=90 .*gust=3", speed=6, direction=90, gust=3, gust_now=4)
+    call("set_wind", "no recording", wrong=True, record="nowhere")
+    call("set_wind", "speed=0 .*record=mountain_gusts", speed=0, gust=0, record="mountain_gusts")
+    call("status", "record=mountain_gusts")
+    call("set_wind", "record=$", record="")
     call("list_topics", "/imu", filter="imu")
     call("read_topic", "orientation|linearAcceleration", topic=[t for t in call("list_topics", "", filter="imu").split() if t.endswith("imu")][0])
     if view != "headless":

@@ -1,6 +1,7 @@
 """robosim.py against the laws of mechanics. usage: api_test.py FOLDER_OF_ROBOSIM_PY"""
 import math
 import os
+import signal
 import sys
 
 sys.path.insert(0, sys.argv[1])
@@ -28,6 +29,8 @@ def fall(height):
 CART = os.path.dirname(os.path.dirname(os.path.realpath(__file__))) + "/api/examples/cart_pole.sdf"
 if __name__ == "__main__":
     world = robosim.World(CART)
+    near("SIGTERM still ends this program", signal.getsignal(signal.SIGTERM) == signal.SIG_DFL and not int(
+        [l for l in open("/proc/self/status") if l.startswith("SigCgt")][0].split()[1], 16) >> (signal.SIGTERM - 1) & 1, 1, 0)
     near("step", world.dt, 0.004, 1e-12)
     cart, ball = world.model("cart"), world.model("ball")
     slide, pole = cart.joints["slide"], cart.joints["hinge"]
@@ -94,6 +97,13 @@ if __name__ == "__main__":
     near("removed", "floor" in world.models, 0, 0)
     world.spawn("<sdf version='1.12'><model name='guest'><link name='l'/></model></sdf>")
     near("added", "guest" in world.models, 1, 0)
+    world.set_wind(speed=8, direction=90, turbulence=0)
+    near("wind from +x at 10 m", world.wind_at((0, 0, 10))[0], -8, 1e-6)
+    world.set_wind(record="mountain_gusts", turbulence=0)
+    world.step(1)
+    near("a measured wind", 0.5 < sum(v * v for v in world.wind_at((0, 0, 10)))**0.5 < 17, 1, 0)
+    world.set_wind(speed=0, record="")
+    near("calm again", world.wind_at((0, 0, 10))[0], 0, 0)
     world.reset()
     near("gone after a reset", "guest" in world.models, 0, 0)
     try:

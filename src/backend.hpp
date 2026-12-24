@@ -58,6 +58,12 @@ class Backend {
   virtual std::string ModelSdf(rs_id model) = 0;
   virtual void SetSun(const double direction[3]) = 0;
   virtual void SetWeather(const rs_weather &weather) = 0;
+  virtual void SetWind(const rs_wind &wind) = 0;
+  // These four may be called from any thread.
+  virtual rs_wind Wind() const = 0;
+  virtual void Gust(double speed, double duration) = 0;
+  virtual void WindAt(const double place[3], double out[3]) const = 0;
+  virtual void WindGraph(size_t points, float *speed, float *direction, double *span, double *now) const = 0;
   virtual void Save(const std::string &path) = 0;
   // These two may be called from any thread.
   virtual bool CameraWanted(rs_id camera) const = 0;

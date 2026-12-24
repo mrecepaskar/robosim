@@ -155,6 +155,13 @@ rs_weather ARobosimWorld::GetWeather() const
 	return Now.weather;
 }
 
+rs_wind ARobosimWorld::GetWind() const
+{
+	rs_wind Now{};
+	if (rs_world* W = Runner ? Runner->World() : nullptr) Api.rs_get_wind(W, &Now);
+	return Now;
+}
+
 bool ARobosimWorld::Raycast(const FVector& Origin, const FVector& Direction, FHit& Out) const
 {
 	rs_world* W = Runner ? Runner->World() : nullptr;
@@ -247,6 +254,7 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 void ARobosimWorld::ShootCameras()
 {
 	rs_world* W = Runner->World();
+	bool bLooked = false;
 	for (auto& [Id, Camera] : Cameras)
 	{
 		for (URobosimCapture* Capture : Camera.Captures) Capture->Collect();
@@ -256,10 +264,18 @@ void ARobosimWorld::ShootCameras()
 		if (!bRewound && Camera.LastShot >= 0 && FMath::FloorToInt64(SimTime / Period) <= FMath::FloorToInt64(Camera.LastShot / Period))
 			continue;
 		if (!Api.rs_camera_wanted(W, Id)) continue;
+		if (Camera.Captures.Num())
+		{
+			const FVector Place = Camera.Captures[0]->GetComponentLocation();
+			Weather->LookFrom(SimTime > Camera.LastShot && Camera.LastShot >= 0 ? (Place - Camera.LastPlace) / 100 / ((SimTime - Camera.LastShot) * 1e-9) : FVector::ZeroVector);
+			Camera.LastPlace = Place;
+			bLooked = true;
+		}
 		Camera.LastShot = SimTime;
 		for (URobosimCapture* Capture : Camera.Captures)
 			Capture->Shoot(SimTime);
 	}
+	if (bLooked) Weather->LookFrom(Weather->Eye()); // the window comes last
 }
 
 void ARobosimWorld::BuildCameras()

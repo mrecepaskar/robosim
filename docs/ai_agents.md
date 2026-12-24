@@ -33,7 +33,7 @@ Check it with `claude mcp list`. It needs Python 3.10 or newer and nothing else.
 | The program | `status`, `list_library`, `start`, `stop`, `simulator_log`, `read_guide` |
 | Flying | `takeoff`, `fly_to`, `fly_mission`, `land`, `px4_console` (parameters, modes, failures, everything PX4's console knows) |
 | Seeing | `picture` (from anywhere), `camera` (what a robot sees), `list_topics`, `read_topic` |
-| The world | `list_models`, `add_model`, `move_model`, `remove_model`, `set_weather`, `set_sun`, `time_control`, `save_world` |
+| The world | `list_models`, `add_model`, `move_model`, `remove_model`, `set_weather`, `set_wind`, `set_sun`, `time_control`, `save_world` |
 | Other robots | `publish`: any message on any topic, such as a velocity for a rover |
 
 ## Good to know

@@ -24,7 +24,9 @@ namespace
 	constexpr int32 MapPoints = 320; // as in make_materials.py
 	constexpr double MapStep = 0.5;  // metres
 	constexpr double MapSize = MapPoints * MapStep;
-	constexpr double HeavyRain = 50;  // mm/h, all streaks are drawn
+	constexpr double Shutter = 0.01;  // seconds a drop draws its line, for a camera on a grey day
+	constexpr double Lap = 1600;      // metres, a multiple of each box of drops in make_materials.py
+	constexpr double HeavyRain = 50;  // mm/h
 	constexpr double HeavySnow = 6;   // of water, all flakes
 
 	/** The highest (or lowest) value within `Reach` points of each one. */
@@ -85,7 +87,30 @@ void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVe
 	rs_environment Now;
 	Api.rs_get_environment(World, &Now);
 	if (FMemory::Memcmp(&Now.weather, &Shown, sizeof Shown) != 0) Show(Now, Sun);
+	if (Shown.rain > 0 || Shown.snow > 0)
+	{
+		if (UMaterialParameterCollectionInstance* Set = Values ? Owner.GetWorld()->GetParameterCollectionInstance(Values) : nullptr)
+		{
+			const double Time = FMath::Fmod(Api.rs_sim_time_ns(World) * 1e-9, 3600.0);
+			Set->SetVectorParameterValue(TEXT("Fall"), FLinearColor(Shown.rain, Time, FMath::Fmod(Now.wind_drift[0], Lap), FMath::Fmod(-Now.wind_drift[1], Lap)));
+			Set->SetVectorParameterValue(TEXT("Wind"), FLinearColor(Now.wind[0], -Now.wind[1], Now.wind[2], Shutter));
+		}
+		const double At = FPlatformTime::Seconds();
+		EyeVelocity = (Eye - LastEye) / 100 / FMath::Max(At - LastLook, 1e-3);
+		LastEye = Eye, LastLook = At;
+		LookFrom(EyeVelocity);
+	}
 	if (Shown.wet > 0 || Shown.rain > 0 || Shown.snow > 0 || Shown.snow_cover > 0) MakeCover(World, SceneVersion, Eye);
+}
+
+void FRobosimWeather::LookFrom(const FVector& Velocity)
+{
+	if (Shown.rain <= 0) return;
+	UMaterialParameterCollectionInstance* Set = Values ? Owner.GetWorld()->GetParameterCollectionInstance(Values) : nullptr;
+	if (!Set) return;
+	const FVector V = Velocity.SizeSquared() < 60 * 60 ? Velocity : FVector::ZeroVector; // it was put somewhere else
+	Set->SetVectorParameterValue(TEXT("Viewer"), FLinearColor(V.X, V.Y, V.Z, 0));
+	Set->DeferredUpdateRenderState(false); // the values reach the pictures in their order
 }
 
 void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent* Sun)
@@ -128,10 +153,10 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 		Look->Settings.AutoExposureBias = -0.3f + 1.1f * Pale + 0.8f * float(Shown.snow_cover);
 	}
 	const float Flakes = FMath::Clamp(FMath::Sqrt(Shown.snow / HeavySnow), 0.0, 1.0);
-	if (Flakes > 0 && !Snow) Snow = MakeDrops(TEXT("/Game/Robosim/M_Snow.M_Snow"));
+	if (Flakes > 0 && !Snow) Snow = MakeDrops(TEXT("/Game/Robosim/M_Snow.M_Snow"), {14000, 8000});
 	if (Snow) Snow->SetVisibility(Flakes > 0);
 	const float Drops = FMath::Clamp(FMath::Sqrt(Shown.rain / HeavyRain), 0.0, 1.0);
-	if (Drops > 0 && !Rain) Rain = MakeDrops(TEXT("/Game/Robosim/M_Rain.M_Rain"));
+	if (Drops > 0 && !Rain) Rain = MakeDrops(TEXT("/Game/Robosim/M_Rain.M_Rain"), {90000, 30000, 8000}); // as in the material
 	if (Rain) Rain->SetVisibility(Drops > 0);
 	if (UMaterialParameterCollectionInstance* Set = Values ? Owner.GetWorld()->GetParameterCollectionInstance(Values) : nullptr)
 	{
@@ -140,11 +165,10 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 	}
 }
 
-UStaticMeshComponent* FRobosimWeather::MakeDrops(const TCHAR* Material)
+UStaticMeshComponent* FRobosimWeather::MakeDrops(const TCHAR* Material, std::initializer_list<int32> Kinds)
 {
 	UMaterialInterface* Streaks = Load<UMaterialInterface>(Material);
 	if (!Streaks) return nullptr;
-	constexpr int32 Near = 14000, All = 22000;
 	FMeshDescription Drops;
 	FStaticMeshAttributes Attributes(Drops);
 	Attributes.Register();
@@ -153,23 +177,28 @@ UStaticMeshComponent* FRobosimWeather::MakeDrops(const TCHAR* Material)
 	TVertexInstanceAttributesRef<FVector2f> Uvs = Attributes.GetVertexInstanceUVs();
 	Uvs.SetNumChannels(2);
 	FRandomStream Random(7);
-	for (int32 I = 0; I < All; ++I)
+	float Which = 0;
+	for (const int32 Many : Kinds)
 	{
-		const FVector3f Seed(Random.FRand() * 1000, Random.FRand() * 1000, Random.FRand() * 1000);
-		const FVector2f Kind(Random.FRand(), I < Near ? 0 : 1);
-		FVertexInstanceID Corners[4];
-		for (int32 C = 0; C < 4; ++C)
+		for (int32 I = 0; I < Many; ++I)
 		{
-			const FVertexID Vertex = Drops.CreateVertex();
-			// The corners differ by a hair, or the builder drops the triangles.
-			Attributes.GetVertexPositions()[Vertex] = Seed + FVector3f(C & 1, C >> 1, 0) * 0.01f;
-			Corners[C] = Drops.CreateVertexInstance(Vertex);
-			Attributes.GetVertexInstanceNormals()[Corners[C]] = FVector3f::ZAxisVector;
-			Uvs.Set(Corners[C], 0, FVector2f(C & 1 ? 1 : -1, C >> 1 ? 1 : -1));
-			Uvs.Set(Corners[C], 1, Kind);
+			const FVector3f Seed(Random.FRand() * 1000, Random.FRand() * 1000, Random.FRand() * 1000);
+			const FVector2f Kind(Random.FRand(), Which);
+			FVertexInstanceID Corners[4];
+			for (int32 C = 0; C < 4; ++C)
+			{
+				const FVertexID Vertex = Drops.CreateVertex();
+				// The corners differ by a hair, or the builder drops the triangles.
+				Attributes.GetVertexPositions()[Vertex] = Seed + FVector3f(C & 1, C >> 1, 0) * 0.01f;
+				Corners[C] = Drops.CreateVertexInstance(Vertex);
+				Attributes.GetVertexInstanceNormals()[Corners[C]] = FVector3f::ZAxisVector;
+				Uvs.Set(Corners[C], 0, FVector2f(C & 1 ? 1 : -1, C >> 1 ? 1 : -1));
+				Uvs.Set(Corners[C], 1, Kind);
+			}
+			Drops.CreateTriangle(Group, {Corners[0], Corners[1], Corners[3]});
+			Drops.CreateTriangle(Group, {Corners[0], Corners[3], Corners[2]});
 		}
-		Drops.CreateTriangle(Group, {Corners[0], Corners[1], Corners[3]});
-		Drops.CreateTriangle(Group, {Corners[0], Corners[3], Corners[2]});
+		++Which;
 	}
 	UStaticMesh* Mesh = NewObject<UStaticMesh>(&Owner);
 	Mesh->GetStaticMaterials().Add(FStaticMaterial(Streaks, TEXT("Rain")));

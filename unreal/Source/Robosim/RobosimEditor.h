@@ -81,6 +81,11 @@ public:
 	rs_weather GetWeather() const { return Robots.IsValid() ? Robots->GetWeather() : rs_weather{}; }
 	void ChangeWeather(const rs_weather& To); // without undo
 	void WeatherChanged(const rs_weather& From, const rs_weather& To); // remembers the whole move
+	rs_wind GetWind() const { return Robots.IsValid() ? Robots->GetWind() : rs_wind{}; }
+	void ChangeWind(const rs_wind& To); // without undo
+	void WindChanged(const rs_wind& From, const rs_wind& To); // remembers the whole move
+	void Gust(double Strength, double Duration); // one, now
+	static TArray<FString> WindRecords(); // names of measured winds, as rs_wind takes them
 	void SunTurned(double FromHeight, double FromDirection, double Height, double Direction); // remembers the whole move
 	void Undo();
 	void Redo();
@@ -142,6 +147,7 @@ private:
 	FPoses Carried() const;
 	void SetSun(double Height, double Direction);
 	void SetWeather(const rs_weather& To);
+	void SetWind(const rs_wind& To);
 	double HandleSize() const;
 	EHandle HandleAt(const FVector2D& At, const FVector2D& Size) const;
 	bool OnHandle(const FVector2D& At, FVector& Out) const; // the mouse on the grabbed axis or plane
@@ -166,7 +172,7 @@ private:
 	// While a handle is dragged
 	FTransform Before, Now;
 	FPoses AllBefore;
-	bool bSunUnderWay = false, bWeatherUnderWay = false;
+	bool bSunUnderWay = false, bWeatherUnderWay = false, bWindUnderWay = false;
 	FVector GrabPoint = FVector::ZeroVector;
 	bool bResume = false, bPoseUnderWay = false, bPoseWaiting = false;
 };

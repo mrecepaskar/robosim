@@ -297,6 +297,14 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 			if (FMath::Abs(Values[K] - N(2 + K)) > 0.1 * FMath::Max(1.0, N(2 + K))) return false;
 		return true;
 	}
+	if (What == TEXT("wind")) // speed direction turbulence gust, as many as given, each within a tenth, and the name of the recording
+	{
+		const rs_wind Is = Editor.GetWind();
+		const double Values[4] = {Is.speed, Is.direction, Is.turbulence, Is.gust};
+		for (int32 K = 0; K < FMath::Min(4, W.Num() - 2); ++K)
+			if (FMath::Abs(Values[K] - N(2 + K)) > 0.1 * FMath::Max(1.0, N(2 + K))) return false;
+		return W.Num() <= 6 || W[6].Equals(UTF8_TO_TCHAR(Is.record));
+	}
 	if (What == TEXT("joint")) // of the selected model
 	{
 		for (const rs_joint& J : Editor.Hands.Joints())

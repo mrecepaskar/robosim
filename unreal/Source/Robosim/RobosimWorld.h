@@ -57,6 +57,7 @@ public:
 
 	/** Visibility in metres, rain in mm/h, clouds and wetness from 0 to 1. */
 	rs_weather GetWeather() const;
+	rs_wind GetWind() const;
 
 	/** World transform of a top-level model; false if there is no such model. */
 	bool FindModel(const FString& Name, FTransform& Out) const;
@@ -75,6 +76,7 @@ private:
 		rs_camera Spec;
 		TArray<URobosimCapture*, TInlineAllocator<2>> Captures; // kept alive by Captures below
 		int64 LastShot = -1;
+		FVector LastPlace = FVector::ZeroVector;
 	};
 
 	void StartWorld();

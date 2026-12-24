@@ -23,9 +23,11 @@ int main(int argc, char **argv) {
   char err[512] = "";
   CHECK(argc == 3);
   // 3.6 mm an hour are a millilitre a second on a square metre: 566 drops of 1.5 mm.
-  CHECK(std::fabs(robosim::RainHits(3.6, {0, 0, 1}, {0, 0, 0}) - 565.9) < 0.1);
-  CHECK(std::fabs(robosim::RainHits(3.6, {1, 0, 0}, {11, 0, 0}) - 2 * 565.9) < 0.2);
-  CHECK(robosim::RainHits(3.6, {0, 0, -1}, {0, 0, 0}) < 60);
+  // Marshall and Palmer's drops above 0.5 mm: 533 in a cubic metre, and 1730 a second on a square metre of ground.
+  const auto hits = [](std::array<double, 3> way, std::array<double, 3> speed) { robosim::Wetting w; robosim::RainHits(3.6, way, speed, w); return w.hits; };
+  CHECK(std::fabs(hits({0, 0, 1}, {0, 0, 0}) - 1730) < 90);
+  CHECK(std::fabs(hits({1, 0, 0}, {11, 0, 0}) - 11 * 533) < 180);
+  CHECK(hits({0, 0, -1}, {0, 0, 0}) < 200);
 
   const rs_config c{RS_ABI_VERSION, argv[1], argv[2], nullptr};
   rs_world *w = rs_open(&c, err, sizeof err);

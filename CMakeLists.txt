@@ -13,7 +13,7 @@ find_package(gz-common5 REQUIRED COMPONENTS graphics geospatial)
 find_package(gz-transport13 REQUIRED COMPONENTS log)
 
 add_library(robosim_core SHARED src/actors.cpp src/core.cpp src/gz_backend.cpp src/hands.cpp src/insight.cpp src/camera.cpp src/change.cpp src/control.cpp src/dataset.cpp src/drops.cpp src/dvl.cpp src/flow.cpp src/lidar.cpp src/markers.cpp src/mesh.cpp src/particles.cpp src/radar.cpp
-  src/ray_cameras.cpp src/ray_sensors.cpp src/rays.cpp src/settings.cpp src/terrain.cpp src/urdf.cpp src/views.cpp)
+  src/ray_cameras.cpp src/ray_sensors.cpp src/rays.cpp src/settings.cpp src/terrain.cpp src/urdf.cpp src/views.cpp src/wind.cpp)
 target_include_directories(robosim_core PUBLIC include)
 find_package(PNG REQUIRED)
 target_link_libraries(robosim_core PRIVATE PNG::PNG gz-sim8::core gz-common5::graphics gz-common5::geospatial gz-transport13::log tinyxml2 ${CMAKE_DL_LIBS})
@@ -32,7 +32,7 @@ target_link_libraries(robosim-aircraft PRIVATE gz-sim8::core gz-plugin2::registe
 set_target_properties(robosim-aircraft PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${PLUGIN_DIR})
 # These take the place of Gazebo's systems with the same names.
 find_package(gz-sensors8 REQUIRED COMPONENTS imu)
-foreach(system air_pressure air_speed dvl imu sensors)
+foreach(system advanced_lift_drag air_pressure air_speed dvl imu lift_drag multicopter_motor_model sensors)
   string(REPLACE _ - name ${system})
   add_library(gz-sim-${name}-system SHARED src/systems/${system}.cpp)
   target_link_libraries(gz-sim-${name}-system PRIVATE gz-sim8::core gz-plugin2::register gz-sensors8::core)
@@ -217,3 +217,8 @@ add_test(NAME vibration COMMAND vibration_test ${CMAKE_SOURCE_DIR}/tests/vibrati
   ${CMAKE_SOURCE_DIR}/config/server.config)
 set_tests_properties(vibration PROPERTIES TIMEOUT 40
   ENVIRONMENT "GZ_PARTITION=robosim_vibration_test;GZ_IP=127.0.0.1")
+
+add_executable(wind_test tests/wind_test.cpp src/wind.cpp)
+target_link_libraries(wind_test robosim_core gz-sim8::core)
+add_test(NAME wind COMMAND wind_test ${CMAKE_SOURCE_DIR}/tests/wind.sdf ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR})
+set_tests_properties(wind PROPERTIES TIMEOUT 60 ENVIRONMENT "GZ_PARTITION=robosim_wind_test;GZ_IP=127.0.0.1")

@@ -12,6 +12,6 @@
     <model name="up"><static>true</static><pose>0 5 2 0 -1.5708 0</pose><link name="l"><sensor name="s" type="camera"><topic>/up</topic><update_rate>10</update_rate>
       <camera><robosim:glass>30</robosim:glass><horizontal_fov>1</horizontal_fov><image><width>640</width><height>480</height></image><clip><near>0.1</near><far>100</far></clip></camera></sensor></link></model>
     <model name="bare"><static>true</static><pose>0 9 2 0 -1.5708 0</pose><link name="l"><sensor name="s" type="camera"><topic>/bare</topic><update_rate>10</update_rate>
-      <camera><horizontal_fov>1</horizontal_fov><image><width>640</width><height>480</height></image><clip><near>0.1</near><far>100</far></clip></camera></sensor></link></model>
+      <camera><robosim:glass>0</robosim:glass><horizontal_fov>1</horizontal_fov><image><width>640</width><height>480</height></image><clip><near>0.1</near><far>100</far></clip></camera></sensor></link></model>
   </world>
 </sdf>

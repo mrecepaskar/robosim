@@ -28,8 +28,17 @@ paths in unknown wind, and some have other gains, so this shows whether the simu
   propeller does, from its speed: a tone, and noise that grows with the frequency as in the real logs. PX4's filters have something to do, and
   an algorithm that works here has met the noise of a real frame. `<robosim:vibration>` in a `<sensor type="imu">` sets how much (1: an ordinary
   quadcopter; 0: none), the environment variable `ROBOSIM_VIBRATION` does so for all.
-- **Not yet right:** the vehicle follows its attitude about 80 ms later than the real ones, and its rates stay closer to what is asked,
-  because the air here is calm: gusts are missing. The barometer is a little noisier than the real ones.
+- **Wind.** Without it the rates stayed closer to what is asked than in any real flight. With the [wind](wind.md) they do as the real ones:
+
+  | | Real: middle | from, to | calm | 5 m/s | 8 m/s, gusts of 5 | `mountain_gusts` |
+  |---|---|---|---|---|---|---|
+  | rate error (deg/s) | 5.02 | 2.56 to 19.1 | 2.48 (outside) | 3.16 | 3.72 | 2.82 |
+  | tilt error (deg) | 1.09 | 0.648 to 8.31 | 1.79 | 1.92 | 1.97 | 1.66 |
+  | behind the planned place in flight (m) | 0.237 | 0.1 to 12.9 | 0.237 | 0.308 | 0.360 | 0.277 |
+  | tilt at 2.5 to 5.5 m/s (deg) | 7.35 | 2.68 to 16.8 | 6.71 | 8.42 | 9.78 | 7.08 |
+
+  One tour each. How strong the wind was in the real flights nobody wrote down, so this shows that the size is right, no more.
+- **Not yet right:** the vehicle follows its attitude about 80 ms later than the real ones, and the barometer is a little noisier.
 
 | Frequency (Hz) | 0.5-2 | 2-5 | 5-10 | 10-20 | 20-40 | 40-60 | 60-80 | 80-100 |
 |---|---|---|---|---|---|---|---|---|

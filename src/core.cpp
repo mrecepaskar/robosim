@@ -197,6 +197,20 @@ int rs_set_weather(rs_world *w, const rs_weather *weather, char *err, size_t siz
     w->backend->SetWeather(*weather);
   }) ? 0 : -1;
 }
+int rs_set_wind(rs_world *w, const rs_wind *wind, char *err, size_t size) {
+  return Try(err, size, [&] {
+    if (!wind) throw std::runtime_error("the wind is required");
+    w->backend->SetWind(*wind);
+  }) ? 0 : -1;
+}
+void rs_get_wind(const rs_world *w, rs_wind *out) { *out = w->backend->Wind(); }
+int rs_gust(rs_world *w, double speed, double duration, char *err, size_t size) {
+  return Try(err, size, [&] { w->backend->Gust(speed, duration); }) ? 0 : -1;
+}
+void rs_wind_at(const rs_world *w, const double place[3], double out[3]) { w->backend->WindAt(place, out); }
+void rs_wind_graph(const rs_world *w, uint32_t points, float *speed, float *direction, double *span, double *now) {
+  w->backend->WindGraph(points, speed, direction, span, now);
+}
 int rs_save(rs_world *w, const char *path, char *err, size_t size) {
   return Try(err, size, [&] {
     if (!path) throw std::runtime_error("path is required");

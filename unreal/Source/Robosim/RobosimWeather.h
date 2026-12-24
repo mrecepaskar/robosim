@@ -27,6 +27,9 @@ public:
 
 	/** Once a frame. `Eye` is where the viewer stands. */
 	void Tick(const rs_world* World, uint64 SceneVersion, const FVector& Eye, UDirectionalLightComponent* Sun);
+	/** Tells rain and snow how fast the next picture's camera moves, m/s in Unreal's frame; before it is drawn. */
+	void LookFrom(const FVector& Velocity);
+	const FVector& Eye() const { return EyeVelocity; } // of the window
 	/** Before the world closes: the map is made on another thread. */
 	void Finish();
 
@@ -35,7 +38,8 @@ public:
 
 private:
 	void Show(const rs_environment& Now, UDirectionalLightComponent* Sun);
-	UStaticMeshComponent* MakeDrops(const TCHAR* Material); // all around the viewer, moved by their material
+	/** Quads all around the viewer, moved by their material: how many of the kinds 0, 1 and 2. */
+	UStaticMeshComponent* MakeDrops(const TCHAR* Material, std::initializer_list<int32> Kinds);
 	void MakeCover(const rs_world* World, uint64 SceneVersion, const FVector& Eye);
 
 	AActor& Owner;
@@ -48,6 +52,9 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> CloudLook;
 	TObjectPtr<UStaticMeshComponent> Rain, Snow;
 	TObjectPtr<APostProcessVolume> Look;
+
+	FVector LastEye = FVector::ZeroVector, EyeVelocity = FVector::ZeroVector;
+	double LastLook = 0;
 
 	struct FMap { FVector2D Corner; TArray<float> Heights; };
 	TFuture<FMap> Making;
