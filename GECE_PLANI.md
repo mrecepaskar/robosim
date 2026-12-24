@@ -28,7 +28,7 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 - [x] 15. Pencerede sensör görüntüsü, LiDAR ışınları
 - [x] 16. Editör: ışık, renk, çoklu seçim, ölçek
 - [x] 17. DVL, geniş açılı ve tetiklenen kamera
-- [ ] 18. Yeni paket: beş dünya, kapsayıcıda uçuş, trainer, kayıt, editör testleri
+- [x] 18. Yeni paket: beş dünya, kapsayıcıda uçuş, trainer, kayıt, editör testleri
 - [x] 19. Hava: sis, yağmur, ıslak zemin, bulut. LiDAR da siste daha az görüyor; çatı altı kuru kalıyor
 - [x] 20. Gazebo dünyalarındaki yürüyen insanlar (actor), işaretler (marker), parçacıklar
 - [x] 21. Klavyeyle sürme, eklem kaydırıcıları, fareyle itme

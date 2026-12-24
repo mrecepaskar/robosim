@@ -42,7 +42,8 @@ for ((i = 1; i < $#; i++)); do [ "${!i}" = -- ] && break; [ "${!i}" = --px4-dir 
 WORLD=industrial_yard; VEHICLE=; POSE=; HEADLESS=; NO_GCS=; RECORD=; EXTRA=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --px4) VEHICLE=x500; if [ $# -gt 1 ] && airframes | grep -qx -- "$2"; then VEHICLE="$2"; shift; fi ;;
+    # Not grep -q: it stops reading at the first vehicle, and pipefail then takes the broken pipe for "not found".
+    --px4) VEHICLE=x500; if [ $# -gt 1 ] && airframes | grep -x -- "$2" >/dev/null; then VEHICLE="$2"; shift; fi ;;
     --px4-dir) [ $# -gt 1 ] || fail "--px4-dir needs a folder"; VEHICLE="${VEHICLE:-x500}"; shift ;;
     --at) [ $# -gt 1 ] || fail "--at needs a pose"; POSE="$2"; shift ;;
     --record) [ $# -gt 1 ] || fail "--record needs a folder"; [ -e "$2" ] && fail "$2 exists already"; RECORD="$(realpath -m "$2")"; shift ;;
