@@ -15,6 +15,7 @@
 #include <gz/transport/Node.hh>
 #include <sdf/Sensor.hh>
 
+#include "drops.hpp"
 #include "ray_sensors.hpp"
 #include "robosim/core.h"
 
@@ -91,6 +92,9 @@ class CameraTopics {
   void Publish(rs_image_format format, int64_t time, const void *pixels, size_t size, std::vector<uint8_t> *taken = nullptr, const Haze *haze = nullptr);
   void PublishSide(uint32_t side, int64_t time, const void *rgb, size_t size, std::vector<uint8_t> *taken = nullptr);
   std::shared_ptr<const CameraLook> Look();
+  // Whether rain leaves drops on its glass, and what meets that until the next colour picture.
+  bool Glass() const { return drops_ != nullptr; }
+  void Wet(const Wetting &now);
   rs_camera camera;  // what the host has to draw
 
  private:
@@ -110,6 +114,8 @@ class CameraTopics {
   int32_t format_;  // of the colour image, gz::msgs::PixelFormatType
   double noise_mean_ = 0, noise_deviation_ = 0;
   std::mutex mutex_;  // for all below
+  std::unique_ptr<LensDrops> drops_;  // set once
+  Wetting wetting_;
   std::shared_ptr<const CameraLook> look_;  // made when somebody asks
   // Images of sides that wait for the others of their time.
   std::map<int64_t, std::vector<std::vector<uint8_t>>> rounds_;

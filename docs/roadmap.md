@@ -39,7 +39,8 @@ The order is: what stops somebody from using robosim for the work they do today,
 - [x] Time of day by the sun's height, night with a moon
 - [x] Clouds, rain, fog, wet ground, which also reach cameras and LiDAR
 - [x] Snow; false LiDAR returns from drops and flakes
-- [ ] Drops on the lens, fog that stays out of rooms, tracks in the snow
+- [x] Drops on the lens of a camera; depth cameras see smoke, fog and snow
+- [ ] Fog that stays out of rooms, tracks in the snow
 - [ ] A library of worlds and vehicles with pictures; building a room from walls, doors and windows (Gazebo Classic had it, the new one does not)
 - [ ] Camera effects: motion blur, exposure, rolling shutter, lens flare
 - [x] DVL, wide-angle and triggered cameras

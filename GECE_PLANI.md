@@ -43,3 +43,4 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 - [x] 30. Çökme: dünya dururken, değen bir model silinince ya da sıfırlanınca (temaslar izleniyorsa) Gazebo'nun fizik eklentisi çöküyordu; src/stale_contacts.hpp önlüyor, insight testi iki yolu da deniyor
 - [x] 31. SDF 1.12 dünyaları (yeni Gazebo sürümleri) açılıyor; başlangıç durumu (state) okunmuyor, 1.12 yazılmış dahil edilen modeller hâlâ açılmaz
 - [x] 32. Derinlik kameraları dumanı, sisi, yağmuru ve karı LiDAR gibi görüyor (önce içlerinden bakıyordu)
+- [x] 33. Yağmurda kamera camındaki damlalar (<robosim:glass>, isteğe bağlı): hızla ve yağmurla artar, çatı altında yok, kurur

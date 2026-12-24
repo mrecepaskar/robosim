@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!-- Cameras with glass before them in the rain: in the open, below a roof, looking up, and one without. -->
+<sdf version="1.10">
+  <world name="drops" xmlns:robosim="https://github.com/mrecepaskar/robosim">
+    <physics name="p" type="ignored"><max_step_size>0.01</max_step_size><real_time_factor>1</real_time_factor></physics>
+    <robosim:weather rain="20" clouds="1"/>
+    <model name="roof"><static>true</static><pose>20 0 4 0 0 0</pose><link name="l"><visual name="v"><geometry><box><size>6 6 0.2</size></box></geometry></visual></link></model>
+    <model name="open"><static>true</static><pose>0 0 2 0 0 0</pose><link name="l"><sensor name="s" type="camera"><topic>/open</topic><update_rate>10</update_rate>
+      <camera><robosim:glass>30</robosim:glass><horizontal_fov>1</horizontal_fov><image><width>640</width><height>480</height></image><clip><near>0.1</near><far>100</far></clip></camera></sensor></link></model>
+    <model name="under"><static>true</static><pose>20 0 2 0 0 0</pose><link name="l"><sensor name="s" type="camera"><topic>/under</topic><update_rate>10</update_rate>
+      <camera><robosim:glass>30</robosim:glass><horizontal_fov>1</horizontal_fov><image><width>640</width><height>480</height></image><clip><near>0.1</near><far>100</far></clip></camera></sensor></link></model>
+    <model name="up"><static>true</static><pose>0 5 2 0 -1.5708 0</pose><link name="l"><sensor name="s" type="camera"><topic>/up</topic><update_rate>10</update_rate>
+      <camera><robosim:glass>30</robosim:glass><horizontal_fov>1</horizontal_fov><image><width>640</width><height>480</height></image><clip><near>0.1</near><far>100</far></clip></camera></sensor></link></model>
+    <model name="bare"><static>true</static><pose>0 9 2 0 -1.5708 0</pose><link name="l"><sensor name="s" type="camera"><topic>/bare</topic><update_rate>10</update_rate>
+      <camera><horizontal_fov>1</horizontal_fov><image><width>640</width><height>480</height></image><clip><near>0.1</near><far>100</far></clip></camera></sensor></link></model>
+  </world>
+</sdf>

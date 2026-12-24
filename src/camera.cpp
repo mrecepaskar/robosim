@@ -216,6 +216,11 @@ CameraTopics::CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const 
     case sdf::PixelFormatType::BGR_INT8: format_ = gz::msgs::PixelFormatType::BGR_INT8; break;
     default: format_ = gz::msgs::PixelFormatType::RGB_INT8;
   }
+  if (const auto e = settings.Element(); c.color && e && e->HasElement("robosim:glass")) {
+    const double glass = e->Get<double>("robosim:glass");
+    if (!(glass >= 2 && glass <= 500)) throw std::runtime_error("robosim:glass is the width of the glass before the lens, 2 to 500 mm");
+    drops_ = std::make_unique<LensDrops>(glass, static_cast<uint32_t>(c.id) + 1);
+  }
   if (const sdf::Noise &noise = settings.ImageNoise(); noise.Type() != sdf::NoiseType::NONE)
     noise_mean_ = noise.Mean(), noise_deviation_ = noise.StdDev();
   if (noise_deviation_ > 0) {
@@ -223,6 +228,11 @@ CameraTopics::CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const 
     normal_.resize(1 << 16);
     for (float &v : normal_) v = normal(random_);
   }
+}
+
+void CameraTopics::Wet(const Wetting &now) {
+  std::lock_guard lock(mutex_);
+  wetting_ = now;
 }
 
 bool CameraTopics::Wanted() const {
@@ -387,6 +397,7 @@ void CameraTopics::Blur(const Haze &haze, int64_t time, const CameraLook &look, 
 // Noise and all that is sent, with mutex_ held. `taken` gets the finished colours.
 void CameraTopics::Finish(bool is_color, int64_t time, std::vector<uint8_t> &&color, std::vector<float> &&depth, std::vector<uint8_t> *taken) {
   const size_t count = size_t{lens_.width} * lens_.height;
+  if (drops_ && is_color) drops_->Step(time, wetting_), drops_->Paint(color.data(), lens_.width, lens_.height);
   const bool noisy = (noise_deviation_ > 0 || noise_mean_ != 0) && is_color == (camera.color != 0);
   if (noisy && !is_color)
     for (float &d : depth)

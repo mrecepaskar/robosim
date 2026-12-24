@@ -401,11 +401,11 @@ class SceneSystem : public System,
 
     std::vector<rs_entity_pose> seeing;
     for (const auto &c : cameras_)
-      if (c.depth) seeing.push_back({c.id, ToPose(worldPose(c.id, ecm)), 0});
+      if (c.depth || topics_.at(c.id)->Glass()) seeing.push_back({c.id, ToPose(worldPose(c.id, ecm)), 0});
     std::lock_guard lock(mutex_);
-    if (!depth_poses_.empty() && next->sim_time_ns < depth_poses_.back().first) depth_poses_.clear();
-    if (!seeing.empty()) depth_poses_.emplace_back(next->sim_time_ns, std::move(seeing));
-    if (depth_poses_.size() > 500) depth_poses_.pop_front();
+    if (!seen_poses_.empty() && next->sim_time_ns < seen_poses_.back().first) seen_poses_.clear();
+    if (!seeing.empty()) seen_poses_.emplace_back(next->sim_time_ns, std::move(seeing));
+    if (seen_poses_.size() > 500) seen_poses_.pop_front();
     latest_ = std::move(next);
   }
 
@@ -428,10 +428,11 @@ class SceneSystem : public System,
     Haze haze{};
     std::shared_ptr<const Scene> scene;
     bool found = false;
+    if (format == RS_IMAGE_RGB8) WetGlass(topics, time);
     if (format == RS_IMAGE_DEPTH32F) {
       // The picture was drawn a few steps ago.
       std::lock_guard lock(mutex_);
-      for (auto at = depth_poses_.rbegin(); at != depth_poses_.rend() && !found; ++at)
+      for (auto at = seen_poses_.rbegin(); at != seen_poses_.rend() && !found; ++at)
         for (const auto &one : at->second)
           if (at->first <= time && one.id == topics.camera.id) haze.pose = one.pose, found = true;
       haze.air = AirOf(latest_->environment.weather);
@@ -443,10 +444,48 @@ class SceneSystem : public System,
     }
     if (!found) return topics.Publish(format, time, pixels, size, taken);
     std::lock_guard lock(roofs_mutex_);
-    if (!roofs_ || roofs_scene_ != scene) roofs_ = std::make_unique<RayScene>(scene->visuals), roofs_scene_ = scene;
+    ReadyRoofs(scene);
     if (haze.air.rain > 0 || haze.air.snow > 0) roofs_->Move(Latest()->poses);
     haze.scene = roofs_.get();
     topics.Publish(format, time, pixels, size, taken, &haze);
+  }
+
+  // Before a colour picture of a camera with glass before it.
+  void WetGlass(CameraTopics &topics, int64_t time) {
+    if (!topics.Glass()) return;
+    rs_pose now{}, before{};
+    int64_t now_at = -1, before_at = -1;
+    double rain = 0;
+    std::shared_ptr<const Scene> scene;
+    {
+      std::lock_guard lock(mutex_);
+      for (auto at = seen_poses_.rbegin(); at != seen_poses_.rend() && before_at < 0; ++at)
+        for (const auto &one : at->second) {
+          if (at->first > time || one.id != topics.camera.id) continue;
+          if (now_at < 0) now = one.pose, now_at = at->first;
+          else if (now_at - at->first >= 50'000'000) before = one.pose, before_at = at->first;
+        }
+      rain = latest_->environment.weather.rain;
+      scene = latest_->scene;
+    }
+    Wetting wetting;
+    if (now_at >= 0) {
+      const auto turn = RotationOf(now.q);
+      const Vec3 way = Rotate(turn, {1, 0, 0}), left = Rotate(turn, {0, 1, 0}), up = Rotate(turn, {0, 0, 1});
+      wetting.down = {left[2], up[2]};  // gravity, right and down in the picture
+      if (rain > 0) {
+        std::array<double, 3> speed{};
+        if (before_at >= 0)
+          for (int k = 0; k < 3; ++k) speed[k] = (now.p[k] - before.p[k]) / ((now_at - before_at) * 1e-9);
+        std::lock_guard lock(roofs_mutex_);
+        ReadyRoofs(scene);
+        roofs_->Move(Latest()->poses);
+        // None below a roof; the drone or car that carries the camera is none.
+        const bool covered = std::isfinite(roofs_->Cast({now.p[0], now.p[1], now.p[2] + 0.5}, {0, 0, 1}, 0, 1000, nullptr, false));
+        if (!covered) wetting.hits = RainHits(rain, {way[0], way[1], way[2]}, speed);
+      }
+    }
+    topics.Wet(wetting);
   }
 
   // Null when there is no such camera (any more).
@@ -457,8 +496,11 @@ class SceneSystem : public System,
   }
 
  private:
-  std::deque<std::pair<int64_t, std::vector<rs_entity_pose>>> depth_poses_;  // of cameras, under mutex_
+  std::deque<std::pair<int64_t, std::vector<rs_entity_pose>>> seen_poses_;  // of cameras, under mutex_
   std::mutex roofs_mutex_;  // for those two
+  void ReadyRoofs(const std::shared_ptr<const Scene> &scene) {
+    if (!roofs_ || roofs_scene_ != scene) roofs_ = std::make_unique<RayScene>(scene->visuals), roofs_scene_ = scene;
+  }
   std::unique_ptr<RayScene> roofs_;
   std::shared_ptr<const Scene> roofs_scene_;
 
@@ -989,6 +1031,7 @@ class GzBackend : public Backend {
   void PublishSide(rs_id camera, uint32_t side, int64_t time, const void *rgb, size_t size, std::vector<uint8_t> *taken) override {
     const auto topics = scene_->Topics(camera);
     if (!topics) throw std::runtime_error("no camera " + std::to_string(camera));
+    scene_->WetGlass(*topics, time);
     topics->PublishSide(side, time, rgb, size, taken);
   }
 

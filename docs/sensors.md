@@ -25,7 +25,7 @@ They are switched on in every world; a world file does not have to load any syst
 | `wide_angle_camera`, `triggered` cameras | Unreal, lens by the core | fisheye: Gazebo's pixels |
 | `radar`, which Gazebo does not have | robosim, rays on the CPU | metal balls: place, speed, cross section, loss in rain |
 
-The tests are `tests/sensor_test.cpp`, `labels_test.cpp`, `lens_test.cpp`, `lidar_test.cpp`, `dvl_test.cpp`, `wide_test.cpp`, `radar_test.cpp` and `camera_test.cpp`.
+The tests are `tests/sensor_test.cpp`, `labels_test.cpp`, `lens_test.cpp`, `lidar_test.cpp`, `dvl_test.cpp`, `wide_test.cpp`, `radar_test.cpp`, `smoke_test.cpp`, `drops_test.cpp` and `camera_test.cpp`.
 
 ## Differences from Gazebo
 
@@ -38,6 +38,19 @@ The tests are `tests/sensor_test.cpp`, `labels_test.cpp`, `lens_test.cpp`, `lida
 - A thermal camera sees one temperature per visual; an image with a heat pattern counts with its mean.
 - Optical flow is computed from the motion and the ground, not from images. It is therefore better than a real sensor above
   plain ground or in the dark.
+
+## Rain on the lens
+
+A camera with `<robosim:glass>` gets drops on the glass before its lens when it rains; the number is the width of that glass in
+millimetres. The smaller it is, the larger the drops look.
+
+```xml
+<camera xmlns:robosim="https://github.com/mrecepaskar/robosim"> <robosim:glass>30</robosim:glass> ... </camera>
+```
+
+As many come as the rain and the motion bring: many when the camera drives fast or looks up, few when it stands and looks
+ahead, none below a roof. They run down, join and dry within about 20 s. They are in the topic and in the
+[training data](dataset.md), not in the window of robosim. Nothing wipes the glass.
 
 ## Radar
 

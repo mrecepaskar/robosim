@@ -12,7 +12,7 @@ find_package(gz-sim8 REQUIRED)
 find_package(gz-common5 REQUIRED COMPONENTS graphics geospatial)
 find_package(gz-transport13 REQUIRED COMPONENTS log)
 
-add_library(robosim_core SHARED src/actors.cpp src/core.cpp src/gz_backend.cpp src/hands.cpp src/insight.cpp src/camera.cpp src/change.cpp src/control.cpp src/dataset.cpp src/dvl.cpp src/flow.cpp src/lidar.cpp src/markers.cpp src/mesh.cpp src/particles.cpp src/radar.cpp
+add_library(robosim_core SHARED src/actors.cpp src/core.cpp src/gz_backend.cpp src/hands.cpp src/insight.cpp src/camera.cpp src/change.cpp src/control.cpp src/dataset.cpp src/drops.cpp src/dvl.cpp src/flow.cpp src/lidar.cpp src/markers.cpp src/mesh.cpp src/particles.cpp src/radar.cpp
   src/ray_cameras.cpp src/ray_sensors.cpp src/rays.cpp src/settings.cpp src/terrain.cpp src/urdf.cpp src/views.cpp)
 target_include_directories(robosim_core PUBLIC include)
 find_package(PNG REQUIRED)
@@ -136,6 +136,11 @@ add_executable(smoke_test tests/smoke_test.cpp)
 target_link_libraries(smoke_test robosim_core gz-transport13::core)
 add_test(NAME smoke COMMAND smoke_test ${CMAKE_SOURCE_DIR}/tests/smoke.sdf ${CMAKE_SOURCE_DIR}/config/server.config)
 set_tests_properties(smoke PROPERTIES TIMEOUT 40 ENVIRONMENT "GZ_PARTITION=robosim_smoke_test;GZ_IP=127.0.0.1")
+
+add_executable(drops_test tests/drops_test.cpp src/drops.cpp)
+target_link_libraries(drops_test robosim_core gz-transport13::core)
+add_test(NAME drops COMMAND drops_test ${CMAKE_SOURCE_DIR}/tests/drops.sdf ${CMAKE_SOURCE_DIR}/config/server.config)
+set_tests_properties(drops PROPERTIES TIMEOUT 90 ENVIRONMENT "GZ_PARTITION=robosim_drops_test;GZ_IP=127.0.0.1")
 
 add_executable(flight_test tests/flight_test.cpp)
 add_test(NAME flight COMMAND flight_test)
