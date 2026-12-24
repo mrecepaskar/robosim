@@ -15,8 +15,9 @@ class AirPressure : public robosim::AirSensors<components::AirPressureSensor, ms
  private:
   void Measure(const EntityComponentManager &ecm, Entity entity, One &one, double passed, msgs::FluidPressure &out) override {
     const sdf::AirPressure *settings = one.sensor.AirPressureSensor();
-    const double reference = settings && settings->ReferenceAltitude() != 0 ? settings->ReferenceAltitude() : robosim::Elevation(ecm);
-    const double pressure = robosim::Air(reference + worldPose(entity, ecm).Pos().Z()).pressure;
+    // A <reference_altitude> puts the sensor of this world higher or lower.
+    const double higher = settings && settings->ReferenceAltitude() != 0 ? settings->ReferenceAltitude() - robosim::Elevation(ecm) : 0;
+    const double pressure = robosim::ClimateOf(ecm).Pressure(higher + worldPose(entity, ecm).Pos().Z());
     out.set_pressure(settings ? one.Noisy(settings->PressureNoise(), pressure, passed) : pressure);
     const double deviation = settings ? settings->PressureNoise().StdDev() : 0;
     out.set_variance(deviation * deviation);

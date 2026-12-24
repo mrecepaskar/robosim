@@ -1,0 +1,189 @@
+// The temperature: over time and with height, what falls at it, what lies on the ground, what barometers and propellers feel,
+// the moving sun; the states of the sky; and that all of it is set, asked for and saved with words.
+#include <atomic>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <string>
+#include <thread>
+
+#include <gz/msgs/fluid_pressure.pb.h>
+#include <gz/msgs/double.pb.h>
+#include <gz/msgs/stringmsg.pb.h>
+#include <gz/transport/Node.hh>
+
+#include "../src/climate.hpp"
+#include "../src/words.hpp"
+#include "robosim/core.h"
+
+static int failures = 0;
+static void Check(const char *what, bool ok, const std::string &more = "") {
+  std::printf("%s %s %s\n", ok ? "ok  " : "FAIL", what, more.c_str());
+  failures += !ok;
+}
+static void Near(const char *what, double got, double want, double tolerance) {
+  std::printf("%s %s: %.5g, wanted %.5g +- %.2g\n", std::fabs(got - want) <= tolerance ? "ok  " : "FAIL", what, got, want, tolerance);
+  failures += !(std::fabs(got - want) <= tolerance);
+}
+
+static char told[4096];
+static rs_world *world;
+static bool Tell(const char *what, const char *words) {
+  const bool ok = rs_tell(world, what, words, told, sizeof told) == 0;
+  if (!ok) std::printf("     refused: %s\n", told);
+  rs_step(world, 0);
+  return ok;
+}
+static std::string Said(const std::string &key) {
+  for (const auto &w : robosim::Words(told))
+    if (w.key == key) return w.text;
+  return "?";
+}
+static rs_air Air(double z) {
+  const double place[3] = {0, 0, z};
+  rs_air a;
+  rs_air_at(world, place, &a);
+  return a;
+}
+static rs_environment Now() {
+  rs_environment e;
+  rs_get_environment(world, &e);
+  return e;
+}
+
+int main(int argc, char **argv) {
+  if (argc < 4) return 2;
+  using namespace robosim;
+  {  // The clock alone: a day with a mean of 5 and a swing of 10 degrees.
+    ClimateClock clock;
+    ClimateSettings s;
+    s.given = true, s.ground = 5, s.swing = 10, s.hour = 3, s.day = 2400;
+    clock.Set(s, "");
+    rs_weather rain{};
+    rain.rain = 2, rain.wet = 1;
+    clock.Restart(rain);
+    Near("coldest at three in the morning", clock.Step(0, 0, rain).ground - 273.15, -5, 1e-9);
+    Near("then all of it is snow", clock.At(0, rain).snow, 2, 1e-9);
+    Near("the same amount of water, none of it rain", clock.At(0, rain).rain, 0, 1e-9);
+    for (double t = 0; t < 300; t += 0.5) clock.Step(t, 0.5, rain);
+    Near("after three hours of snow the ground is white", clock.At(0, rain).snow_cover, 1, 1e-9);
+    for (double t = 300; t < 1200; t += 0.5) clock.Step(t, 0.5, rain);
+    Near("warmest at three in the afternoon", clock.Now().ground - 273.15, 15, 0.01);
+    Near("rain", clock.At(0, rain).rain, 2, 1e-9);
+    Near("the snow has melted", clock.At(0, rain).snow_cover, 0, 1e-9);
+    Near("the ground is wet", clock.At(0, rain).wet, 1, 1e-9);
+    Near("3 km higher it snows all the same", clock.At(3000, rain).snow, 2, 1e-9);
+    Near("at 1 degree both fall", clock.At(14.0 / 0.0065, rain).rain, 1, 0.01);
+    double way[3];
+    s.hour = 12, s.month = 6.2, s.sun = true, s.day = 86400;
+    clock.SetPlace(0, 47.4);
+    clock.Set(s, ""), clock.Step(0, 0, rain), clock.SunWay(way);
+    Near("the sun at noon in June, Zurich, degrees", std::asin(-way[2]) * 180 / M_PI, 66, 0.5);
+    Check("it stands in the south", way[1] > 0 && std::fabs(way[0]) < 1e-9);
+    clock.Step(6 * 3600, 0, rain), clock.SunWay(way);
+    Check("in the evening it shines from the west", way[0] > 0.8 && way[2] < 0);
+    const auto air = ClimateNow::Standard(0);
+    Near("standard atmosphere, 2 km, Pa", air.Pressure(2000), 79495, 30);
+    Near("its density, kg/m3", air.Density(2000), 1.0065, 0.0005);
+  }
+
+  char err[512] = "";
+  rs_config config{RS_ABI_VERSION, argv[1], argv[2], nullptr};
+  world = rs_open(&config, err, sizeof err);
+  if (!world) return std::printf("FAIL %s\n", err), 1;
+  rs_step(world, 5);
+  Near("the world file: 6 degrees on the ground", Now().temperature, 6, 0.01);
+  Near("0.65 degrees less 100 m up", Air(100).temperature, 5.35, 0.01);
+  Near("rain", Now().weather.rain, 3, 1e-6);
+  Near("snow on the mountain, 1.3 km up", Air(1300).snow, 3, 1e-6);
+
+  gz::transport::Node node;
+  std::atomic<double> pressure{0}, degrees{-99};
+  std::function<void(const gz::msgs::FluidPressure &)> on_pressure = [&](const auto &m) { pressure = m.pressure(); };
+  std::function<void(const gz::msgs::Double &)> on_degrees = [&](const auto &m) { degrees = m.data(); };
+  node.Subscribe("/baro", on_pressure);
+  node.Subscribe("/world/climate/temperature/now", on_degrees);
+  const auto run = [&](int steps) { for (int i = 0; i < steps; i += 10) rs_step(world, 10), std::this_thread::sleep_for(std::chrono::microseconds(300)); };
+  run(1500);
+  Near("the barometer at 200 m", pressure, 101325 * std::pow((279.15 - 1.3) / 279.15, 5.2558), 3);
+  Near("the topic of the temperature", degrees, 6, 0.01);
+
+  // Two rotors spin equally fast, tied to scales; the thrust follows the density of the air.
+  const auto push = [&] { run(400); return pressure.load(); };
+  Check("words set it", Tell("temperature", "ground=-10 pressure=1030"), told);
+  Near("-10 degrees now", Now().temperature, -10, 0.01);
+  Check("below zero it snows and does not rain", Now().weather.rain == 0 && std::fabs(Now().weather.snow - 3) < 1e-6);
+  Near("a high has more pressure", push(), 103000 * std::pow((263.15 - 1.3) / 263.15, 5.2558), 4);
+  Near("cold air is dense, kg/m3", Air(0).density, 103000 / (287.053 * 263.15), 1e-4);
+
+  const double start = rs_sim_time_ns(world) * 1e-9;
+  Check("a way to another temperature", Tell("temperature", "to=10 in=2") && Said("to") == "10", told);
+  run(1000);
+  Near("half way after half of the time", Now().temperature, -10 + 20 * (rs_sim_time_ns(world) * 1e-9 - start) / 2, 0.3);
+  run(1200);
+  Near("there", Now().temperature, 10, 1e-6);
+  Check("rain again", Now().weather.snow == 0 && Now().weather.rain > 2.9);
+
+  Check("nonsense is refused with a reason", !Tell("temperature", "ground=warm") && std::strstr(told, "warm"), told);
+  Check("so is what is not there", !Tell("temperature", "colour=3") && !Tell("temprature", ""), told);
+  Check("and what is no temperature", !Tell("temperature", "ground=200"), told);
+  Near("nothing changed", Now().temperature, 10, 1e-6);
+
+  {
+    const std::string table = std::string(argv[3]) + "/climate_test.csv";
+    std::ofstream(table) << "time,temperature\n0,-2\n1,4\n2,-2\n";
+    Check("a measured table", Tell("temperature", ("record=" + table).c_str()), told);
+    double low = 99, high = -99;
+    for (int i = 0; i < 300; ++i) rs_step(world, 10), low = std::min(low, Now().temperature), high = std::max(high, Now().temperature);
+    Near("its lowest", low, -2, 0.05), Near("its highest", high, 4, 0.05);
+    Check("a missing one is refused", !Tell("temperature", "record=nothing_here"), told);
+    Tell("temperature", "record=\"\" ground=10");
+  }
+
+  for (const Sky &s : Skies()) {
+    if (!Tell("weather", (std::string("sky=") + s.name).c_str())) Check(s.name, false, told);
+    Tell("weather", "");
+    if (Said("sky") != s.name && s.weather.snow_cover <= 0) Check(s.name, false, told);
+  }
+  Tell("weather", "sky=partly_cloudy");
+  Near("partly cloudy", Now().weather.clouds, 0.45, 1e-9);
+  Tell("weather", "sky=storm");
+  rs_wind wind;
+  rs_get_wind(world, &wind);
+  Near("a storm brings wind", wind.speed, 11, 1e-9);
+  Tell("weather", "sky=clear"), rs_get_wind(world, &wind);
+  Near("that goes with it", wind.speed, 0, 1e-9);
+  Tell("temperature", "ground=12"), Tell("weather", "sky=snow");
+  Check("who asks for snow gets the cold", Now().temperature <= 0 && Now().weather.snow > 1.9, told);
+  Tell("temperature", "ground=-8 lapse=9.8 humidity=0.3"), Tell("weather", "sky=rain");
+  Check("rain at -8 degrees is snow", Now().weather.rain == 0 && Now().weather.snow > 3.9 && Said("falls") == "snow", told);
+  Check("an unknown sky is refused and the known ones named", !Tell("weather", "sky=nice") && std::strstr(told, "partly_cloudy"));
+
+  gz::msgs::StringMsg ask, reply;
+  bool good = false;
+  ask.set_data("ground=-9");
+  Check("the service", node.Request("/world/climate/temperature/set", ask, 2000, reply, good) && good && reply.data().find("ground=-9") != std::string::npos, reply.data());
+  rs_step(world, 1);
+
+  Tell("temperature", "sun=yes hour=9 day=240");
+  rs_step(world, 10);
+  const rs_environment before = Now();
+  const uint64_t version = rs_scene_version(world);
+  run(5000);
+  Check("the sun moves on without a new scene", Now().sun[2] < before.sun[2] - 0.03 && rs_scene_version(world) == version);
+
+  const std::string saved = std::string(argv[3]) + "/climate_saved.sdf";
+  Check("saved", rs_save(world, saved.c_str(), err, sizeof err) == 0, err);
+  rs_close(world);
+  config.world_file = saved.c_str();
+  world = rs_open(&config, err, sizeof err);
+  if (!world) return std::printf("FAIL %s\n", err), 1;
+  rs_step(world, 1);
+  Near("the saved world is as cold", Now().temperature, -9, 0.01);
+  Near("with its lapse", Now().lapse, 9.8, 1e-9);
+  Check("and it rains there, which is snow", Now().weather.snow > 3.9);
+  rs_close(world);
+  std::printf("%d failures\n", failures);
+  return failures != 0;
+}

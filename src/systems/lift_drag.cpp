@@ -45,6 +45,7 @@
 #include "gz/sim/components/Pose.hh"
 #include "gz/sim/components/Wind.hh"
 
+#include "../air.hpp"
 #include "../wind.hpp"
 
 #include <memory>
@@ -468,7 +469,7 @@ void LiftDragPrivate::Update(EntityComponentManager &_ecm)
 
   // compute dynamic pressure
   const double speedInLDPlane = velInLDPlane.Length();
-  const double q = 0.5 * this->rho * speedInLDPlane * speedInLDPlane;
+  const double q = 0.5 * this->rho * robosim::ClimateOf(_ecm).Share(pose.Pos().Z()) * speedInLDPlane * speedInLDPlane;
 
   // compute cl at cp, check for stall, correct for sweep
   double cl;

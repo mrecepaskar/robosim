@@ -62,6 +62,7 @@
 #include "gz/sim/Util.hh"
 #include "gz/sim/System.hh"
 
+#include "../air.hpp"
 #include "../wind.hpp"
 
 namespace gz
@@ -695,6 +696,9 @@ void MulticopterMotorModelPrivate::UpdateForcesAndMoments(
       const auto worldLinearVel = link.WorldLinearVelocity(_ecm);
 
       Vector3 windSpeedWorld = this->air.At(_ecm, worldPose->Pos());
+      // Thin air, warm or high, carries less.
+      const double share = robosim::ClimateOf(_ecm).Share(worldPose->Pos().Z());
+      thrust *= share;
 
       // A blade that moves on through the air meets it at a smaller angle:
       // less thrust when the vehicle climbs or a gust comes from above.
@@ -721,7 +725,7 @@ void MulticopterMotorModelPrivate::UpdateForcesAndMoments(
           relativeWindVelocityWorld -
           (relativeWindVelocityWorld.Dot(jointAxis) * jointAxis);
       Vector3 airDrag = -std::abs(realMotorVelocity) *
-                               this->rotorDragCoefficient *
+                               this->rotorDragCoefficient * share *
                                bodyVelocityPerpendicular;
 
       // Apply air drag to link.
@@ -740,7 +744,7 @@ void MulticopterMotorModelPrivate::UpdateForcesAndMoments(
         const Vector3 through =
             body.WorldLinearVelocity(_ecm).value_or(bodyVelocityWorld) -
             windSpeedWorld;
-        body.AddWorldForce(_ecm, through * (-0.5 * 1.225 *
+        body.AddWorldForce(_ecm, through * (-0.5 * 1.225 * share *
             this->bodyDragArea * through.Length()));
       }
 

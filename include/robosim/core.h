@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 22
+#define RS_ABI_VERSION 23
 
 #ifdef __cplusplus
 extern "C" {
@@ -125,6 +125,12 @@ typedef struct {
   rs_weather weather;         /* may change without a new scene version */
   double wind[3];             /* m/s, the mean wind of the moment at its height, world frame */
   double wind_drift[2];       /* metres that this wind has come so far: what floats has moved by it */
+  double temperature;         /* degrees Celsius at z = 0 now */
+  double lapse;               /* degrees less for each kilometre up */
+  double humidity;            /* 0 to 1 */
+  int32_t temperature_given;  /* the user has set it; then what falls is rain or snow by it, and `weather` tells it at z = 0 */
+  double hour;                /* of the day, 0 to 24, as the temperature counts it */
+  double sun[3];              /* along which way it shines now, unit vector; 0 0 0 without one. May move without a new scene version */
   double extinction;          /* what the weather takes from light, per metre: exp(-extinction * metres) is left */
 } rs_environment;
 
@@ -301,6 +307,22 @@ RS_API void rs_get_wind(const rs_world *world, rs_wind *out);
 RS_API int rs_gust(rs_world *world, double speed, double duration, char *err, size_t err_size);
 /* The velocity of the air at a place now, turbulence included, world frame. May be called from any thread. */
 RS_API void rs_wind_at(const rs_world *world, const double place[3], double out[3]);
+/* The air at a place now. */
+typedef struct {
+  double temperature; /* degrees Celsius */
+  double pressure;    /* Pa */
+  double density;     /* kg/m3 */
+  double humidity;    /* 0 to 1 */
+  double rain, snow;  /* millimetres of water an hour: below 0 degrees only snow falls, above 2 only rain */
+  double wind[3];     /* m/s, world frame */
+} rs_air;
+/* May be called from any thread. */
+RS_API void rs_air_at(const rs_world *world, const double place[3], rs_air *out);
+/* Settings as words, such as rs_tell(world, "temperature", "ground=-5", ...): the same as the services
+ * /world/NAME/WHAT/set take. WHAT is wind, weather, temperature ... see docs/services.md. What is not named stays, an
+ * empty text only asks. The answer is what counts then, as words again. Returns 0, or -1 with the reason in `answer`.
+ * May be called from any thread; it counts from the next step on, also while paused. */
+RS_API int rs_tell(rs_world *world, const char *what, const char *words, char *answer, size_t answer_size);
 /* A curve of speed (m/s) and direction (degrees it blows from): the whole recording when one plays, or else the last
  * minute at the reference height. `span` gets its length in seconds, `now` the present in it. */
 RS_API void rs_wind_graph(const rs_world *world, uint32_t points, float *speed, float *direction, double *span, double *now);

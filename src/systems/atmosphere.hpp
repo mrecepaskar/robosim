@@ -22,19 +22,12 @@
 #include <gz/transport/TopicUtils.hh>
 #include <sdf/Sensor.hh>
 
+#include "../air.hpp"
 #include "../messages.hpp"
 
 namespace robosim {
 
 namespace sim = gz::sim;
-
-// The standard atmosphere up to 11 km.
-struct Air {
-  double temperature, pressure, density;  // K, Pa, kg/m3
-  explicit Air(double height)
-      : temperature(288.15 - 0.0065 * height), pressure(101325 * std::pow(temperature / 288.15, 5.25588)),
-        density(pressure / (287.053 * temperature)) {}
-};
 
 /// Height of the origin of the world above the sea.
 inline double Elevation(const sim::EntityComponentManager &ecm) {

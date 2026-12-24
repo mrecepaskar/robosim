@@ -12,7 +12,7 @@ find_package(gz-sim8 REQUIRED)
 find_package(gz-common5 REQUIRED COMPONENTS graphics geospatial)
 find_package(gz-transport13 REQUIRED COMPONENTS log)
 
-add_library(robosim_core SHARED src/actors.cpp src/core.cpp src/gz_backend.cpp src/hands.cpp src/insight.cpp src/camera.cpp src/change.cpp src/control.cpp src/dataset.cpp src/drops.cpp src/dvl.cpp src/flow.cpp src/lidar.cpp src/markers.cpp src/mesh.cpp src/particles.cpp src/radar.cpp
+add_library(robosim_core SHARED src/actors.cpp src/core.cpp src/gz_backend.cpp src/hands.cpp src/insight.cpp src/camera.cpp src/change.cpp src/climate.cpp src/control.cpp src/dataset.cpp src/drops.cpp src/dvl.cpp src/flow.cpp src/lidar.cpp src/markers.cpp src/mesh.cpp src/particles.cpp src/radar.cpp
   src/ray_cameras.cpp src/ray_sensors.cpp src/rays.cpp src/settings.cpp src/terrain.cpp src/urdf.cpp src/views.cpp src/wind.cpp)
 target_include_directories(robosim_core PUBLIC include)
 find_package(PNG REQUIRED)
@@ -222,3 +222,8 @@ add_executable(wind_test tests/wind_test.cpp src/wind.cpp)
 target_link_libraries(wind_test robosim_core gz-sim8::core)
 add_test(NAME wind COMMAND wind_test ${CMAKE_SOURCE_DIR}/tests/wind.sdf ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR})
 set_tests_properties(wind PROPERTIES TIMEOUT 60 ENVIRONMENT "GZ_PARTITION=robosim_wind_test;GZ_IP=127.0.0.1")
+
+add_executable(climate_test tests/climate_test.cpp src/climate.cpp src/wind.cpp)
+target_link_libraries(climate_test robosim_core gz-sim8::core)
+add_test(NAME climate COMMAND climate_test ${CMAKE_SOURCE_DIR}/tests/climate.sdf ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR})
+set_tests_properties(climate PROPERTIES TIMEOUT 60 ENVIRONMENT "GZ_PARTITION=robosim_climate_test;GZ_IP=127.0.0.1")

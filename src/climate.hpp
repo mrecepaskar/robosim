@@ -1,0 +1,69 @@
+// The temperature over time as the user sets it, what falls and lies at it, and the states of the sky. The air itself is in air.hpp.
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include "air.hpp"
+#include "robosim/core.h"
+
+namespace robosim {
+
+/// How much of what falls is snow at this temperature.
+inline double SnowShare(double celsius) { return celsius <= 0 ? 1 : celsius >= 2 ? 0 : 1 - celsius / 2; }
+
+struct ClimateSettings {
+  bool given = false;
+  double ground = 15;      // Celsius at z = 0; the mean of the day when it swings
+  double lapse = 6.5;      // degrees for each kilometre
+  double swing = 0;        // the warmest hour is so much warmer than the mean, the coldest so much colder
+  double warmest = 15;     // hour of the day
+  double hour = 12;        // when the simulation begins
+  double day = 86400;      // seconds of simulation from midnight to midnight
+  double humidity = 0.5, pressure = 1013.25;  // hPa, brought to the level of the sea
+  bool sun = false;        // the sun moves with the hour
+  double month = 6;        // for the sun
+  std::string record;      // a table of time (s) and temperature
+};
+
+class ClimateClock {
+ public:
+  void Set(const ClimateSettings &settings, const std::string &world_folder);  // throws, and leaves everything as it was
+  const ClimateSettings &Settings() const { return settings_; }
+  void Go(double ground, double seconds);  // from now on, evenly
+  void Restart(const rs_weather &weather);
+  void SetPlace(double elevation, double latitude) { elevation_ = elevation, latitude_ = latitude; }
+  /// `passed` seconds after the last call. Snow gathers and melts, rain wets and dries.
+  const ClimateNow &Step(double time, double passed, const rs_weather &asked);
+  const ClimateNow &Now() const { return now_; }
+  double Hour() const { return hour_; }
+  /// What falls and lies at a height, given what the user has asked for.
+  rs_weather At(double z, const rs_weather &asked) const;
+  /// The weather was set: its ground counts from now on.
+  void SetGround(const rs_weather &weather) { wet_ = weather.wet, cover_ = weather.snow_cover; }
+  /// Along which way the sun shines at this hour: x east, y north, z up.
+  void SunWay(double out[3]) const;
+  std::string Tell() const;  // the settings as words
+
+ private:
+  double Ground(double time) const;  // Celsius
+  ClimateSettings settings_;
+  ClimateNow now_;
+  double elevation_ = 0, latitude_ = 45, time_ = 0, hour_ = 12;
+  double wet_ = 0, cover_ = 0;
+  struct { bool on = false; double from = 0, to = 0, start = 0, length = 1; } way_;
+  std::vector<std::pair<double, double>> table_;
+};
+
+/// The states of the sky by name: "clear", "partly_cloudy", "fog", "snow" ...
+struct Sky {
+  const char *name, *about;
+  rs_weather weather;
+};
+const std::vector<Sky> &Skies();
+/// Throws with all the names when there is none like it.
+const Sky &SkyNamed(const std::string &name);
+/// The name of the state that is nearest to this weather.
+const char *NameOfSky(const rs_weather &weather);
+
+}  // namespace robosim

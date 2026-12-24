@@ -211,6 +211,17 @@ void rs_wind_at(const rs_world *w, const double place[3], double out[3]) { w->ba
 void rs_wind_graph(const rs_world *w, uint32_t points, float *speed, float *direction, double *span, double *now) {
   w->backend->WindGraph(points, speed, direction, span, now);
 }
+void rs_air_at(const rs_world *w, const double place[3], rs_air *out) { w->backend->AirAt(place, out); }
+int rs_tell(rs_world *w, const char *what, const char *words, char *answer, size_t size) {
+  std::string told;
+  if (!Try(answer, size, [&] {
+        if (!what) throw std::runtime_error("what to set is required");
+        told = w->backend->Tell(what, words ? words : "");
+      }))
+    return -1;
+  SetError(answer, size, told.c_str());
+  return 0;
+}
 int rs_save(rs_world *w, const char *path, char *err, size_t size) {
   return Try(err, size, [&] {
     if (!path) throw std::runtime_error("path is required");

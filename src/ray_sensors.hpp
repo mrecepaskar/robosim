@@ -55,6 +55,7 @@ struct Air {
   double radar = 0;           // decibels that rain takes from the waves of a radar, per metre
   double extinction = 0;      // all together
   double rain = 0, snow = 0;  // the parts that drops and flakes take
+  double kelvin = 0, lapse = 0;  // at z = 0 and less for each metre up; 0 K: nobody has set it
 };
 
 struct RayView {

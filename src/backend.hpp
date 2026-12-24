@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "climate.hpp"
 #include "control.hpp"
 #include "hands.hpp"
 #include "insight.hpp"
@@ -41,6 +42,8 @@ struct Snapshot {
   uint64_t scene_version = 0;
   double requested_rtf = 1.0;
   rs_environment environment{};
+  ClimateNow climate;
+  rs_weather asked{};  // as the user set it; what falls depends on the temperature
   std::vector<rs_entity_pose> poses;
 };
 
@@ -64,6 +67,9 @@ class Backend {
   virtual void Gust(double speed, double duration) = 0;
   virtual void WindAt(const double place[3], double out[3]) const = 0;
   virtual void WindGraph(size_t points, float *speed, float *direction, double *span, double *now) const = 0;
+  virtual void AirAt(const double place[3], rs_air *out) const = 0;
+  // Settings as words ("speed=6 gust=4"); answers with what counts then. From any thread; throws std::runtime_error.
+  virtual std::string Tell(const std::string &what, const std::string &text) = 0;
   virtual void Save(const std::string &path) = 0;
   // These two may be called from any thread.
   virtual bool CameraWanted(rs_id camera) const = 0;

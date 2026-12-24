@@ -231,9 +231,10 @@ struct ThermalCamera : RayCamera {
 
   void Scan(const RayView &view, const rs_pose &pose) override {
     std::string data(size_t{width} * height * (wide ? 2 : 1), '\0');
+    const double around = view.air.kelvin > 0 ? view.air.kelvin - view.air.lapse * pose.p[2] : view.marks.temperature;
     Look(view, pose, [&](size_t i, rs_id visual, double) {
       double kelvin = visual ? view.marks.Of(visual).temperature : 0;
-      if (kelvin <= 0) kelvin = view.marks.temperature;
+      if (kelvin <= 0) kelvin = around;
       const auto value = static_cast<uint16_t>(std::clamp(std::round(kelvin / resolution), 0.0, wide ? 65535.0 : 255.0));
       if (wide) std::memcpy(&data[2 * i], &value, 2);
       else data[i] = static_cast<char>(value);

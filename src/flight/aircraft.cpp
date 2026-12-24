@@ -24,6 +24,7 @@
 #include <gz/sim/components/Wind.hh>
 #include <gz/transport/Node.hh>
 
+#include "../air.hpp"
 #include "../wind.hpp"
 #include "surface.hpp"
 
@@ -132,9 +133,7 @@ class Aircraft : public sim::System, public sim::ISystemConfigure, public sim::I
     if (!pose || !velocity || !rate) return;
     const double dt = std::chrono::duration<double>(info.dt).count();
     const auto &q = pose->Rot();
-    double height = pose->Pos().Z();
-    if (const auto where = ecm.Component<sim::components::SphericalCoordinates>(sim::worldEntity(ecm))) height += where->Data().ElevationReference();
-    const double density = flight::AirDensity(height);
+    const double density = robosim::ClimateOf(ecm).Density(pose->Pos().Z());
 
     const Vector3d wind = air_.At(ecm, pose->Pos());
     // All of this in the frame of the link: how it moves through the air.

@@ -63,6 +63,7 @@
 #include "gz/sim/components/Pose.hh"
 #include "gz/sim/components/Wind.hh"
 
+#include "../air.hpp"
 #include "../wind.hpp"
 
 #include <memory>
@@ -716,8 +717,9 @@ void AdvancedLiftDragPrivate::Update(EntityComponentManager &_ecm)
   this->beta = (atan2(velSW, velFW));
 
   // Compute dynamic pressure
-  double dyn_pres = 0.5 * this->rho * speedInLDPlane * speedInLDPlane;
-  double half_rho_vel = 0.5 * this->rho * speedInLDPlane;
+  const double density = this->rho * robosim::ClimateOf(_ecm).Share(pose.Pos().Z());
+  double dyn_pres = 0.5 * density * speedInLDPlane * speedInLDPlane;
+  double half_rho_vel = 0.5 * density * speedInLDPlane;
 
   // Compute CL at cp, check for stall
   double CL{0.0};

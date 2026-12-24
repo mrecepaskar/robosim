@@ -83,6 +83,7 @@
 #include "actors.hpp"
 #include "backend.hpp"
 #include "camera.hpp"
+#include "climate.hpp"
 #include "markers.hpp"
 #include "mesh.hpp"
 #include "ray_sensors.hpp"
@@ -90,6 +91,7 @@
 #include "messages.hpp"
 #include "urdf.hpp"
 #include "wind_clock.hpp"
+#include "words.hpp"
 
 namespace robosim {
 namespace {
@@ -317,12 +319,56 @@ constexpr WindKey kWindKeys[] = {{"speed", &rs_wind::speed}, {"direction", &rs_w
 // Koschmieder's law for fog: at the visibility 2 % of the contrast is left. For rain the
 // law of Carbonneau, 1.076 * R^0.67 dB/km, and for dry snow that of ITU-R P.1814 at 905 nm,
 // 5.5 * S^1.38 dB/km.
-Air AirOf(const rs_weather &w) {
+Air AirOf(const rs_weather &w, const ClimateNow *climate = nullptr) {
   Air a;
+  if (climate && climate->given) a.kelvin = climate->ground, a.lapse = climate->lapse;
   a.rain = 1.076 * std::pow(w.rain, 0.67) / 4343, a.snow = 5.545 * std::pow(w.snow, 1.38) / 4343;
   a.extinction = (w.visibility > 0 ? 3.912 / w.visibility : 0) + a.rain + a.snow;
   a.radar = 1.13 * std::pow(w.rain, 0.72) / 1000;  // ITU-R P.838 at 77 GHz; dry snow, fog and dust take next to nothing
   return a;
+}
+
+constexpr char kTemperature[] = "robosim:temperature";
+struct ClimateKey {
+  const char *name;
+  double ClimateSettings::*value;
+  double least, most;
+};
+constexpr ClimateKey kClimateKeys[] = {{"ground", &ClimateSettings::ground, -80, 60},   {"lapse", &ClimateSettings::lapse, -20, 20},
+                                       {"swing", &ClimateSettings::swing, 0, 40},       {"warmest", &ClimateSettings::warmest, 0, 24},
+                                       {"hour", &ClimateSettings::hour, 0, 24},         {"day", &ClimateSettings::day, 10, 1e7},
+                                       {"humidity", &ClimateSettings::humidity, 0, 1},  {"pressure", &ClimateSettings::pressure, 850, 1090},
+                                       {"month", &ClimateSettings::month, 1, 12}};
+
+// An element of ours in the world's own SDF, so that saving writes it; without values it goes away.
+void KeepInWorld(const EntityComponentManager &ecm, const char *name, const std::vector<std::pair<std::string, std::string>> &values) {
+  const auto *world = ecm.Component<components::WorldSdf>(worldEntity(ecm));
+  const auto all = world ? world->Data().Element() : nullptr;
+  if (!all) return;
+  while (all->HasElement(name)) all->RemoveChild(all->FindElement(name));
+  if (values.empty()) return;
+  auto element = std::make_shared<sdf::Element>();
+  element->SetName(name);
+  for (const auto &[key, text] : values) {
+    element->AddAttribute(key, "string", text, false);
+    element->GetAttribute(key)->SetFromString(text);
+  }
+  element->SetParent(all);
+  all->InsertElement(element);
+}
+
+// The words of one of our elements in the world file, as the services take them.
+std::string WordsOfWorld(const EntityComponentManager &ecm, const char *name) {
+  const auto *world = ecm.Component<components::WorldSdf>(worldEntity(ecm));
+  const auto all = world ? world->Data().Element() : nullptr;
+  if (!all || !all->HasElement(name)) return "";
+  const auto from = all->FindElement(name);
+  std::string out;
+  for (size_t i = 0; i < from->GetAttributeCount(); ++i) {
+    const auto a = from->GetAttribute(static_cast<unsigned>(i));
+    if (a->GetSet()) out += a->GetKey() + "=\"" + a->GetAsString() + "\" ";
+  }
+  return out;
 }
 
 gz::math::Pose3d FromPose(const rs_pose &p) {
@@ -354,6 +400,9 @@ class SceneSystem : public System,
   mutable std::mutex wind_mutex;
   mutable WindClock wind;
   bool wind_changed = false;  // the world's SDF does not know it yet
+  mutable std::mutex climate_mutex;
+  mutable ClimateClock climate;
+  bool climate_changed = false;
   std::string world_folder;
   bool changed = false;  // the edit changed something that is read only with new entities
   std::string world_name;  // these two from the start on
@@ -373,8 +422,24 @@ class SceneSystem : public System,
   void Reset(const UpdateInfo &, EntityComponentManager &) override {
     hands.Forget(), insight.Forget(), control.Forget();
     changed = weather_changed = true;
-    std::lock_guard lock(wind_mutex);
-    wind.Restart();
+    {
+      std::lock_guard lock(wind_mutex);
+      wind.Restart();
+    }
+    climate_restarts_ = true;
+  }
+
+  // For other threads: runs in the next update, also while the world is paused.
+  void Wish(std::function<void(EntityComponentManager &)> wish) {
+    std::lock_guard lock(wishes_mutex_);
+    wishes_.push_back(std::move(wish));
+  }
+
+  // Throws and changes nothing when a value is not valid.
+  void SetClimate(const ClimateSettings &c) {
+    std::lock_guard lock(climate_mutex);
+    climate.Set(c, world_folder);
+    climate_changed = true;
   }
 
   void SetWind(const rs_wind &w) {
@@ -388,14 +453,22 @@ class SceneSystem : public System,
     hands.PreUpdate(info, ecm);
     control.PreUpdate(info, ecm);
     insight.PreUpdate(ecm);
-    if (!edit) return;
-    try {
-      SdfEntityCreator creator(ecm, *events_);
-      edit(ecm, creator);
-    } catch (...) {
-      edit_error = std::current_exception();
+    if (edit) {
+      try {
+        SdfEntityCreator creator(ecm, *events_);
+        edit(ecm, creator);
+      } catch (...) {
+        edit_error = std::current_exception();
+      }
+      edit = nullptr;
     }
-    edit = nullptr;
+    std::vector<std::function<void(EntityComponentManager &)>> wishes;
+    {
+      std::lock_guard lock(wishes_mutex_);
+      wishes.swap(wishes_);
+    }
+    for (const auto &wish : wishes) wish(ecm);
+    MoveClimate(info, ecm);
   }
 
   void PostUpdate(const UpdateInfo &info, const EntityComponentManager &ecm) override {
@@ -414,10 +487,18 @@ class SceneSystem : public System,
     if (const auto *physics = ecm.Component<components::Physics>(worldEntity(ecm)))
       next->requested_rtf = physics->Data().RealTimeFactor();
     next->scene = scene_;
-    if (weather_changed) weather_ = ReadWeather(ecm), weather_changed = false;
     next->environment = ReadEnvironment(ecm);
-    next->environment.weather = weather_;
-    next->environment.extinction = AirOf(weather_).extinction;
+    {
+      std::lock_guard lock(climate_mutex);
+      auto &e = next->environment;
+      const ClimateNow &now = climate.Now();
+      e.weather = climate.At(0, weather_);
+      e.temperature = now.ground - kZeroCelsius, e.lapse = now.lapse * 1000, e.humidity = now.humidity;
+      e.temperature_given = now.given, e.hour = climate.Hour();
+      next->climate = now, next->asked = weather_;
+    }
+    next->environment.extinction = AirOf(next->environment.weather).extinction;
+    std::copy(sun_way_, sun_way_ + 3, next->environment.sun);
     {
       std::lock_guard lock(wind_mutex);
       const WindNow &now = wind.Now();
@@ -432,7 +513,7 @@ class SceneSystem : public System,
       next->poses.push_back({e.id, ToPose(worldPose(e.id, ecm)), 0});
     MoveActors(ecm, next->sim_time_ns * 1e-9, next->poses);
     MoveParticles(ecm, info.paused, next->sim_time_ns);
-    if (!info.paused) rays_.Update(next->sim_time_ns, next->poses, AirOf(weather_), [&] { return SmokeNow(); });
+    if (!info.paused) rays_.Update(next->sim_time_ns, next->poses, AirOf(next->environment.weather, &next->climate), [&] { return SmokeNow(); });
 
     std::vector<rs_entity_pose> seeing;
     for (const auto &c : cameras_)
@@ -500,8 +581,11 @@ class SceneSystem : public System,
           if (now_at < 0) now = one.pose, now_at = at->first;
           else if (now_at - at->first >= 50'000'000) before = one.pose, before_at = at->first;
         }
-      rain = latest_->environment.weather.rain;
       scene = latest_->scene;
+    }
+    {
+      std::lock_guard lock(climate_mutex);
+      rain = climate.At(now_at >= 0 ? now.p[2] : 0, Latest()->asked).rain;  // flakes do not wet the glass
     }
     Wetting wetting;
     if (now_at >= 0) {
@@ -587,31 +671,118 @@ class SceneSystem : public System,
     wind_topic_.Publish(out);
   }
 
-  // In the world's own SDF, so that saving writes it.
   void KeepWind(EntityComponentManager &ecm) {
-    const auto *world = ecm.Component<components::WorldSdf>(worldEntity(ecm));
-    const auto all = world ? world->Data().Element() : nullptr;
-    if (!all) return;
     const rs_wind w = wind.Settings(), calm = WindClock::Calm();
-    while (all->HasElement(kWind)) all->RemoveChild(all->FindElement(kWind));
-    if (w.speed <= 0 && w.gust <= 0 && !w.record[0]) return;
-    auto element = std::make_shared<sdf::Element>();
-    element->SetName(kWind);
-    const auto add = [&](const char *name, const std::string &text) {
-      element->AddAttribute(name, "string", text, false);
-      element->GetAttribute(name)->SetFromString(text);
-    };
-    for (const auto &[name, value] : kWindKeys) {
-      if (w.*value == calm.*value && value != &rs_wind::speed) continue;
-      std::ostringstream text;
-      text << w.*value;
-      add(name, text.str());
-    }
-    if (w.record[0]) add("record", w.record);
-    element->SetParent(all);
-    all->InsertElement(element);
+    std::vector<std::pair<std::string, std::string>> values;
+    if (w.speed > 0 || w.gust > 0 || w.record[0])
+      for (const auto &[name, value] : kWindKeys) {
+        if (w.*value == calm.*value && value != &rs_wind::speed) continue;
+        std::ostringstream text;
+        text << w.*value;
+        values.emplace_back(name, text.str());
+      }
+    if (w.record[0]) values.emplace_back("record", w.record);
+    KeepInWorld(ecm, kWind, values);
   }
 
+  // The temperature goes on, and with it what falls and lies.
+  void MoveClimate(const UpdateInfo &info, EntityComponentManager &ecm) {
+    std::lock_guard lock(climate_mutex);
+    const Entity world = worldEntity(ecm);
+    const bool first = !climate_ready_;
+    if (first) {
+      climate_ready_ = true;
+      if (const auto *origin = ecm.Component<components::SphericalCoordinates>(world))
+        climate.SetPlace(origin->Data().ElevationReference(), origin->Data().LatitudeReference().Degree());
+      if (const std::string words = WordsOfWorld(ecm, kTemperature); !words.empty()) try {
+        climate.Set(ReadClimate(words, {}, nullptr), world_folder);
+      } catch (const std::exception &e) {
+        std::fprintf(stderr, "[robosim] temperature: %s\n", e.what());
+      }
+    }
+    if (weather_changed) weather_changed = false, weather_ = ReadWeather(ecm), climate.SetGround(weather_);
+    if (climate_restarts_.exchange(false)) climate.Restart(weather_);
+    if (climate_changed) climate_changed = false, KeepClimate(ecm);
+    const double passed = info.paused ? 0 : std::max(0.0, std::chrono::duration<double>(info.dt).count());
+    const double now = std::chrono::duration<double>(info.simTime).count();
+    ecm.SetComponentData<ClimateNowComponent>(world, climate.Step(now, passed, weather_));
+    if (climate.Settings().sun) {
+      double way[3];
+      climate.SunWay(way);
+      if (way[0] * sun_way_[0] + way[1] * sun_way_[1] + way[2] * sun_way_[2] < std::cos(0.0035)) TurnSun(ecm, {way[0], way[1], way[2]});  // 0.2 degrees
+    }
+    if (!temperature_topic_.Valid() && !world_name.empty()) temperature_topic_ = node_.Advertise<gz::msgs::Double>("/world/" + world_name + "/temperature/now");
+    if (info.paused || !temperature_topic_.HasConnections() || (info.simTime >= last_temperature_ && info.simTime - last_temperature_ < std::chrono::milliseconds(500))) return;
+    last_temperature_ = info.simTime;
+    gz::msgs::Double out;
+    SetTime(out.mutable_header(), std::chrono::duration_cast<std::chrono::nanoseconds>(info.simTime).count());
+    out.set_data(climate.Now().ground - kZeroCelsius);
+    temperature_topic_.Publish(out);
+  }
+
+  void KeepClimate(EntityComponentManager &ecm) {
+    const ClimateSettings &c = climate.Settings(), usual;
+    std::vector<std::pair<std::string, std::string>> values;
+    if (c.given) {
+      for (const auto &key : kClimateKeys) {
+        if (c.*key.value == usual.*key.value && key.value != &ClimateSettings::ground) continue;
+        std::ostringstream text;
+        text << c.*key.value;
+        values.emplace_back(key.name, text.str());
+      }
+      if (c.sun) values.emplace_back("sun", "yes");
+      if (!c.record.empty()) values.emplace_back("record", c.record);
+    }
+    KeepInWorld(ecm, kTemperature, values);
+  }
+
+  bool climate_ready_ = false;
+  std::atomic<bool> climate_restarts_{false};
+  gz::transport::Node::Publisher temperature_topic_;
+  std::chrono::steady_clock::duration last_temperature_{0};
+  std::mutex wishes_mutex_;
+  std::vector<std::function<void(EntityComponentManager &)>> wishes_;
+  double sun_way_[3] = {0, 0, 0};  // where its light goes; 0 0 0 without one
+
+ public:
+  // Settings and a way to another temperature out of words; what is not said stays.
+  struct Way {
+    bool on = false;
+    double to = 0, in = 60;
+  };
+  static ClimateSettings ReadClimate(const std::string &words, ClimateSettings c, Way *way) {
+    for (const Word &w : Words(words)) {
+      const auto key = std::find_if(std::begin(kClimateKeys), std::end(kClimateKeys), [&](const ClimateKey &k) { return w.key == k.name; });
+      if (key != std::end(kClimateKeys)) c.*(key->value) = w.Number(key->least, key->most), c.given = true;
+      else if (w.key == "sun") c.sun = w.Yes(), c.given = true;
+      else if (w.key == "record") c.record = w.text, c.given = true;
+      else if (w.key == "given") c.given = w.Yes();
+      else if (way && w.key == "to") way->on = true, way->to = w.Number(-80, 60);
+      else if (way && w.key == "in") way->in = w.Number(0, 1e7);
+      else throw std::runtime_error("there is no " + w.key);
+    }
+    return c;
+  }
+
+  // Finds the world's directional light and lets it shine along `way`, world frame.
+  bool TurnSun(EntityComponentManager &ecm, const gz::math::Vector3d &way) {
+    Entity sun = kNullEntity;
+    ecm.Each<components::Light, components::ParentEntity>([&](const Entity &id, const auto *l, const auto *p) {
+      if (l->Data().Type() != sdf::LightType::DIRECTIONAL || !ecm.Component<components::World>(p->Data())) return true;
+      sun = id;
+      return false;
+    });
+    if (sun == kNullEntity) return false;
+    // The direction counts in the light's own frame.
+    auto light = ecm.ComponentData<components::Light>(sun).value();
+    light.SetDirection(ecm.ComponentData<components::Pose>(sun).value_or(gz::math::Pose3d::Zero).Rot().RotateVectorReverse(way.Normalized()));
+    ecm.SetComponentData<components::Light>(sun, light);
+    ecm.SetChanged(sun, components::Light::typeId, ComponentState::OneTimeChange);
+    for (int k = 0; k < 3; ++k) sun_way_[k] = way.Normalized()[k];
+    return true;
+  }
+
+ private:
   Entity wind_entity_ = kNullEntity;
   bool blew_ = false;
   gz::math::Vector3d other_drift_;
@@ -890,6 +1061,10 @@ class SceneSystem : public System,
     ecm.Each<components::Light, components::Name, components::ParentEntity>(
         [&](const Entity &id, const auto *l, const auto *n, const auto *p) {
           if (add(id, n->Data(), p->Data(), RS_LIGHT)) lights_.push_back(ToLight(id, l->Data()));
+          if (l->Data().Type() == sdf::LightType::DIRECTIONAL && ecm.Component<components::World>(p->Data())) {
+            const auto way = worldPose(id, ecm).Rot().RotateVector(l->Data().Direction().Normalized());
+            for (int k = 0; k < 3; ++k) sun_way_[k] = way[k];
+          }
           return true;
         });
     ecm.Each<components::Sensor, components::Name, components::ParentEntity>(
@@ -1115,7 +1290,18 @@ class GzBackend : public Backend {
 
     Step(0);
     name_ = scene_->world_name;
-    node_.Advertise("/world/" + name_ + "/wind/set", &GzBackend::OnWind, this);
+    // For programs without our interface; see docs/services.md.
+    for (const char *what : {"wind", "weather", "temperature"}) {
+      std::function<bool(const gz::msgs::StringMsg &, gz::msgs::StringMsg &)> answer = [this, what](const gz::msgs::StringMsg &ask, gz::msgs::StringMsg &reply) {
+        try {
+          reply.set_data(Tell(what, ask.data()));
+        } catch (const std::exception &e) {
+          reply.set_data(std::string("error: ") + e.what());
+        }
+        return true;
+      };
+      node_.Advertise("/world/" + name_ + "/" + what + "/set", answer);
+    }
     if (!plays) step_ns_ = std::llround(scene_->step * 1e9);  // a recording plays in steps of 1 ms
   }
 
@@ -1258,45 +1444,36 @@ class GzBackend : public Backend {
     const gz::math::Vector3d way(direction[0], direction[1], direction[2]);
     if (!way.IsFinite() || way.Length() < 1e-9) throw std::runtime_error("the sun needs a direction");
     Apply([&](EntityComponentManager &ecm, SdfEntityCreator &) {
-      Entity sun = kNullEntity;
-      ecm.Each<components::Light, components::ParentEntity>([&](const Entity &id, const auto *l, const auto *p) {
-        if (l->Data().Type() != sdf::LightType::DIRECTIONAL || !ecm.Component<components::World>(p->Data())) return true;
-        sun = id;
-        return false;
-      });
-      if (sun == kNullEntity) throw std::runtime_error("this world has no sun");
-      // The direction counts in the light's own frame.
-      auto light = ecm.ComponentData<components::Light>(sun).value();
-      light.SetDirection(ecm.ComponentData<components::Pose>(sun).value_or(gz::math::Pose3d::Zero).Rot().RotateVectorReverse(way.Normalized()));
-      ecm.SetComponentData<components::Light>(sun, light);
-      ecm.SetChanged(sun, components::Light::typeId, ComponentState::OneTimeChange);
+      if (!scene_->TurnSun(ecm, way)) throw std::runtime_error("this world has no sun");
       scene_->changed = true;
     });
   }
 
-  // Kept in the world's own SDF, so that saving writes it.
-  void SetWeather(const rs_weather &w) override {
-    const std::pair<const char *, double> values[] = {{"visibility", w.visibility}, {"rain", w.rain}, {"clouds", w.clouds}, {"wet", w.wet}, {"snow", w.snow}, {"snow_cover", w.snow_cover}};
-    for (const auto &[name, value] : values)
-      if (!std::isfinite(value) || value < 0) throw std::runtime_error(std::string("weather: not a valid ") + name);
+  struct WeatherKey {
+    const char *name;
+    double rs_weather::*value;
+  };
+  static constexpr WeatherKey kWeatherKeys[] = {{"visibility", &rs_weather::visibility}, {"rain", &rs_weather::rain}, {"clouds", &rs_weather::clouds},
+                                                {"wet", &rs_weather::wet}, {"snow", &rs_weather::snow}, {"snow_cover", &rs_weather::snow_cover}};
+  static void CheckWeather(const rs_weather &w) {
+    for (const auto &[name, value] : kWeatherKeys)
+      if (!std::isfinite(w.*value) || w.*value < 0) throw std::runtime_error(std::string("weather: not a valid ") + name);
     if (w.clouds > 1 || w.wet > 1 || w.snow_cover > 1) throw std::runtime_error("weather: clouds, wet and snow_cover go from 0 to 1");
-    Apply([&](EntityComponentManager &ecm, SdfEntityCreator &) {
-      const auto *world = ecm.Component<components::WorldSdf>(worldEntity(ecm));
-      const auto all = world ? world->Data().Element() : nullptr;
-      if (!all) throw std::runtime_error("this world has no description to keep the weather in");
-      auto element = std::make_shared<sdf::Element>();
-      element->SetName(kWeather);
-      for (const auto &[name, value] : values) {
-        std::ostringstream text;
-        text << value;
-        element->AddAttribute(name, "string", text.str(), false);
-        element->GetAttribute(name)->SetFromString(text.str());
-      }
-      while (all->HasElement(kWeather)) all->RemoveChild(all->FindElement(kWeather));
-      element->SetParent(all);
-      all->InsertElement(element);
-      scene_->weather_changed = true;
-    });
+  }
+  // In the world's own SDF, so that saving writes it, and read back from there.
+  void KeepWeather(EntityComponentManager &ecm, const rs_weather &w) {
+    std::vector<std::pair<std::string, std::string>> values;
+    for (const auto &[name, value] : kWeatherKeys) {
+      std::ostringstream text;
+      text << w.*value;
+      values.emplace_back(name, text.str());
+    }
+    KeepInWorld(ecm, kWeather, values);
+    scene_->weather_changed = true;
+  }
+  void SetWeather(const rs_weather &w) override {
+    CheckWeather(w);
+    Apply([&](EntityComponentManager &ecm, SdfEntityCreator &) { KeepWeather(ecm, w); });
   }
 
   void SetWind(const rs_wind &w) override {
@@ -1322,48 +1499,137 @@ class GzBackend : public Backend {
     scene_->wind.Graph(points, speed, direction, span, now);
   }
 
-  // For programs without our interface: "speed=6 direction=270 gust=4", "record=NAME" or "blow=8 for=3" (one gust now).
-  // Answers with the wind as it is then; an empty text only asks.
-  bool OnWind(const gz::msgs::StringMsg &ask, gz::msgs::StringMsg &reply) {
-    try {
-      rs_wind w = Wind();
-      std::istringstream words(ask.data());
-      double blow = 0, during = 4;
-      bool set = false;
-      for (std::string word; words >> word;) {
-        const auto is = word.find('=');
-        const std::string key = word.substr(0, is);
-        std::string text = is == std::string::npos ? "" : word.substr(is + 1);
-        if (!text.empty() && text[0] == '"') {  // a name with spaces
-          for (std::string more; (text.size() < 2 || text.back() != '"') && std::getline(words, more, '"');) text += (words.eof() ? "" : more + '"');
-          if (text.size() < 2 || text.back() != '"') throw std::runtime_error("wind: a quote is missing");
-          text = text.substr(1, text.size() - 2);
-        }
-        if (key == "record") {
-          if (text.size() >= sizeof w.record) throw std::runtime_error("wind: the name of the recording is too long");
-          std::snprintf(w.record, sizeof w.record, "%s", text.c_str()), set = true;
-          continue;
-        }
-        char *end = nullptr;
-        const double value = std::strtod(text.c_str(), &end);
-        if (text.empty() || *end) throw std::runtime_error("wind: " + word + " is not KEY=NUMBER");
-        if (key == "blow") { blow = value; continue; }
-        if (key == "for") { during = value; continue; }
-        const auto at = std::find_if(std::begin(kWindKeys), std::end(kWindKeys), [&](const WindKey &k) { return key == k.name; });
-        if (at == std::end(kWindKeys)) throw std::runtime_error("wind: there is no " + key);
-        w.*(at->value) = value, set = true;
-      }
-      if (set) scene_->SetWind(w);
-      if (blow != 0) Gust(blow, during);
-      std::ostringstream out;
-      w = Wind();
-      for (const auto &[name, value] : kWindKeys) out << name << '=' << w.*value << ' ';
-      out << "record=" << w.record;
-      reply.set_data(out.str());
-    } catch (const std::exception &e) {
-      reply.set_data(std::string("error: ") + e.what());
+  void AirAt(const double place[3], rs_air *out) const override {
+    const auto now = Latest();
+    *out = {};
+    const double z = place[2];
+    out->temperature = now->climate.Kelvin(z) - kZeroCelsius, out->pressure = now->climate.Pressure(z), out->density = now->climate.Density(z);
+    out->humidity = now->climate.humidity;
+    {
+      std::lock_guard lock(scene_->climate_mutex);
+      const rs_weather w = scene_->climate.At(z, now->asked);
+      out->rain = w.rain, out->snow = w.snow;
     }
-    return true;
+    WindAt(place, out->wind);
+  }
+
+  // What the services /world/NAME/WHAT/set take and answer. An empty text only asks. Throws what is wrong.
+  std::string Tell(const std::string &what, const std::string &text) override {
+    if (what == "wind") return TellWind(text);
+    if (what == "weather") return TellWeather(text);
+    if (what == "temperature") return TellTemperature(text);
+    throw std::runtime_error("there is nothing called " + what);
+  }
+
+  // "speed=6 direction=270 gust=4", "record=NAME" or "blow=8 for=3" (one gust now).
+  std::string TellWind(const std::string &text) {
+    rs_wind w = Wind();
+    double blow = 0, during = 4;
+    bool set = false;
+    for (const Word &word : Words(text)) {
+      if (word.key == "record") {
+        if (word.text.size() >= sizeof w.record) throw std::runtime_error("wind: the name of the recording is too long");
+        std::snprintf(w.record, sizeof w.record, "%s", word.text.c_str()), set = true;
+      } else if (word.key == "blow") {
+        blow = word.Number();
+      } else if (word.key == "for") {
+        during = word.Number();
+      } else {
+        const auto at = std::find_if(std::begin(kWindKeys), std::end(kWindKeys), [&](const WindKey &k) { return word.key == k.name; });
+        if (at == std::end(kWindKeys)) throw std::runtime_error("wind: there is no " + word.key);
+        w.*(at->value) = word.Number(), set = true;
+      }
+    }
+    if (set) scene_->SetWind(w), sky_wind_ = false;
+    if (blow != 0) Gust(blow, during);
+    std::ostringstream out;
+    w = Wind();
+    for (const auto &[name, value] : kWindKeys) out << name << '=' << w.*value << ' ';
+    out << "record=" << w.record;
+    return out.str();
+  }
+
+  // "sky=partly_cloudy", "rain=4 clouds=1".
+  std::string TellWeather(const std::string &text) {
+    const auto now = Latest();
+    rs_weather w = now->asked;
+    if (now->climate.given) w = now->environment.weather;
+    bool set = false;
+    const Sky *sky = nullptr;
+    for (const Word &word : Words(text)) {
+      set = true;
+      if (word.key == "sky") {
+        sky = &SkyNamed(word.text), w = sky->weather;
+        continue;
+      }
+      const auto at = std::find_if(std::begin(kWeatherKeys), std::end(kWeatherKeys), [&](const WeatherKey &k) { return word.key == k.name; });
+      if (at == std::end(kWeatherKeys)) throw std::runtime_error("weather: there is no " + word.key);
+      w.*(at->value) = word.Number();
+    }
+    if (set) {
+      CheckWeather(w);
+      if (sky) {
+        // Who asks for snow wants snow: the air gets cold enough. Who asks for rain in the frost gets snow.
+        if (sky->weather.snow > 0 && now->climate.given && now->environment.temperature > 0) {
+          std::lock_guard lock(scene_->climate_mutex);
+          auto c = scene_->climate.Settings();
+          c.ground = -3, c.record.clear(), c.swing = 0;
+          scene_->climate.Set(c, ""), scene_->climate_changed = true;
+        }
+        const std::string name = sky->name;
+        const double blows = name == "storm" ? 11 : name == "blizzard" ? 12 : 0;
+        if (blows > 0 && Wind().speed < blows && !Wind().record[0]) {
+          rs_wind wind = Wind();
+          if (!sky_wind_) before_sky_ = wind;
+          wind.speed = blows, wind.gust = name == "storm" ? 8 : 6, wind.gust_every = 15;
+          scene_->SetWind(wind), sky_wind_ = true;
+        } else if (blows == 0 && sky_wind_.exchange(false)) {
+          scene_->SetWind(before_sky_);  // the storm is over
+        }
+      }
+      scene_->Wish([this, w](EntityComponentManager &ecm) { KeepWeather(ecm, w); });
+    }
+    std::ostringstream out;
+    out << "sky=" << (sky ? sky->name : NameOfSky(w)) << ' ';
+    for (const auto &[name, value] : kWeatherKeys) out << name << '=' << std::round(w.*value * 1000) / 1000 << ' ';
+    const double all = w.rain + w.snow, share = now->climate.given ? SnowShare(now->environment.temperature) : all > 0 ? w.snow / all : 0;
+    out << "falls=" << (all <= 0 ? "nothing" : share >= 1 ? "snow" : share <= 0 ? "rain" : "both") << " skies=\"";
+    for (const Sky &s : Skies()) out << (&s == &Skies().front() ? "" : " ") << s.name;
+    out << '"';
+    return out.str();
+  }
+
+  // "ground=-5", "ground=8 swing=6 day=600 sun=yes", "to=-5 in=120", "record=NAME" or "given=no".
+  std::string TellTemperature(const std::string &text) {
+    ClimateSettings c;
+    {
+      std::lock_guard lock(scene_->climate_mutex);
+      c = scene_->climate.Settings();
+      if (!c.given) c.ground = std::round((scene_->climate.Now().ground - kZeroCelsius) * 10) / 10;
+    }
+    if (!text.empty()) {
+      SceneSystem::Way way;
+      c = SceneSystem::ReadClimate(text, c, &way);
+      if (way.on && c.given) {
+        std::lock_guard lock(scene_->climate_mutex);
+        auto now = scene_->climate.Settings();
+        if (!now.given) {  // from what it is
+          now.given = true, now.ground = c.ground;
+          scene_->climate.Set(now, "");
+        }
+        scene_->climate.Go(way.to, way.in), scene_->climate_changed = true;
+      } else if (way.on) {
+        c.given = true;
+        const double to = way.to;
+        std::lock_guard lock(scene_->climate_mutex);
+        scene_->climate.Go(to, way.in), scene_->climate_changed = true;
+      } else {
+        scene_->SetClimate(c);
+      }
+    }
+    std::lock_guard lock(scene_->climate_mutex);
+    if (!text.empty()) scene_->climate.Step(Latest()->sim_time_ns * 1e-9, 0, Latest()->asked);
+    return scene_->climate.Tell();
   }
 
   void Save(const std::string &path) override {
@@ -1411,6 +1677,8 @@ class GzBackend : public Backend {
   gz::transport::Node node_;
   std::unique_ptr<Server> server_;
   std::shared_ptr<SceneSystem> scene_;
+  std::atomic<bool> sky_wind_{false};  // a stormy sky brought the wind
+  rs_wind before_sky_{};
   MarkerBoard markers_;
   std::string name_;
   int64_t step_ns_ = 1'000'000;

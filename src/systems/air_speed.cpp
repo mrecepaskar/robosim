@@ -21,11 +21,11 @@ class AirSpeed : public robosim::AirSensors<components::AirSpeedSensor, msgs::Ai
     math::Vector3d velocity = one.link.WorldLinearVelocity(ecm, link.Rot().RotateVectorReverse(pose.Pos() - link.Pos())).value_or(math::Vector3d::Zero);
     velocity -= air_.At(ecm, pose.Pos());
     const double speed = pose.Rot().RotateVectorReverse(velocity).X();
-    const robosim::Air air(robosim::Elevation(ecm) + pose.Pos().Z());
-    const double pressure = 0.5 * air.density * speed * std::fabs(speed);
+    const auto air = robosim::ClimateOf(ecm);
+    const double pressure = 0.5 * air.Density(pose.Pos().Z()) * speed * std::fabs(speed);
     const sdf::AirSpeed *settings = one.sensor.AirSpeedSensor();
     out.set_diff_pressure(settings ? one.Noisy(settings->PressureNoise(), pressure, passed) : pressure);
-    out.set_temperature(air.temperature);
+    out.set_temperature(air.Kelvin(pose.Pos().Z()));
   }
 
   robosim::AirAround air_;

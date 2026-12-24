@@ -128,7 +128,7 @@ std::string FindWindRecord(const std::string &name, const std::string &world_fol
   for (const auto &t : tries)
     for (const char *ending : {"", ".csv"})
       if (fs::is_regular_file(t + ending, none)) return t + ending;
-  throw std::runtime_error("wind: there is no recording " + name + "; give a whole path, or put it into ~/robosim/wind");
+  throw std::runtime_error("there is no recording " + name + "; give a whole path, or put it into ~/robosim/wind");
 }
 
 rs_wind WindClock::Calm() {
