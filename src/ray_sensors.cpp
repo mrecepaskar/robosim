@@ -8,6 +8,7 @@
 #include <future>
 #include <mutex>
 #include <thread>
+#include <utility>
 
 #include "messages.hpp"
 
@@ -15,6 +16,22 @@ namespace robosim {
 
 RaySensor::RaySensor(const RaySensorSpec &spec) : id(spec.id), frame(SensorFrame(spec.sensor, spec.tf_name)) {
   if (spec.sensor.UpdateRate() > 0) period_ns = 1e9 / spec.sensor.UpdateRate();
+}
+
+double RayView::Drop(const Vec3 &from, const Vec3 &way, double range, double reach, uint64_t seed) const {
+  double nearest = INFINITY;
+  for (const auto &[takes, seen] : {std::pair{air.rain, 0.5}, {air.snow, 1.4}}) {
+    if (takes <= 0) continue;
+    // splitmix64: well mixed, and the same in every run.
+    uint64_t x = seed += 0x9e3779b97f4a7c15u;
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9u, x = (x ^ (x >> 27)) * 0x94d049bb133111ebu, x ^= x >> 31;
+    const double r = -std::log1p(-static_cast<double>(x >> 11) * 0x1p-53) / takes;
+    if (r < std::min({range, nearest, seen * std::sqrt(reach)})) nearest = r;
+  }
+  if (!std::isfinite(nearest)) return nearest;
+  // None falls below a roof.
+  const Vec3 at{from[0] + nearest * way[0], from[1] + nearest * way[1], from[2] + nearest * way[2]};
+  return std::isfinite(scene.Cast(at, {0, 0, 1}, 0, 1000, nullptr, false)) ? INFINITY : nearest;
 }
 
 void InParts(size_t count, const std::function<void(size_t, size_t)> &work) {
@@ -47,7 +64,7 @@ struct RaySensorSystem::Impl {
     std::vector<rs_entity_pose> poses;
     std::shared_ptr<const Marks> marks;
     Motions motions;
-    double extinction = 0;
+    Air air;
     std::shared_ptr<const Smoke> smoke;
   };
   // Where the sensors that need their motion were one step ago.
@@ -71,7 +88,7 @@ struct RaySensorSystem::Impl {
       try {
         if (built != now.marks) scene = std::make_unique<RayScene>(now.marks->visuals), built = now.marks;
         scene->Move(now.poses);
-        const RayView view{*scene, *now.marks, now.poses, now.time, now.motions, now.extinction, now.smoke.get()};
+        const RayView view{*scene, *now.marks, now.poses, now.time, now.motions, now.air, now.smoke.get()};
         for (const auto &sensor : now.due)
           for (const auto &p : now.poses)
             if (p.id == sensor->id) sensor->Scan(view, p.pose);
@@ -106,7 +123,7 @@ void RaySensorSystem::SetScene(const std::vector<RaySensorSpec> &specs, std::sha
   impl_->marks = std::move(marks);
 }
 
-void RaySensorSystem::Update(int64_t time, const std::vector<rs_entity_pose> &poses, double extinction,
+void RaySensorSystem::Update(int64_t time, const std::vector<rs_entity_pose> &poses, const Air &air,
                              const std::function<std::shared_ptr<const Smoke>()> &smoke) {
   Motions motions;
   std::unordered_map<rs_id, std::array<double, 3>> places;
@@ -132,7 +149,7 @@ void RaySensorSystem::Update(int64_t time, const std::vector<rs_entity_pose> &po
     due.push_back(l);
   }
   if (due.empty()) return;
-  auto job = std::make_unique<Impl::Job>(Impl::Job{time, std::move(due), poses, impl_->marks, std::move(motions), extinction, smoke()});
+  auto job = std::make_unique<Impl::Job>(Impl::Job{time, std::move(due), poses, impl_->marks, std::move(motions), air, smoke()});
   std::unique_lock lock(impl_->mutex);
   if (!impl_->worker.joinable()) impl_->worker = std::thread([this] { impl_->Run(); });
   impl_->changed.wait(lock, [&] { return !impl_->job; });

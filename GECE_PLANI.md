@@ -35,3 +35,4 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 - [x] 22. URDF robotları
 - [x] 23. Pencerede temaslar ve kuvvetleri, link/eklem/sensör eksenleri, kütleler; mesaj sayılarının eğrileri ve CSV
 - [x] 24. Pencereden ayarlar: kütle, sürtünme, eklem, sensör, eklenti
+- [x] 25. Kar: yağış, örtü; LiDAR için yağmur damlası ve kar tanesinden yanlış dönüş

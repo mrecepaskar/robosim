@@ -327,8 +327,9 @@ void RayScene::Place(Item &item, const rs_pose &pose) const {
   }
 }
 
-double RayScene::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, rs_id *hit) const {
+double RayScene::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, rs_id *hit, bool leaves) const {
   const auto nearer = [&](const Item &item, double limit) {
+    if (item.alpha && !leaves) return limit;
     const double t = CastItem(item, o, d, tmin, limit);
     if (t >= limit) return limit;
     if (hit) *hit = visuals_[item.visual].id;

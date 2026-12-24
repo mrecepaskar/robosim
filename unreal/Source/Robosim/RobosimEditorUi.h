@@ -49,7 +49,7 @@ private:
 	TArray<FString> LastSelected;
 	double Sun[2] = {}, SunBefore[2] = {}; // height and direction
 	bool bHasSun = false, bSunHeld = false;
-	double Sky[4] = {}, SkyBefore[4] = {}; // the sliders of the weather: fog, rain, clouds, wet; each 0 to 1
+	double Sky[6] = {}, SkyBefore[6] = {}; // the sliders of the weather: fog, rain, clouds, wet, snow, snow cover; each 0 to 1
 	bool bSkyHeld = false;
 	FRobosimEditor::EDialog LastDialog = FRobosimEditor::EDialog::None;
 	double Values[6] = {}; // x y z in metres, roll pitch yaw in degrees

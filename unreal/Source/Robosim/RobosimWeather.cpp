@@ -25,6 +25,7 @@ namespace
 	constexpr double MapStep = 0.5;  // metres
 	constexpr double MapSize = MapPoints * MapStep;
 	constexpr double HeavyRain = 50;  // mm/h, all streaks are drawn
+	constexpr double HeavySnow = 6;   // of water, all flakes
 
 	/** The highest (or lowest) value within `Reach` points of each one. */
 	void Spread(TArray<float>& Map, int32 Reach, bool bHighest)
@@ -75,6 +76,7 @@ void FRobosimWeather::AddReferencedObjects(FReferenceCollector& Collector)
 	Collector.AddReferencedObject(Clouds);
 	Collector.AddReferencedObject(CloudLook);
 	Collector.AddReferencedObject(Rain);
+	Collector.AddReferencedObject(Snow);
 	Collector.AddReferencedObject(Look);
 }
 
@@ -83,7 +85,7 @@ void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVe
 	rs_environment Now;
 	Api.rs_get_environment(World, &Now);
 	if (FMemory::Memcmp(&Now.weather, &Shown, sizeof Shown) != 0) Show(Now, Sun);
-	if (Shown.wet > 0 || Shown.rain > 0) MakeCover(World, SceneVersion, Eye);
+	if (Shown.wet > 0 || Shown.rain > 0 || Shown.snow > 0 || Shown.snow_cover > 0) MakeCover(World, SceneVersion, Eye);
 }
 
 void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent* Sun)
@@ -121,21 +123,27 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 	}
 	if (Look)
 	{
-		// The eye takes fog and a closed sky for bright, not for grey.
+		// The eye takes fog, snow and a closed sky for bright, not for grey.
 		const float Pale = FMath::Max(1 - FMath::Exp(-300 * float(Now.extinction)), 0.8f * FMath::Square(Covered));
-		Look->Settings.AutoExposureBias = -0.3f + 1.1f * Pale;
+		Look->Settings.AutoExposureBias = -0.3f + 1.1f * Pale + 0.8f * float(Shown.snow_cover);
 	}
+	const float Flakes = FMath::Clamp(FMath::Sqrt(Shown.snow / HeavySnow), 0.0, 1.0);
+	if (Flakes > 0 && !Snow) Snow = MakeDrops(TEXT("/Game/Robosim/M_Snow.M_Snow"));
+	if (Snow) Snow->SetVisibility(Flakes > 0);
 	const float Drops = FMath::Clamp(FMath::Sqrt(Shown.rain / HeavyRain), 0.0, 1.0);
-	if (Drops > 0 && !Rain) MakeRain();
+	if (Drops > 0 && !Rain) Rain = MakeDrops(TEXT("/Game/Robosim/M_Rain.M_Rain"));
 	if (Rain) Rain->SetVisibility(Drops > 0);
 	if (UMaterialParameterCollectionInstance* Set = Values ? Owner.GetWorld()->GetParameterCollectionInstance(Values) : nullptr)
+	{
 		Set->SetVectorParameterValue(TEXT("Now"), FLinearColor(Shown.wet, Drops, Covered, 0));
+		Set->SetVectorParameterValue(TEXT("Snow"), FLinearColor(Shown.snow_cover, Flakes, 0, 0));
+	}
 }
 
-void FRobosimWeather::MakeRain()
+UStaticMeshComponent* FRobosimWeather::MakeDrops(const TCHAR* Material)
 {
-	UMaterialInterface* Streaks = Load<UMaterialInterface>(TEXT("/Game/Robosim/M_Rain.M_Rain"));
-	if (!Streaks) return;
+	UMaterialInterface* Streaks = Load<UMaterialInterface>(Material);
+	if (!Streaks) return nullptr;
 	constexpr int32 Near = 14000, All = 22000;
 	FMeshDescription Drops;
 	FStaticMeshAttributes Attributes(Drops);
@@ -174,13 +182,14 @@ void FRobosimWeather::MakeRain()
 	Params.bMarkPackageDirty = false;
 #endif
 	Mesh->BuildFromMeshDescriptions({&Drops}, Params);
-	Rain = NewObject<UStaticMeshComponent>(&Owner);
-	Rain->SetMobility(EComponentMobility::Movable);
-	Rain->SetStaticMesh(Mesh);
-	Rain->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Rain->SetCastShadow(false);
-	Rain->SetBoundsScale(1e5f); // the drops are wherever the viewer is
-	Rain->RegisterComponent();
+	UStaticMeshComponent* Drawn = NewObject<UStaticMeshComponent>(&Owner);
+	Drawn->SetMobility(EComponentMobility::Movable);
+	Drawn->SetStaticMesh(Mesh);
+	Drawn->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Drawn->SetCastShadow(false);
+	Drawn->SetBoundsScale(1e5f); // the drops are wherever the viewer is
+	Drawn->RegisterComponent();
+	return Drawn;
 }
 
 void FRobosimWeather::MakeCover(const rs_world* World, uint64 SceneVersion, const FVector& Eye)

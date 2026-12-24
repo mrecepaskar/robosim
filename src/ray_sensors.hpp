@@ -50,20 +50,33 @@ struct Marks {
 // Metres per second in the world frame.
 using Motions = std::unordered_map<rs_id, std::array<double, 3>>;
 
+// What the weather takes from laser light, per metre.
+struct Air {
+  double extinction = 0;      // all together
+  double rain = 0, snow = 0;  // the parts that drops and flakes take
+};
+
 struct RayView {
   const RayScene &scene;
   const Marks &marks;
   const std::vector<rs_entity_pose> &poses;
   int64_t time;
   const Motions &motions;  // of the sensors that need them
-  double extinction = 0;   // of laser light in fog and rain, per metre
+  Air air;
   const Smoke *smoke = nullptr;
 
   // The distance, or infinity when fog takes too much of the echo. In clear air a surface is
   // seen up to `reach`; its echo falls with exp(-2 * extinction * r) / r^2.
   double Echo(double range, double reach) const {
-    return extinction > 0 && range * std::exp(extinction * range) > reach ? INFINITY : range;
+    return air.extinction > 0 && range * std::exp(air.extinction * range) > reach ? INFINITY : range;
   }
+
+  // The distance of a drop or flake that sends the ray back before `range`, or infinity. `seed`
+  // is another one for each ray. What drops take from the light is what hits one of them, so this
+  // happens after a metre with the probability 1 - exp(-extinction). Only a near one is seen: it
+  // fills a part of the beam that falls with 1 / r^2, so its echo falls with 1 / r^4. With a
+  // beam of 3 mrad, flakes of 3 mm and drops of 1.5 mm that ends at the distances below.
+  double Drop(const Vec3 &from, const Vec3 &way, double range, double reach, uint64_t seed) const;
 };
 
 class RaySensor {
@@ -101,7 +114,7 @@ class RaySensorSystem {
   void SetScene(const std::vector<RaySensorSpec> &sensors, std::shared_ptr<const Marks> marks);
   // Call after every step. Starts the scans that are due and wanted; waits only
   // when the previous ones are not done, so no scan is ever left out.
-  void Update(int64_t sim_time_ns, const std::vector<rs_entity_pose> &poses, double extinction,
+  void Update(int64_t sim_time_ns, const std::vector<rs_entity_pose> &poses, const Air &air,
               const std::function<std::shared_ptr<const Smoke>()> &smoke);
 
  private:

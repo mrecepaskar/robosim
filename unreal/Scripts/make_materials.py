@@ -77,7 +77,8 @@ def shared_assets():
     values = tools.create_asset("Weather", FOLDER, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
     vectors = []
     # Now: how wet, how much rain (both 0 to 1). CoverPlace: corner and size of the cover, metres.
-    for name in ("Now", "CoverPlace"):
+    # Snow: how much lies, how much falls (both 0 to 1).
+    for name in ("Now", "CoverPlace", "Snow"):
         v = unreal.CollectionVectorParameter()
         v.set_editor_property("parameter_name", name)
         v.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
@@ -99,19 +100,15 @@ WEATHER, COVER = shared_assets()
 
 def weather_inputs(material, x, y):
     out = {}
-    for i, (name, parameter) in enumerate((("Now", "Now"), ("Place", "CoverPlace"))):
+    for i, (name, parameter) in enumerate((("Now", "Now"), ("Place", "CoverPlace"), ("Snow", "Snow"))):
         out[name] = (node(material, "CollectionParameter", x, y + 100 * i, collection=WEATHER, parameter_name=parameter), "")
-    out["Cover"] = (node(material, "TextureObjectParameter", x, y + 200, parameter_name="Cover", texture=COVER,
+    out["Cover"] = (node(material, "TextureObjectParameter", x, y + 300, parameter_name="Cover", texture=COVER,
                          sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR), "")
     return out
 
 
-# How wet a place is: film, puddle, and the slope of the rings that drops make in it.
-WET = NOISE + """
-if (Now.x <= 0) return 0;
-float3 up = normalize(V);
-float2 m = P.xy / 100 + up.xy * 0.6;  // a wall is as wet as the ground before it
-float open = 1;
+# Whether the sky is above a place `m`, in metres.
+OPEN = """float open = 1;
 float2 at = (m + 0.35 * float2(N.Octave(p, 0.9, w), N.Octave(p + 7, 0.9, w)) - Place.xy) / max(Place.z, 1) * 320 - 0.5;
 if (Place.z > 0 && all(at > 0) && all(at < 319))
 {
@@ -123,7 +120,14 @@ if (Place.z > 0 && all(at > 0) && all(at < 319))
                       z > Cover.Load(int3(c + int2(0, 1), 0)).r, z > Cover.Load(int3(c + 1, 0)).r);
     open = lerp(lerp(t.x, t.y, f.x), lerp(t.z, t.w, f.x), f.y);
 }
-float film = Now.x * open * saturate(0.55 + up.z);
+"""
+
+# How wet a place is: film, puddle, and the slope of the rings that drops make in it.
+WET = NOISE + """
+if (Now.x <= 0) return 0;
+float3 up = normalize(V);
+float2 m = P.xy / 100 + up.xy * 0.6;  // a wall is as wet as the ground before it
+""" + OPEN + """float film = Now.x * open * saturate(0.55 + up.z);
 float large = N.Octave(p + 3, 9, w) + 0.6 * N.Octave(p + 9, 3.3, w) + 0.35 * N.Octave(p + 5, 0.9, w) + 0.1 * N.Octave(p + 1, 0.2, w);
 float edge = lerp(0.7, 0.1, Now.x);
 float puddle = Puddles * open * smoothstep(edge, edge + 0.12, large) * smoothstep(0.96, 0.99, up.z);
@@ -146,6 +150,43 @@ if (Now.y > 0 && puddle > 0 && w < 0.05)
 }
 return float4(film, puddle, rings);
 """
+# How much of a place lies under snow. It holds on what looks up; a little of it in the flat places first.
+SNOW = NOISE + """
+if (Snow.x <= 0 || Still <= 0) return 0;
+float3 up = normalize(V) * Parameters.TwoSidedSign;  // some roofs are modelled inside out
+if (up.z < 0.2) return 0;
+float2 m = P.xy / 100;
+""" + OPEN + """
+float rough = N.Octave(p + 3, 7, w) + 0.6 * N.Octave(p + 9, 1.9, w) + 0.35 * N.Octave(p + 5, 0.4, w) + 0.2 * N.Octave(p + 1, 0.07, w);
+float least = lerp(1.25, 0.45, sqrt(Snow.x));
+return open * smoothstep(least, least + 0.16, up.z + 0.32 * rough);
+"""
+# Fresh snow, with the shallow waves that wind leaves.
+SNOW_NORMAL = NOISE + """
+if (S <= 0) return C;
+float2 e = float2(0.06, 0);
+#define DRIFT(q) (0.10 * N.Octave(q, 1.3, w) + 0.030 * N.Octave(q + 5, 0.35, w) + 0.006 * N.Octave(q + 11, 0.08, w))
+float2 slope = float2(DRIFT(p + e.xy) - DRIFT(p - e.xy), DRIFT(p + e.yx) - DRIFT(p - e.yx)) / (2 * e.x);
+return normalize(lerp(C, normalize(FLAT), S));
+"""
+SNOW_COLOR = "return lerp(C, float3(0.80, 0.83, 0.87), S);"
+SNOW_ROUGHNESS = "return lerp(C, 0.7, S);"
+
+
+def snowed(material, x, y, still):
+    return custom(material, SNOW, {"P": (node(material, "WorldPosition", x - 400, y), ""), "V": (node(material, "VertexNormalWS", x - 400, y + 100), ""),
+                                   "Still": still, **weather_inputs(material, x - 400, y + 200)}, "FLOAT1", x, y)
+
+
+def under_snow(material, flat, color, roughness, normal, still):
+    """The same three with snow on them. `flat` is the normal of snow without waves, in the frame of the normals."""
+    s = (snowed(material, 0, 2600, still), "")
+    where = (node(material, "WorldPosition", 0, 2900), "")
+    return ((custom(material, SNOW_COLOR, {"C": color, "S": s}, "FLOAT3", 500, 0), ""),
+            (custom(material, SNOW_ROUGHNESS, {"C": roughness, "S": s}, "FLOAT1", 500, 300), ""),
+            (custom(material, SNOW_NORMAL.replace("FLAT", flat), {"C": normal, "S": s, "P": where, "V": (node(material, "VertexNormalWS", 0, 3000), "")}, "FLOAT3", 500, 600), ""))
+
+
 # Water darkens what soaks it up and makes everything smoother.
 WET_COLOR = "return C * lerp(1.0, lerp(0.85, 0.5, saturate((R - 0.25) / 0.4) * (1 - M)), S.x) * lerp(1.0, 0.75, S.y);"
 WET_ROUGHNESS = "return lerp(lerp(R, min(R, 0.2 + 0.35 * R), S.x), 0.05, S.y);"
@@ -161,9 +202,12 @@ def finish_wet(m, color, roughness, normal, metallic, puddles):
     """Connects a surface to the outputs, through the weather."""
     state = (wet(m, -300, 1700, puddles), "")
     kind = unreal.MaterialProperty
-    lib.connect_material_property(custom(m, WET_COLOR, {"C": color, "R": roughness, "M": metallic, "S": state}, "FLOAT3", 200, 0), "", kind.MP_BASE_COLOR)
-    lib.connect_material_property(custom(m, WET_ROUGHNESS, {"R": roughness, "S": state}, "FLOAT1", 200, 300), "", kind.MP_ROUGHNESS)
-    lib.connect_material_property(custom(m, WET_NORMAL, {"C": normal, "S": state}, "FLOAT3", 200, 600), "", kind.MP_NORMAL)
+    # Tangents run every way, so the waves go along them as they come.
+    out = under_snow(m, "float3(-slope, 1)", (custom(m, WET_COLOR, {"C": color, "R": roughness, "M": metallic, "S": state}, "FLOAT3", 200, 0), ""),
+                (custom(m, WET_ROUGHNESS, {"R": roughness, "S": state}, "FLOAT1", 200, 300), ""),
+                (custom(m, WET_NORMAL, {"C": normal, "S": state}, "FLOAT3", 200, 600), ""), puddles)
+    for value, to in zip(out, (kind.MP_BASE_COLOR, kind.MP_ROUGHNESS, kind.MP_NORMAL)):
+        lib.connect_material_property(value[0], "", to)
 
 
 def surface():
@@ -204,8 +248,10 @@ def foliage():
     image = sample(m, "BaseColorMap", -900, 250)
     chance = node(m, "PerInstanceRandom", -900, 550)
     # No two plants have quite the same green.
-    tint = custom(m, "return C * T * lerp(0.48, 0.8, R) * lerp(float3(1.10, 1.0, 0.85), float3(0.92, 1.0, 1.05), frac(R * 7.31)) * (1 - 0.3 * Now.x);",
-                  {"C": (image, "RGB"), "T": (color, ""), "R": (chance, ""), "Now": weather_inputs(m, -900, 1100)["Now"]}, "FLOAT3", -450, 100)
+    sky = weather_inputs(m, -900, 1100)
+    tint = custom(m, "float3 green = C * T * lerp(0.48, 0.8, R) * lerp(float3(1.10, 1.0, 0.85), float3(0.92, 1.0, 1.05), frac(R * 7.31)) * (1 - 0.3 * Now.x);\n"
+                     "return lerp(green, float3(0.8, 0.83, 0.87), Snow.x * smoothstep(0.1, 0.7, normalize(V).z + 0.5 * (dot(C, 0.33) - 0.2) + 0.3 * R));",
+                  {"C": (image, "RGB"), "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), "")}, "FLOAT3", -450, 100)
     lib.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
     through = custom(m, "return C * float3(0.75, 0.85, 0.35);", {"C": (tint, "")}, "FLOAT3", -200, 300)
     lib.connect_material_property(through, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
@@ -374,10 +420,11 @@ def terrain():
     dry = (node(m, "Constant", -450, 400, r=0.88), "")
     none = (node(m, "Constant", -450, 600, r=0), "")
     state = (wet(m, -450, 1700, none), "")
-    lib.connect_material_property(custom(m, WET_COLOR, {"C": (code, "return"), "R": dry, "M": none, "S": state}, "FLOAT3", 0, 0), "",
-                                  unreal.MaterialProperty.MP_BASE_COLOR)
-    lib.connect_material_property(code, "Normal", unreal.MaterialProperty.MP_NORMAL)
-    lib.connect_material_property(custom(m, WET_ROUGHNESS, {"R": dry, "S": state}, "FLOAT1", 0, 300), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    out = under_snow(m, "normalize(V) + float3(-slope, 0)", (custom(m, WET_COLOR, {"C": (code, "return"), "R": dry, "M": none, "S": state}, "FLOAT3", 0, 0), ""),
+                (custom(m, WET_ROUGHNESS, {"R": dry, "S": state}, "FLOAT1", 0, 300), ""), (code, "Normal"), (node(m, "Constant", -450, 800, r=1), ""))
+    kind = unreal.MaterialProperty
+    for value, to in zip(out, (kind.MP_BASE_COLOR, kind.MP_ROUGHNESS, kind.MP_NORMAL)):
+        lib.connect_material_property(value[0], "", to)
     lib.connect_material_property(node(m, "Constant", -450, 500, r=0.25), "", unreal.MaterialProperty.MP_SPECULAR)
     finish(m)
 
@@ -413,6 +460,43 @@ def rain():
     lib.connect_material_property(place, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     lib.connect_material_property(node(m, "Constant", -400, 0, r=0.9), "", unreal.MaterialProperty.MP_BASE_COLOR)
     seen = custom(m, "return 0.75 * (1 - U.x * U.x) * saturate(1.3 - abs(U.y)) * saturate((D - 40) / 100) * saturate(0.25 + 0.1 / max(0.0009 * D, 0.1));",
+                  {"U": (u, ""), "D": (node(m, "PixelDepth", -900, 900), "")}, "FLOAT1", -400, 600)
+    lib.connect_material_property(seen, "", unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+
+
+# Flakes, as the rain above. They drift and sway, each in its own way.
+FLAKES = """
+float3 seed = P / 1000;
+bool far = K.y > 0.5;
+float box = far ? 2400 : 600;
+float own = frac(K.x * 37.7), t = View.GameTime;
+float3 speed = float3(45, 30, -115) * (0.75 + 0.5 * own);
+float2 sway = 14 * float2(sin(t * (1.1 + own) + 40 * K.x), cos(t * (0.9 + own) + 90 * K.x));
+float3 d = (frac(seed + (speed * t + float3(sway, 0) - Eye) / box) - 0.5) * box;
+float3 at = Eye + d;
+if (K.x > Snow.y) return Eye - P;
+float2 c = (at.xy / 100 - Place.xy) / max(Place.z, 1);
+if (Place.z > 0 && all(c > 0) && all(c < 1) && at.z / 100 < Cover.Load(int3(c * 320, 0)).r) return Eye - P;
+float size = max(lerp(0.25, 0.6, own), 0.0016 * length(d));
+float3 side = normalize(cross(float3(0, 0, 1), d));
+return at + size * (side * U.x + normalize(cross(d, side)) * U.y) - P;
+"""
+
+
+def snow():
+    m = new_material("M_Snow")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL)
+    u = node(m, "TextureCoordinate", -900, 300, coordinate_index=0)
+    k = node(m, "TextureCoordinate", -900, 400, coordinate_index=1)
+    place = custom(m, FLAKES, {"P": (node(m, "WorldPosition", -900, 0, world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS), ""),
+                               "Eye": (node(m, "CameraPositionWS", -900, 150), ""), "U": (u, ""), "K": (k, ""), **weather_inputs(m, -900, 500)},
+                   "FLOAT3", -400, 200)
+    lib.connect_material_property(place, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    lib.connect_material_property(node(m, "Constant", -400, 0, r=0.95), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    seen = custom(m, "return 0.95 * smoothstep(1, 0.35, length(U)) * saturate((D - 30) / 60) * saturate(0.45 + 0.4 / max(0.0016 * D, 0.4));",
                   {"U": (u, ""), "D": (node(m, "PixelDepth", -900, 900), "")}, "FLOAT1", -400, 600)
     lib.connect_material_property(seen, "", unreal.MaterialProperty.MP_OPACITY)
     finish(m)
@@ -504,6 +588,7 @@ puff()
 marker("M_Marker", False)
 marker("M_MarkerClear", True)
 rain()
+snow()
 surface()
 foliage()
 terrain()

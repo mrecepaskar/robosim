@@ -269,7 +269,7 @@ int rs_top(const rs_world *w, double x, double y, double step, uint32_t columns,
       w->ReadyRays(*now);
       for (uint32_t c = 0; c < columns; ++c) {
         rs_id hit = 0;
-        const double d = w->rays->Cast({x + c * step, y + r * step, kSky}, {0, 0, -1}, 0, 2 * kSky, &hit);
+        const double d = w->rays->Cast({x + c * step, y + r * step, kSky}, {0, 0, -1}, 0, 2 * kSky, &hit, false);
         *out++ = std::isfinite(d) ? static_cast<float>(kSky - d) : -1e30f;
       }
     }

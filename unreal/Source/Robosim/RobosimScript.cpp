@@ -289,11 +289,11 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 		double Height = 0, Direction = 0;
 		return Editor.SunAngles(Height, Direction) && FMath::Abs(Height - N(2)) <= N(4) && FMath::Abs(FRotator::NormalizeAxis(Direction - N(3))) <= N(4);
 	}
-	if (What == TEXT("weather")) // visibility rain clouds wet, each within a tenth
+	if (What == TEXT("weather")) // visibility rain clouds wet snow snow_cover, as many as given, each within a tenth
 	{
 		const rs_weather Is = Editor.GetWeather();
-		const double Values[4] = {Is.visibility, Is.rain, Is.clouds, Is.wet};
-		for (int32 K = 0; K < 4; ++K)
+		const double Values[6] = {Is.visibility, Is.rain, Is.clouds, Is.wet, Is.snow, Is.snow_cover};
+		for (int32 K = 0; K < FMath::Min(6, W.Num() - 2); ++K)
 			if (FMath::Abs(Values[K] - N(2 + K)) > 0.1 * FMath::Max(1.0, N(2 + K))) return false;
 		return true;
 	}

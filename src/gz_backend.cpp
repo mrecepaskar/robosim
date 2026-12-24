@@ -295,13 +295,19 @@ rs_weather ReadWeather(const EntityComponentManager &ecm) {
   w.rain = read("rain", 200, 0);
   w.clouds = read("clouds", 1, 0);
   w.wet = read("wet", 1, w.rain > 0 ? 1 : 0);
+  w.snow = read("snow", 50, 0);
+  w.snow_cover = read("snow_cover", 1, w.snow > 0 ? 1 : 0);
   return w;
 }
 
 // Koschmieder's law for fog: at the visibility 2 % of the contrast is left. For rain the
-// law of Carbonneau, 1.076 * R^0.67 dB/km.
-double Extinction(const rs_weather &w) {
-  return (w.visibility > 0 ? 3.912 / w.visibility : 0) + 1.076 * std::pow(w.rain, 0.67) / 4343;
+// law of Carbonneau, 1.076 * R^0.67 dB/km, and for dry snow that of ITU-R P.1814 at 905 nm,
+// 5.5 * S^1.38 dB/km.
+Air AirOf(const rs_weather &w) {
+  Air a;
+  a.rain = 1.076 * std::pow(w.rain, 0.67) / 4343, a.snow = 5.545 * std::pow(w.snow, 1.38) / 4343;
+  a.extinction = (w.visibility > 0 ? 3.912 / w.visibility : 0) + a.rain + a.snow;
+  return a;
 }
 
 gz::math::Pose3d FromPose(const rs_pose &p) {
@@ -372,13 +378,13 @@ class SceneSystem : public System,
     if (weather_changed) weather_ = ReadWeather(ecm), weather_changed = false;
     next->environment = ReadEnvironment(ecm);
     next->environment.weather = weather_;
-    next->environment.extinction = Extinction(weather_);
+    next->environment.extinction = AirOf(weather_).extinction;
     next->poses.reserve(entities_.size());
     for (const auto &e : entities_)
       next->poses.push_back({e.id, ToPose(worldPose(e.id, ecm)), 0});
     MoveActors(ecm, next->sim_time_ns * 1e-9, next->poses);
     MoveParticles(ecm, info.paused, next->sim_time_ns);
-    if (!info.paused) rays_.Update(next->sim_time_ns, next->poses, next->environment.extinction, [&] { return SmokeNow(); });
+    if (!info.paused) rays_.Update(next->sim_time_ns, next->poses, AirOf(weather_), [&] { return SmokeNow(); });
 
     std::lock_guard lock(mutex_);
     latest_ = std::move(next);
@@ -961,10 +967,10 @@ class GzBackend : public Backend {
 
   // Kept in the world's own SDF, so that saving writes it.
   void SetWeather(const rs_weather &w) override {
-    const std::pair<const char *, double> values[] = {{"visibility", w.visibility}, {"rain", w.rain}, {"clouds", w.clouds}, {"wet", w.wet}};
+    const std::pair<const char *, double> values[] = {{"visibility", w.visibility}, {"rain", w.rain}, {"clouds", w.clouds}, {"wet", w.wet}, {"snow", w.snow}, {"snow_cover", w.snow_cover}};
     for (const auto &[name, value] : values)
       if (!std::isfinite(value) || value < 0) throw std::runtime_error(std::string("weather: not a valid ") + name);
-    if (w.clouds > 1 || w.wet > 1) throw std::runtime_error("weather: clouds and wet go from 0 to 1");
+    if (w.clouds > 1 || w.wet > 1 || w.snow_cover > 1) throw std::runtime_error("weather: clouds, wet and snow_cover go from 0 to 1");
     Apply([&](EntityComponentManager &ecm, SdfEntityCreator &) {
       const auto *world = ecm.Component<components::WorldSdf>(worldEntity(ecm));
       const auto all = world ? world->Data().Element() : nullptr;

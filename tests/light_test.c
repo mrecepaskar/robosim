@@ -62,7 +62,7 @@ int main(int argc, char **argv) {
   CHECK(rs_set_sun(w, nowhere, err, sizeof err) != 0 && rs_scene_version(w) == version);
   CHECK(rs_set_sun(w, evening, err, sizeof err) == 0 && rs_scene_version(w) > version);
   rs_environment v;
-  rs_weather clear = {0, 0, 0.25, 0.5}, wrong = {0, 0, 2, 0};
+  rs_weather clear = {0, 0, 0.25, 0.5, 0, 0}, wrong = {0, 0, 2, 0, 0, 0};
   CHECK(rs_set_weather(w, &wrong, err, sizeof err) != 0 && strstr(err, "clouds"));
   rs_get_environment(w, &v);
   CHECK(v.weather.rain == 8);

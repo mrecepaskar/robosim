@@ -59,7 +59,7 @@ int main(int argc, char **argv) {
   }
 
   // In fog with 10 m of visibility a range of 30 m shrinks to 4.6 m; the ball and the can are farther.
-  rs_weather fog{10, 0, 0, 0}, clear{};
+  rs_weather fog{10, 0, 0, 0, 0, 0}, clear{};
   CHECK(!rs_set_weather(w, &fog, err, sizeof err));
   run(100);
   {
@@ -90,6 +90,28 @@ int main(int argc, char **argv) {
     const double mean = sum / n, dev = std::sqrt(square / n - mean * mean);
     std::printf("noise mean %.4f stddev %.4f\n", mean, dev);
     CHECK(std::fabs(mean) < 0.006 && std::fabs(dev - 0.02) < 0.005);
+  }
+
+  // Heavy snow: near flakes send some rays back, none from beyond what a flake can do.
+  rs_weather snow{0, 0, 1, 0, 5, 1};
+  CHECK(!rs_set_weather(w, &snow, err, sizeof err));
+  fast.clear();
+  for (int i = 0; i < 1000; ++i) CHECK(!rs_step(w, 1));
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  {
+    std::lock_guard l(mutex);
+    int early = 0, all = 0;
+    double farthest = 0;
+    for (const auto &s : fast)
+      for (int row = 28; row < 36; ++row)
+        for (int c = 440; c < 460; ++c) {
+          const double r = s.ranges(row * 1800 + c);
+          ++all;
+          if (r < 3.8) ++early, farthest = std::max(farthest, r);
+        }
+    // exp(-0.0118 * 4) of the rays reach the box: 4.6 % do not, a little less without the last 20 cm.
+    std::printf("snow: %d of %d rays come back early (%.2f %%)\n", early, all, 100.0 * early / all);
+    CHECK(early > 0.03 * all && early < 0.06 * all);
   }
   rs_close(w);
   std::puts("lidar: ok");

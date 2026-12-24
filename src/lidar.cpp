@@ -77,6 +77,10 @@ struct Lidar : RaySensor {
           const double back = view.smoke->Cast(origin, dir, range_min, std::min(ranges[i], range_max), static_cast<uint64_t>(view.time) ^ (i << 40) ^ id);
           if (back < std::min(ranges[i], range_max)) ranges[i] = back, hit = 0;
         }
+        if (view.air.rain > 0 || view.air.snow > 0) {
+          const double back = view.Drop(origin, dir, std::min(ranges[i], range_max), range_max, (static_cast<uint64_t>(view.time) * 0x2545f4914f6cdd1du) ^ (i << 32) ^ id);
+          if (back >= range_min && std::isfinite(back)) ranges[i] = back, hit = 0;
+        }
         ranges[i] = view.Echo(ranges[i], range_max);
         if (hit && std::isfinite(ranges[i])) retro[i] = view.marks.Of(hit).retro;
       }

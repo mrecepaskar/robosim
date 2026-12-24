@@ -120,7 +120,7 @@ namespace
 	// equal steps for the eye. Rain: up to 50 mm/h, finer at the beginning.
 	rs_weather ToWeather(const double* S)
 	{
-		return {S[0] < 0.005 ? 0 : 20000 * FMath::Pow(0.001, S[0]), 50 * S[1] * S[1], S[2], S[3]};
+		return {S[0] < 0.005 ? 0 : 20000 * FMath::Pow(0.001, S[0]), 50 * S[1] * S[1], S[2], S[3], 10 * S[4] * S[4], S[5]};
 	}
 
 	void FromWeather(const rs_weather& W, double* S)
@@ -129,14 +129,16 @@ namespace
 		S[1] = FMath::Clamp(FMath::Sqrt(W.rain / 50), 0.0, 1.0);
 		S[2] = W.clouds;
 		S[3] = W.wet;
+		S[4] = FMath::Clamp(FMath::Sqrt(W.snow / 10), 0.0, 1.0);
+		S[5] = W.snow_cover;
 	}
 
 	FText WeatherText(const rs_weather& W, int32 K)
 	{
 		if (K == 0) return FText::FromString(W.visibility <= 0 ? TEXT("clear") : W.visibility >= 1000 ? FString::Printf(TEXT("see %.1f km"), W.visibility / 1000)
 			: FString::Printf(TEXT("see %.0f m"), W.visibility));
-		if (K == 1) return FText::FromString(FString::Printf(TEXT("%.1f mm/h"), W.rain));
-		return FText::FromString(FString::Printf(TEXT("%.0f %%"), 100 * (K == 2 ? W.clouds : W.wet)));
+		if (K == 1 || K == 4) return FText::FromString(FString::Printf(TEXT("%.1f mm/h"), K == 1 ? W.rain : W.snow));
+		return FText::FromString(FString::Printf(TEXT("%.0f %%"), 100 * (K == 2 ? W.clouds : K == 3 ? W.wet : W.snow_cover)));
 	}
 }
 
@@ -1161,7 +1163,7 @@ TSharedRef<SWidget> SRobosimEditor::SunCard()
 		];
 }
 
-/** Fog, rain, clouds and wet ground, below the sun. */
+/** Fog, rain, clouds, wet ground and snow, below the sun. */
 TSharedRef<SWidget> SRobosimEditor::WeatherCard()
 {
 	FRobosimEditor* E = Editor.Pin().Get();
@@ -1181,8 +1183,9 @@ TSharedRef<SWidget> SRobosimEditor::WeatherCard()
 				.OnMouseCaptureBegin_Lambda([this] { bSkyHeld = true; FMemory::Memcpy(SkyBefore, Sky); })
 				.OnValueChanged_Lambda([this, E, K](float Value)
 				{
-					// Rain makes the ground wet at once.
+					// Rain makes the ground wet at once, and snow white.
 					if (K == 1 && Value > 0 && Sky[1] == 0) Sky[3] = 1;
+					if (K == 4 && Value > 0 && Sky[4] == 0) Sky[5] = 1;
 					Sky[K] = Value;
 					E->ChangeWeather(ToWeather(Sky));
 				})
@@ -1198,6 +1201,8 @@ TSharedRef<SWidget> SRobosimEditor::WeatherCard()
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Rain", "Rain"), TEXT("Rain"), 1)]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Clouds", "Clouds"), TEXT("Clouds"), 2)]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Wet", "Wet ground"), TEXT("Wet"), 3)]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Snow", "Snow"), TEXT("Snow"), 4)]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("SnowCover", "Snow on the ground"), TEXT("SnowCover"), 5)]
 		];
 }
 

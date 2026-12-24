@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 19
+#define RS_ABI_VERSION 20
 
 #ifdef __cplusplus
 extern "C" {
@@ -86,13 +86,16 @@ typedef struct {
   double inner_angle, outer_angle; /* full cone angles, spot */
 } rs_light;
 
-/* In a world file: <robosim:weather visibility="300" rain="8" clouds="1" wet="1"/> inside
+/* In a world file: <robosim:weather visibility="300" rain="8" clouds="1" wet="1"
+ * snow="0" snow_cover="0"/> inside
  * <world>. Laser beams lose strength in it like the light that reaches a camera. */
 typedef struct {
   double visibility; /* metres; 0 = clear */
   double rain;       /* millimetres an hour */
   double clouds;     /* share of the sky, 0 to 1 */
   double wet;        /* the ground, 0 = dry to 1 = puddles; unless given, 1 when it rains */
+  double snow;       /* falling, millimetres of water an hour: 1 is light, 5 heavy */
+  double snow_cover; /* lying on what looks up, 0 to 1; unless given, 1 when it snows */
 } rs_weather;
 
 typedef struct {

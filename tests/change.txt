@@ -112,3 +112,15 @@ click Undo
 expect weather 0 0 0 0
 click Redo
 expect weather 0 18 0 1
+
+# Snow lies as soon as it falls, and stays when it stops
+click Undo
+slide Snow 0.5
+expect weather 0 0 0 0 2.5 1
+wait 3
+shot OUT/5_snow.png
+slide Snow 0
+expect weather 0 0 0 0 0 1
+click Undo
+click Undo
+expect weather 0 0 0 0 0 0
