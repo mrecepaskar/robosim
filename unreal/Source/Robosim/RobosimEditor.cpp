@@ -102,7 +102,7 @@ void FRobosimEditor::FindAssets()
 		"<collision name='post'><pose>0 0 3 0 0 0</pose><geometry><cylinder><radius>0.06</radius><length>6</length></cylinder></geometry></collision>"
 		"<visual name='head'><pose>0.6 0 6 0 0 0</pose><geometry><box><size>1.4 0.25 0.1</size></box></geometry>"
 		"<material><diffuse>0.15 0.16 0.17 1</diffuse></material></visual>"
-		"<light name='light' type='spot'><pose>1 0 5.9 0 0 0</pose><cast_shadows>true</cast_shadows><intensity>8</intensity>"
+		"<light name='light' type='spot'><pose>1 0 5.9 0 0 0</pose><cast_shadows>true</cast_shadows><intensity>10</intensity>"
 		"<diffuse>1 0.85 0.65 1</diffuse><direction>0 0 -1</direction><attenuation><range>25</range></attenuation>"
 		"<spot><inner_angle>1</inner_angle><outer_angle>2.2</outer_angle><falloff>1</falloff></spot></light></link></model></sdf>"));
 	TSet<FString> Seen;

@@ -87,6 +87,7 @@ private:
 	TArray<FString> Names;
 	TMap<uint64, rs_id> ModelOf; // by visual
 	TSet<uint64> Lamps; // models with a light
+	TMap<uint64, FQuat> Aims; // of spotlights, in their own frame
 	FVector SunDirection = FVector::ZeroVector;
 	bool bHasSun = false;
 	TSet<uint64> Grounds;        // visuals that are planes; a click on one selects nothing

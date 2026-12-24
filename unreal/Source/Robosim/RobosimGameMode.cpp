@@ -42,7 +42,7 @@ void ARobosimGameMode::StartPlay()
 	ADirectionalLight* Moon = W->SpawnActor<ADirectionalLight>(FVector::ZeroVector, FRotator(-50, -60, 0));
 	Moon->SetMobility(EComponentMobility::Movable);
 	UDirectionalLightComponent* MoonLight = Cast<UDirectionalLightComponent>(Moon->GetLightComponent());
-	MoonLight->SetIntensity(2.f);
+	MoonLight->SetIntensity(1.5f);
 	MoonLight->SetLightColor(FLinearColor(0.6f, 0.75f, 1.f));
 	MoonLight->SetAtmosphereSunLight(true);
 	MoonLight->SetAtmosphereSunLightIndex(1);
@@ -56,7 +56,7 @@ void ARobosimGameMode::StartPlay()
 	APostProcessVolume* Look = W->SpawnActor<APostProcessVolume>();
 	Look->bUnbound = true;
 	Look->Settings.bOverride_AutoExposureMinBrightness = true;
-	Look->Settings.AutoExposureMinBrightness = 0.f; // EV100, a night with a moon
+	Look->Settings.AutoExposureMinBrightness = 2.f; // EV100, a hall or a street with few lamps
 	Look->Settings.bOverride_AutoExposureSpeedDown = true;
 	Look->Settings.AutoExposureSpeedDown = 3.f; // f-stops a second
 	Look->Settings.bOverride_AutoExposureMaxBrightness = true;

@@ -208,7 +208,10 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 		const FTransform Pose = RobosimFrames::Pose(P.pose);
 		PoseOf.Add(P.id, Pose);
 		if (TObjectPtr<USceneComponent>* Part = Parts.Find(P.id))
-			(*Part)->SetWorldLocationAndRotation(Pose.GetLocation(), Pose.GetRotation());
+		{
+			const FQuat* Aim = Aims.Find(P.id);
+			(*Part)->SetWorldLocationAndRotation(Pose.GetLocation(), Aim ? Pose.GetRotation() * *Aim : Pose.GetRotation());
+		}
 	}
 	ShootCameras();
 }
@@ -371,7 +374,8 @@ void ARobosimWorld::BuildLights()
 					Sun->SetWorldRotation(Way.Rotation());
 					SunDirection = FVector(Way.X, -Way.Y, Way.Z);
 					bHasSun = true;
-					if (Moon) Moon->SetVisibility(Way.Z > 0.07); // the last light is gone
+					if (Moon) Moon->SetVisibility(Way.Z > 0.07);
+					Sun->SetVisibility(Way.Z < 0.1); // six degrees down, its last light is gone
 				}
 			continue;
 		}
@@ -389,6 +393,8 @@ void ARobosimWorld::BuildLights()
 		{
 			Spot->SetInnerConeAngle(FMath::RadiansToDegrees(L.inner_angle) / 2);
 			Spot->SetOuterConeAngle(FMath::RadiansToDegrees(L.outer_angle) / 2);
+			// Unreal's shine along x, SDF's along a direction of their own.
+			Aims.Add(L.id, FQuat::FindBetweenNormals(FVector::XAxisVector, RobosimFrames::Direction(L.direction)));
 		}
 		Parts.Add(L.id, Light);
 	}
