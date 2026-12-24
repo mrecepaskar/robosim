@@ -1,0 +1,87 @@
+# Films, lenses, faults, battery and sound from the window: editor_test.sh tests/devices.txt tests/devices.sdf
+look -4 -4 3  2 0 0.5
+wait 2
+click Topics
+click /eye
+wait 3
+expect view /eye 10
+click Rec
+wait 3
+expect told video outputs=1
+shot OUT/1_recording.png
+click Stop
+expect told video outputs=0
+click Live
+wait 1
+shot OUT/2_address.png
+
+# The lens
+click Lens
+wait 1
+click @Now:_camera_eye|k1
+type -0.25
+click @Now:_camera_eye|fov
+type 100
+click @FindSetting
+type Now: eye dirt
+wait 1
+click @Now:_camera_eye|dirt
+type 0.6
+shot OUT/3_lens.png
+click Apply 3
+wait 3
+expect lens robot/eye k1=-0.25
+expect lens robot/eye fov=100
+shot OUT/4_bent.png
+click Undo
+wait 1
+expect lens robot/eye k1=0
+
+# Heat
+click /eye
+click /heat/colored
+wait 2
+expect view /heat/colored 4
+click Lens
+wait 1
+click @FindSetting
+type Now: heat palette
+wait 1
+click @Now:_camera_heat|palette
+type green
+click Apply 1
+wait 2
+expect lens robot/heat palette=green
+shot OUT/5_heat.png
+click /heat/colored
+
+# A sensor that fails, a battery that gets empty, another sound
+model robot
+click Settings
+wait 1
+click @FindSetting
+type Now: imu
+wait 1
+click @Now:_errors_of_imu|gyro_bias
+type 0,0,5
+shot OUT/6_faults.png
+click Apply 1
+wait 0.5
+expect fault robot/imu gyro_bias=0,0,5
+click Undo
+wait 0.5
+click Settings
+wait 1
+click @FindSetting
+type Now: battery
+wait 1
+click @Now:_battery|charge
+type 0.3
+shot OUT/7_battery.png
+click Apply 1
+wait 0.5
+expect battery robot 0.3
+click Sound
+expect told sound on=no
+click Sound
+expect told sound on=yes

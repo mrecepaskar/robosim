@@ -325,7 +325,7 @@ std::string CameraTopics::Tell(const std::vector<Word> &words) {
 
   std::ostringstream out;
   const double fov = 2 * std::atan(lens_.width / (2 * lens_.fx));
-  out << "camera=" << Quoted(Name()) << " size=" << lens_.width << 'x' << lens_.height << " rate=" << camera.update_rate << " fov=" << (wide_ ? usual_fov_ : fov) * 180 / M_PI;
+  out << "camera=" << Quoted(Name()) << " size=" << lens_.width << 'x' << lens_.height << " rate=" << camera.update_rate << " topic=" << Quoted(camera.topic) << " fov=" << (wide_ ? usual_fov_ : fov) * 180 / M_PI;
   if (wide_) out << " lens=wide";
   else out << " focal=" << optics.sensor / 2 / std::tan(fov / 2) << " k1=" << lens_.distortion[0] << " k2=" << lens_.distortion[1] << " p1=" << lens_.distortion[2] << " p2=" << lens_.distortion[3] << " k3=" << lens_.distortion[4];
   out << ' ' << optics.Tell();

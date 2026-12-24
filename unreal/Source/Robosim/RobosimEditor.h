@@ -48,6 +48,14 @@ public:
 	bool bTopics = false;
 	FRobosimViews& Views() const { return *Topics; }
 	void ToggleView(const FString& Topic);
+	/** Which camera sends this topic, or nothing. */
+	FString CameraOf(const FString& Topic) const;
+	/** Starts or ends a film of what the camera of a view sees, in ~/robosim/videos. */
+	void ToggleRecording(FRobosimViews::FView& View);
+	/** Tells where players find the camera, and starts the server when there is none. */
+	void ShowAddress(const FRobosimViews::FView& View);
+	bool bSound = true;
+	void ToggleSound();
 	void SaveCurves(const FString& Topic);
 	/** Starts or ends keeping what the cameras see for training, in ~/robosim/datasets. */
 	void ToggleCollect();
@@ -72,7 +80,7 @@ public:
 	struct FSetting { FString Path, Group, Name, Value, About, New; bool Changed() const { return New != Value; } };
 	TArray<TSharedPtr<FSetting>> Settings;
 	FString SettingsOf; // the panel is open while this names a model
-	void OpenSettings();
+	void OpenSettings(const FString& Name = FString()); // or of this model
 	void ApplySettings();
 	void CloseSettings() { SettingsOf.Reset(), Settings.Reset(); }
 	/** Where the sun stands, in degrees: its height and its direction from x to y. */
@@ -133,6 +141,9 @@ public:
 	TOptional<FVector> DropPoint; // shown while a model is dragged in
 
 private:
+	/** What can be set while the model runs: its cameras, the faults of its sensors, its battery and its sound. */
+	void AddLiveSettings(const FString& Model);
+	void TellAll(const TArray<TPair<FString, FString>>& Words);
 	friend class FRobosimScript;
 	struct FChange { FString Label; TFunction<void()> Undo, Redo; int32 Id = 0; };
 	void Did(const FString& Label, TFunction<void()> Undo, TFunction<void()> Redo);

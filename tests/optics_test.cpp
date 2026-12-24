@@ -72,7 +72,7 @@ int main(int argc, char **argv) {
 
   // What the model says.
   CHECK(tell("") == "cameras=\"head/eye\"");
-  CHECK(tell("camera=eye").find("camera=head/eye size=400x300 rate=20 fov=60 focal=5.34") == 0);
+  CHECK(tell("camera=eye").find("camera=head/eye size=400x300 rate=20 topic=/") == 0 && tell("camera=eye").find(" fov=60 focal=5.34") != std::string::npos);
   CHECK(cam.f_number == 2.8 && cam.focus == 5 && !cam.manual_exposure && cam.side_count == 0);
   Image p = shoot(grey);
   CHECK(at(p, 200, 150) == 120 && std::fabs(at(p, 0, 0) - 60) <= 2 && at(p, 0, 150) < 105 && at(p, 0, 150) > 80);

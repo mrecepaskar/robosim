@@ -223,6 +223,10 @@ std::string Faults::Tell(const std::string &text) {
     out << ' ' << key << '=';
     for (size_t i = 0; i < values.size(); ++i) out << (i ? "," : "") << values[i];
   }
+  out << " can=\"";
+  const auto &can = kKnown.at(found->type);
+  for (auto it = can.begin(); it != can.end(); ++it) out << (it == can.begin() ? "" : " ") << *it;
+  out << '"';
   if (found->type == "navsat" && found->looked >= 0) out << " seen=" << found->sky.satellites << " hidden=" << found->sky.hidden << " hdop=" << found->sky.hdop;
   return out.str();
 }

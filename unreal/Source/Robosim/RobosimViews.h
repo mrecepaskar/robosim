@@ -28,6 +28,8 @@ public:
 		rs_view* Handle = nullptr;
 		TObjectPtr<UTexture2D> Texture;
 		TObjectPtr<ULineBatchComponent> Points;
+		FString Camera;    // MODEL/SENSOR when it is the picture of one, for rs_tell
+		FString Recording; // the file that it goes to
 		uint64 Messages = 0;
 		double Changed = 0;
 

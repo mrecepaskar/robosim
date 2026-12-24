@@ -77,7 +77,7 @@ TSharedPtr<SWidget> FRobosimScript::Find(const FString& What) const
 	TFunction<TSharedPtr<SWidget>(const TSharedRef<SWidget>&)> Search = [&](const TSharedRef<SWidget>& W) -> TSharedPtr<SWidget>
 	{
 		if (!W->GetVisibility().IsVisible()) return nullptr;
-		if (What[0] == '@' ? W->GetTag() == FName(*What.Mid(1))
+		if (What[0] == '@' ? W->GetTag() == FName(*What.Mid(1)) || (!W->GetTag().IsNone() && W->GetTag().ToString().Replace(TEXT(" "), TEXT("_")) == What.Mid(1))
 			: W->GetTypeAsString() == TEXT("STextBlock") && StaticCastSharedRef<STextBlock>(W)->GetText().ToString().Equals(What)) return W;
 		// Last drawn first: a dialog lies over the rest.
 		FChildren* Children = W->GetChildren();
@@ -304,6 +304,20 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 		World.Tell(TCHAR_TO_UTF8(*Name), FString(), Answer);
 		Answer.ParseIntoArrayWS(Told);
 		return W.IsValidIndex(3) && Told.Contains(W[3]);
+	}
+	if (What == TEXT("lens") || What == TEXT("fault")) // MODEL/SENSOR, key=value
+	{
+		FString Answer;
+		TArray<FString> Told;
+		World.Tell(What == TEXT("lens") ? "camera" : "sensor", (What == TEXT("lens") ? TEXT("camera=") : TEXT("sensor=")) + Name, Answer);
+		Answer.ParseIntoArrayWS(Told);
+		return W.IsValidIndex(3) && Told.Contains(W[3]);
+	}
+	if (What == TEXT("battery")) // model, charge within 0.02
+	{
+		FString Answer, Charge;
+		World.Tell("battery", TEXT("model=") + Name, Answer);
+		return Answer.Split(TEXT("charge="), nullptr, &Charge) && FMath::Abs(FCString::Atod(*Charge) - N(3)) < 0.02;
 	}
 	if (What == TEXT("air")) // height, degrees there, tolerance
 	{

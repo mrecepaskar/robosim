@@ -87,5 +87,5 @@ private:
 	TSharedPtr<SListView<TSharedPtr<FRobosimViews::FTopic>>> TopicRows;
 	TSharedPtr<class SHorizontalBox> Cards;
 	TSharedPtr<SListView<FName_>> ModelList, FileList;
-	TSharedPtr<SEditableTextBox> PathBox;
+	TSharedPtr<SEditableTextBox> PathBox, FindSettingBox;
 };

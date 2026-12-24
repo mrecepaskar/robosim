@@ -740,6 +740,8 @@ TSharedRef<SWidget> SRobosimEditor::Toolbar()
 		TAttribute<bool>::CreateLambda([E] { return E->Insight.bContacts; })));
 	Slot(Row, Button(LOCTEXT("Frames", "Frames"), LOCTEXT("FramesTip", "Links, joints, sensors and masses of the selected model (G)"), [E] { E->Insight.bFrames = !E->Insight.bFrames; }, true,
 		TAttribute<bool>::CreateLambda([E] { return E->Insight.bFrames; })), 14);
+	Slot(Row, Button(LOCTEXT("Sound", "Sound"), LOCTEXT("SoundTip", "Propellers, vehicles, wind, rain and thunder, as they are heard where you look from"), [E] { E->ToggleSound(); }, true,
+		TAttribute<bool>::CreateLambda([E] { return E->bSound; })));
 	Slot(Row, Button(TAttribute<FText>::CreateLambda([E] { const int64 N = E->Collected(); return N < 0 ? LOCTEXT("Collect", "Collect") : FText::Format(LOCTEXT("Collecting", "Collect: {0}"), N); }),
 		LOCTEXT("CollectTip", "Keep what the cameras see for training: pictures, masks, depth and boxes (YOLO, COCO)"), [E] { E->ToggleCollect(); }, true,
 		TAttribute<bool>::CreateLambda([E] { return E->Collected() >= 0; })), 14);
@@ -798,7 +800,7 @@ TSharedRef<SWidget> SRobosimEditor::Card(TSharedPtr<FRobosimViews::FView> View)
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
-				[SNew(STextBlock).Text(FText::FromString(View->Topic.Len() > 38 ? TEXT("...") + View->Topic.Right(36) : View->Topic)).Font(Font(9, true)).ColorAndOpacity(FLinearColor::White)]
+				[SNew(STextBlock).Text(FText::FromString(View->Topic.Len() > (View->Camera.IsEmpty() ? 38 : 20) ? TEXT("...") + View->Topic.Right(View->Camera.IsEmpty() ? 36 : 18) : View->Topic)).Font(Font(9, true)).ColorAndOpacity(FLinearColor::White)]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6, 0)
 				[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Accent).Text_Lambda([View] { return FText::FromString(FString::Printf(TEXT("%.1f Hz"), View->Rate)); })]
 				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
@@ -811,6 +813,30 @@ TSharedRef<SWidget> SRobosimEditor::Card(TSharedPtr<FRobosimViews::FView> View)
 					SNew(SBox).Visibility(When([View] { return View->Kind == RS_VIEW_TEXT && View->Names.Num(); }))
 					[Button(LOCTEXT("Plot", "Plot"), LOCTEXT("PlotTip", "Its numbers, and curves of them"), [View] { View->bNumbers = !View->bNumbers; }, true,
 						TAttribute<bool>::CreateLambda([View] { return View->bNumbers; }))]
+				]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
+				[
+					SNew(SBox).Tag("Record").Visibility(When([View] { return !View->Camera.IsEmpty(); }))
+					[Button(TAttribute<FText>::CreateLambda([View] { return View->Recording.IsEmpty() ? LOCTEXT("Record", "Rec") : LOCTEXT("RecordStop", "Stop"); }), LOCTEXT("RecordTip", "Records what this camera sees, in ~/robosim/videos"),
+						[this, View] { if (const auto E = Editor.Pin()) E->ToggleRecording(*View); }, true, TAttribute<bool>::CreateLambda([View] { return !View->Recording.IsEmpty(); }))]
+				]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
+				[
+					SNew(SBox).Visibility(When([View] { return !View->Camera.IsEmpty(); }))
+					[Button(LOCTEXT("Live", "Live"), LOCTEXT("LiveTip", "Where players such as VLC, QGroundControl or a browser find this camera: H.264, H.265, Motion JPEG or raw"),
+						[this, View] { if (const auto E = Editor.Pin()) E->ShowAddress(*View); })]
+				]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
+				[
+					SNew(SBox).Visibility(When([View] { return !View->Camera.IsEmpty(); }))
+					[Button(LOCTEXT("Lens", "Lens"), LOCTEXT("LensTip", "Angle, distortion, focus, exposure, dirt and scratches"), [this, View]
+						{
+							const auto E = Editor.Pin();
+							FString Model, Sensor;
+							if (!E || !View->Camera.Split(TEXT("/"), &Model, &Sensor)) return;
+							FindSettingBox->SetText(FText::FromString(TEXT("Now: camera")));
+							E->OpenSettings(Model);
+						})]
 				]
 				+ SHorizontalBox::Slot().AutoWidth()[Button(LOCTEXT("CloseView", "x"), LOCTEXT("CloseViewTip", "Close"), [this, View] { if (const auto E = Editor.Pin()) E->ToggleView(View->Topic); })]
 			]
@@ -1095,14 +1121,14 @@ TSharedRef<SWidget> SRobosimEditor::SettingsBox()
 					[
 						SNew(SBox).Tag("ApplySettings")
 						[Button(TAttribute<FText>::CreateLambda([Changes] { const int32 N = Changes(); return N ? FText::Format(LOCTEXT("ApplyN", "Apply {0}"), N) : LOCTEXT("Apply", "Apply"); }),
-							LOCTEXT("ApplyTip", "Makes the model anew with these settings, where it is now. Joints start over."), [E] { E->ApplySettings(); },
+							LOCTEXT("ApplyTip", "Those that say \"Now\" count at once. For the others the model is made anew where it is; its joints start over."), [E] { E->ApplySettings(); },
 							TAttribute<bool>::CreateLambda([Changes] { return Changes() > 0; }), TAttribute<bool>::CreateLambda([Changes] { return Changes() > 0; }))]
 					]
 					+ SHorizontalBox::Slot().AutoWidth()[Button(LOCTEXT("CloseSettings", "x"), LOCTEXT("CloseSettingsTip", "Close without changes (Escape)"), [E] { E->CloseSettings(); })]
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 				[
-					SNew(SEditableTextBox).Style(&TextStyle()).Tag("FindSetting").HintText(LOCTEXT("FindSetting", "Search, such as: imu noise"))
+					SAssignNew(FindSettingBox, SEditableTextBox).Style(&TextStyle()).Tag("FindSetting").HintText(LOCTEXT("FindSetting", "Search, such as: imu noise"))
 					.OnTextChanged_Lambda([this](const FText& Text) { WantedSettings = Text.ToString(); ListSettings(); })
 				]
 				+ SVerticalBox::Slot().FillHeight(1)

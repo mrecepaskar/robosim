@@ -102,6 +102,7 @@ struct InfraredCamera : RayCamera {
     const auto format = lens.PixelFormat();
     wide = SeesHeat(band) ? format != sdf::PixelFormatType::L_INT8 : format == sdf::PixelFormatType::L_INT16;
     resolution = spec.resolution > 0 ? spec.resolution : wide ? 0.01 : 3.0;
+    topic = base;
     image = node.Advertise<gz::msgs::Image>(base);
     colored = node.Advertise<gz::msgs::Image>(base + "/colored");
     std::minstd_rand random(static_cast<uint32_t>(spec.id) + 1);
@@ -117,6 +118,7 @@ struct InfraredCamera : RayCamera {
 
   bool Wanted() const override { return image.HasConnections() || colored.HasConnections() || info.HasConnections() || (video && video->Wanted()); }
   std::string Name() const override { return name; }
+  std::string topic;
 
   std::string Tell(const std::vector<Word> &words) override {
     std::lock_guard lock(mutex);
@@ -151,7 +153,7 @@ struct InfraredCamera : RayCamera {
     if (!auto_next && !(low_next < high_next)) throw std::runtime_error("low is below high");
     focal = focal_next, netd = netd_next, lamp = lamp_next, blur = blur_next, low = low_next, high = high_next, automatic = auto_next, palette = palette_next;
     std::ostringstream out;
-    out << "camera=" << Quoted(name) << " size=" << width << 'x' << height << " rate=" << rate << " band=" << NameOf(band) << " fov=" << 2 * std::atan(width / (2 * focal)) * 180 / M_PI
+    out << "camera=" << Quoted(name) << " size=" << width << 'x' << height << " rate=" << rate << " band=" << NameOf(band) << " topic=" << Quoted(topic) << " fov=" << 2 * std::atan(width / (2 * focal)) * 180 / M_PI
         << " palette=" << palette->name << " gain=" << (automatic ? "auto" : "manual") << " low=" << (automatic ? SeesHeat(band) ? shown_low - 273.15 : 0 : low)
         << " high=" << (automatic ? SeesHeat(band) ? shown_high - 273.15 : 0 : high) << " blur=" << blur;
     if (SeesHeat(band)) out << " netd=" << netd;

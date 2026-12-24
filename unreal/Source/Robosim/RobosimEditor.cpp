@@ -1,5 +1,8 @@
 #include "RobosimEditor.h"
 
+#include "HAL/PlatformApplicationMisc.h"
+#include "TimerManager.h"
+
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -443,8 +446,9 @@ void FRobosimEditor::Change(const rs_change& What, const FString& Label)
 	}, Label);
 }
 
-void FRobosimEditor::OpenSettings()
+void FRobosimEditor::OpenSettings(const FString& Name)
 {
+	if (!Name.IsEmpty()) Select(Name);
 	const FKeptList Kept = Keep();
 	if (Kept->IsEmpty()) return;
 	Kept->SetNum(1);
@@ -467,7 +471,120 @@ void FRobosimEditor::OpenSettings()
 			Settings.Add(MakeShared<FSetting>(FSetting{Text(S.path), Text(S.group), Text(S.name), Value, Text(S.about), Value}));
 		}
 		SettingsOf = (*Kept)[0].Name;
+		AddLiveSettings(SettingsOf);
 	});
+}
+
+namespace
+{
+	/** "a=1 b=\"two words\"" in its order. */
+	TArray<TPair<FString, FString>> ParseWords(const FString& All)
+	{
+		TArray<TPair<FString, FString>> Out;
+		for (int32 I = 0; I < All.Len(); )
+		{
+			while (I < All.Len() && All[I] == ' ') ++I;
+			FString Key, Value;
+			while (I < All.Len() && All[I] != '=' && All[I] != ' ') Key += All[I++];
+			if (I < All.Len() && All[I] == '=')
+			{
+				const bool bQuoted = ++I < All.Len() && All[I] == '"';
+				if (bQuoted) ++I;
+				while (I < All.Len() && All[I] != (bQuoted ? '"' : ' ')) Value += All[I++];
+				if (bQuoted) ++I;
+			}
+			if (!Key.IsEmpty()) Out.Emplace(Key, Value);
+		}
+		return Out;
+	}
+
+	const TCHAR* AboutLive(const FString& Key)
+	{
+		static const TMap<FString, const TCHAR*> All = {
+			{TEXT("fov"), TEXT("Angle of view from left to right, degrees")}, {TEXT("focal"), TEXT("Focal length, mm; goes with the angle and the sensor")}, {TEXT("k1"), TEXT("Radial distortion: below 0 a barrel, above 0 a cushion (Brown's model, as in OpenCV)")},
+			{TEXT("k2"), TEXT("Radial distortion, 4th order")}, {TEXT("k3"), TEXT("Radial distortion, 6th order")}, {TEXT("p1"), TEXT("Tangential distortion, of a lens that sits askew")}, {TEXT("p2"), TEXT("Tangential distortion")},
+			{TEXT("exposure"), TEXT("auto or manual; manual counts with aperture, shutter and ISO")}, {TEXT("f_number"), TEXT("Aperture; small is bright with a short depth of field")}, {TEXT("focus"), TEXT("Distance that is sharp, m; 0 is far away")},
+			{TEXT("sensor"), TEXT("Width of the sensor, mm")}, {TEXT("shutter"), TEXT("Time of exposure, s, such as 0.004; blurs what moves")}, {TEXT("iso"), TEXT("Sensitivity; more brings noise")}, {TEXT("ev"), TEXT("Brighter by so many stops")},
+			{TEXT("bloom"), TEXT("Glow around bright things, 1 is usual")}, {TEXT("flare"), TEXT("Reflections of the sun in the lens, 1 is usual")}, {TEXT("vignetting"), TEXT("Darker corners, 0 to 1")}, {TEXT("aberration"), TEXT("Coloured edges, pixels at the corner")},
+			{TEXT("blur"), TEXT("Out of focus everywhere, pixels")}, {TEXT("rolling"), TEXT("Rolling shutter: seconds from the first row to the last")}, {TEXT("dirt"), TEXT("Dust and smears on the lens, 0 to 1")}, {TEXT("scratches"), TEXT("0 to 1")}, {TEXT("crack"), TEXT("A broken lens, 0 to 1")},
+			{TEXT("mist"), TEXT("Fogged up, 0 to 1")}, {TEXT("dead"), TEXT("It sends nothing any more; of a camera: share of dead pixels")}, {TEXT("palette"), TEXT("white_hot, black_hot, ironbow or green")}, {TEXT("gain"), TEXT("auto, or manual from low to high")},
+			{TEXT("low"), TEXT("The darkest temperature with manual gain, \u00b0C")}, {TEXT("high"), TEXT("The brightest temperature with manual gain, \u00b0C")}, {TEXT("netd"), TEXT("Noise, K")}, {TEXT("lamp"), TEXT("Reach of its own infrared lamp, m")},
+			{TEXT("stuck"), TEXT("Says the same again and again")}, {TEXT("accel_bias"), TEXT("m/s\u00b2, one number or x,y,z")}, {TEXT("gyro_bias"), TEXT("degrees a second, one number or x,y,z")}, {TEXT("accel_scale"), TEXT("Percent too much, one number or x,y,z")}, {TEXT("gyro_scale"), TEXT("Percent too much")},
+			{TEXT("misalignment"), TEXT("Degrees that the sensor is turned against its place")}, {TEXT("accel_range"), TEXT("Most that it can measure, g")}, {TEXT("gyro_range"), TEXT("Most that it can measure, degrees a second")}, {TEXT("accel_drift"), TEXT("m/s\u00b2 for each kelvin away from 25 \u00b0C")},
+			{TEXT("gyro_drift"), TEXT("degrees a second for each kelvin away from 25 \u00b0C")}, {TEXT("warms"), TEXT("Kelvin that it gets warmer than the air while it runs")}, {TEXT("accuracy"), TEXT("Error of the place in good conditions, m")}, {TEXT("satellites"), TEXT("Buildings and trees hide satellites")},
+			{TEXT("jamming"), TEXT("A jammer, dB: 10 disturbs, 25 leaves nothing")}, {TEXT("spoof"), TEXT("Somebody else's signal: moved by east,north,up in metres")}, {TEXT("delay"), TEXT("Seconds that it is late")}, {TEXT("bias"), TEXT("Too much by so many pascals")}, {TEXT("drift"), TEXT("Pa for each kelvin away from 25 \u00b0C")},
+			{TEXT("wander"), TEXT("Slow wandering, Pa")}, {TEXT("airspeed"), TEXT("Share of the dynamic pressure that gets into the case")}, {TEXT("scale"), TEXT("Percent too much")}, {TEXT("blocked"), TEXT("How much the pitot tube is closed, 0 to 1")}, {TEXT("ice"), TEXT("It freezes in clouds and rain below 0 \u00b0C")},
+			{TEXT("heater"), TEXT("Keeps the pitot tube free of ice")}, {TEXT("iron"), TEXT("Magnetic parts nearby, microtesla, x,y,z")}, {TEXT("soft"), TEXT("Soft iron: percent more along x,y,z")}, {TEXT("motors"), TEXT("Field of the motors' currents at full power, microtesla")},
+			{TEXT("cells"), TEXT("Lithium cells in series")}, {TEXT("capacity"), TEXT("Ah; set it to give the model a battery")}, {TEXT("charge"), TEXT("0 is empty, 1 is full")}, {TEXT("resistance"), TEXT("Of one cell, milliohm; 0 goes by the capacity")}, {TEXT("temperature"), TEXT("Of the cells, \u00b0C; cold ones are weaker")},
+			{TEXT("idle"), TEXT("Power of the electronics, W")}, {TEXT("efficiency"), TEXT("Of motors and controllers")}, {TEXT("push"), TEXT("The motors get weaker with the voltage")},
+			{TEXT("kind"), TEXT("auto, none, rotor, engine, motor, fan, hum, siren, beep or file")}, {TEXT("file"), TEXT("A WAV file, for the kind file")}, {TEXT("level"), TEXT("Loudness 1 m away, dB")}, {TEXT("pitch"), TEXT("Times as high")}, {TEXT("loop"), TEXT("Again and again")}};
+		const TCHAR* const* Found = All.Find(Key);
+		return Found ? *Found : TEXT("");
+	}
+	constexpr TCHAR Live[] = TEXT("!"); // before the path of a setting that rs_tell takes
+}
+
+void FRobosimEditor::AddLiveSettings(const FString& Model)
+{
+	const auto Ask = [this](const char* What, const FString& Words)
+	{
+		FString Answer;
+		return Robots.IsValid() && Robots->Tell(What, Words, Answer) ? ParseWords(Answer) : TArray<TPair<FString, FString>>();
+	};
+	const auto Named = [&](const char* What, const TCHAR* Key)
+	{
+		TArray<FString> Names;
+		for (const auto& [K, V] : Ask(What, FString()))
+			if (K == Key) V.ParseIntoArrayWS(Names);
+		Names.RemoveAll([&](const FString& N) { return !N.StartsWith(Model + TEXT("/")) && !N.StartsWith(Model + TEXT(":")); });
+		return Names;
+	};
+	TArray<TSharedPtr<FSetting>> New;
+	const auto Add = [&](const TCHAR* What, const FString& Subject, const FString& Group, const FString& Key, const FString& Value)
+	{
+		New.Add(MakeShared<FSetting>(FSetting{Live + FString(What) + TEXT("|") + Subject + TEXT("|") + Key, Group, Key, Value, AboutLive(Key), Value}));
+	};
+	static const TSet<FString> Told = {TEXT("camera"), TEXT("size"), TEXT("rate"), TEXT("topic"), TEXT("band")};
+	static const TSet<FString> Switches = {TEXT("dead"), TEXT("stuck"), TEXT("satellites"), TEXT("ice"), TEXT("heater")};
+	for (const FString& Name : Named("camera", TEXT("cameras")))
+		for (const auto& [K, V] : Ask("camera", TEXT("camera=") + Name))
+			if (!Told.Contains(K)) Add(TEXT("camera"), TEXT("camera=") + Name, TEXT("Now: camera ") + Name.Mid(Model.Len() + 1), K, V);
+	const TArray<FString> Sensors = Named("sensor", TEXT("sensors"));
+	for (const FString& Name : Sensors)
+	{
+		const auto Answer = Ask("sensor", TEXT("sensor=") + Name);
+		TArray<FString> Can;
+		for (const auto& [K, V] : Answer)
+			if (K == TEXT("can")) V.ParseIntoArrayWS(Can);
+		for (const FString& Key : Can)
+		{
+			FString Value = TEXT("0");
+			for (const auto& [K, V] : Answer)
+				if (K == Key) Value = V;
+			if (Switches.Contains(Key)) Value = Value == TEXT("0") ? TEXT("false") : TEXT("true");
+			Add(TEXT("sensor"), TEXT("sensor=") + Name, TEXT("Now: errors of ") + Name.Mid(Model.Len() + 1), Key, Value);
+		}
+	}
+	const TArray<FString> Sounds = Named("sound", TEXT("sounds"));
+	const auto Battery = Ask("battery", TEXT("model=") + Model);
+	if (Battery.Num() || Sensors.Num() || Sounds.Num())
+		for (const TCHAR* Key : {TEXT("charge"), TEXT("capacity"), TEXT("cells"), TEXT("temperature")})
+		{
+			FString Value;
+			for (const auto& [K, V] : Battery)
+				if (K == Key) Value = V;
+			Add(TEXT("battery"), TEXT("model=") + Model, Battery.Num() ? TEXT("Now: battery") : TEXT("Now: battery (it has none)"), Key, Value);
+		}
+	FString Kind = TEXT("none"), Rest;
+	if (Sounds.Num()) Sounds[0].Split(TEXT(":"), &Rest, &Kind);
+	for (const TCHAR* Key : {TEXT("kind"), TEXT("level"), TEXT("pitch"), TEXT("file")})
+		Add(TEXT("sound"), TEXT("model=") + Model, TEXT("Now: sound"), Key, FCString::Strcmp(Key, TEXT("kind")) ? FString() : Kind);
+	Settings.Insert(New, 0);
+}
+
+void FRobosimEditor::TellAll(const TArray<TPair<FString, FString>>& Words)
+{
+	for (const auto& [What, All] : Words) Tell(TCHAR_TO_UTF8(*What), All);
 }
 
 void FRobosimEditor::ApplySettings()
@@ -475,8 +592,44 @@ void FRobosimEditor::ApplySettings()
 	const FKeptList Old = Keep();
 	Old->RemoveAll([&](const FKept& K) { return K.Name != SettingsOf; });
 	TArray<TPair<FString, FString>> Changes;
+	// What rs_tell takes, by the thing that it is about: first how it was, then how it will be.
+	TArray<TPair<FString, FString>> Was, Will;
+	const auto Quoted = [](const FString& V) { return TEXT("\"") + V + TEXT("\""); };
 	for (const TSharedPtr<FSetting>& S : Settings)
-		if (S->Changed()) Changes.Emplace(S->Path, S->New);
+	{
+		if (!S->Changed()) continue;
+		if (!S->Path.StartsWith(Live)) { Changes.Emplace(S->Path, S->New); continue; }
+		TArray<FString> Part;
+		S->Path.Mid(1).ParseIntoArray(Part, TEXT("|"));
+		if (Part.Num() != 3) continue;
+		const auto Same = [&](const TPair<FString, FString>& W) { return W.Key == Part[0] && W.Value.StartsWith(Part[1] + TEXT(" ")); };
+		int32 At = Will.IndexOfByPredicate(Same);
+		if (At == INDEX_NONE)
+		{
+			At = Will.Emplace(Part[0], Part[1] + TEXT(" "));
+			Was.Emplace(Part[0], Part[1] + TEXT(" "));
+			// A sound is told as a whole.
+			if (Part[0] == TEXT("sound") && Part[2] != TEXT("kind"))
+				for (const TSharedPtr<FSetting>& K : Settings)
+					if (K->Path == Live + FString(TEXT("sound|")) + Part[1] + TEXT("|kind")) Will[At].Value += TEXT("kind=") + K->New + TEXT(" "), Was[At].Value += TEXT("kind=") + K->Value + TEXT(" ");
+		}
+		if (!S->New.IsEmpty()) Will[At].Value += Part[2] + TEXT("=") + Quoted(S->New) + TEXT(" ");
+		if (!S->Value.IsEmpty()) Was[At].Value += Part[2] + TEXT("=") + Quoted(S->Value) + TEXT(" ");
+	}
+	if (Will.Num())
+	{
+		// A model that is made anew by the other changes has to be there first.
+		FTimerHandle Later;
+		if (Changes.Num() && Robots.IsValid()) Robots->GetWorld()->GetTimerManager().SetTimer(Later, [Weak = AsWeak(), Will] { if (const auto E = Weak.Pin()) E->TellAll(Will); }, 0.7f, false);
+		else
+		{
+			bError = false;
+			TellAll(Will);
+			if (bError) return; // it stands in the status line; the panel stays open
+			Did(TEXT("Changed settings"), [=, this] { TellAll(Was); }, [=, this] { TellAll(Will); });
+			CloseSettings();
+		}
+	}
 	if (Old->IsEmpty() || Changes.IsEmpty()) return;
 	const FString Label = Changes.Num() == 1 ? TEXT("Changed a setting") : FString::Printf(TEXT("Changed %d settings"), Changes.Num());
 	Rewrite(Old, [Changes](const FRobosimApi& Api, const char* Sdf, char (&Error)[512])
@@ -732,8 +885,66 @@ void FRobosimEditor::Open(const FString& Path)
 
 void FRobosimEditor::ToggleView(const FString& Topic)
 {
+	for (const auto& V : Topics->Views())
+		if (V->Topic == Topic && !V->Recording.IsEmpty()) ToggleRecording(*V);
 	const FString Error = Topics->Toggle(Topic);
-	if (!Error.IsEmpty()) Say(Error, true);
+	if (!Error.IsEmpty()) return Say(Error, true);
+	for (const auto& V : Topics->Views())
+		if (V->Topic == Topic) V->Camera = CameraOf(Topic);
+}
+
+FString FRobosimEditor::CameraOf(const FString& Topic) const
+{
+	FString Answer;
+	if (!Robots.IsValid() || !Robots->Tell("camera", FString(), Answer)) return FString();
+	TArray<FString> Names;
+	for (const auto& [K, V] : ParseWords(Answer))
+		if (K == TEXT("cameras")) V.ParseIntoArrayWS(Names);
+	for (const FString& Name : Names)
+		if (Robots->Tell("camera", TEXT("camera=") + Name, Answer))
+			for (const auto& [K, V] : ParseWords(Answer))
+				if (K == TEXT("topic") && (V == Topic || V + TEXT("/colored") == Topic || V + TEXT("/image") == Topic)) return Name;
+	return FString();
+}
+
+void FRobosimEditor::ToggleRecording(FRobosimViews::FView& View)
+{
+	if (!View.Recording.IsEmpty())
+	{
+		const FString File = View.Recording;
+		View.Recording.Reset();
+		if (!Tell("video", TEXT("stop=\"") + File + TEXT("\"")).IsEmpty()) Say(TEXT("Recorded ") + File);
+		return;
+	}
+	FString Folder = FPlatformMisc::GetEnvironmentVariable(TEXT("ROBOSIM_VIDEOS"));
+	if (Folder.IsEmpty()) Folder = FPaths::GetPath(UserWorlds()) / TEXT("videos");
+	IFileManager::Get().MakeDirectory(*Folder, true);
+	const FString File = Folder / View.Camera.Replace(TEXT("/"), TEXT("_")) + FDateTime::Now().ToString(TEXT("_%Y%m%d_%H%M%S.mp4"));
+	if (Tell("video", FString::Printf(TEXT("camera=\"%s\" to=\"%s\""), *View.Camera, *File)).IsEmpty()) return;
+	View.Recording = File;
+	Say(TEXT("Recording into ") + File);
+}
+
+void FRobosimEditor::ShowAddress(const FRobosimViews::FView& View)
+{
+	FString Server;
+	const auto Look = [&](const FString& Answer)
+	{
+		for (const auto& [K, V] : ParseWords(Answer))
+			if (K == TEXT("server")) Server = V;
+	};
+	Look(Tell("video"));
+	if (Server == TEXT("no")) Look(Tell("video", TEXT("listen=127.0.0.1 port=8554")));
+	if (Server.IsEmpty() || Server == TEXT("no")) return;
+	const FString Address = Server + View.Camera;
+	FPlatformApplicationMisc::ClipboardCopy(*Address);
+	Say(FString::Printf(TEXT("%s (H.264; add /h265, /mjpeg or /raw), in a browser %s.mjpeg. Copied."), *Address, *Address.Replace(TEXT("rtsp:"), TEXT("http:"))));
+}
+
+void FRobosimEditor::ToggleSound()
+{
+	bSound = !bSound;
+	Tell("sound", bSound ? TEXT("on=yes") : TEXT("on=no"));
 }
 
 void FRobosimEditor::ToggleCollect()
