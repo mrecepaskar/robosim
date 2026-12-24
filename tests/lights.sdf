@@ -16,5 +16,6 @@
         <spot><inner_angle>0.5</inner_angle><outer_angle>1.0</outer_angle><falloff>1</falloff></spot>
       </light>
     </link></model>
+    <robosim:weather visibility="300" rain="8" clouds="0.5"/>
   </world>
 </sdf>

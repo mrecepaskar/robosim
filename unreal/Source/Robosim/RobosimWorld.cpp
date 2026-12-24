@@ -8,6 +8,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
@@ -95,6 +97,7 @@ void ARobosimWorld::Clear()
 {
 	for (URobosimCapture* Capture : Captures) Capture->Finish(); // they still call the core
 	if (Warming.IsValid()) Warming.Wait();
+	if (Weather) Weather->Finish();
 	Runner.Reset();
 	Finished.Empty();
 }
@@ -140,6 +143,13 @@ bool ARobosimWorld::IsPaused() const
 	return W && Api.rs_paused(W);
 }
 
+rs_weather ARobosimWorld::GetWeather() const
+{
+	rs_environment Now{};
+	if (rs_world* W = Runner ? Runner->World() : nullptr) Api.rs_get_environment(W, &Now);
+	return Now.weather;
+}
+
 bool ARobosimWorld::Raycast(const FVector& Origin, const FVector& Direction, FHit& Out) const
 {
 	rs_world* W = Runner ? Runner->World() : nullptr;
@@ -174,6 +184,7 @@ FBox ARobosimWorld::ModelBox(const FString& Name) const
 void ARobosimWorld::EndPlay(const EEndPlayReason::Type Reason)
 {
 	Clear();
+	Weather.Reset();
 	Super::EndPlay(Reason);
 }
 
@@ -213,6 +224,9 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 			(*Part)->SetWorldLocationAndRotation(Pose.GetLocation(), Aim ? Pose.GetRotation() * *Aim : Pose.GetRotation());
 		}
 	}
+	if (!Weather) Weather = MakeUnique<FRobosimWeather>(*this, Api);
+	const APlayerController* Viewer = GetWorld()->GetFirstPlayerController();
+	Weather->Tick(W, SceneVersion, Viewer && Viewer->GetPawn() ? Viewer->GetPawn()->GetActorLocation() : FVector::ZeroVector, Sun);
 	ShootCameras();
 }
 
@@ -419,6 +433,7 @@ void ARobosimWorld::BuildLights()
 
 UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 {
+	bStill = V.still != 0;
 	UStaticMesh* Mesh = nullptr;
 	FVector Scale = FVector::OneVector;
 	switch (V.shape)
@@ -477,7 +492,7 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 
 UStaticMesh* ARobosimWorld::LoadMesh(const rs_visual& V)
 {
-	const FString Key = FString::Printf(TEXT("%s|%s|%d"), *Text(V.mesh), *Text(V.submesh), V.center_submesh);
+	const FString Key = FString::Printf(TEXT("%s|%s|%d %d"), *Text(V.mesh), *Text(V.submesh), V.center_submesh, bStill);
 	if (TObjectPtr<UStaticMesh>* Known = Meshes.Find(Key)) return *Known;
 
 	char Err[512] = "";
@@ -590,8 +605,8 @@ void ARobosimWorld::FillMesh(UStaticMesh& Mesh, FMeshDescription& Description, c
 UMaterialInterface* ARobosimWorld::MakeMaterial(const float* Diffuse, float Metallic, float Roughness, const char* ColorMap,
 	const char* NormalMap, const char* RoughnessMap, const char* MetalnessMap, bool bGround)
 {
-	const FString Key = FString::Printf(TEXT("%.4f %.4f %.4f %.4f %.4f %d|%s|%s|%s|%s"), Diffuse[0], Diffuse[1], Diffuse[2], Metallic, Roughness,
-		bGround, *Text(ColorMap), *Text(NormalMap), *Text(RoughnessMap), *Text(MetalnessMap));
+	const FString Key = FString::Printf(TEXT("%.4f %.4f %.4f %.4f %.4f %d %d|%s|%s|%s|%s"), Diffuse[0], Diffuse[1], Diffuse[2], Metallic, Roughness,
+		bGround, bStill, *Text(ColorMap), *Text(NormalMap), *Text(RoughnessMap), *Text(MetalnessMap));
 	if (const TObjectPtr<UMaterialInterface>* Known = Materials.Find(Key)) return *Known;
 	const bool bLeaves = !bGround && ColorMap && *ColorMap && Leaves.Contains(LoadTexture(Text(ColorMap), true));
 	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(bGround ? GroundMapMaterial : bLeaves ? FoliageMaterial : SurfaceMaterial, this);
@@ -610,6 +625,7 @@ UMaterialInterface* ARobosimWorld::MakeMaterial(const float* Diffuse, float Meta
 	Material->SetVectorParameterValue(TEXT("BaseColor"), FLinearColor(Diffuse[0], Diffuse[1], Diffuse[2]));
 	Material->SetScalarParameterValue(TEXT("Metallic"), Metallic);
 	Material->SetScalarParameterValue(TEXT("Roughness"), Roughness);
+	Material->SetScalarParameterValue(TEXT("Puddles"), bStill ? 1 : 0);
 	return Material;
 }
 

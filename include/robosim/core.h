@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 12
+#define RS_ABI_VERSION 13
 
 #ifdef __cplusplus
 extern "C" {
@@ -53,6 +53,7 @@ typedef struct {
 typedef struct {
   rs_id id;
   int32_t shape; /* rs_shape */
+  int32_t still; /* belongs to a model that never moves */
   double size[3];
   /* When has_material is 0, a mesh keeps the materials of its file. */
   int32_t has_material;
@@ -82,6 +83,15 @@ typedef struct {
   double inner_angle, outer_angle; /* full cone angles, spot */
 } rs_light;
 
+/* In a world file: <robosim:weather visibility="300" rain="8" clouds="1" wet="1"/> inside
+ * <world>. Laser beams lose strength in it like the light that reaches a camera. */
+typedef struct {
+  double visibility; /* metres; 0 = clear */
+  double rain;       /* millimetres an hour */
+  double clouds;     /* share of the sky, 0 to 1 */
+  double wet;        /* the ground, 0 = dry to 1 = puddles; unless given, 1 when it rains */
+} rs_weather;
+
 typedef struct {
   float ambient[3], background[3];
   int32_t sky;         /* the world asks for a sky instead of the background colour */
@@ -90,6 +100,8 @@ typedef struct {
   double latitude, longitude; /* degrees */
   double elevation;           /* metres */
   double heading;             /* degrees */
+  rs_weather weather;         /* may change without a new scene version */
+  double extinction;          /* what the weather takes from light, per metre: exp(-extinction * metres) is left */
 } rs_environment;
 
 /* A camera that the host renders. It looks along +x of its own frame, z is up.
@@ -240,6 +252,7 @@ RS_API size_t rs_change_sdf(const char *sdf, const rs_change *change, char *out,
                             size_t err_size);
 /* Lets the world's directional light shine along `direction`, world frame, not (0, 0, 0). */
 RS_API int rs_set_sun(rs_world *world, const double direction[3], char *err, size_t err_size);
+RS_API int rs_set_weather(rs_world *world, const rs_weather *weather, char *err, size_t err_size);
 /* Writes the world as it is now, edits included, to an SDF file. */
 RS_API int rs_save(rs_world *world, const char *path, char *err, size_t err_size);
 
@@ -255,6 +268,12 @@ RS_API void rs_get_environment(const rs_world *world, rs_environment *out);
 /* All poses in one call come from the same step; its time goes to sim_time_ns. */
 RS_API size_t rs_poses(const rs_world *world, rs_entity_pose *out, size_t capacity,
                        int64_t *sim_time_ns);
+
+/* Heights of the highest drawn surface over a grid of columns * rows points, in rows along x
+ * from (x, y) on, -1e30 where there is none. For whoever needs to know where rain falls.
+ * Returns 0 when it succeeds. May be called from any thread; keeps rs_raycast waiting for a
+ * row at most. */
+RS_API int rs_top(const rs_world *world, double x, double y, double step, uint32_t columns, uint32_t rows, float *out);
 
 /* Finds the first drawn surface along a ray; returns 1 on a hit. Exact down to
  * the triangle. May be called from any thread. The first call after new models

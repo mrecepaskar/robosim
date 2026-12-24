@@ -63,6 +63,9 @@ public:
 	/** Where the sun stands, in degrees: its height and its direction from x to y. */
 	bool SunAngles(double& Height, double& Direction) const;
 	void TurnSun(double Height, double Direction); // without undo, for every small move of a slider
+	rs_weather GetWeather() const { return Robots.IsValid() ? Robots->GetWeather() : rs_weather{}; }
+	void ChangeWeather(const rs_weather& To); // without undo
+	void WeatherChanged(const rs_weather& From, const rs_weather& To); // remembers the whole move
 	void SunTurned(double FromHeight, double FromDirection, double Height, double Direction); // remembers the whole move
 	void Undo();
 	void Redo();
@@ -115,6 +118,7 @@ private:
 	void SetPoses(const FPoses& To);
 	FPoses Carried() const;
 	void SetSun(double Height, double Direction);
+	void SetWeather(const rs_weather& To);
 	double HandleSize() const;
 	EHandle HandleAt(const FVector2D& At, const FVector2D& Size) const;
 	bool OnHandle(const FVector2D& At, FVector& Out) const; // the mouse on the grabbed axis or plane
@@ -137,7 +141,7 @@ private:
 	// While a handle is dragged
 	FTransform Before, Now;
 	FPoses AllBefore;
-	bool bSunUnderWay = false;
+	bool bSunUnderWay = false, bWeatherUnderWay = false;
 	FVector GrabPoint = FVector::ZeroVector;
 	bool bResume = false, bPoseUnderWay = false, bPoseWaiting = false;
 };

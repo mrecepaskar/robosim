@@ -58,6 +58,16 @@ int main(int argc, char **argv) {
     CHECK(std::fabs(p[0]) < 1e-5 && std::fabs(p[1] + 4) < 1e-5 && std::fabs(p[2]) < 1e-5);
   }
 
+  // In fog with 10 m of visibility a range of 30 m shrinks to 4.6 m; the ball and the can are farther.
+  rs_weather fog{10, 0, 0, 0}, clear{};
+  CHECK(!rs_set_weather(w, &fog, err, sizeof err));
+  run(100);
+  {
+    std::lock_guard l(mutex);
+    const auto &s = scans.back();
+    CHECK(std::fabs(s.ranges(6) - 4) < 1e-6 && std::isinf(s.ranges(7)) && std::isinf(s.ranges(8)) && std::fabs(s.ranges(9) - 4) < 1e-6);
+  }
+  CHECK(!rs_set_weather(w, &clear, err, sizeof err));
   node.Subscribe<gz::msgs::LaserScan>("/fast", [&](const auto &m) { std::lock_guard l(mutex); fast.push_back(m); });
   std::this_thread::sleep_for(std::chrono::milliseconds(700));
   const auto start = std::chrono::steady_clock::now();

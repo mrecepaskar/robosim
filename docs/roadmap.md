@@ -35,7 +35,8 @@ The order is: what stops somebody from using robosim for the work they do today,
 
 **2. Better than Gazebo**
 - [x] Time of day by the sun's height, night with a moon
-- [ ] Clouds, rain, fog, wet ground, which also reach cameras and LiDAR
+- [x] Clouds, rain, fog, wet ground, which also reach cameras and LiDAR
+- [ ] Snow, drops on the lens, false LiDAR returns from drops, fog that stays out of rooms
 - [ ] A library of worlds and vehicles with pictures; building a room from walls, doors and windows (Gazebo Classic had it, the new one does not)
 - [ ] Camera effects: motion blur, exposure, rolling shutter, lens flare
 - [x] DVL, wide-angle and triggered cameras

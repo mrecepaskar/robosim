@@ -72,7 +72,8 @@ struct Lidar : RaySensor {
         rays[i] = {std::cos(b) * std::cos(a), std::cos(b) * std::sin(a), std::sin(b)};
         rs_id hit = 0;
         ranges[i] = view.scene.Cast(origin, Rotate(rotation, rays[i]), range_min, range_max, &hit);
-        if (hit) retro[i] = view.marks.Of(hit).retro;
+        ranges[i] = view.Echo(ranges[i], range_max);
+        if (hit && std::isfinite(ranges[i])) retro[i] = view.marks.Of(hit).retro;
       }
     });
     if (stddev > 0 || bias != 0) {

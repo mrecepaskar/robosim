@@ -62,7 +62,7 @@ struct FlowSensor : RaySensor {
       const double x = half * (2.0 * (i % kGrid) / (kGrid - 1) - 1) * 0.8, y = half * (2.0 * (i / kGrid) / (kGrid - 1) - 1) * 0.8;
       const Vector3d ray = Vector3d(1, -x, -y).Normalized(), d = now.Rot().RotateVector(ray);
       const auto &o = now.Pos();
-      const double range = view.scene.Cast({o.X(), o.Y(), o.Z()}, {d.X(), d.Y(), d.Z()}, near, far);
+      const double range = view.Echo(view.scene.Cast({o.X(), o.Y(), o.Z()}, {d.X(), d.Y(), d.Z()}, near, far), far);
       if (!std::isfinite(range)) continue;
       const Vector3d old = then->Rot().RotateVectorReverse(o + d * range - then->Pos());
       if (old.X() < near) continue;

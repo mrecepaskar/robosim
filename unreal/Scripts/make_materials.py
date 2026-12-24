@@ -52,61 +52,6 @@ def custom(material, code, inputs, kind, x, y):
     return n
 
 
-def surface():
-    m = new_material("M_Surface")
-    color = node(m, "VectorParameter", -700, 0, parameter_name="BaseColor",
-                 default_value=unreal.LinearColor(0.7, 0.7, 0.7, 1))
-    image = sample(m, "BaseColorMap", -700, 250)
-    both = node(m, "Multiply", -300, 100)
-    lib.connect_material_expressions(color, "", both, "A")
-    lib.connect_material_expressions(image, "RGB", both, "B")
-    lib.connect_material_property(both, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    for name, value, y, prop in (("Metallic", 0.0, 500, unreal.MaterialProperty.MP_METALLIC),
-                                 ("Roughness", 0.5, 800, unreal.MaterialProperty.MP_ROUGHNESS)):
-        p = node(m, "ScalarParameter", -700, y, parameter_name=name, default_value=value)
-        both = node(m, "Multiply", -300, y)
-        lib.connect_material_expressions(p, "", both, "A")
-        lib.connect_material_expressions(sample(m, name + "Map", -700, y + 80), "R", both, "B")
-        lib.connect_material_property(both, "", prop)
-    # The maps are in OpenGL style, Unreal wants green down.
-    normal = custom(m, "return float3(N.x, -N.y, N.z);", {"N": (sample(m, "NormalMap", -700, 1100, True), "RGB")},
-                    "FLOAT3", -300, 1100)
-    lib.connect_material_property(normal, "", unreal.MaterialProperty.MP_NORMAL)
-    m.set_editor_property("two_sided", True)  # robot meshes are often open shells
-    m.set_editor_property("used_with_instanced_static_meshes", True)
-    finish(m)
-
-
-def foliage():
-    """Leaves on cards: holes where the image is transparent, and light shines through."""
-    m = new_material("M_Foliage")
-    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
-    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
-    m.set_editor_property("two_sided", True)
-    m.set_editor_property("used_with_instanced_static_meshes", True)
-    color = node(m, "VectorParameter", -900, 0, parameter_name="BaseColor", default_value=unreal.LinearColor(1, 1, 1, 1))
-    image = sample(m, "BaseColorMap", -900, 250)
-    chance = node(m, "PerInstanceRandom", -900, 550)
-    # No two plants have quite the same green.
-    tint = custom(m, "return C * T * lerp(0.48, 0.8, R) * lerp(float3(1.10, 1.0, 0.85), float3(0.92, 1.0, 1.05), frac(R * 7.31));",
-                  {"C": (image, "RGB"), "T": (color, ""), "R": (chance, "")}, "FLOAT3", -450, 100)
-    lib.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    through = custom(m, "return C * float3(0.75, 0.85, 0.35);", {"C": (tint, "")}, "FLOAT3", -200, 300)
-    lib.connect_material_property(through, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
-    # Where the image is half solid, half of the pixels are drawn, others in every frame.
-    holes = custom(m, "return A * 1.3 - InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8) + 0.333;",
-                   {"A": (image, "A")}, "FLOAT1", -200, 500)
-    lib.connect_material_property(holes, "", unreal.MaterialProperty.MP_OPACITY_MASK)
-    # A crown takes the light as one body: its cards keep their normals seen from behind.
-    m.set_editor_property("tangent_space_normal", False)
-    lib.connect_material_property(node(m, "VertexNormalWS", -900, 1000), "", unreal.MaterialProperty.MP_NORMAL)
-    rough = node(m, "ScalarParameter", -900, 700, parameter_name="Roughness", default_value=0.8)
-    lib.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
-    shine = node(m, "Constant", -900, 800, r=0.08)
-    lib.connect_material_property(shine, "", unreal.MaterialProperty.MP_SPECULAR)
-    finish(m)
-
-
 NOISE = """
 // From world position in centimetres. Detail that is finer than a pixel fades out
 // instead of flickering.
@@ -125,6 +70,159 @@ struct Value
 float2 p = P.xy / 100.0 + 5000.0;
 float w = max(length(ddx(p)), length(ddy(p)));
 """
+
+def shared_assets():
+    """What all materials read about the weather. The program fills it, see RobosimWeather.cpp."""
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    values = tools.create_asset("Weather", FOLDER, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+    vectors = []
+    # Now: how wet, how much rain (both 0 to 1). CoverPlace: corner and size of the cover, metres.
+    for name in ("Now", "CoverPlace"):
+        v = unreal.CollectionVectorParameter()
+        v.set_editor_property("parameter_name", name)
+        v.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
+        vectors.append(v)
+    values.set_editor_property("vector_parameters", vectors)
+    assets.save_loaded_asset(values)
+    cover = tools.create_asset("T_Cover", FOLDER, unreal.TextureRenderTarget2D, unreal.TextureRenderTargetFactoryNew())
+    cover.set_editor_property("render_target_format", unreal.TextureRenderTargetFormat.RTF_R32F)
+    cover.set_editor_property("size_x", 320)
+    cover.set_editor_property("size_y", 320)
+    cover.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
+    cover.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
+    assets.save_loaded_asset(cover)
+    return values, cover
+
+
+WEATHER, COVER = shared_assets()
+
+
+def weather_inputs(material, x, y):
+    out = {}
+    for i, (name, parameter) in enumerate((("Now", "Now"), ("Place", "CoverPlace"))):
+        out[name] = (node(material, "CollectionParameter", x, y + 100 * i, collection=WEATHER, parameter_name=parameter), "")
+    out["Cover"] = (node(material, "TextureObjectParameter", x, y + 200, parameter_name="Cover", texture=COVER,
+                         sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR), "")
+    return out
+
+
+# How wet a place is: film, puddle, and the slope of the rings that drops make in it.
+WET = NOISE + """
+if (Now.x <= 0) return 0;
+float3 up = normalize(V);
+float2 m = P.xy / 100 + up.xy * 0.6;  // a wall is as wet as the ground before it
+float open = 1;
+float2 at = (m + 0.35 * float2(N.Octave(p, 0.9, w), N.Octave(p + 7, 0.9, w)) - Place.xy) / max(Place.z, 1) * 320 - 0.5;
+if (Place.z > 0 && all(at > 0) && all(at < 319))
+{
+    // Whether something is above it, softly between the four nearest points.
+    int2 c = int2(at);
+    float2 f = at - c;
+    float z = P.z / 100 + 0.5;
+    float4 t = float4(z > Cover.Load(int3(c, 0)).r, z > Cover.Load(int3(c + int2(1, 0), 0)).r,
+                      z > Cover.Load(int3(c + int2(0, 1), 0)).r, z > Cover.Load(int3(c + 1, 0)).r);
+    open = lerp(lerp(t.x, t.y, f.x), lerp(t.z, t.w, f.x), f.y);
+}
+float film = Now.x * open * saturate(0.55 + up.z);
+float large = N.Octave(p + 3, 9, w) + 0.6 * N.Octave(p + 9, 3.3, w) + 0.35 * N.Octave(p + 5, 0.9, w) + 0.1 * N.Octave(p + 1, 0.2, w);
+float edge = lerp(0.7, 0.1, Now.x);
+float puddle = Puddles * open * smoothstep(edge, edge + 0.12, large) * smoothstep(0.96, 0.99, up.z);
+float2 rings = 0;
+if (Now.y > 0 && puddle > 0 && w < 0.05)
+{
+    for (int k = 0; k < 3; ++k)
+    {
+        float2 g = p * (3.1 + 1.3 * k) + 5.3 * k, cell = floor(g);
+        float age = View.GameTime * 1.7 + N.Hash(cell + 31);
+        float round = floor(age);
+        age -= round;
+        float2 seed = cell + 17 * frac(round * 0.137);
+        if (N.Hash(seed + 3) > Now.y * 1.5) continue;
+        float2 d = frac(g) - 0.5 - 0.4 * (float2(N.Hash(seed + 11), N.Hash(seed + 23)) - 0.5);
+        float r = length(d), front = r - 0.32 * age;
+        rings += d / max(r, 1e-3) * sin(front * 80) * exp(-front * front * 500) * (1 - age);
+    }
+    rings *= 0.35 * saturate(0.012 / max(w, 1e-4));
+}
+return float4(film, puddle, rings);
+"""
+# Water darkens what soaks it up and makes everything smoother.
+WET_COLOR = "return C * lerp(1.0, lerp(0.85, 0.5, saturate((R - 0.25) / 0.4) * (1 - M)), S.x) * lerp(1.0, 0.75, S.y);"
+WET_ROUGHNESS = "return lerp(lerp(R, min(R, 0.2 + 0.35 * R), S.x), 0.05, S.y);"
+WET_NORMAL = "return normalize(lerp(C, float3(S.zw, 1), 0.95 * S.y));"
+
+
+def wet(material, x, y, puddles):
+    return custom(material, WET, {"P": (node(material, "WorldPosition", x - 400, y), ""), "V": (node(material, "VertexNormalWS", x - 400, y + 100), ""),
+                                  "Puddles": puddles, **weather_inputs(material, x - 400, y + 200)}, "FLOAT4", x, y)
+
+
+def finish_wet(m, color, roughness, normal, metallic, puddles):
+    """Connects a surface to the outputs, through the weather."""
+    state = (wet(m, -300, 1700, puddles), "")
+    kind = unreal.MaterialProperty
+    lib.connect_material_property(custom(m, WET_COLOR, {"C": color, "R": roughness, "M": metallic, "S": state}, "FLOAT3", 200, 0), "", kind.MP_BASE_COLOR)
+    lib.connect_material_property(custom(m, WET_ROUGHNESS, {"R": roughness, "S": state}, "FLOAT1", 200, 300), "", kind.MP_ROUGHNESS)
+    lib.connect_material_property(custom(m, WET_NORMAL, {"C": normal, "S": state}, "FLOAT3", 200, 600), "", kind.MP_NORMAL)
+
+
+def surface():
+    m = new_material("M_Surface")
+    color = node(m, "VectorParameter", -700, 0, parameter_name="BaseColor",
+                 default_value=unreal.LinearColor(0.7, 0.7, 0.7, 1))
+    image = sample(m, "BaseColorMap", -700, 250)
+    both = node(m, "Multiply", -300, 100)
+    lib.connect_material_expressions(color, "", both, "A")
+    lib.connect_material_expressions(image, "RGB", both, "B")
+    out = {"Color": (both, "")}
+    for name, value, y in (("Metallic", 0.0, 500), ("Roughness", 0.5, 800)):
+        p = node(m, "ScalarParameter", -700, y, parameter_name=name, default_value=value)
+        both = node(m, "Multiply", -300, y)
+        lib.connect_material_expressions(p, "", both, "A")
+        lib.connect_material_expressions(sample(m, name + "Map", -700, y + 80), "R", both, "B")
+        out[name] = (both, "")
+    # The maps are in OpenGL style, Unreal wants green down.
+    normal = custom(m, "return float3(N.x, -N.y, N.z);", {"N": (sample(m, "NormalMap", -700, 1100, True), "RGB")},
+                    "FLOAT3", -300, 1100)
+    lib.connect_material_property(out["Metallic"][0], "", unreal.MaterialProperty.MP_METALLIC)
+    # Water stands only on what does not move.
+    puddles = node(m, "ScalarParameter", -700, 1500, parameter_name="Puddles", default_value=0.0)
+    finish_wet(m, out["Color"], out["Roughness"], (normal, ""), out["Metallic"], (puddles, ""))
+    m.set_editor_property("two_sided", True)  # robot meshes are often open shells
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    finish(m)
+
+
+def foliage():
+    """Leaves on cards: holes where the image is transparent, and light shines through."""
+    m = new_material("M_Foliage")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    color = node(m, "VectorParameter", -900, 0, parameter_name="BaseColor", default_value=unreal.LinearColor(1, 1, 1, 1))
+    image = sample(m, "BaseColorMap", -900, 250)
+    chance = node(m, "PerInstanceRandom", -900, 550)
+    # No two plants have quite the same green.
+    tint = custom(m, "return C * T * lerp(0.48, 0.8, R) * lerp(float3(1.10, 1.0, 0.85), float3(0.92, 1.0, 1.05), frac(R * 7.31)) * (1 - 0.3 * Now.x);",
+                  {"C": (image, "RGB"), "T": (color, ""), "R": (chance, ""), "Now": weather_inputs(m, -900, 1100)["Now"]}, "FLOAT3", -450, 100)
+    lib.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    through = custom(m, "return C * float3(0.75, 0.85, 0.35);", {"C": (tint, "")}, "FLOAT3", -200, 300)
+    lib.connect_material_property(through, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    # Where the image is half solid, half of the pixels are drawn, others in every frame.
+    holes = custom(m, "return A * 1.3 - InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8) + 0.333;",
+                   {"A": (image, "A")}, "FLOAT1", -200, 500)
+    lib.connect_material_property(holes, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    # A crown takes the light as one body: its cards keep their normals seen from behind.
+    m.set_editor_property("tangent_space_normal", False)
+    lib.connect_material_property(node(m, "VertexNormalWS", -900, 1000), "", unreal.MaterialProperty.MP_NORMAL)
+    rough = node(m, "ScalarParameter", -900, 700, parameter_name="Roughness", default_value=0.8)
+    lib.connect_material_property(custom(m, "return lerp(R, 0.4, Now.x);", {"R": (rough, ""), "Now": weather_inputs(m, -900, 1400)["Now"]}, "FLOAT1", -200, 700),
+                                  "", unreal.MaterialProperty.MP_ROUGHNESS)
+    shine = node(m, "Constant", -900, 800, r=0.08)
+    lib.connect_material_property(shine, "", unreal.MaterialProperty.MP_SPECULAR)
+    finish(m)
+
 
 GROUND = NOISE + """
 // Concrete slabs, 4 m each.
@@ -149,8 +247,8 @@ def ground():
     rough = node(m, "ComponentMask", -150, 200, r=False, g=False, b=False, a=True)
     lib.connect_material_expressions(code, "", rgb, "")
     lib.connect_material_expressions(code, "", rough, "")
-    lib.connect_material_property(rgb, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    lib.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    flat = node(m, "Constant3Vector", -150, 400, constant=unreal.LinearColor(0, 0, 1, 0))
+    finish_wet(m, (rgb, ""), (rough, ""), (flat, ""), (node(m, "Constant", -150, 500, r=0), ""), (node(m, "Constant", -150, 600, r=1), ""))
     finish(m)
 
 
@@ -174,12 +272,13 @@ def ground_map():
         lib.connect_material_expressions(uv, "", maps[name], "UVs")
     damp = custom(m, DAMP, {"P": (where, "")}, "FLOAT2", -950, 900)
     tint = node(m, "VectorParameter", -950, -250, parameter_name="BaseColor", default_value=unreal.LinearColor(1, 1, 1, 1))
-    for code, name, extra, kind, prop in (
-            ("return C * T * D.y * lerp(1.0, 0.45, D.x);", "BaseColor", {"T": (tint, "")}, "FLOAT3", "BASE_COLOR"),
-            ("return normalize(lerp(float3(C.x, -C.y, C.z), float3(0, 0, 1), 0.93 * D.x));", "Normal", {}, "FLOAT3", "NORMAL"),
-            ("return lerp(C.x, 0.07, D.x);", "Roughness", {}, "FLOAT1", "ROUGHNESS")):
-        out = custom(m, code, {"C": (maps[name], "RGB"), "D": (damp, ""), **extra}, kind, -400, 0)
-        lib.connect_material_property(out, "", getattr(unreal.MaterialProperty, "MP_" + prop))
+    out = {}
+    for code, name, extra, kind in (
+            ("return C * T * D.y * lerp(1.0, 0.45, D.x);", "BaseColor", {"T": (tint, "")}, "FLOAT3"),
+            ("return normalize(lerp(float3(C.x, -C.y, C.z), float3(0, 0, 1), 0.93 * D.x));", "Normal", {}, "FLOAT3"),
+            ("return lerp(C.x, 0.07, D.x);", "Roughness", {}, "FLOAT1")):
+        out[name] = (custom(m, code, {"C": (maps[name], "RGB"), "D": (damp, ""), **extra}, kind, -400, 0), "")
+    finish_wet(m, out["BaseColor"], out["Roughness"], out["Normal"], (node(m, "Constant", -400, 500, r=0), ""), (node(m, "Constant", -400, 600, r=1), ""))
     finish(m)
 
 
@@ -272,13 +371,54 @@ def terrain():
     extra.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     code.set_editor_property("additional_outputs", [extra])
     m.set_editor_property("tangent_space_normal", False)
-    lib.connect_material_property(code, "return", unreal.MaterialProperty.MP_BASE_COLOR)
+    dry = (node(m, "Constant", -450, 400, r=0.88), "")
+    none = (node(m, "Constant", -450, 600, r=0), "")
+    state = (wet(m, -450, 1700, none), "")
+    lib.connect_material_property(custom(m, WET_COLOR, {"C": (code, "return"), "R": dry, "M": none, "S": state}, "FLOAT3", 0, 0), "",
+                                  unreal.MaterialProperty.MP_BASE_COLOR)
     lib.connect_material_property(code, "Normal", unreal.MaterialProperty.MP_NORMAL)
-    lib.connect_material_property(node(m, "Constant", -450, 400, r=0.88), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    lib.connect_material_property(custom(m, WET_ROUGHNESS, {"R": dry, "S": state}, "FLOAT1", 0, 300), "", unreal.MaterialProperty.MP_ROUGHNESS)
     lib.connect_material_property(node(m, "Constant", -450, 500, r=0.25), "", unreal.MaterialProperty.MP_SPECULAR)
     finish(m)
 
 
+# Streaks around whoever looks. Every quad of the mesh is a drop: its place is the seed, the
+# second UV tells its kind and in how much rain it falls.
+RAIN = """
+float3 seed = P / 1000;
+bool far = K.y > 0.5;
+float box = far ? 4500 : 1400;
+float3 speed = float3(70, 45, -820) * (0.85 + 0.3 * frac(K.x * 37.7)) * (far ? 1.1 : 1);
+float3 d = (frac(seed + (speed * View.GameTime - Eye) / box) - 0.5) * box;
+float3 at = Eye + d;
+if (K.x > Now.y) return Eye - P;
+float2 c = (at.xy / 100 - Place.xy) / max(Place.z, 1);
+if (Place.z > 0 && all(c > 0) && all(c < 1) && at.z / 100 < Cover.Load(int3(c * 320, 0)).r) return Eye - P;
+float3 along = normalize(speed);
+float width = max(0.1, 0.0009 * length(d));
+return at + along * U.y * (far ? 40 : 17) + normalize(cross(along, d)) * U.x * width - P;
+"""
+
+
+def rain():
+    m = new_material("M_Rain")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL)
+    u = node(m, "TextureCoordinate", -900, 300, coordinate_index=0)
+    k = node(m, "TextureCoordinate", -900, 400, coordinate_index=1)
+    place = custom(m, RAIN, {"P": (node(m, "WorldPosition", -900, 0, world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS), ""),
+                             "Eye": (node(m, "CameraPositionWS", -900, 150), ""), "U": (u, ""), "K": (k, ""), **weather_inputs(m, -900, 500)},
+                   "FLOAT3", -400, 200)
+    lib.connect_material_property(place, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    lib.connect_material_property(node(m, "Constant", -400, 0, r=0.9), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    seen = custom(m, "return 0.75 * (1 - U.x * U.x) * saturate(1.3 - abs(U.y)) * saturate((D - 40) / 100) * saturate(0.25 + 0.1 / max(0.0009 * D, 0.1));",
+                  {"U": (u, ""), "D": (node(m, "PixelDepth", -900, 900), "")}, "FLOAT1", -400, 600)
+    lib.connect_material_property(seen, "", unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+
+
+rain()
 surface()
 foliage()
 terrain()

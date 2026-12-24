@@ -93,3 +93,22 @@ wait 6
 shot OUT/3_night.png
 click Undo
 expect sun 8 45 1.5
+
+# The weather
+click Undo
+expect weather 0 0 0 0
+slide Rain 0.6
+expect weather 0 18 0 1
+slide Clouds 1
+expect weather 0 18 1 1
+slide Fog 0.667
+expect weather 200 18 1 1
+wait 3
+shot OUT/4_rain.png
+click Undo
+expect weather 0 18 1 1
+click Undo
+click Undo
+expect weather 0 0 0 0
+click Redo
+expect weather 0 18 0 1

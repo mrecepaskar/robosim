@@ -3,6 +3,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -54,6 +55,13 @@ struct RayView {
   const std::vector<rs_entity_pose> &poses;
   int64_t time;
   const Motions &motions;  // of the sensors that need them
+  double extinction = 0;   // of laser light in fog and rain, per metre
+
+  // The distance, or infinity when fog takes too much of the echo. In clear air a surface is
+  // seen up to `reach`; its echo falls with exp(-2 * extinction * r) / r^2.
+  double Echo(double range, double reach) const {
+    return extinction > 0 && range * std::exp(extinction * range) > reach ? INFINITY : range;
+  }
 };
 
 class RaySensor {
@@ -91,7 +99,7 @@ class RaySensorSystem {
   void SetScene(const std::vector<RaySensorSpec> &sensors, std::shared_ptr<const Marks> marks);
   // Call after every step. Starts the scans that are due and wanted; waits only
   // when the previous ones are not done, so no scan is ever left out.
-  void Update(int64_t sim_time_ns, const std::vector<rs_entity_pose> &poses);
+  void Update(int64_t sim_time_ns, const std::vector<rs_entity_pose> &poses, double extinction);
 
  private:
   struct Impl;

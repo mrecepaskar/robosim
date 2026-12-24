@@ -13,6 +13,7 @@
 #include <regex>
 #include <fstream>
 #include <mutex>
+#include <sstream>
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
@@ -55,6 +56,7 @@
 #include <gz/sim/components/SemanticLabel.hh>
 #include <gz/sim/components/Sensor.hh>
 #include <gz/sim/components/SphericalCoordinates.hh>
+#include <gz/sim/components/Static.hh>
 #include <gz/sim/components/Temperature.hh>
 #include <gz/sim/components/TemperatureRange.hh>
 #include <gz/sim/components/ThermalCamera.hh>
@@ -264,6 +266,36 @@ rs_environment ReadEnvironment(const EntityComponentManager &ecm) {
   return e;
 }
 
+constexpr char kWeather[] = "robosim:weather";
+
+rs_weather ReadWeather(const EntityComponentManager &ecm) {
+  rs_weather w{};
+  const auto *world = ecm.Component<components::WorldSdf>(worldEntity(ecm));
+  const auto all = world ? world->Data().Element() : nullptr;
+  if (!all || !all->HasElement(kWeather)) return w;
+  const auto from = all->FindElement(kWeather);
+  const auto read = [&](const char *name, double most, double otherwise) {
+    double value = otherwise;
+    const auto text = from->GetAttribute(name);
+    if (text && (!text->Get(value) || !std::isfinite(value) || value < 0)) {
+      std::fprintf(stderr, "[robosim] weather: %s is not valid: %s\n", name, text->GetAsString().c_str());
+      value = otherwise;
+    }
+    return std::min(value, most);
+  };
+  w.visibility = read("visibility", 1e6, 0);
+  w.rain = read("rain", 200, 0);
+  w.clouds = read("clouds", 1, 0);
+  w.wet = read("wet", 1, w.rain > 0 ? 1 : 0);
+  return w;
+}
+
+// Koschmieder's law for fog: at the visibility 2 % of the contrast is left. For rain the
+// law of Carbonneau, 1.076 * R^0.67 dB/km.
+double Extinction(const rs_weather &w) {
+  return (w.visibility > 0 ? 3.912 / w.visibility : 0) + 1.076 * std::pow(w.rain, 0.67) / 4343;
+}
+
 gz::math::Pose3d FromPose(const rs_pose &p) {
   gz::math::Quaterniond q(p.q[0], p.q[1], p.q[2], p.q[3]);
   if (!std::isfinite(p.p[0] + p.p[1] + p.p[2]) || !q.IsFinite() || q == gz::math::Quaterniond::Zero)
@@ -284,6 +316,7 @@ class SceneSystem : public System,
   // Set by the stepping thread between updates, so it needs no lock.
   Edit edit;
   std::exception_ptr edit_error;
+  bool weather_changed = true;
   bool changed = false;  // the edit changed something that is read only with new entities
   std::string world_name;  // these two from the start on
   double step = 0.001;
@@ -322,11 +355,14 @@ class SceneSystem : public System,
     if (const auto *physics = ecm.Component<components::Physics>(worldEntity(ecm)))
       next->requested_rtf = physics->Data().RealTimeFactor();
     next->scene = scene_;
+    if (weather_changed) weather_ = ReadWeather(ecm), weather_changed = false;
     next->environment = ReadEnvironment(ecm);
+    next->environment.weather = weather_;
+    next->environment.extinction = Extinction(weather_);
     next->poses.reserve(entities_.size());
     for (const auto &e : entities_)
       next->poses.push_back({e.id, ToPose(worldPose(e.id, ecm))});
-    if (!info.paused) rays_.Update(next->sim_time_ns, next->poses);
+    if (!info.paused) rays_.Update(next->sim_time_ns, next->poses, next->environment.extinction);
 
     std::lock_guard lock(mutex_);
     latest_ = std::move(next);
@@ -503,6 +539,8 @@ class SceneSystem : public System,
           if (add(id, n->Data(), p->Data(), RS_VISUAL)) {
             const auto *m = ecm.Component<components::Material>(id);
             visuals_.push_back(ToVisual(id, g->Data(), m ? &m->Data() : nullptr));
+            const auto *still = ecm.Component<components::Static>(topLevelModel(id, ecm));
+            visuals_.back().still = still && still->Data();
             if (const auto *h = g->Data().HeightmapShape()) grounds_[id] = ToGround(*h, recorded_grounds);
           }
           return true;
@@ -537,6 +575,7 @@ class SceneSystem : public System,
   RaySensorSystem rays_;
   std::shared_ptr<const Scene> scene_ = std::make_shared<Scene>();
   std::chrono::steady_clock::duration last_tf_{0};
+  rs_weather weather_{};
   uint64_t version_ = 0;
   mutable std::mutex mutex_;
   std::shared_ptr<const Snapshot> latest_ = std::make_shared<Snapshot>();
@@ -738,6 +777,31 @@ class GzBackend : public Backend {
       ecm.SetComponentData<components::Light>(sun, light);
       ecm.SetChanged(sun, components::Light::typeId, ComponentState::OneTimeChange);
       scene_->changed = true;
+    });
+  }
+
+  // Kept in the world's own SDF, so that saving writes it.
+  void SetWeather(const rs_weather &w) override {
+    const std::pair<const char *, double> values[] = {{"visibility", w.visibility}, {"rain", w.rain}, {"clouds", w.clouds}, {"wet", w.wet}};
+    for (const auto &[name, value] : values)
+      if (!std::isfinite(value) || value < 0) throw std::runtime_error(std::string("weather: not a valid ") + name);
+    if (w.clouds > 1 || w.wet > 1) throw std::runtime_error("weather: clouds and wet go from 0 to 1");
+    Apply([&](EntityComponentManager &ecm, SdfEntityCreator &) {
+      const auto *world = ecm.Component<components::WorldSdf>(worldEntity(ecm));
+      const auto all = world ? world->Data().Element() : nullptr;
+      if (!all) throw std::runtime_error("this world has no description to keep the weather in");
+      auto element = std::make_shared<sdf::Element>();
+      element->SetName(kWeather);
+      for (const auto &[name, value] : values) {
+        std::ostringstream text;
+        text << value;
+        element->AddAttribute(name, "string", text.str(), false);
+        element->GetAttribute(name)->SetFromString(text.str());
+      }
+      while (all->HasElement(kWeather)) all->RemoveChild(all->FindElement(kWeather));
+      element->SetParent(all);
+      all->InsertElement(element);
+      scene_->weather_changed = true;
     });
   }
 

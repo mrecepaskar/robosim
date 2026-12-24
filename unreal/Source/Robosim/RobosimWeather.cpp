@@ -1,0 +1,229 @@
+#include "RobosimWeather.h"
+
+#include "Async/Async.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/VolumetricCloudComponent.h"
+#include "Engine/PostProcessVolume.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "MaterialShared.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
+#include "MeshDescription.h"
+#include "RenderingThread.h"
+#include "StaticMeshAttributes.h"
+#include "TextureResource.h"
+
+namespace
+{
+	constexpr int32 MapPoints = 320; // as in make_materials.py
+	constexpr double MapStep = 0.5;  // metres
+	constexpr double MapSize = MapPoints * MapStep;
+	constexpr double HeavyRain = 50;  // mm/h, all streaks are drawn
+
+	/** The highest (or lowest) value within `Reach` points of each one. */
+	void Spread(TArray<float>& Map, int32 Reach, bool bHighest)
+	{
+		TArray<float> Old;
+		for (const int32 Step : {1, MapPoints}) // along rows, then along columns
+		{
+			Old = Map;
+			for (int32 I = 0; I < Map.Num(); ++I)
+			{
+				const int32 At = Step == 1 ? I % MapPoints : I / MapPoints;
+				for (int32 K = FMath::Max(-Reach, -At); K <= FMath::Min(Reach, MapPoints - 1 - At); ++K)
+					Map[I] = bHighest ? FMath::Max(Map[I], Old[I + K * Step]) : FMath::Min(Map[I], Old[I + K * Step]);
+			}
+		}
+	}
+
+	template <typename T> T* Load(const TCHAR* Path) { return LoadObject<T>(nullptr, Path); }
+}
+
+FRobosimWeather::FRobosimWeather(AActor& InOwner, const FRobosimApi& InApi) : Owner(InOwner), Api(InApi)
+{
+	Values = Load<UMaterialParameterCollection>(TEXT("/Game/Robosim/Weather.Weather"));
+	Cover = Load<UTextureRenderTarget2D>(TEXT("/Game/Robosim/T_Cover.T_Cover"));
+	for (TActorIterator<AVolumetricCloud> It(Owner.GetWorld()); It; ++It) Clouds = It->FindComponentByClass<UVolumetricCloudComponent>();
+	for (TActorIterator<APostProcessVolume> It(Owner.GetWorld()); It; ++It) Look = *It;
+	if (Clouds)
+	{
+		UMaterialInterface* Material = Load<UMaterialInterface>(TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"));
+		CloudLook = UMaterialInstanceDynamic::Create(Material, &Owner);
+	}
+}
+
+FRobosimWeather::~FRobosimWeather() { Finish(); }
+
+void FRobosimWeather::Finish()
+{
+	if (Making.IsValid()) Making.Wait();
+	Making.Reset();
+	MapVersion = 0;
+}
+
+void FRobosimWeather::AddReferencedObjects(FReferenceCollector& Collector)
+{
+	Collector.AddReferencedObject(Values);
+	Collector.AddReferencedObject(Cover);
+	Collector.AddReferencedObject(Fog);
+	Collector.AddReferencedObject(Clouds);
+	Collector.AddReferencedObject(CloudLook);
+	Collector.AddReferencedObject(Rain);
+	Collector.AddReferencedObject(Look);
+}
+
+void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVector& Eye, UDirectionalLightComponent* Sun)
+{
+	rs_environment Now;
+	Api.rs_get_environment(World, &Now);
+	if (FMemory::Memcmp(&Now.weather, &Shown, sizeof Shown) != 0) Show(Now, Sun);
+	if (Shown.wet > 0 || Shown.rain > 0) MakeCover(World, SceneVersion, Eye);
+}
+
+void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent* Sun)
+{
+	Shown = Now.weather;
+	if (Now.extinction > 0 && !Fog)
+	{
+		Fog = NewObject<UExponentialHeightFogComponent>(&Owner);
+		Fog->SetupAttachment(Owner.GetRootComponent());
+		Fog->RegisterComponent();
+		Fog->SetFogHeightFalloff(0.02f); // half as dense 500 m higher
+		Fog->SetVolumetricFog(true);     // lamps shine into it
+		Fog->SetVolumetricFogDistance(10000);
+		Fog->SetVolumetricFogAlbedo(FColor(250, 250, 250));
+		// Its light comes from all of the sky, so it is white and not blue.
+		Fog->SetSkyAtmosphereAmbientContributionColorScale(FLinearColor(1.4f, 1.05f, 0.72f));
+	}
+	if (Fog)
+	{
+		Fog->SetVisibility(Now.extinction > 0);
+		// Unreal leaves 2^(-density / 1000) after a centimetre.
+		Fog->SetFogDensity(Now.extinction * 10 / UE_LN2);
+	}
+	const float Covered = Shown.clouds;
+	if (CloudLook)
+	{
+		CloudLook->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"), FMath::Lerp(-0.2f, 0.7f, FMath::Pow(Covered, 1.6f)));
+		Clouds->SetMaterial(CloudLook);
+	}
+	if (Sun)
+	{
+		Sun->bCastCloudShadows = Covered > 0;
+		Sun->CloudShadowExtent = 20; // km
+		Sun->MarkRenderStateDirty();
+	}
+	if (Look)
+	{
+		// The eye takes fog and a closed sky for bright, not for grey.
+		const float Pale = FMath::Max(1 - FMath::Exp(-300 * float(Now.extinction)), 0.8f * FMath::Square(Covered));
+		Look->Settings.AutoExposureBias = -0.3f + 1.1f * Pale;
+	}
+	const float Drops = FMath::Clamp(FMath::Sqrt(Shown.rain / HeavyRain), 0.0, 1.0);
+	if (Drops > 0 && !Rain) MakeRain();
+	if (Rain) Rain->SetVisibility(Drops > 0);
+	if (UMaterialParameterCollectionInstance* Set = Values ? Owner.GetWorld()->GetParameterCollectionInstance(Values) : nullptr)
+		Set->SetVectorParameterValue(TEXT("Now"), FLinearColor(Shown.wet, Drops, Covered, 0));
+}
+
+void FRobosimWeather::MakeRain()
+{
+	UMaterialInterface* Streaks = Load<UMaterialInterface>(TEXT("/Game/Robosim/M_Rain.M_Rain"));
+	if (!Streaks) return;
+	constexpr int32 Near = 14000, All = 22000;
+	FMeshDescription Drops;
+	FStaticMeshAttributes Attributes(Drops);
+	Attributes.Register();
+	const FPolygonGroupID Group = Drops.CreatePolygonGroup();
+	Attributes.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("Rain");
+	TVertexInstanceAttributesRef<FVector2f> Uvs = Attributes.GetVertexInstanceUVs();
+	Uvs.SetNumChannels(2);
+	FRandomStream Random(7);
+	for (int32 I = 0; I < All; ++I)
+	{
+		const FVector3f Seed(Random.FRand() * 1000, Random.FRand() * 1000, Random.FRand() * 1000);
+		const FVector2f Kind(Random.FRand(), I < Near ? 0 : 1);
+		FVertexInstanceID Corners[4];
+		for (int32 C = 0; C < 4; ++C)
+		{
+			const FVertexID Vertex = Drops.CreateVertex();
+			// The corners differ by a hair, or the builder drops the triangles.
+			Attributes.GetVertexPositions()[Vertex] = Seed + FVector3f(C & 1, C >> 1, 0) * 0.01f;
+			Corners[C] = Drops.CreateVertexInstance(Vertex);
+			Attributes.GetVertexInstanceNormals()[Corners[C]] = FVector3f::ZAxisVector;
+			Uvs.Set(Corners[C], 0, FVector2f(C & 1 ? 1 : -1, C >> 1 ? 1 : -1));
+			Uvs.Set(Corners[C], 1, Kind);
+		}
+		Drops.CreateTriangle(Group, {Corners[0], Corners[1], Corners[3]});
+		Drops.CreateTriangle(Group, {Corners[0], Corners[3], Corners[2]});
+	}
+	UStaticMesh* Mesh = NewObject<UStaticMesh>(&Owner);
+	Mesh->GetStaticMaterials().Add(FStaticMaterial(Streaks, TEXT("Rain")));
+	Mesh->GetStaticMaterials().Last().UVChannelData = FMeshUVChannelInfo(1.f);
+	UStaticMesh::FBuildMeshDescriptionsParams Params;
+	Params.bBuildSimpleCollision = false;
+	Params.bFastBuild = true;
+	Params.bCommitMeshDescription = false;
+#if WITH_EDITOR
+	Params.bMarkPackageDirty = false;
+#endif
+	Mesh->BuildFromMeshDescriptions({&Drops}, Params);
+	Rain = NewObject<UStaticMeshComponent>(&Owner);
+	Rain->SetMobility(EComponentMobility::Movable);
+	Rain->SetStaticMesh(Mesh);
+	Rain->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Rain->SetCastShadow(false);
+	Rain->SetBoundsScale(1e5f); // the drops are wherever the viewer is
+	Rain->RegisterComponent();
+}
+
+void FRobosimWeather::MakeCover(const rs_world* World, uint64 SceneVersion, const FVector& Eye)
+{
+	if (Making.IsValid())
+	{
+		if (!Making.IsReady()) return;
+		FMap Map = Making.Consume();
+		Making.Reset();
+		if (Cover)
+		{
+			ENQUEUE_RENDER_COMMAND(RobosimCover)([Target = Cover->GameThread_GetRenderTargetResource(), Heights = MoveTemp(Map.Heights)](FRHICommandListImmediate& RHICmdList)
+			{
+				FRHITexture* Texture = Target->GetRenderTargetTexture();
+				if (!Texture) return;
+				RHICmdList.Transition(FRHITransitionInfo(Texture, ERHIAccess::Unknown, ERHIAccess::CopyDest));
+				RHICmdList.UpdateTexture2D(Texture, 0, FUpdateTextureRegion2D(0, 0, 0, 0, MapPoints, MapPoints), MapPoints * sizeof(float),
+					reinterpret_cast<const uint8*>(Heights.GetData()));
+				RHICmdList.Transition(FRHITransitionInfo(Texture, ERHIAccess::CopyDest, ERHIAccess::SRVMask));
+			});
+		}
+		if (UMaterialParameterCollectionInstance* Set = Values ? Owner.GetWorld()->GetParameterCollectionInstance(Values) : nullptr)
+			Set->SetVectorParameterValue(TEXT("CoverPlace"), FLinearColor(Map.Corner.X, Map.Corner.Y, MapSize, 0));
+	}
+	const FVector2D At(Eye.X / 100, Eye.Y / 100);
+	const double Now = FPlatformTime::Seconds();
+	const bool bFar = FVector2D::DistSquared(At, Middle) > FMath::Square(MapSize / 6);
+	if (!bFar && (MapVersion == SceneVersion || Now - MapTime < 1)) return;
+	Middle = At, MapVersion = SceneVersion, MapTime = Now;
+	Making = Async(EAsyncExecution::ThreadPool, [this, World, At]
+	{
+		// Rows run along SDF's y, which is Unreal's turned around.
+		FMap Map{FVector2D(At.X - MapSize / 2, At.Y - MapSize / 2), {}};
+		TArray<float> Rows;
+		Rows.SetNumUninitialized(MapPoints * MapPoints);
+		if (Api.rs_top(World, Map.Corner.X + MapStep / 2, -(At.Y + MapSize / 2) + MapStep / 2, MapStep, MapPoints, MapPoints, Rows.GetData()) != 0)
+			for (float& H : Rows) H = -1e30f;
+		// Panes and joints up to 2 m wide are often missing in the model of a roof.
+		Spread(Rows, 2, true);
+		Spread(Rows, 2, false);
+		Map.Heights.SetNumUninitialized(Rows.Num());
+		for (int32 Y = 0; Y < MapPoints; ++Y)
+			FMemory::Memcpy(&Map.Heights[Y * MapPoints], &Rows[(MapPoints - 1 - Y) * MapPoints], MapPoints * sizeof(float));
+		return Map;
+	});
+}

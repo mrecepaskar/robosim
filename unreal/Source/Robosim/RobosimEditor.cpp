@@ -467,6 +467,30 @@ void FRobosimEditor::SunTurned(double FromHeight, double FromDirection, double H
 	Did(TEXT("Turned the sun"), [=, this] { SetSun(FromHeight, FromDirection); }, [=, this] { SetSun(Height, Direction); });
 }
 
+// The weather
+
+void FRobosimEditor::SetWeather(const rs_weather& To)
+{
+	bWeatherUnderWay = true;
+	Edit([To](const FRobosimApi& Api, rs_world* W)
+	{
+		char Error[512] = "";
+		const bool bFailed = Api.rs_set_weather(W, &To, Error, sizeof Error) != 0;
+		return bFailed ? Text(Error) : FString();
+	}, [this] { bWeatherUnderWay = false; });
+}
+
+void FRobosimEditor::ChangeWeather(const rs_weather& To)
+{
+	if (!bWeatherUnderWay) SetWeather(To);
+}
+
+void FRobosimEditor::WeatherChanged(const rs_weather& From, const rs_weather& To)
+{
+	SetWeather(To);
+	Did(TEXT("Changed the weather"), [=, this] { SetWeather(From); }, [=, this] { SetWeather(To); });
+}
+
 void FRobosimEditor::TogglePause()
 {
 	if (Grabbed != EHandle::None || !Robots.IsValid()) return;
@@ -529,7 +553,7 @@ void FRobosimEditor::Open(const FString& Path)
 	Undone.Reset();
 	SavedState = 0;
 	Select(FString());
-	bSunUnderWay = false;
+	bSunUnderWay = bWeatherUnderWay = false;
 	Grabbed = EHandle::None;
 	bPoseUnderWay = bPoseWaiting = bResume = false;
 	SavedPath = FPaths::IsUnderDirectory(Path, UserWorlds()) ? Path : FString();

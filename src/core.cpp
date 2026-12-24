@@ -19,6 +19,15 @@ struct rs_world {
   mutable std::shared_ptr<const robosim::Scene> rays_scene;
   mutable std::unique_ptr<robosim::RayScene> rays;
 
+  // With the mutex held.
+  void ReadyRays(const robosim::Snapshot &now) const {
+    if (rays_scene != now.scene) {
+      rays = std::make_unique<robosim::RayScene>(now.scene->visuals);
+      rays_scene = now.scene;
+    }
+    rays->Move(now.poses);
+  }
+
   explicit rs_world(std::unique_ptr<robosim::Backend> b) : backend(std::move(b)) {}
 };
 
@@ -147,6 +156,12 @@ size_t rs_change_sdf(const char *sdf, const rs_change *change, char *out, size_t
 int rs_set_sun(rs_world *w, const double direction[3], char *err, size_t size) {
   return Try(err, size, [&] { w->backend->SetSun(direction); }) ? 0 : -1;
 }
+int rs_set_weather(rs_world *w, const rs_weather *weather, char *err, size_t size) {
+  return Try(err, size, [&] {
+    if (!weather) throw std::runtime_error("the weather is required");
+    w->backend->SetWeather(*weather);
+  }) ? 0 : -1;
+}
 int rs_save(rs_world *w, const char *path, char *err, size_t size) {
   return Try(err, size, [&] {
     if (!path) throw std::runtime_error("path is required");
@@ -201,11 +216,7 @@ int rs_raycast(const rs_world *w, const double origin[3], const double direction
         d{direction[0] / length, direction[1] / length, direction[2] / length};
     const auto now = w->backend->Latest();
     std::lock_guard lock(w->rays_mutex);
-    if (w->rays_scene != now->scene) {
-      w->rays = std::make_unique<robosim::RayScene>(now->scene->visuals);
-      w->rays_scene = now->scene;
-    }
-    w->rays->Move(now->poses);
+    w->ReadyRays(*now);
     rs_hit h{};
     h.distance = w->rays->Cast(o, d, 0, max_distance, &h.visual);
     if (!std::isfinite(h.distance)) return;
@@ -222,6 +233,21 @@ int rs_raycast(const rs_world *w, const double origin[3], const double direction
     found = true;
   });
   return found;
+}
+int rs_top(const rs_world *w, double x, double y, double step, uint32_t columns, uint32_t rows, float *out) {
+  return Try(nullptr, 0, [&] {
+    constexpr double kSky = 20000;
+    for (uint32_t r = 0; r < rows; ++r) {
+      const auto now = w->backend->Latest();
+      std::lock_guard lock(w->rays_mutex);
+      w->ReadyRays(*now);
+      for (uint32_t c = 0; c < columns; ++c) {
+        rs_id hit = 0;
+        const double d = w->rays->Cast({x + c * step, y + r * step, kSky}, {0, 0, -1}, 0, 2 * kSky, &hit);
+        *out++ = std::isfinite(d) ? static_cast<float>(kSky - d) : -1e30f;
+      }
+    }
+  }) ? 0 : -1;
 }
 const rs_heightmap *rs_heightmap_load(const rs_world *w, rs_id visual, char *err, size_t size) {
   const rs_heightmap *out = nullptr;

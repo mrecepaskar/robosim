@@ -80,6 +80,7 @@ ros2 service call /step_simulation simulation_interfaces/srv/StepSimulation "{st
 | Move, turn | `W` and `E` choose the handles; hold Ctrl for steps of 0.25 m and 15 degrees; or type exact numbers |
 | Size, colour | Below the numbers, for all that is selected. Models with plugins, such as drones, keep their size |
 | Lights | Lamps are in the library and shine in the colour they are given. With nothing selected, two sliders move the sun, down to night |
+| Weather | With nothing selected: fog, rain, clouds and wet ground. Saved with the world as `<robosim:weather visibility="300" rain="8" clouds="1" wet="1"/>` (metres, mm/h, 0 to 1). It stays dry under roofs; LiDARs see less far in it, by the same law as the picture |
 | Topics | `T` or the tab on the left lists what sensors and programs publish. A click shows a camera's picture, a LiDAR's points in the scene, or the last message |
 | Copy, delete | `Ctrl+D`, `Delete` |
 | Undo, redo | `Ctrl+Z`, `Ctrl+Shift+Z` |

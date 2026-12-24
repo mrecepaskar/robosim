@@ -29,7 +29,7 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 - [x] 16. Editör: ışık, renk, çoklu seçim, ölçek
 - [x] 17. DVL, geniş açılı ve tetiklenen kamera
 - [ ] 18. Yeni paket: beş dünya, kapsayıcıda uçuş, trainer, kayıt, editör testleri
-- [ ] 19. Hava: sis, yağmur, ıslak zemin, bulut
+- [x] 19. Hava: sis, yağmur, ıslak zemin, bulut. LiDAR da siste daha az görüyor; çatı altı kuru kalıyor
 - [ ] 20. Gazebo dünyalarındaki yürüyen insanlar (actor), işaretler (marker), parçacıklar
 - [ ] 21. Klavyeyle sürme, eklem kaydırıcıları, fareyle itme
 - [ ] 22. URDF robotları

@@ -36,6 +36,8 @@ static void check(const rs_world *w, const char *stage) {
   CHECK(NEAR(v.ambient[2], 0.3) && NEAR(v.background[0], 0.4));
   CHECK(v.sky && NEAR(v.time_of_day, 15));
   CHECK(v.has_origin && NEAR(v.latitude, 39.9) && NEAR(v.longitude, 32.8) && NEAR(v.elevation, 900));
+  CHECK(NEAR(v.weather.visibility, 300) && NEAR(v.weather.rain, 8) && NEAR(v.weather.clouds, 0.5) && v.weather.wet == 1);
+  CHECK(NEAR(v.extinction, 3.912 / 300 + 1.076 * pow(8, 0.67) / 4343));
 }
 
 int main(int argc, char **argv) {
@@ -59,7 +61,15 @@ int main(int argc, char **argv) {
   const uint64_t version = rs_scene_version(w);
   CHECK(rs_set_sun(w, nowhere, err, sizeof err) != 0 && rs_scene_version(w) == version);
   CHECK(rs_set_sun(w, evening, err, sizeof err) == 0 && rs_scene_version(w) > version);
+  rs_environment v;
+  rs_weather clear = {0, 0, 0.25, 0.5}, wrong = {0, 0, 2, 0};
+  CHECK(rs_set_weather(w, &wrong, err, sizeof err) != 0 && strstr(err, "clouds"));
+  rs_get_environment(w, &v);
+  CHECK(v.weather.rain == 8);
+  CHECK(rs_set_weather(w, &clear, err, sizeof err) == 0);
   for (int pass = 0; w && pass < 2; pass++) {
+    rs_get_environment(w, &v);
+    CHECK(v.extinction == 0 && v.weather.visibility == 0 && v.weather.rain == 0 && NEAR(v.weather.clouds, 0.25) && NEAR(v.weather.wet, 0.5));
     rs_light l[4];
     const size_t n = rs_lights(w, l, 4);
     CHECK(n == 2);

@@ -4,6 +4,7 @@
 #include "Async/Future.h"
 #include "GameFramework/Actor.h"
 #include "RobosimCore.h"
+#include "RobosimWeather.h"
 #include "RobosimWorld.generated.h"
 
 class UMaterialInterface;
@@ -46,6 +47,9 @@ public:
 	/** Along which way the sun shines, in SDF's frame; false when the world has none. */
 	bool SunWay(FVector& Out) const { Out = SunDirection; return bHasSun; }
 
+	/** Visibility in metres, rain in mm/h, clouds and wetness from 0 to 1. */
+	rs_weather GetWeather() const;
+
 	/** World transform of a top-level model; false if there is no such model. */
 	bool FindModel(const FString& Name, FTransform& Out) const;
 	const FRobosimApi& GetApi() const { return Api; }
@@ -78,6 +82,7 @@ private:
 	void FillMesh(UStaticMesh& Mesh, struct FMeshDescription& Description, const rs_mesh& Source);
 	UMaterialInterface* MakeMaterial(const float* Diffuse, float Metallic, float Roughness, const char* ColorMap,
 		const char* NormalMap = "", const char* RoughnessMap = "", const char* MetalnessMap = "", bool bGround = false);
+	bool bStill = false; // the visual that is being built never moves; water can stand on it
 	UTexture2D* LoadTexture(const FString& File, bool bColor);
 
 	FRobosimApi Api;
@@ -92,6 +97,7 @@ private:
 	bool bHasSun = false;
 	TSet<uint64> Grounds;        // visuals that are planes; a click on one selects nothing
 	TUniquePtr<FRobosimRunner> Runner;
+	TUniquePtr<FRobosimWeather> Weather;
 	uint64 SceneVersion = 0;
 	int64_t SimTime = 0;
 	int32 LogFrames = 0;
