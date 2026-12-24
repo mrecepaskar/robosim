@@ -70,8 +70,13 @@ struct Lidar : RaySensor {
       for (size_t i = from; i < to; ++i) {
         const double a = left + turn * static_cast<double>(i % columns), b = low + tilt * static_cast<double>(i / columns);
         rays[i] = {std::cos(b) * std::cos(a), std::cos(b) * std::sin(a), std::sin(b)};
+        const Vec3 dir = Rotate(rotation, rays[i]);
         rs_id hit = 0;
-        ranges[i] = view.scene.Cast(origin, Rotate(rotation, rays[i]), range_min, range_max, &hit);
+        ranges[i] = view.scene.Cast(origin, dir, range_min, range_max, &hit);
+        if (view.smoke) {
+          const double back = view.smoke->Cast(origin, dir, range_min, std::min(ranges[i], range_max), static_cast<uint64_t>(view.time) ^ (i << 40) ^ id);
+          if (back < std::min(ranges[i], range_max)) ranges[i] = back, hit = 0;
+        }
         ranges[i] = view.Echo(ranges[i], range_max);
         if (hit && std::isfinite(ranges[i])) retro[i] = view.marks.Of(hit).retro;
       }

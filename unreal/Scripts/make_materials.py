@@ -433,6 +433,74 @@ def marker(name, clear):
     finish(m)
 
 
+FACE = """
+float3 flat = float3((U.x - 0.5) * S.x, (U.y - 0.5) * S.y, 0);
+float3 look = normalize(Eye - (P - flat));
+float3 side = normalize(cross(ResolvedView.ViewUp, look));
+"""
+
+# Thick in the middle, thin and ragged at the edge; slowly boiling. Lit as if it were round.
+PUFF = """
+struct Value
+{
+    float Hash(float3 c) { c = frac(c * 0.1031); c += dot(c, c.zyx + 31.32); return frac((c.x + c.y) * c.z); }
+    float At(float3 p)
+    {
+        float3 i = floor(p), f = frac(p);
+        f = f * f * (3 - 2 * f);
+        float2 e = float2(0, 1);
+        return lerp(lerp(lerp(Hash(i), Hash(i + e.yxx), f.x), lerp(Hash(i + e.xyx), Hash(i + e.yyx), f.x), f.y),
+                    lerp(lerp(Hash(i + e.xxy), Hash(i + e.yxy), f.x), lerp(Hash(i + e.xyy), Hash(i + e.yyy), f.x), f.y), f.z);
+    }
+} N;
+float2 c = U * 2 - 1;
+float r = length(c);
+if (HasMap > 0.5) return M * C * float4(1, 1, 1, smoothstep(0, 0.35, 1 - r));
+float3 p = float3(c * 1.6, A * 2.5) + S * 97;
+float n = 0.55 * N.At(p) + 0.3 * N.At(p * 2.3) + 0.15 * N.At(p * 5.1);
+return float4(C.rgb, C.a * 0.6 * smoothstep(0, 0.55, 1.05 - r - 0.75 * n));
+"""
+
+
+def puff():
+    """Smoke and dust. One sheet for each puff, its values as in RobosimParticles.cpp."""
+    m = new_material("M_Puff")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    m.set_editor_property("tangent_space_normal", False)
+    m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE)
+    value = lambda i, y: (node(m, "PerInstanceCustomData", -1300, y, data_index=i), "")
+    u = (node(m, "TextureCoordinate", -1300, -100), "")
+    size = (custom(m, "return float2(W, H);", {"W": value(6, 700), "H": value(7, 800)}, "FLOAT2", -1000, 750), "")
+    face = {"U": u, "S": size, "Eye": (node(m, "CameraPositionWS", -1300, 100), ""),
+            "P": (node(m, "WorldPosition", -1300, 0, world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS), "")}
+    place = custom(m, FACE + "return side * (U.x - 0.5) * S.x + cross(look, side) * (0.5 - U.y) * S.y - flat;", face, "FLOAT3", -500, 300)
+    lib.connect_material_property(place, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    # Every puff is turned in its own way.
+    turned = (custom(m, "float s, c; sincos(S * 6.2832 + A * (S - 0.5) * 1.5, s, c); float2 d = U - 0.5; return float2(c * d.x - s * d.y, s * d.x + c * d.y) + 0.5;",
+                     {"U": u, "S": value(4, 500), "A": value(5, 600)}, "FLOAT2", -900, -100), "")
+    image = sample(m, "Map", -700, -300)
+    lib.connect_material_expressions(turned[0], "", image, "UVs")
+    color = custom(m, "return float4(R, G, B, A);", {"R": value(0, 100), "G": value(1, 200), "B": value(2, 300), "A": value(3, 400)}, "FLOAT4", -900, 200)
+    look = custom(m, PUFF, {"U": turned, "M": (image, "RGBA"), "C": (color, ""), "S": value(4, 500), "A": value(5, 600),
+                            "HasMap": (node(m, "ScalarParameter", -900, 100, parameter_name="HasMap", default_value=0), "")}, "FLOAT4", -400, 0)
+    rgb = custom(m, "return L.rgb;", {"L": (look, "")}, "FLOAT3", -100, 0)
+    lib.connect_material_property(rgb, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    lib.connect_material_property(node(m, "Constant", -100, 100, r=1), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    lib.connect_material_property(node(m, "Constant", -100, 150, r=0), "", unreal.MaterialProperty.MP_SPECULAR)
+    # Soft where it meets something, and no wall in front of a camera that flies through.
+    fade = node(m, "DepthFade", -100, 300, opacity_default=1, fade_distance_default=40)
+    clear = custom(m, "return saturate(L.a) * F * saturate((D - 20) / 150);",
+                   {"L": (look, ""), "F": (fade, ""), "D": (node(m, "PixelDepth", -300, 400), "")}, "FLOAT1", 100, 200)
+    lib.connect_material_property(clear, "", unreal.MaterialProperty.MP_OPACITY)
+    round_ = custom(m, "float2 c = U * 2 - 1; float3 look = normalize(Eye - P); float3 side = normalize(cross(ResolvedView.ViewUp, look)); return normalize(side * c.x - cross(look, side) * c.y + look * sqrt(max(1 - dot(c, c), 0.05)));",
+                    {"U": u, "Eye": face["Eye"], "P": face["P"]}, "FLOAT3", -100, 500)
+    lib.connect_material_property(round_, "", unreal.MaterialProperty.MP_NORMAL)
+    finish(m)
+
+
+puff()
 marker("M_Marker", False)
 marker("M_MarkerClear", True)
 rain()

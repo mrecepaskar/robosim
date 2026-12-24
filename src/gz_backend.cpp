@@ -50,6 +50,7 @@
 #include <gz/sim/components/Model.hh>
 #include <gz/sim/components/Name.hh>
 #include <gz/sim/components/ParentEntity.hh>
+#include <gz/sim/components/ParticleEmitter.hh>
 #include <gz/sim/components/Physics.hh>
 #include <gz/sim/components/RgbdCamera.hh>
 #include <gz/sim/components/Scene.hh>
@@ -366,10 +367,21 @@ class SceneSystem : public System,
     for (const auto &e : entities_)
       next->poses.push_back({e.id, ToPose(worldPose(e.id, ecm)), 0});
     MoveActors(ecm, next->sim_time_ns * 1e-9, next->poses);
-    if (!info.paused) rays_.Update(next->sim_time_ns, next->poses, next->environment.extinction);
+    MoveParticles(ecm, info.paused, next->sim_time_ns);
+    if (!info.paused) rays_.Update(next->sim_time_ns, next->poses, next->environment.extinction, [&] { return SmokeNow(); });
 
     std::lock_guard lock(mutex_);
     latest_ = std::move(next);
+  }
+
+  std::unique_ptr<ParticleSet> Particles(uint64_t seen) const {
+    std::lock_guard lock(particles_mutex_);
+    if (seen == particles_version_) return nullptr;
+    auto out = std::make_unique<ParticleSet>();
+    for (const auto &[id, e] : emitters_) e.Read(particles_time_ * 1e-9, *out);
+    for (size_t i = 0; i < out->emitters.size(); ++i) out->emitters[i].count = out->particles[i].size(), out->emitters[i].particles = out->particles[i].data();
+    out->view = {particles_version_, out->emitters.size(), out->emitters.data()};
+    return out;
   }
 
   std::shared_ptr<const Snapshot> Latest() const {
@@ -414,6 +426,43 @@ class SceneSystem : public System,
       SetField(out->mutable_header(), "child_frame_id", f.name);
     }
     tf_.Publish(msg);
+  }
+
+  // For the sensors; null without any.
+  std::shared_ptr<const Smoke> SmokeNow() const {
+    if (emitters_.empty()) return nullptr;
+    auto smoke = std::make_shared<const Smoke>(*Particles(0));
+    return smoke->Empty() ? nullptr : smoke;
+  }
+
+  void MoveParticles(const EntityComponentManager &ecm, bool paused, int64_t time) {
+    std::lock_guard lock(particles_mutex_);
+    bool changed = false;
+    if (ecm.HasNewEntities() || ecm.HasEntitiesMarkedForRemoval() || !particles_version_) {
+      std::map<rs_id, Emitter> now;
+      ecm.Each<components::ParticleEmitter>([&](const Entity &id, const auto *e) {
+        const auto known = emitters_.find(id);
+        if (known != emitters_.end()) now.insert(emitters_.extract(known));
+        else now.try_emplace(id, id, e->Data(), std::hash<std::string>()(scopedName(id, ecm)));
+        return true;
+      });
+      ecm.EachRemoved<components::ParticleEmitter>([&](const Entity &id, const auto *) {
+        now.erase(id);
+        return true;
+      });
+      emitters_ = std::move(now);
+      changed = true;
+    }
+    const int64_t before = particles_time_;
+    particles_time_ = time;
+    for (auto &[id, e] : emitters_) {
+      const auto *command = ecm.Component<components::ParticleEmitterCmd>(id);
+      if (command && ecm.ComponentState(id, components::ParticleEmitterCmd::typeId) != ComponentState::NoChange) e.Change(command->Data());
+      if (time < before) e.Clear();
+      if (!paused && time > before) e.Step(before * 1e-9, time * 1e-9, worldPose(ecm.Component<components::ParentEntity>(id)->Data(), ecm));
+      changed |= time != before;
+    }
+    if (changed) ++particles_version_;
   }
 
   // An actor walks its path from its place in the world, unless a system moves it.
@@ -647,6 +696,10 @@ class SceneSystem : public System,
     std::vector<size_t> parts;  // what it carries
   };
   std::vector<Walker> actors_;
+  mutable std::mutex particles_mutex_;
+  std::map<rs_id, Emitter> emitters_;
+  int64_t particles_time_ = 0;
+  uint64_t particles_version_ = 0;
   std::unordered_map<rs_id, std::shared_ptr<const ActorMotion>> motions_;  // ids are never used again
   uint64_t version_ = 0;
   mutable std::mutex mutex_;
@@ -771,6 +824,7 @@ class GzBackend : public Backend {
     const auto now = scene_->Latest();
     return markers_.Get(seen, now->sim_time_ns, now->scene->entities);
   }
+  std::unique_ptr<ParticleSet> Particles(uint64_t seen) const override { return scene_->Particles(seen); }
   const std::string &WorldName() const override { return name_; }
   int64_t StepSizeNs() const override { return step_ns_; }
 

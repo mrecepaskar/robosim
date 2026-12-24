@@ -5,6 +5,7 @@
 #include "GameFramework/Actor.h"
 #include "RobosimCore.h"
 #include "RobosimMarkers.h"
+#include "RobosimParticles.h"
 #include "RobosimWeather.h"
 #include "RobosimWorld.generated.h"
 
@@ -46,6 +47,8 @@ public:
 
 	/** Where anything with an id is now. */
 	const FTransform* PoseOfId(rs_id Id) const { return PoseOf.Find(Id); }
+	int32 NumParticles() const { return Particles ? Particles->Num() : 0; }
+	UTexture2D* LoadTexture(const FString& File, bool bColor);
 	int32 NumMarkers() const { return Markers ? Markers->Num() : 0; }
 	bool HasLamps(const FString& Name) const { const rs_id* Id = Models.Find(Name); return Id && Lamps.Contains(*Id); }
 	/** Along which way the sun shines, in SDF's frame; false when the world has none. */
@@ -90,7 +93,6 @@ private:
 	UMaterialInterface* MakeMaterial(const float* Diffuse, float Metallic, float Roughness, const char* ColorMap,
 		const char* NormalMap = "", const char* RoughnessMap = "", const char* MetalnessMap = "", bool bGround = false);
 	bool bStill = false; // the visual that is being built never moves; water can stand on it
-	UTexture2D* LoadTexture(const FString& File, bool bColor);
 
 	FRobosimApi Api;
 	FString WorldFile, ConfigFile;
@@ -106,6 +108,7 @@ private:
 	TUniquePtr<FRobosimRunner> Runner;
 	TUniquePtr<FRobosimWeather> Weather;
 	TUniquePtr<FRobosimMarkers> Markers;
+	TUniquePtr<FRobosimParticles> Particles;
 	uint64 SceneVersion = 0;
 	int64_t SimTime = 0;
 	int32 LogFrames = 0;

@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<!-- A chimney between a LiDAR and a wall, dust that a program switches on, and red puffs. -->
+<sdf version="1.10">
+  <world name="smoke">
+    <physics name="p" type="ignored"><max_step_size>0.004</max_step_size><real_time_factor>1</real_time_factor></physics>
+    <plugin filename="gz-sim-particle-emitter-system" name="gz::sim::systems::ParticleEmitter"/>
+    <light type="directional" name="sun"><cast_shadows>true</cast_shadows><diffuse>1 1 1 1</diffuse><direction>-0.4 0.4 -0.7</direction></light>
+    <model name="ground"><static>true</static><link name="l">
+      <collision name="c"><geometry><plane><normal>0 0 1</normal><size>100 100</size></plane></geometry></collision>
+      <visual name="v"><geometry><plane><normal>0 0 1</normal><size>100 100</size></plane></geometry>
+        <material><diffuse>0.35 0.36 0.34 1</diffuse></material></visual></link></model>
+    <model name="wall"><static>true</static><pose>6 0 2 0 0 0</pose><link name="l"><visual name="v">
+      <geometry><box><size>0.2 8 4</size></box></geometry><material><diffuse>0.5 0.2 0.15 1</diffuse></material></visual></link></model>
+    <model name="chimney"><static>true</static><pose>0 0 0.5 0 0 0</pose><link name="l">
+      <visual name="v"><geometry><cylinder><radius>0.3</radius><length>1</length></cylinder></geometry><material><diffuse>0.3 0.3 0.3 1</diffuse></material></visual>
+      <particle_emitter name="smoke" type="cylinder">
+        <pose>0 0 0.5 0 -1.5708 0</pose>
+        <emitting>true</emitting><size>0 0.4 0.4</size><particle_size>0.4 0.4 0.4</particle_size>
+        <lifetime>5</lifetime><rate>30</rate><min_velocity>0.7</min_velocity><max_velocity>1.1</max_velocity>
+        <scale_rate>0.35</scale_rate><color_start>0.5 0.5 0.5 1</color_start><color_end>0.9 0.9 0.9 1</color_end>
+        <particle_scatter_ratio>0.4</particle_scatter_ratio>
+      </particle_emitter></link></model>
+    <model name="dust"><static>true</static><pose>0 -6 0.1 0 0 0</pose><link name="l">
+      <particle_emitter name="dust" type="box">
+        <pose>0 0 0 0 -1.5708 0</pose>
+        <emitting>false</emitting><size>0 3 3</size><particle_size>0.6 0.6 0.6</particle_size><duration>1</duration>
+        <lifetime>2</lifetime><rate>50</rate><min_velocity>0.1</min_velocity><max_velocity>0.4</max_velocity>
+        <scale_rate>0.6</scale_rate><material><diffuse>0.6 0.5 0.35 0.6</diffuse></material>
+        <topic>/dust</topic>
+      </particle_emitter></link></model>
+    <model name="lidar"><static>true</static><pose>-6 0 2 0 0 0</pose><link name="l">
+      <sensor name="s" type="gpu_lidar"><topic>/scan</topic><update_rate>10</update_rate>
+        <lidar><scan><horizontal><samples>201</samples><min_angle>-0.2</min_angle><max_angle>0.2</max_angle></horizontal>
+          <vertical><samples>21</samples><min_angle>-0.1</min_angle><max_angle>0.1</max_angle></vertical></scan>
+          <range><min>0.1</min><max>30</max></range></lidar></sensor></link></model>
+  </world>
+</sdf>

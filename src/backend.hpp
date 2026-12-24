@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "markers.hpp"
+#include "particles.hpp"
 #include "robosim/core.h"
 
 namespace robosim {
@@ -60,6 +61,7 @@ class Backend {
   virtual std::shared_ptr<const Snapshot> Latest() const = 0;
   // Null when nothing changed since that version.
   virtual std::unique_ptr<MarkerSet> Markers(uint64_t seen) const = 0;
+  virtual std::unique_ptr<ParticleSet> Particles(uint64_t seen) const = 0;
   virtual const std::string &WorldName() const = 0;
   virtual int64_t StepSizeNs() const = 0;
 };

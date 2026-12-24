@@ -91,6 +91,17 @@ ros2 service call /step_simulation simulation_interfaces/srv/StepSimulation "{st
 It is off while the camera follows a model or records. `scripts/editor_test.sh` works it with
 simulated mouse and keys and checks the result (`tests/topics.txt` and `tests/change.txt` are two more scripts for it); it needs a graphics card but no screen.
 
+## People, smoke and marks
+
+What Gazebo's worlds use works here, too:
+
+- `<actor>`: skinned people that walk their paths, also when a system such as `FollowActor` moves them.
+  LiDARs and the robot's cameras see each step.
+- `<particle_emitter>`: smoke, dust and fog, lit by the sun and soft where it meets things. It listens to
+  the same command topic, and a LiDAR gets false returns from it, as many as `particle_scatter_ratio` says.
+- `/marker`, `/marker_array` and `/marker/list`: shapes, lines, points and text that a program draws into the
+  scene. Robots' cameras see them only when the marker asks for it (`visibility: ALL`).
+
 ## Recordings
 
 `-RobosimRecord=FOLDER` in Unreal, `--record FOLDER` with `robosim-headless` and in the package, or `RECORD=1` for the

@@ -2,10 +2,12 @@
 // renderer, so that a LiDAR gives the same ranges with and without a window.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "robosim/core.h"
@@ -38,6 +40,49 @@ class Bvh {
   std::vector<Node> nodes_;
   std::vector<uint32_t> order_;
 };
+
+// The part of the ray inside the box; false when it misses.
+inline bool Clip(const Vec3 &lo, const Vec3 &hi, const Vec3 &o, const Vec3 &d, double &near, double &far) {
+  for (int k = 0; k < 3; ++k) {
+    if (d[k] == 0) {
+      if (o[k] < lo[k] || o[k] > hi[k]) return false;
+      continue;
+    }
+    double a = (lo[k] - o[k]) / d[k], b = (hi[k] - o[k]) / d[k];
+    if (a > b) std::swap(a, b);
+    near = std::max(near, a);
+    far = std::min(far, b);
+    if (near > far) return false;
+  }
+  return true;
+}
+
+template <typename F>
+double Bvh::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, F &&hit) const {
+  if (nodes_.empty()) return tmax;
+  std::pair<uint32_t, double> stack[128];
+  int top = 0;
+  const auto push = [&](uint32_t i) {
+    double near = tmin, far = tmax;
+    if (Clip(nodes_[i].box.lo, nodes_[i].box.hi, o, d, near, far)) stack[top++] = {i, near};
+  };
+  push(0);
+  while (top) {
+    const auto [index, entry] = stack[--top];
+    if (entry > tmax) continue;
+    const Node &node = nodes_[index];
+    if (node.count) {
+      for (uint32_t i = node.first; i < node.first + node.count; ++i) tmax = hit(order_[i], tmax);
+      continue;
+    }
+    push(node.first);
+    push(node.first + 1);
+    if (top >= 2 && stack[top - 1].first == node.first + 1 && stack[top - 2].first == node.first &&
+        stack[top - 1].second > stack[top - 2].second)
+      std::swap(stack[top - 1], stack[top - 2]);
+  }
+  return tmax;
+}
 
 struct TriangleMesh;
 struct Alpha;

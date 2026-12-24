@@ -10,7 +10,7 @@ mkdir -p "$ROOT/logs"
 env -i HOME="$HOME" PATH=/usr/bin:/bin LANG=C.UTF-8 "$UE/Build/BatchFiles/Linux/Build.sh" \
   RobosimEditor Linux Development -project="$PROJECT" -NoUBA -MaxParallelActions="${JOBS:-4}" \
   >"$ROOT/logs/ue_build.log" 2>&1 || { grep -iE "error:" -A3 "$ROOT/logs/ue_build.log"; exit 1; }
-if [ "${1:-}" = --materials ] || [ ! -f "$ROOT/unreal/Content/Robosim/M_Marker.uasset" ]; then
+if [ "${1:-}" = --materials ] || [ ! -f "$ROOT/unreal/Content/Robosim/M_Puff.uasset" ]; then
   rm -f "$ROOT"/unreal/Content/Robosim/*.uasset # all are made anew; some use others
   "$UE/Binaries/Linux/UnrealEditor-Cmd" "$PROJECT" -run=pythonscript \
     -script="$ROOT/unreal/Scripts/make_materials.py" -nullrhi -unattended -nosplash -stdout \

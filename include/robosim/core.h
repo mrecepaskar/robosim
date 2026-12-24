@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 15
+#define RS_ABI_VERSION 16
 
 #ifdef __cplusplus
 extern "C" {
@@ -377,6 +377,30 @@ typedef struct {
 /* All markers, or null when nothing changed since the set with the version `seen` (0 = none). */
 RS_API const rs_marker_set *rs_markers(const rs_world *world, uint64_t seen);
 RS_API void rs_markers_free(const rs_marker_set *set);
+
+/* Smoke, dust and fog from the <particle_emitter> of a world. */
+typedef struct {
+  double p[3];    /* world frame */
+  float size[2];  /* metres, always facing the eye */
+  float age;      /* 0 ... 1 of its life */
+  float color[4];
+  uint32_t seed;  /* stays the same; for a look of its own */
+} rs_particle;
+typedef struct {
+  rs_id id;
+  char texture[1024]; /* or empty */
+  double scatter;            /* the part of the rays of a sensor that it can send back */
+  size_t count;
+  const rs_particle *particles; /* the oldest first */
+} rs_emitter;
+typedef struct {
+  uint64_t version;
+  size_t count;
+  const rs_emitter *emitters;
+} rs_particle_set;
+/* All particles, or null when nothing changed since the set with the version `seen` (0 = none). */
+RS_API const rs_particle_set *rs_particles(const rs_world *world, uint64_t seen);
+RS_API void rs_particles_free(const rs_particle_set *set);
 
 /* Topics that somebody publishes now, by name. Returns their number. */
 RS_API size_t rs_topics(const rs_world *world, rs_topic *out, size_t capacity);

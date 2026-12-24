@@ -121,6 +121,7 @@ void ARobosimWorld::OpenWorld(const FString& File)
 	Grounds.Reset();
 	Walkers.Reset();
 	Markers.Reset();
+	Particles.Reset();
 	SceneVersion = 0;
 	SimTime = 0;
 	WorldFile = File;
@@ -189,6 +190,7 @@ void ARobosimWorld::EndPlay(const EEndPlayReason::Type Reason)
 {
 	Clear();
 	Markers.Reset();
+	Particles.Reset();
 	Weather.Reset();
 	Super::EndPlay(Reason);
 }
@@ -237,6 +239,8 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	Weather->Tick(W, SceneVersion, Eye, Sun);
 	if (!Markers) Markers = MakeUnique<FRobosimMarkers>(*this, Api);
 	Markers->Tick(W, Eye);
+	if (!Particles) Particles = MakeUnique<FRobosimParticles>(*this, Api);
+	Particles->Tick(W, Eye);
 	ShootCameras();
 }
 

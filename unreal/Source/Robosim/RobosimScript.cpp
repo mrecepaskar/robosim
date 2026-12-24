@@ -275,6 +275,7 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 			if (FMath::Abs(Values[K] - N(2 + K)) > 0.1 * FMath::Max(1.0, N(2 + K))) return false;
 		return true;
 	}
+	if (What == TEXT("particles")) return World.NumParticles() >= int32(N(2)) && World.NumParticles() <= int32(N(3));
 	if (What == TEXT("markers")) return World.NumMarkers() == int32(N(2));
 	if (What == TEXT("model")) return bThere;
 	if (What == TEXT("gone")) return !World.ModelNames().Contains(Name);

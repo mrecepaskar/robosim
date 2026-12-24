@@ -13,6 +13,7 @@
 
 #include <sdf/Sensor.hh>
 
+#include "particles.hpp"
 #include "rays.hpp"
 #include "robosim/core.h"
 
@@ -56,6 +57,7 @@ struct RayView {
   int64_t time;
   const Motions &motions;  // of the sensors that need them
   double extinction = 0;   // of laser light in fog and rain, per metre
+  const Smoke *smoke = nullptr;
 
   // The distance, or infinity when fog takes too much of the echo. In clear air a surface is
   // seen up to `reach`; its echo falls with exp(-2 * extinction * r) / r^2.
@@ -99,7 +101,8 @@ class RaySensorSystem {
   void SetScene(const std::vector<RaySensorSpec> &sensors, std::shared_ptr<const Marks> marks);
   // Call after every step. Starts the scans that are due and wanted; waits only
   // when the previous ones are not done, so no scan is ever left out.
-  void Update(int64_t sim_time_ns, const std::vector<rs_entity_pose> &poses, double extinction);
+  void Update(int64_t sim_time_ns, const std::vector<rs_entity_pose> &poses, double extinction,
+              const std::function<std::shared_ptr<const Smoke>()> &smoke);
 
  private:
   struct Impl;

@@ -48,6 +48,7 @@ struct RaySensorSystem::Impl {
     std::shared_ptr<const Marks> marks;
     Motions motions;
     double extinction = 0;
+    std::shared_ptr<const Smoke> smoke;
   };
   // Where the sensors that need their motion were one step ago.
   std::unordered_map<rs_id, std::array<double, 3>> places;
@@ -70,7 +71,7 @@ struct RaySensorSystem::Impl {
       try {
         if (built != now.marks) scene = std::make_unique<RayScene>(now.marks->visuals), built = now.marks;
         scene->Move(now.poses);
-        const RayView view{*scene, *now.marks, now.poses, now.time, now.motions, now.extinction};
+        const RayView view{*scene, *now.marks, now.poses, now.time, now.motions, now.extinction, now.smoke.get()};
         for (const auto &sensor : now.due)
           for (const auto &p : now.poses)
             if (p.id == sensor->id) sensor->Scan(view, p.pose);
@@ -105,7 +106,8 @@ void RaySensorSystem::SetScene(const std::vector<RaySensorSpec> &specs, std::sha
   impl_->marks = std::move(marks);
 }
 
-void RaySensorSystem::Update(int64_t time, const std::vector<rs_entity_pose> &poses, double extinction) {
+void RaySensorSystem::Update(int64_t time, const std::vector<rs_entity_pose> &poses, double extinction,
+                             const std::function<std::shared_ptr<const Smoke>()> &smoke) {
   Motions motions;
   std::unordered_map<rs_id, std::array<double, 3>> places;
   const double passed = (time - impl_->places_time) * 1e-9;
@@ -130,7 +132,7 @@ void RaySensorSystem::Update(int64_t time, const std::vector<rs_entity_pose> &po
     due.push_back(l);
   }
   if (due.empty()) return;
-  auto job = std::make_unique<Impl::Job>(Impl::Job{time, std::move(due), poses, impl_->marks, std::move(motions), extinction});
+  auto job = std::make_unique<Impl::Job>(Impl::Job{time, std::move(due), poses, impl_->marks, std::move(motions), extinction, smoke()});
   std::unique_lock lock(impl_->mutex);
   if (!impl_->worker.joinable()) impl_->worker = std::thread([this] { impl_->Run(); });
   impl_->changed.wait(lock, [&] { return !impl_->job; });
