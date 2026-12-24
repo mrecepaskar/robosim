@@ -250,6 +250,11 @@ void Hands::PostUpdate(const gz::sim::UpdateInfo &, const EntityComponentManager
     if (const auto *at = j.top == impl_->watched ? ecm.Component<components::JointPosition>(id) : nullptr; at && !at->Data().empty()) j.view.position = at->Data()[0];
 }
 
+void Hands::Forget() {
+  std::lock_guard lock(impl_->mutex);
+  impl_->joints.clear(), impl_->grip.reset(), impl_->known = false;
+}
+
 std::vector<rs_joint> Hands::Joints(rs_id model) {
   std::lock_guard lock(impl_->mutex);
   impl_->watched = model;

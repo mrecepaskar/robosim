@@ -32,7 +32,8 @@ The order is: what stops somebody from using robosim for the work they do today,
 - [x] Drive by keyboard, move joints with sliders, pull at a body with the mouse
 - [x] Markers (`/marker`), particles (smoke, dust), actors (walking people), which Gazebo's worlds use
 - [x] URDF and xacro robots
-- [ ] Worlds in SDF 1.12, Python systems in the package
+- [x] Systems written in Python, also in the package
+- [ ] Worlds in SDF 1.12
 
 **2. Better than Gazebo**
 - [x] Time of day by the sun's height, night with a moon
@@ -45,7 +46,7 @@ The order is: what stops somebody from using robosim for the work they do today,
 - [x] Radar with speeds, which sees through fog and snow
 - [ ] Sonar, event cameras
 - [x] Data for training: pictures with masks, depth and boxes for YOLO and COCO, straight to files ([dataset.md](dataset.md))
-- [ ] Many copies of a world at once, without pictures, for learning
+- [x] Worlds that a Python program steps, many at once, for learning and tests ([python.md](python.md))
 
 **3. Our own engine**
 - [ ] Physics behind our interface: first rigid bodies and contacts (for example Jolt or MuJoCo), then joints

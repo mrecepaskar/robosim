@@ -173,6 +173,11 @@ void Insight::PostUpdate(const EntityComponentManager &ecm) {
     if (ecm.HasEntity(f.link)) f.view.pose = From(worldPose(f.link, ecm) * f.in_link);
 }
 
+void Insight::Forget() {
+  std::lock_guard lock(impl_->mutex);
+  impl_->ours.clear(), impl_->contacts.clear(), impl_->grown = true, impl_->known = 0;
+}
+
 void Insight::WatchContacts(bool on) {
   std::lock_guard lock(impl_->mutex);
   impl_->wanted = on;

@@ -38,3 +38,5 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 - [x] 25. Kar: yağış, örtü; LiDAR için yağmur damlası ve kar tanesinden yanlış dönüş
 - [x] 26. Radar: hızlı yankılar, yağmur kaybı; siste ve karda görür (Gazebo'da yok)
 - [x] 27. Eğitim verisi: görüntü, maske, derinlik, YOLO ve COCO kutuları doğrudan dosyaya; pencerede "Collect", pakette --dataset
+- [x] 28. Python ile yazılan sistemler pakette (çıplak Ubuntu'da denendi)
+- [x] 29. `import robosim`: Python'dan adım adım kontrol, sıfırlama, çok sayıda paralel dünya, öğrenen örnek; sıfırlamadan sonra düzenleme/eklem kontrolü hatası da çözüldü

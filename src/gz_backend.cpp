@@ -323,6 +323,7 @@ gz::math::Pose3d FromPose(const rs_pose &p) {
 // scene out of the ECM after it.
 class SceneSystem : public System,
                     public ISystemConfigure,
+                    public ISystemReset,
                     public ISystemPreUpdate,
                     public ISystemPostUpdate {
  public:
@@ -332,6 +333,7 @@ class SceneSystem : public System,
   Edit edit;
   std::exception_ptr edit_error;
   Hands hands;
+  Control control;
   Insight insight;
   bool weather_changed = true;
   bool changed = false;  // the edit changed something that is read only with new entities
@@ -348,8 +350,15 @@ class SceneSystem : public System,
       tf_ = node_.Advertise<gz::msgs::Pose_V>("/world/" + world_name + "/tf");
   }
 
+  // Without this Gazebo would never call PreUpdate again after a reset, whoever asks for one.
+  void Reset(const UpdateInfo &, EntityComponentManager &) override {
+    hands.Forget(), insight.Forget(), control.Forget();
+    changed = weather_changed = true;
+  }
+
   void PreUpdate(const UpdateInfo &info, EntityComponentManager &ecm) override {
     hands.PreUpdate(info, ecm);
+    control.PreUpdate(info, ecm);
     insight.PreUpdate(ecm);
     if (!edit) return;
     try {
@@ -366,6 +375,7 @@ class SceneSystem : public System,
       ReadScene(ecm);
     changed = false;
     hands.PostUpdate(info, ecm);
+    control.PostUpdate(ecm);
     insight.PostUpdate(ecm);
     PublishTf(info, ecm);
 
@@ -880,6 +890,13 @@ class GzBackend : public Backend {
   }
   std::unique_ptr<ParticleSet> Particles(uint64_t seen) const override { return scene_->Particles(seen); }
   Hands &ByHand() override { return scene_->hands; }
+  Control &ByProgram() override { return scene_->control; }
+  void Reset() override {
+    if (!server_->Reset(0)) throw std::runtime_error("the world cannot be reset");
+    // Gazebo reads the wish at the end of an update, goes back in the next one, and shows it in the one after.
+    for (int i = 0; i < 3; ++i) Step(0);
+    if (scene_->Latest()->sim_time_ns != 0) throw std::runtime_error("the world cannot be reset");
+  }
   Insight &Inside() override { return scene_->insight; }
   const std::string &WorldName() const override { return name_; }
   int64_t StepSizeNs() const override { return step_ns_; }

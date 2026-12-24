@@ -100,6 +100,12 @@ ros2 service call /step_simulation simulation_interfaces/srv/StepSimulation "{st
 It is off while the camera follows a model or records. `scripts/editor_test.sh` works it with
 simulated mouse and keys and checks the result (`tests/topics.txt`, `tests/change.txt`, `tests/hands.txt`, `tests/insight.txt`, `tests/dataset.txt` and `tests/settings.txt` are more scripts for it); it needs a graphics card but no screen.
 
+## In Python
+
+`import robosim` opens worlds that a program steps itself, pushes joints and reads what happens; twelve processes together
+make 216 000 steps a second of a small world here. [docs/python.md](docs/python.md) has the whole of it, and
+`api/examples/cart_pole.py` learns to balance a pole.
+
 ## People, smoke and marks
 
 What Gazebo's worlds use works here, too:

@@ -20,6 +20,7 @@ class Hands {
   // On the physics thread, around every step.
   void PreUpdate(const gz::sim::UpdateInfo &info, gz::sim::EntityComponentManager &ecm);
   void PostUpdate(const gz::sim::UpdateInfo &info, const gz::sim::EntityComponentManager &ecm);
+  void Forget();  // the world went back to its start
 
   // From any thread. They throw std::runtime_error with a message meant for the user.
   std::vector<rs_joint> Joints(rs_id model);  // their positions follow from the next step on

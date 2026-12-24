@@ -249,6 +249,38 @@ int rs_publish_side(rs_world *w, rs_id camera, uint32_t side, int64_t time, cons
     if (!taken.empty()) collector->Take(camera, time, std::move(taken), w->backend->Look(camera));
   }) ? 0 : -1;
 }
+size_t rs_axes(rs_world *w, rs_id model, rs_axis *out, size_t capacity) {
+  std::vector<rs_axis> axes;
+  char err[1];
+  Try(err, sizeof err, [&] {
+    if (w->backend->ByProgram().Watch(model)) w->backend->Step(0);
+    axes = w->backend->ByProgram().Axes(model);
+  });
+  return Copy(axes, out, capacity);
+}
+int rs_push_axis(rs_world *w, rs_id joint, double effort, char *err, size_t size) {
+  return Try(err, size, [&] { w->backend->ByProgram().Push(joint, effort); }) ? 0 : -1;
+}
+int rs_place_axis(rs_world *w, rs_id joint, double position, double velocity, char *err, size_t size) {
+  return Try(err, size, [&] { w->backend->ByProgram().Place(joint, position, velocity); }) ? 0 : -1;
+}
+int rs_velocity(rs_world *w, rs_id model, double linear[3], double angular[3]) {
+  bool found = false;
+  Try(nullptr, 0, [&] {
+    if (w->backend->ByProgram().Watch(model)) w->backend->Step(0);
+    found = w->backend->ByProgram().Velocity(model, linear, angular);
+  });
+  return found ? 0 : -1;
+}
+int rs_set_velocity(rs_world *w, rs_id model, const double linear[3], const double angular[3], char *err, size_t size) {
+  return Try(err, size, [&] { w->backend->ByProgram().Move(model, linear, angular); }) ? 0 : -1;
+}
+int rs_reset(rs_world *w, char *err, size_t size) {
+  return Try(err, size, [&] {
+    w->backend->Reset();
+    *w->clock = w->backend->Latest()->sim_time_ns;
+  }) ? 0 : -1;
+}
 int rs_collect(rs_world *w, const char *folder, double every, char *err, size_t size) {
   return Try(err, size, [&] {
     std::shared_ptr<robosim::Collector> last;

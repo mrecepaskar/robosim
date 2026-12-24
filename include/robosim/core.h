@@ -473,6 +473,28 @@ RS_API int rs_drive(rs_world *world, rs_id model, const double linear[3], const 
 RS_API int rs_pull(rs_world *world, rs_id entity, const double point[3], const double target[3]);
 RS_API void rs_let_go(rs_world *world);
 
+/* For programs that control a robot step by step, such as learning. Call these from the thread that
+ * calls rs_step, between steps. */
+typedef struct {
+  rs_id id;
+  char name[128];
+  int32_t slides;       /* metres and newtons instead of radians and newton metres */
+  double lower, upper, strongest; /* may be infinite */
+  double position, velocity;
+} rs_axis;
+/* Every joint of a top-level model that turns or slides, as it is after the last step. */
+RS_API size_t rs_axes(rs_world *world, rs_id model, rs_axis *out, size_t capacity);
+/* Pushes a joint in every step from now on, until another effort is given. */
+RS_API int rs_push_axis(rs_world *world, rs_id joint, double effort, char *err, size_t err_size);
+/* Puts a joint somewhere with a velocity, with the next step that runs. */
+RS_API int rs_place_axis(rs_world *world, rs_id joint, double position, double velocity, char *err, size_t err_size);
+/* The velocity of a model's first link, world frame, metres and radians per second. */
+RS_API int rs_velocity(rs_world *world, rs_id model, double linear[3], double angular[3]);
+/* Gives a model that nothing holds this velocity with the next step that runs; then it goes on by itself. */
+RS_API int rs_set_velocity(rs_world *world, rs_id model, const double linear[3], const double angular[3], char *err, size_t err_size);
+/* Everything back to the start, with the time 0. Ids stay the same, except of what was added since. */
+RS_API int rs_reset(rs_world *world, char *err, size_t err_size);
+
 /* Where bodies touch. */
 typedef struct {
   rs_id models[2]; /* top-level models */

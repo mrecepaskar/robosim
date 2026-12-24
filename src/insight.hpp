@@ -19,6 +19,7 @@ class Insight {
   // On the physics thread, around every step.
   void PreUpdate(gz::sim::EntityComponentManager &ecm);
   void PostUpdate(const gz::sim::EntityComponentManager &ecm);
+  void Forget();  // the world went back to its start
 
   // From any thread. Both cost time in every step, so they are only kept up to date on demand.
   void WatchContacts(bool on);
