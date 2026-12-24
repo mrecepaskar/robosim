@@ -5,4 +5,5 @@ Unreal® Engine, Copyright 1998 - 2026, Epic Games, Inc. All rights reserved.
 Physics, sensors and messages: Gazebo (Apache-2.0). Autopilot: PX4 (BSD-3-Clause).
 Textures, plants and objects: polyhaven.com (CC0).
 Alpine valley: Source: Federal Office of Topography swisstopo.
-The licences of all libraries are in the folder licenses.
+The licences of all libraries are in the folder licenses, those of the parts inside Unreal Engine in
+licenses/unreal; SOURCES.txt says where the source of the libraries under GPL (with exception), LGPL and MPL lies.

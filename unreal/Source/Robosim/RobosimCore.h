@@ -8,6 +8,14 @@
 
 DECLARE_LOG_CATEGORY_EXTERN(LogRobosim, Log, All);
 
+/** UE_LOG, and the same line on the terminal in a Shipping build, where Unreal leaves all of its log out. */
+#if NO_LOGGING
+void RobosimPrint(const TCHAR* Verbosity, const FString& Line);
+#define ROBOSIM_LOG(Verbosity, Format, ...) RobosimPrint(TEXT(#Verbosity), FString::Printf(Format, ##__VA_ARGS__))
+#else
+#define ROBOSIM_LOG(Verbosity, Format, ...) UE_LOG(LogRobosim, Verbosity, Format, ##__VA_ARGS__)
+#endif
+
 /** The core's functions, looked up in its shared library. */
 struct FRobosimApi
 {

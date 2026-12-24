@@ -176,7 +176,7 @@ void ARobosimPawn::EndPlay(const EEndPlayReason::Type Reason)
 	{
 		Recorder->Finish();
 		Video->Close();
-		UE_LOG(LogRobosim, Display, TEXT("Video skipped %d images"), Recorder->NumSkipped());
+		ROBOSIM_LOG(Display, TEXT("Video skipped %d images"), Recorder->NumSkipped());
 	}
 	Super::EndPlay(Reason);
 }

@@ -155,7 +155,7 @@ void FRobosimEditor::Say(const FString& What, bool bIsError)
 	Message = What;
 	bError = bIsError;
 	MessageUntil = FPlatformTime::Seconds() + (bIsError ? 10 : 5);
-	UE_LOG(LogRobosim, Display, TEXT("Editor: %s"), *What);
+	ROBOSIM_LOG(Display, TEXT("Editor: %s"), *What);
 }
 
 // Edits

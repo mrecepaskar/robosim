@@ -16,13 +16,16 @@ rm -rf "$OUT"; mkdir -p "$OUT"/{bin,lib/gz-sim-8/plugins,lib/gz-physics-7/engine
 
 # Unreal, without debug symbols and Vulkan's developer layers.
 cp -a "$UNREAL_STAGE/Linux" "$OUT/engine"
+[ ! -d "$UNREAL_STAGE/licenses" ] || cp -a "$UNREAL_STAGE/licenses" "$OUT/licenses/unreal"
+rm -f "$OUT/engine/Robosim.sh"; BIN="$OUT/engine/Robosim/Binaries/Linux"
+[ -f "$BIN/Robosim" ] || mv "$BIN/Robosim-Linux-Shipping" "$BIN/Robosim"
 find "$OUT/engine" \( -name '*.debug' -o -name '*.sym' -o -name 'libVkLayer_*' -o -name 'VkLayer_*' \) -delete
 # Without any certificate file Unreal crashes in OpenSSL when it closes, on a system without ca-certificates.
 mkdir -p "$OUT/engine/Robosim/Content/Certificates"
 cp "${UE_ROOT:-$HOME/UnrealEngine-5.9}/Engine/Content/Certificates/ThirdParty/cacert.pem" "$OUT/engine/Robosim/Content/Certificates/"
 
 cp -a "$ROOT/config" "$ROOT/api" "$ROOT/ros" "$ROOT/worlds" "$ROOT/vehicles" "$OUT/"; cp -a "$ROOT/assets/models" "$OUT/assets/"; rm -rf "$OUT/api/__pycache__"
-cp "$ROOT/packaging/robosim" "$ROOT/packaging/NOTICE.txt" "$OUT/"; cp "$ROOT/packaging/gz" /usr/libexec/gz/transport13/gz-transport-{topic,service} "$OUT/bin/"
+cp "$ROOT/packaging/robosim" "$ROOT"/packaging/{NOTICE,LICENSE}.txt "$OUT/"; cp "$ROOT/packaging/gz" /usr/libexec/gz/transport13/gz-transport-{topic,service} "$OUT/bin/"
 cp "$ROOT/build/robosim-headless" "$OUT/bin/"; cp -L "$ROOT/build/librobosim_core.so" "$OUT/lib/"
 basename "$(readlink -f $SYS/libgz-sim8.so.8)" | sed 's/.*\.so\.//' >"$OUT/bin/gz-sim-version"
 
@@ -73,10 +76,12 @@ while read -r name path; do
   else case "$path" in "$ROOT"/*|"$PX4_DIR"/*) ;; *) echo "package: $path belongs to no Ubuntu package" ;; esac; fi
 done <"$OUT/.libs"
 for f in "$OUT"/licenses/*; do
+  [ -f "$f" ] || continue
   known=; while read -r pattern licence; do [[ $pattern != \#* && ${f##*/} == $pattern ]] && known=1; done <"$ROOT/packaging/licenses.txt"
   [ -n "$known" ] || { echo "package: read the licence of ${f##*/} and list it in packaging/licenses.txt"; exit 1; }
 done
 cp "$ROOT/packaging/licenses.txt" "$OUT/licenses/README.txt"
+"$ROOT/scripts/library_sources.sh" "$OUT" >"$OUT/SOURCES.txt"
 mkdir "$OUT/lib/proj"; cp /usr/share/proj/proj.db "$OUT/lib/proj/"
 ln -s . "$OUT/lib/x86_64-linux-gnu"  # where Gazebo looks below its install prefix
 rm "$OUT/.libs"; chmod -R u+w "$OUT/lib" "$OUT/bin" "$OUT/python" "$OUT/px4"
@@ -88,5 +93,18 @@ find "$OUT/bin" "$OUT/lib" "$OUT/python" "$OUT/px4/bin" "$OUT/px4/plugins" -type
   patchelf --force-rpath --set-rpath "\$ORIGIN/$(realpath --relative-to="$(dirname "$f")" "$OUT/lib")" "$f"
 done
 strip --strip-debug "$OUT"/px4/plugins/*.so "$OUT/px4/bin/px4" "$OUT/lib/librobosim_core.so" "$OUT/bin/robosim-headless"
+# Compilers write the names of source files into programs: the home folder of who built them is nobody's business.
+python3 - "$OUT" "$HOME" <<'END'
+import os, sys
+home = sys.argv[2].encode(); other = b"/build".ljust(len(home), b"_")[:len(home)]
+for root, _, files in os.walk(sys.argv[1]):
+    for path in (os.path.join(root, f) for f in files):
+        if os.path.islink(path): continue
+        with open(path, "rb") as f:
+            if f.read(4) != b"\x7fELF": continue
+            f.seek(0); data = f.read()
+        if home in data:
+            with open(path, "r+b") as f: f.write(data.replace(home, other))
+END
 chmod +x "$OUT/robosim" "$OUT/bin/"*
 echo "package: ok, $OUT, $(du -sh "$OUT" | cut -f1)"

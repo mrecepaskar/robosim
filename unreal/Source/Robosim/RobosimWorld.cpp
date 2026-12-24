@@ -82,7 +82,7 @@ void ARobosimWorld::BeginPlay()
 	FString Error;
 	if (!Api.Load(Core, Error))
 	{
-		UE_LOG(LogRobosim, Error, TEXT("Cannot load %s: %s"), *Core, *Error);
+		ROBOSIM_LOG(Error, TEXT("Cannot load %s: %s"), *Core, *Error);
 		return;
 	}
 	StartWorld();
@@ -136,7 +136,7 @@ void ARobosimWorld::Do(FEdit Edit, TFunction<void(const FString&)> Done)
 		FString Error = Edit(Api, W);
 		Finished.Enqueue([Error = MoveTemp(Error), Done = MoveTemp(Done)]
 		{
-			if (!Error.IsEmpty()) UE_LOG(LogRobosim, Warning, TEXT("Edit refused: %s"), *Error);
+			if (!Error.IsEmpty()) ROBOSIM_LOG(Warning, TEXT("Edit refused: %s"), *Error);
 			if (Done) Done(Error);
 		});
 	});
@@ -203,11 +203,11 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	WorstFrame = FMath::Max(WorstFrame, DeltaSeconds);
 	if (LogSeconds >= 5 && Runner)
 	{
-		UE_LOG(LogRobosim, Display, TEXT("%.1f fps, worst frame %.1f ms, GPU %.1f ms, real time x%.3f, physics %.3f ms/step"),
+		ROBOSIM_LOG(Display, TEXT("%.1f fps, worst frame %.1f ms, GPU %.1f ms, real time x%.3f, physics %.3f ms/step"),
 			LogFrames / LogSeconds, WorstFrame * 1e3, FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()),
 			Runner->RealTimeFactor(), Runner->StepMilliseconds());
 		for (URobosimCapture* Capture : Captures)
-			UE_LOG(LogRobosim, Display, TEXT("  camera %ux%u: %d images so far, %d skipped"), Capture->TextureTarget->SizeX,
+			ROBOSIM_LOG(Display, TEXT("  camera %ux%u: %d images so far, %d skipped"), Capture->TextureTarget->SizeX,
 				Capture->TextureTarget->SizeY, Capture->NumDelivered(), Capture->NumSkipped());
 		LogFrames = 0;
 		LogSeconds = WorstFrame = 0;
@@ -285,7 +285,7 @@ void ARobosimWorld::BuildCameras()
 			{
 				char Err[256] = "";
 				if (Api.rs_publish_side(W, Id, Side, Time, Pixels.GetData(), Pixels.Num(), Err, sizeof Err))
-					UE_LOG(LogRobosim, Warning, TEXT("Image not published: %s"), UTF8_TO_TCHAR(Err));
+					ROBOSIM_LOG(Warning, TEXT("Image not published: %s"), UTF8_TO_TCHAR(Err));
 			});
 			Capture->ShareExposure(Exposure);
 			Capture->SetupAttachment(Mount);
@@ -303,14 +303,14 @@ void ARobosimWorld::BuildCameras()
 				{
 					char Err[256] = "";
 					if (Api.rs_publish_image(W, Id, bDepth ? RS_IMAGE_DEPTH32F : RS_IMAGE_RGB8, Time, Pixels.GetData(), Pixels.Num(), Err, sizeof Err))
-						UE_LOG(LogRobosim, Warning, TEXT("Image not published: %s"), UTF8_TO_TCHAR(Err));
+						ROBOSIM_LOG(Warning, TEXT("Image not published: %s"), UTF8_TO_TCHAR(Err));
 				});
 			Capture->SetupAttachment(Mount);
 			Capture->RegisterComponent();
 			Captures.Add(Capture);
 			Camera.Captures.Add(Capture);
 		}
-		UE_LOG(LogRobosim, Display, TEXT("Camera %ux%u at %.0f Hz on %s"), C.width, C.height, C.update_rate, UTF8_TO_TCHAR(C.topic));
+		ROBOSIM_LOG(Display, TEXT("Camera %ux%u at %.0f Hz on %s"), C.width, C.height, C.update_rate, UTF8_TO_TCHAR(C.topic));
 	}
 	for (auto It = Cameras.CreateIterator(); It; ++It)
 	{
@@ -398,7 +398,7 @@ void ARobosimWorld::Rebuild()
 		const double From[3] = {0, 0, 0}, Up[3] = {0, 0, 1};
 		Api.rs_raycast(W, From, Up, 1, nullptr);
 	});
-	UE_LOG(LogRobosim, Display, TEXT("Scene %llu: %d models, %d parts, %d meshes, %d cameras"),
+	ROBOSIM_LOG(Display, TEXT("Scene %llu: %d models, %d parts, %d meshes, %d cameras"),
 		SceneVersion, Models.Num(), Parts.Num(), Meshes.Num(), Cameras.Num());
 }
 
@@ -515,7 +515,7 @@ UStaticMesh* ARobosimWorld::LoadMesh(const rs_visual& V)
 	const rs_mesh* Source = Api.rs_mesh_load(V.mesh, V.submesh, V.center_submesh, Err, sizeof Err);
 	if (!Source)
 	{
-		UE_LOG(LogRobosim, Warning, TEXT("Cannot read mesh %s: %s"), *Text(V.mesh), UTF8_TO_TCHAR(Err));
+		ROBOSIM_LOG(Warning, TEXT("Cannot read mesh %s: %s"), *Text(V.mesh), UTF8_TO_TCHAR(Err));
 		Meshes.Add(Key, nullptr);
 		return nullptr;
 	}
@@ -535,7 +535,7 @@ UStaticMesh* ARobosimWorld::LoadMesh(const rs_visual& V)
 		const rs_mesh* Far = Api.rs_mesh_load(L.mesh, "", 0, Err, sizeof Err);
 		if (!Far)
 		{
-			UE_LOG(LogRobosim, Warning, TEXT("Cannot read mesh %s: %s"), *Text(L.mesh), UTF8_TO_TCHAR(Err));
+			ROBOSIM_LOG(Warning, TEXT("Cannot read mesh %s: %s"), *Text(L.mesh), UTF8_TO_TCHAR(Err));
 			continue;
 		}
 		FillMesh(*Mesh, *Simpler.Add_GetRef(MakeUnique<FMeshDescription>()), *Far);
@@ -652,7 +652,7 @@ UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
 	FImage Image;
 	if (!FImageUtils::LoadImage(*File, Image))
 	{
-		UE_LOG(LogRobosim, Warning, TEXT("Cannot read image %s"), *File);
+		ROBOSIM_LOG(Warning, TEXT("Cannot read image %s"), *File);
 		return Textures.Add(Key, nullptr);
 	}
 	const EGammaSpace Gamma = bColor ? EGammaSpace::sRGB : EGammaSpace::Linear;

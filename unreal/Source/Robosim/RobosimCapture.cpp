@@ -267,7 +267,7 @@ void FRobosimVideo::Close()
 	if (!Pipe) return;
 	const int Result = pclose(Pipe);
 	Pipe = nullptr;
-	UE_LOG(LogRobosim, Display, TEXT("Video closed: %lld frames, ffmpeg result %d"), Written, Result);
+	ROBOSIM_LOG(Display, TEXT("Video closed: %lld frames, ffmpeg result %d"), Written, Result);
 }
 
 void FRobosimVideo::Write(int64 SimTimeNs, const TArray<uint8>& Rgb)

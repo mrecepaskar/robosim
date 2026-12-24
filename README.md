@@ -143,7 +143,7 @@ that differ. PX4 itself stays as it is.
 
 ## The package
 
-`scripts/package.sh` (needs patchelf) puts everything into `dist/robosim`, about 1.3 GB, which runs on
+`scripts/package.sh` (needs patchelf) puts everything into `dist/robosim`, about 1.5 GB, which runs on
 Ubuntu 24.04 with a Vulkan driver and without Unreal, Gazebo, ROS or PX4 installed:
 
 ```bash
@@ -156,7 +156,10 @@ A PX4 or ROS 2 bridge of your own connects as to Gazebo, with `GZ_IP=127.0.0.1`.
 `scripts/package_test.sh headless` and `scripts/package_test.sh picture` fly PX4 from the package in a bare
 Ubuntu container without network; `PACKAGE=$PWD/dist/robosim scripts/editor_test.sh` tests its editor.
 
-**Not for distribution yet**: [docs/licensing.md](docs/licensing.md) says what is missing.
+Unreal's side is a `Shipping` build with nothing of Unreal's editor inside; `scripts/unreal_parts.py` stops the packaging
+otherwise. `CONFIG=Development scripts/package_unreal.sh FOLDER` makes one with Unreal's log, to look into a fault.
+
+**Not for distribution yet**: [docs/licensing.md](docs/licensing.md) and `scripts/release_check.sh` say what is missing.
 
 ## The industrial yard
 

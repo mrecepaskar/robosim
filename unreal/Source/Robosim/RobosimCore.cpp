@@ -9,6 +9,14 @@
 
 DEFINE_LOG_CATEGORY(LogRobosim);
 
+#if NO_LOGGING
+void RobosimPrint(const TCHAR* Verbosity, const FString& Line)
+{
+	printf("LogRobosim: %s: %s\n", TCHAR_TO_UTF8(Verbosity), TCHAR_TO_UTF8(*Line));
+	fflush(stdout);
+}
+#endif
+
 bool FRobosimApi::Load(const FString& Path, FString& Error)
 {
 	// Unreal and the robotics stack bring their own copies of common libraries
@@ -69,7 +77,7 @@ uint32 FRobosimRunner::Run()
 	sigaction(SIGTERM, &OldTerm, nullptr);
 	if (!W)
 	{
-		UE_LOG(LogRobosim, Error, TEXT("Cannot open %s: %s"), *WorldFile, UTF8_TO_TCHAR(Err));
+		ROBOSIM_LOG(Error, TEXT("Cannot open %s: %s"), *WorldFile, UTF8_TO_TCHAR(Err));
 		bFailed = true;
 		return 1;
 	}
@@ -79,10 +87,10 @@ uint32 FRobosimRunner::Run()
 		double Every = 0.5;
 		FParse::Value(FCommandLine::Get(), TEXT("RobosimDatasetEvery="), Every);
 		if (Api.rs_collect(W, TCHAR_TO_UTF8(*Dataset), Every, Err, sizeof Err))
-			UE_LOG(LogRobosim, Error, TEXT("No training data: %s"), UTF8_TO_TCHAR(Err));
+			ROBOSIM_LOG(Error, TEXT("No training data: %s"), UTF8_TO_TCHAR(Err));
 	}
 	Opened = W;
-	UE_LOG(LogRobosim, Display, TEXT("Opened world %s"), UTF8_TO_TCHAR(Api.rs_world_name(W)));
+	ROBOSIM_LOG(Display, TEXT("Opened world %s"), UTF8_TO_TCHAR(Api.rs_world_name(W)));
 
 	const double Dt = Api.rs_step_size_ns(W) * 1e-9;
 	double Deadline = FPlatformTime::Seconds();
@@ -104,7 +112,7 @@ uint32 FRobosimRunner::Run()
 		const double Before = FPlatformTime::Seconds();
 		if (Api.rs_step(W, 1) != 0)
 		{
-			UE_LOG(LogRobosim, Error, TEXT("The simulation stopped"));
+			ROBOSIM_LOG(Error, TEXT("The simulation stopped"));
 			break;
 		}
 		const double After = FPlatformTime::Seconds();

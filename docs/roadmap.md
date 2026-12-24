@@ -21,6 +21,8 @@ installed here, from its release notes, and from surveys of simulator users, set
 
 The order is: what stops somebody from using robosim for the work they do today, then what makes it better than Gazebo.
 
+The plan with its order, reasons and open decisions is in Turkish in [YOL_HARITASI.md](../YOL_HARITASI.md).
+
 **1. A daily tool**
 - [x] Sensors keep working after a reset; record a run and play it back
 - [x] The standard services of ROS 2 for simulators (`simulation_interfaces`: spawn, state, step, reset), as in Gazebo and Isaac Sim
@@ -55,7 +57,8 @@ The order is: what stops somebody from using robosim for the work they do today,
 - [ ] A plugin interface of our own, in C, C++ and Python, next to Gazebo's
 
 **4. For others**
-- [ ] The points of [licensing.md](licensing.md)
+- [x] Epic's current licence read; a Shipping build without anything of Unreal's editor; list of library sources; draft of a users' licence
+- [ ] Name, licence of our own code, and a lawyer's reading: decisions of people, see [licensing.md](licensing.md)
 - [ ] Tried on NVIDIA and Intel graphics, Ubuntu 22.04 and 26.04, later Windows
 - [x] First steps in ten minutes ([first_steps.md](first_steps.md))
 - [ ] Example robots, a film

@@ -19,7 +19,7 @@ namespace
 		const rs_mesh* Source = Api.rs_mesh_load(TCHAR_TO_UTF8(*Name), "", 0, Err, sizeof Err);
 		if (!Source)
 		{
-			UE_LOG(LogRobosim, Warning, TEXT("Cannot make %s: %s"), *Name, UTF8_TO_TCHAR(Err));
+			ROBOSIM_LOG(Warning, TEXT("Cannot make %s: %s"), *Name, UTF8_TO_TCHAR(Err));
 			return nullptr;
 		}
 		TSharedPtr<FMeshDescription> Out = MakeShared<FMeshDescription>();

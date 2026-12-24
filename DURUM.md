@@ -11,10 +11,9 @@ Son güncelleme: 2026-12-24
 - Testler: `ctest` 30 test; yedi editör testi (`scripts/editor_test.sh`); paketin tümü için konteyner testleri (`scripts/package_test.sh`, `scripts/python_check.sh`).
 
 ## Açık işler
-- [ ] Dağıtmadan önce `docs/licensing.md` maddeleri: Shipping derlemesi ve modül denetimi, kullanıcı lisansı, LGPL kaynak listesi, son ad
+- [ ] Dağıtmadan önce: ad, kod lisansı, kullanıcı lisansı taslağını avukatın okuması (`docs/licensing.md`; `scripts/release_check.sh` eksikleri söyler)
 - [ ] Yalnız bu PC'de (RX 7800 XT, Ubuntu 24.04) denendi; NVIDIA, Intel ve başka Ubuntu sürümleri denenmedi
 - [ ] Editör yalnız taklit fare ve klavyeyle denendi; gerçek ekranda henüz kimse kullanmadı
-- [ ] 100 m'lik turda 1,3 m'lik sapmanın nedeni araştırılmadı
 - [ ] Sis iç mekânlara da giriyor; karda iz kalmıyor, hareketli robotun üstüne kar yağmıyor; pencerede camda damla yok
 - [ ] Eğitim verisindeki maske ve derinlik dumanı ve camı bilmiyor
 - [ ] SDF 1.12: başlangıç durumu okunmuyor; 1.12 yazılmış dahil edilen modeller açılmıyor
@@ -22,9 +21,12 @@ Son güncelleme: 2026-12-24
 - [ ] Fizik hâlâ Gazebo'nun (DART); kendi fizik katmanı yol haritasının 3. bölümünde
 
 ## Kullanıcı kararı bekleyenler
-- Yok
+- `YOL_HARITASI.md`: yol haritası önerisi ve altı karar (ad, kod lisansı, önce kime, avukat, NVIDIA'lı bilgisayar, gerçek uçuş kaydı); kullanıcı okuyup ekleme yapacak
 
 ## Bulgular
+- Turdaki 1,3 m'lik sapma: PX4'e yalnız konum ve hız gönderilince virajları kesiyor. İvme de gönderilince en büyük sapma 1,26 m'den 0,76 m'ye indi (birer uçuş); kalanın çoğu GNSS gürültüsü.
+- Unreal'ın eklentileri varsayılan olarak kapalı. Açılan her eklenti pakete geliştirici/editör modülü getirebilir (Cascade → NamingTokens); `scripts/unreal_parts.py` paketlemeyi durduruyor. Cascade yalnız editörde açık, yoksa içerik hazırlama hata sayıyor.
+- Shipping derlemesinde Unreal'ın günlüğü yok; bizim satırlar `ROBOSIM_LOG` ile terminale yazılıyor.
 - Gazebo'nun fizik eklentisi, dünya dururken değen bir cisim silinirse (ya da sıfırlanırsa) ve temaslar izleniyorsa çöküyor: son adımın temasları silinmiş şekli gösteriyor. `src/stale_contacts.hpp` önlüyor.
 - Unreal'da `SceneCapture` pozlaması her çekimde pencerenin bir karesi kadar uyuyor; az kare çeken kamera uzun süre yanlış parlaklıkta kalıyordu. Hız artık iki çekim arasındaki süreden hesaplanıyor.
 - gz-sim sıfırlamadan sonra `ISystemReset` olmayan, bellekte yaratılmış sistemleri bir daha çağırmıyor.
@@ -43,6 +45,7 @@ Son güncelleme: 2026-12-24
 - Referans kaynak: ~/projects/robosim-reference/gz-sim (gz-sim8_8.16.0)
 
 ## Son değişiklikler (en yeni üstte)
+- 2026-12-24: Epic'in güncel lisansına göre Shipping paketi, modül denetimi, kaynak listesi, kullanıcı lisansı taslağı, yol haritası önerisi.
 - 2026-12-24: Gece çalışması, 36 iş (GECE_PLANI.md).
 - 2026-12-23: Tak-çalıştır paket, başlatıcı ve konteyner testi.
 - 2026-12-23: Editör; çekirdekte ışınla seçme ve model metni (`rs_raycast`, `rs_model_sdf`, arayüz sürümü 7).

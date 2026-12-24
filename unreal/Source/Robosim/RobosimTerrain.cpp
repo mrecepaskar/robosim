@@ -88,13 +88,13 @@ USceneComponent* ARobosimWorld::BuildTerrain(const rs_visual& V)
 	const rs_heightmap* Map = Api.rs_heightmap_load(Runner->World(), V.id, Err, sizeof Err);
 	if (!Map)
 	{
-		UE_LOG(LogRobosim, Warning, TEXT("Cannot read the ground: %s"), UTF8_TO_TCHAR(Err));
+		ROBOSIM_LOG(Warning, TEXT("Cannot read the ground: %s"), UTF8_TO_TCHAR(Err));
 		return nullptr;
 	}
 
 	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(TerrainMaterial, this);
 	const int32 Count = FMath::Min(int32(Map->layer_count), MaxLayers);
-	if (int32(Map->layer_count) > MaxLayers) UE_LOG(LogRobosim, Warning, TEXT("Only %d of %d ground images are drawn"), MaxLayers, int32(Map->layer_count));
+	if (int32(Map->layer_count) > MaxLayers) ROBOSIM_LOG(Warning, TEXT("Only %d of %d ground images are drawn"), MaxLayers, int32(Map->layer_count));
 	FLinearColor HasNormal(0, 0, 0, 0);
 	for (int32 I = 0; I < Count; ++I)
 	{
@@ -161,7 +161,7 @@ USceneComponent* ARobosimWorld::BuildTerrain(const rs_visual& V)
 			Tile->RegisterComponent();
 			++Tiles;
 		}
-	UE_LOG(LogRobosim, Display, TEXT("Ground of %u x %u points in %d tiles, %d images, %.1f s"),
+	ROBOSIM_LOG(Display, TEXT("Ground of %u x %u points in %d tiles, %d images, %.1f s"),
 		Map->columns, Map->rows, Tiles, Count, FPlatformTime::Seconds() - Started);
 	Api.rs_heightmap_free(Map);
 	return Root;

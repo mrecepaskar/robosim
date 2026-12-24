@@ -19,7 +19,7 @@ FRobosimScript::FRobosimScript(FRobosimEditor& InEditor, const FString& File) : 
 void FRobosimScript::Fail(const FString& Why)
 {
 	++Failures;
-	UE_LOG(LogRobosim, Error, TEXT("Script: line %d: %s"), Next + 1, *Why);
+	ROBOSIM_LOG(Error, TEXT("Script: line %d: %s"), Next + 1, *Why);
 }
 
 void FRobosimScript::Tick(float DeltaSeconds)
@@ -39,14 +39,14 @@ void FRobosimScript::Tick(float DeltaSeconds)
 	if (Next >= Lines.Num())
 	{
 		bOver = true;
-		UE_LOG(LogRobosim, Display, TEXT("Script: %s, %d checks, %d failures"), Failures ? TEXT("FAIL") : TEXT("PASS"), Checks, Failures);
+		ROBOSIM_LOG(Display, TEXT("Script: %s, %d checks, %d failures"), Failures ? TEXT("FAIL") : TEXT("PASS"), Checks, Failures);
 		FPlatformMisc::RequestExit(false);
 		return;
 	}
 	const FString Line = Lines[Next].TrimStartAndEnd();
 	if (Line.IsEmpty() || Line.StartsWith(TEXT("#")) || Run(Line))
 	{
-		if (!Line.IsEmpty() && !Line.StartsWith(TEXT("#"))) UE_LOG(LogRobosim, Display, TEXT("Script: %s"), *Line);
+		if (!Line.IsEmpty() && !Line.StartsWith(TEXT("#"))) ROBOSIM_LOG(Display, TEXT("Script: %s"), *Line);
 		++Next;
 		Patience = 0;
 	}
