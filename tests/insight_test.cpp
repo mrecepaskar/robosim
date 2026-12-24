@@ -90,6 +90,19 @@ int main(int argc, char **argv) {
   CHECK(later);
   rs_step(w, 250);
   CHECK(Near(Force(later, ground), 9.8, 0.2));
+  // Removed while it touches the ground and the world stands; then others come and go.
+  CHECK(rs_remove(w, later, err, sizeof err) == 0);
+  rs_step(w, 0);
+  const char *const guest = "<sdf version='1.9'><model name='guest'><link name='l'><inertial><mass>1</mass><inertia><ixx>.01</ixx><iyy>.01</iyy><izz>.01</izz></inertia></inertial>"
+    "<collision name='c'><geometry><box><size>.2 .2 .2</size></box></geometry></collision></link></model></sdf>";
+  for (int i = 0; i < 5; ++i) {
+    const rs_id one = rs_spawn(w, guest, nullptr, &there, err, sizeof err);
+    CHECK(one);
+    rs_step(w, i % 2 ? 100 : 0);
+    CHECK(rs_remove(w, one, err, sizeof err) == 0);
+  }
+  rs_step(w, 250);
+  CHECK(Near(Force(upper, lower), 2 * 9.8, 0.3));  // the others are still watched
   rs_watch_contacts(w, 0);
   rs_step(w, 2);
   CHECK(Contacts().empty());

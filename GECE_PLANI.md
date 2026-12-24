@@ -40,3 +40,4 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 - [x] 27. Eğitim verisi: görüntü, maske, derinlik, YOLO ve COCO kutuları doğrudan dosyaya; pencerede "Collect", pakette --dataset
 - [x] 28. Python ile yazılan sistemler pakette (çıplak Ubuntu'da denendi)
 - [x] 29. `import robosim`: Python'dan adım adım kontrol, sıfırlama, çok sayıda paralel dünya, öğrenen örnek; sıfırlamadan sonra düzenleme/eklem kontrolü hatası da çözüldü
+- [x] 30. Çökme: dünya dururken, değen bir model silinince ya da sıfırlanınca (temaslar izleniyorsa) Gazebo'nun fizik eklentisi çöküyordu; src/stale_contacts.hpp önlüyor, insight testi iki yolu da deniyor

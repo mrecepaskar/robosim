@@ -82,6 +82,7 @@
 #include "markers.hpp"
 #include "mesh.hpp"
 #include "ray_sensors.hpp"
+#include "stale_contacts.hpp"
 #include "messages.hpp"
 #include "urdf.hpp"
 
@@ -833,7 +834,7 @@ class GzBackend : public Backend {
     server_ = std::make_unique<Server>(config);
     scene_ = std::make_shared<SceneSystem>();
     if (plays) scene_->recorded_grounds = RecordedGrounds(recording.string());
-    if (!server_->AddSystem(scene_).value_or(false))
+    if (!server_->AddSystem(scene_).value_or(false) || !server_->AddSystem(std::make_shared<StaleContacts>()).value_or(false))
       throw std::runtime_error("gz-sim did not load the world: " + world_file);
 
     Step(0);
