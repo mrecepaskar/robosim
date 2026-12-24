@@ -1,44 +1,34 @@
 # robosim — DURUM
 
-Son güncelleme: 2026-12-23
+Son güncelleme: 2026-12-24
 
 ## Şu an
-- 1. aşama (çekirdek, ekransız PX4 uçuşu) çalışıyor. Son test: robosim 3/3, standart Gazebo 3/3 uçuş geçti.
-- 2. aşama sürüyor: çekirdek Unreal 5.9.0 içinde çalışıyor (`-nullrhi`, gerçek zaman x1.00), x500 yükleniyor, PX4 uçuş testi görüntüsüz kipte geçti (durma 4,86 m). Görüntülü uçuş RX 7800 XT'de geçti: 1920x1080, 117-127 fps, GPU 5-7 ms, gerçek zaman x1.00, durma 4,87 m.
-- İlk gerçekçi sahne hazır: `worlds/industrial_yard.sdf` (68 model). PX4 x500 içinde offboard 102 m tur attı: görüntüsüz ve Unreal'da geçti, yoldan en çok 1,3 m sapma, başlangıca 0,3 m kala iniş; 1080p video kaydıyla birlikte 79-143 fps.
-- 4. aşamanın ilk sürümü hazır: Unreal içinde editör (kütüphaneden sürükleyip bırakma, seçme, taşıma/döndürme tutamaçları, sayı girme, kopyala, sil, geri al, SDF aç/kaydet, oynat/duraklat). Taklit fare ve klavyeyle 27/27 kontrol geçti (`scripts/editor_test.sh`); gerçek ekran ve fareyle henüz kimse kullanmadı.
-- 5. aşamanın ilk sürümü hazır: `scripts/package.sh` → `dist/robosim` (1,3 GB, git'te değil), tek komut `robosim`, `--px4 x500` ile PX4 dahil. Unreal, Gazebo, ROS ve PX4 kurulu olmayan, ağsız Ubuntu 24.04 konteynerinde x500 görüntüsüz ve görüntülü uçtu (1080p, ~125-132 fps); paketteki editör 27/27.
-- Motor: ~/UnrealEngine-5.9 (56 GB, konteyner imajından alındı).
-- Ad: robosim (şimdilik). Depo: mrecepaskar/robosim (private).
+- Beş aşamanın hepsinin çalışan sürümü var: Unreal'dan bağımsız C++ çekirdek (arayüz sürümü 21), Unreal 5.9 ile görüntü ve pencere, editör, ROS 2 / PX4, tak-çalıştır paket (`dist/robosim`, 1,8 GB, git'te değil).
+- 23'ünü 24'üne bağlayan gece 34 iş bitti; liste `GECE_PLANI.md`, sıradakiler `docs/roadmap.md`.
+- Beş dünya: endüstriyel saha, havaalanı, dağ vadisi, şehir, fabrika içi. Kendi uçağımız `robosim_trainer`.
+- Sensörler: `docs/sensors.md`. Gazebo'da olmayanlar: radar, eğitim verisi, kar/yağmur/sis etkisi, camdaki damlalar.
+- Python'dan kullanım (`import robosim`): `docs/python.md`.
+- Testler: `ctest` 30 test; yedi editör testi (`scripts/editor_test.sh`); paketin tümü için konteyner testleri (`scripts/package_test.sh`, `scripts/python_check.sh`).
 
 ## Açık işler
-- [x] Düzenleme arayüzü: model ekle, taşı, sil, dünyayı kaydet
-- [x] Mesh hattı: glTF'ye çevirmek yerine çekirdek ham geometri veriyor (`rs_mesh_load`); gömülü dokular (glb) henüz yok
-- [x] Işık, gökyüzü ve coğrafi konum bilgisi (çalışırken değişen ışıklar henüz izlenmiyor)
-- [x] ROS 2'ye adları dolu TF yayını: `/world/<ad>/tf` (50 Hz)
-- [x] Unreal içinde yükleme (ayrı bağlama alanı, bkz. bulgular)
-- [x] Unreal'ın RX 7800 XT'de görüntü ve hız denemesi, ilk x500 görüntüsü
-- [x] Zemin, ufuk ve pozlama düzeltmesi
-- [x] Video kaydı: `-RobosimVideo=DOSYA.mp4` (1080p60)
-- [x] Gerçekçi sahne: endüstriyel saha (Poly Haven, CC0); modeller `scripts/assets/build.py` ile üretiliyor, depoda değil
-- [ ] Sahnede: güneşe ters bakan cepheler hâlâ koyu, zemin ufka kadar boş, bitki yok
-- [x] Renkli ve derinlik kamerası (Unreal çiziyor, çekirdek yayınlıyor); gürültü ve mercek bozulması henüz yok
-- [x] LiDAR: çekirdekte ışın izleme, ROS 2'ye LaserScan ve PointCloud2; Unreal içindeki uçuşta da okundu
-- [ ] 1,3 m'lik tur sapmasının nedeni araştırılmadı (izleme gecikmesi mi, kestirim mi)
-- [x] Editör arayüzü, ilk sürüm
-- [ ] Editörde eksik: çoklu seçim, ölçek, malzeme ve ışık düzenleme, eklenti ayarı, küçük resimli kütüphane, sensör görüntüsü penceresi
-- [ ] Editör testi `-nullrhi` ile çalışmıyor (Slate tıklamaları almıyor), ekran kartı istiyor
-- [ ] Dosyadan göreli yolla mesh kullanan modelde kopyalama ve silmeyi geri alma denenmedi (`model://` yolları çalışıyor)
-- [x] 5. aşama: tak-çalıştır paket, ilk sürüm
-- [ ] Dağıtmadan önce: Epic lisansını oku; GDAL'ı GPL kütüphaneler (Poppler, MySQL istemcisi, rttopo) olmadan derle; kalan lisansları tek tek kontrol et
-- [ ] Paket yalnız bu PC'nin AMD kartıyla denendi; NVIDIA ve başka Ubuntu sürümleri denenmedi (glibc 2.39 ve üstü gerekiyor)
-- [ ] Pakette mesh'ler hızlı yolla yapılıyor (mesafe alanı yok); dış sahnede fark çok küçük, iç mekânda Lumen zayıf kalabilir, denenmedi
-- [ ] Python ile yazılmış Gazebo sistemleri pakette yok
+- [ ] Dağıtmadan önce `docs/licensing.md` maddeleri: Shipping derlemesi ve modül denetimi, kullanıcı lisansı, LGPL kaynak listesi, son ad
+- [ ] Yalnız bu PC'de (RX 7800 XT, Ubuntu 24.04) denendi; NVIDIA, Intel ve başka Ubuntu sürümleri denenmedi
+- [ ] Editör yalnız taklit fare ve klavyeyle denendi; gerçek ekranda henüz kimse kullanmadı
+- [ ] 100 m'lik turda 1,3 m'lik sapmanın nedeni araştırılmadı
+- [ ] Sis iç mekânlara da giriyor; karda iz kalmıyor, hareketli robotun üstüne kar yağmıyor; pencerede camda damla yok
+- [ ] Eğitim verisindeki maske ve derinlik yağmuru, dumanı ve camı bilmiyor
+- [ ] SDF 1.12: başlangıç durumu okunmuyor; 1.12 yazılmış dahil edilen modeller açılmıyor
+- [ ] Kendi dünyalarımızda insan yok (lisansı açık figür gerekiyor)
+- [ ] Fizik hâlâ Gazebo'nun (DART); kendi fizik katmanı yol haritasının 3. bölümünde
 
 ## Kullanıcı kararı bekleyenler
 - Yok
 
 ## Bulgular
+- Gazebo'nun fizik eklentisi, dünya dururken değen bir cisim silinirse (ya da sıfırlanırsa) ve temaslar izleniyorsa çöküyor: son adımın temasları silinmiş şekli gösteriyor. `src/stale_contacts.hpp` önlüyor.
+- Unreal'da `SceneCapture` pozlaması her çekimde pencerenin bir karesi kadar uyuyor; az kare çeken kamera uzun süre yanlış parlaklıkta kalıyordu. Hız artık iki çekim arasındaki süreden hesaplanıyor.
+- gz-sim sıfırlamadan sonra `ISystemReset` olmayan, bellekte yaratılmış sistemleri bir daha çağırmıyor.
+- `timeout ... | grep -c` çöken programı gizliyor; testlerde çıkış koduna bak.
 - `GZ_IP` verilmeyince bu makinede standart Gazebo da kendi konularını göremiyor (büyük olasılıkla ufw); güvenlik duvarsız konteynerde görüyor. Paket varsayılan olarak 127.0.0.1 kullanıyor.
 - Unreal 5.9, sistemde hiç sertifika dosyası yoksa kapanırken OpenSSL içinde çöküyor; pakete kendi `cacert.pem` dosyası konuyor.
 - `libgz-sim8` her açılışta Python başlatıyor, standart kütüphane yoksa program kapanıyor; pakette 12 MB'lik kopyası var.
@@ -53,6 +43,7 @@ Son güncelleme: 2026-12-23
 - Referans kaynak: ~/projects/robosim-reference/gz-sim (gz-sim8_8.16.0)
 
 ## Son değişiklikler (en yeni üstte)
+- 2026-12-24: Gece çalışması, 34 iş (GECE_PLANI.md).
 - 2026-12-23: Tak-çalıştır paket, başlatıcı ve konteyner testi.
 - 2026-12-23: Editör; çekirdekte ışınla seçme ve model metni (`rs_raycast`, `rs_model_sdf`, arayüz sürümü 7).
 - 2026-12-23: Endüstriyel saha, PBR dokular (normal, pürüzlülük, metal), mipmap, güneş yönü SDF'den, takip kamerası, tur uçuşu.
