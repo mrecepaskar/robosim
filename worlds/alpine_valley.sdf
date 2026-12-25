@@ -1,7 +1,8 @@
 <?xml version="1.0"?>
 <!-- Written by scripts/assets/swiss.py. Source: Federal Office of Topography swisstopo; textures and plants from polyhaven.com (CC0) -->
-<sdf version="1.9">
+<sdf version="1.9" xmlns:robosim="https://robosim.dev">
   <world name="alpine_valley">
+    <robosim:weather sky="few_clouds"/>
     <physics type="ode">
       <max_step_size>0.004</max_step_size>
       <real_time_factor>1.0</real_time_factor>

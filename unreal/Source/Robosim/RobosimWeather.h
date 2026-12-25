@@ -61,7 +61,9 @@ private:
 	TObjectPtr<APostProcessVolume> Look;
 
 	FVector LastEye = FVector::ZeroVector, EyeVelocity = FVector::ZeroVector;
-	double LastLook = 0, Flashing = 0;
+	double LastLook = 0;
+	FLinearColor InFog = FLinearColor(-1, -1, -1); // light that the air throws to the eye besides the sky's
+	double Sunlit = 0;
 
 	struct FMap { FVector2D Corner; TArray<float> Heights; };
 	TFuture<FMap> Making;

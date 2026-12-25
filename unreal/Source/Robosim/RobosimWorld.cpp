@@ -634,12 +634,12 @@ UStaticMesh* ARobosimWorld::LoadMesh(const rs_visual& V)
 	Params.bCommitMeshDescription = false;
 #if WITH_EDITOR
 	Params.bMarkPackageDirty = false;
+	Mesh->SetNumSourceModels(All.Num()); // some parts of the editor look there, also after a fast build
 	if (Simpler.IsEmpty())
 	{
 		// The full build also makes the distance fields and cards that Lumen needs.
 		Params.bFastBuild = false;
 		Params.bCommitMeshDescription = true;
-		Mesh->SetNumSourceModels(1);
 		FMeshBuildSettings& Settings = Mesh->GetSourceModel(0).BuildSettings;
 		Settings.bRecomputeNormals = false;
 		Settings.bRecomputeTangents = false;

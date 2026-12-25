@@ -2,8 +2,9 @@
 <!-- Written by scripts/assets/make_world.py. The models are made by scripts/assets/build.py
      from assets of polyhaven.com (CC0). Steps, field and place are those of PX4's default
      world, so that PX4 flies here without any change. -->
-<sdf version="1.9">
+<sdf version="1.9" xmlns:robosim="https://robosim.dev">
   <world name="industrial_yard">
+    <robosim:weather sky="few_clouds"/>
     <physics type="ode">
       <max_step_size>0.004</max_step_size>
       <real_time_factor>1.0</real_time_factor>

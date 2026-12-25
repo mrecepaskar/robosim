@@ -5,8 +5,9 @@ WORLDS = Path(__file__).resolve().parents[2] / "worlds"
 
 HEAD = """<?xml version="1.0"?>
 <!-- Written by scripts/assets/{script}. {credit} -->
-<sdf version="1.9">
+<sdf version="1.9" xmlns:robosim="https://robosim.dev">
   <world name="{name}">
+    <robosim:weather sky="few_clouds"/>
     <physics type="ode">
       <max_step_size>0.004</max_step_size>
       <real_time_factor>1.0</real_time_factor>

@@ -45,6 +45,15 @@ namespace
 		}
 	}
 
+	/** The number of Unreal's clouds that covers this share of the sky; measured by looking up. */
+	float Coverage(float Share)
+	{
+		static const FVector2f Seen[] = {{0, -0.45f}, {0.01f, -0.405f}, {0.08f, -0.32f}, {0.25f, -0.235f}, {0.43f, -0.15f}, {0.72f, -0.065f}, {0.93f, 0.02f}, {1, 0.7f}};
+		int32 I = 1;
+		while (I < 7 && Share > Seen[I].X) ++I;
+		return FMath::GetMappedRangeValueClamped(FVector2f(Seen[I - 1].X, Seen[I].X), FVector2f(Seen[I - 1].Y, Seen[I].Y), Share);
+	}
+
 	template <typename T> T* Load(const TCHAR* Path) { return LoadObject<T>(nullptr, Path); }
 }
 
@@ -65,8 +74,10 @@ FRobosimWeather::~FRobosimWeather() { Finish(); }
 
 void FRobosimWeather::Flash(double Luminance)
 {
-	if (Fog && Luminance != Flashing) Fog->SetFogInscatteringColor(FLinearColor(0.75f, 0.82f, 1.f) * float(Luminance));
-	Flashing = Luminance;
+	const FLinearColor Light = FLinearColor(0.75f, 0.82f, 1.f) * float(Luminance) + FLinearColor(0.92f, 0.96f, 1.f) * float(Sunlit);
+	if (!Fog || Light.Equals(InFog, FMath::Max(0.01f * Light.B, 0.001f))) return;
+	Fog->SetFogInscatteringColor(Light);
+	InFog = Light;
 }
 
 float FRobosimWeather::Bias() const { return Look ? Look->Settings.AutoExposureBias : 0; }
@@ -94,6 +105,10 @@ void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVe
 {
 	rs_environment Now;
 	Api.rs_get_environment(World, &Now);
+	// What droplets throw to all sides of the sun's light that comes through the clouds; twice, because it is
+	// scattered more than once and mostly forward.
+	const double Height = Sun ? -Sun->GetForwardVector().Z : 0;
+	Sunlit = Height <= 0 ? 0 : Sun->Intensity * FMath::Exp(-0.15 / FMath::Max(Height, 0.02)) * (1 - 0.95 * Now.weather.clouds) / (2 * UE_DOUBLE_PI);
 	if (FMemory::Memcmp(&Now.weather, &Shown, sizeof Shown) != 0 || bByHeight != bool(Now.temperature_given)) Show(Now, Sun);
 	if (Shown.rain > 0 || Shown.snow > 0)
 	{
@@ -157,8 +172,9 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 	const float Covered = Shown.clouds;
 	if (CloudLook)
 	{
-		CloudLook->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"), FMath::Lerp(-0.2f, 0.7f, FMath::Pow(Covered, 1.6f)));
+		CloudLook->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"), Coverage(Covered));
 		Clouds->SetMaterial(CloudLook);
+		Clouds->SetVisibility(Covered > 0);
 	}
 	if (Sun)
 	{
