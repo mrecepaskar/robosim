@@ -94,7 +94,7 @@ damaged](camera.md), [infrared](infrared.md), [sensor errors and batteries](sens
 [tools for AI agents](ai_agents.md).
 
 **Models with a fault in them.** Gazebo's physics library ends the program over a box without a size, a mesh without triangles, a mirrored
-mesh, crossed limits of a joint. robosim looks at a model before it takes it and says which part is wrong; normals that a file lacks are worked out.
+mesh, crossed limits of a joint (each tried with Ubuntu's Gazebo Harmonic). robosim looks at a model before it takes it and says which part is wrong; normals that a file lacks are worked out.
 `scripts/fuzz/models.py` and `scripts/fuzz/settings.py` try thousands of broken models and settings. What is left: bodies that are valid one by
 one but extreme together (very light ones under heavy ones, lying in each other) can still stop the physics library, and a world file is not looked at
 before it opens.
