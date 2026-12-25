@@ -456,6 +456,15 @@ public:
 			if (Ed->Routing.IsEmpty() && Ed->bRouteCloses && Shown.Num() > 2) Shown.Add(FVector(Shown[0]));
 			for (int32 I = 1; I < Shown.Num(); ++I) Line({Shown[I - 1], Shown[I]}, Accent, 2);
 		}
+		for (const auto& V : Ed->Views().Views())
+		{
+			const TArray<FVector> S = Ed->Sight(*V);
+			if (S.Num() != 5) continue;
+			const FLinearColor Pale(0.55f, 0.85f, 1, 0.9f);
+			for (int32 I = 1; I < 5; ++I) Line({S[0], S[I]}, Pale, 1), Line({S[I], S[I % 4 + 1]}, Pale, 2);
+			const FVector Middle = (S[1] + S[2]) / 2, Top = Middle + (Middle - (S[3] + S[4]) / 2) * 0.12; // which side is up
+			Line({FMath::Lerp(S[1], S[2], 0.42), Top, FMath::Lerp(S[1], S[2], 0.58)}, Pale, 2);
+		}
 		for (const FVector& P : Ed->Measured) Dot(P, 9, Accent);
 		if (Ed->Measured.Num() == 2)
 		{

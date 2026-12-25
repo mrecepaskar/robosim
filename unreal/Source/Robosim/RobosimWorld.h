@@ -49,6 +49,8 @@ public:
 	/** Where anything with an id is now. */
 	const FTransform* PoseOfId(rs_id Id) const { return PoseOf.Find(Id); }
 	rs_id IdOfModel(const FString& Name) const { const rs_id* Id = Models.Find(Name); return Id ? *Id : 0; }
+	/** Of a sensor that is called MODEL/SENSOR. */
+	rs_id IdOfSensor(const FString& Name) const { const rs_id* Id = SensorOf.Find(Name); return Id ? *Id : 0; }
 	int32 NumParticles() const { return Particles ? Particles->Num() : 0; }
 	UTexture2D* LoadTexture(const FString& File, bool bColor);
 	int32 NumMarkers() const { return Markers ? Markers->Num() : 0; }
@@ -131,6 +133,7 @@ private:
 	float LogSeconds = 0, WorstFrame = 0;
 	TArray<rs_entity_pose> Poses;
 	TMap<rs_id, FTransform> PoseOf;
+	TMap<FString, rs_id> SensorOf;
 	TMap<FString, rs_id> Models;
 
 	TMap<uint64, FCamera> Cameras;

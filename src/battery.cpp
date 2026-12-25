@@ -242,7 +242,7 @@ std::string Batteries::Tell(const std::string &words) {
       const Pack old = next.pack;
       next.pack = Pack{};
       next.pack.cells = old.cells, next.pack.capacity = old.capacity, next.pack.charge = old.charge, next.pack.resistance = old.resistance, next.pack.kelvin = old.kelvin;
-      next.pack.Take(next.idle, 0, next.pack.kelvin);
+      next.pack.Take(std::max(next.watts, next.idle), 0, next.pack.kelvin);
     }
     next.full = next.pack, at->second = next;
   }

@@ -432,6 +432,16 @@ void ARobosimWorld::Rebuild()
 	}
 	Models.GetKeys(Names);
 	Names.Sort();
+	SensorOf.Reset();
+	TMap<rs_id, FString> NameOf;
+	for (const auto& [Name, Id] : Models) NameOf.Add(Id, Name);
+	for (const rs_entity& E : Entities)
+	{
+		if (E.kind != RS_SENSOR) continue;
+		rs_id Top = E.id;
+		while (const rs_id* Up = ParentOf.Find(Top)) { if (!*Up) break; Top = *Up; }
+		if (const FString* Of = NameOf.Find(Top)) SensorOf.FindOrAdd(*Of + TEXT("/") + Text(E.name), E.id);
+	}
 	for (const rs_entity& E : Entities)
 	{
 		if (E.kind != RS_VISUAL && E.kind != RS_LIGHT) continue;

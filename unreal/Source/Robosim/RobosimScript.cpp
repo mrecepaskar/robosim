@@ -371,6 +371,17 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 		FString Answer;
 		return World.Tell("route", TEXT("model=") + Name, Answer) && Answer.Contains(W[3]);
 	}
+	if (What == TEXT("sight")) // topic, the way that its camera looks as it is drawn, degrees from left to right
+	{
+		for (const auto& V : Editor.Views().Views())
+			if (const TArray<FVector> S = Editor.Sight(*V); V->Topic == Name && S.Num() == 5)
+			{
+				const FVector Way = ((S[1] + S[2] + S[3] + S[4]) / 4 - S[0]).GetSafeNormal();
+				const double Half = FMath::RadiansToDegrees(FMath::Acos(FVector::DotProduct(((S[2] + S[3]) / 2 - S[0]).GetSafeNormal(), Way)));
+				return FVector::Dist(Way, FVector(N(3), -N(4), N(5))) < 0.02 && FMath::Abs(2 * Half - N(6)) < 0.5;
+			}
+		return false;
+	}
 	if (What == TEXT("follows")) return Editor.Followed == Name;
 	if (What == TEXT("pace")) return Editor.Pace == N(2);
 	if (What == TEXT("measured")) // metres, tolerance

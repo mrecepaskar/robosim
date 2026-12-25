@@ -81,7 +81,7 @@ an IMU that feels the propellers. Also from Jetty, in the place of Harmonic's or
 | Resource spawner, shapes, lights | the library; URDF and xacro as well |
 | Joint position controller, teleop, mouse drag, apply force and torque | sliders, arrow keys, Shift and drag; forces by number through the topic `wrench` |
 | Topic viewer, topic echo, image display, plotting, transport plotting | "Topics": list, last message, pictures, curves, CSV |
-| Visualize LiDAR, contacts, frustum; point cloud; markers | LiDAR and radar points, contacts with forces, `/marker`; the frustum of a camera is not drawn |
+| Visualize LiDAR, contacts, frustum; point cloud; markers | LiDAR and radar points, contacts with forces, `/marker`, and what a camera sees while its picture is open |
 | World control, world statistics, playback | time, step, and how fast it goes: 0.1 to 5 times or as fast as possible |
 | Video recorder, screenshot, tape measure, camera tracking | Rec on a view, `P`, `M`, `V` |
 | Environment loader and visualization, global illumination | the environment's data come along, without a picture; light bounces by Unreal's Lumen |

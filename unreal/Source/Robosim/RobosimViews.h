@@ -29,6 +29,8 @@ public:
 		TObjectPtr<UTexture2D> Texture;
 		TObjectPtr<ULineBatchComponent> Points;
 		FString Camera;    // MODEL/SENSOR when it is the picture of one, for rs_tell
+		double Angle = 0, Tall = 0; // of that camera: degrees from left to right, height by width; 0 when it is not known
+		double Asked = 0;
 		FString Recording; // the file that it goes to
 		uint64 Messages = 0;
 		double Changed = 0;

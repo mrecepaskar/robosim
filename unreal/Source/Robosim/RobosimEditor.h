@@ -48,6 +48,8 @@ public:
 	bool bTopics = false;
 	FRobosimViews& Views() const { return *Topics; }
 	void ToggleView(const FString& Topic);
+	/** The corners of what the camera of an open view sees, some metres before it, after the place of the camera itself; or nothing. */
+	TArray<FVector> Sight(const FRobosimViews::FView& View) const;
 	/** Which camera sends this topic, or nothing. */
 	FString CameraOf(const FString& Topic) const;
 	/** Starts or ends a film of what the camera of a view sees, in ~/robosim/videos. */
@@ -170,6 +172,7 @@ public:
 private:
 	/** What can be set while the model runs: its cameras, the faults of its sensors, its battery and its sound. */
 	void AddLiveSettings(const FString& Model);
+	void ReadSights();
 	void TellAll(const TArray<TPair<FString, FString>>& Words);
 	friend class FRobosimScript;
 	struct FChange { FString Label; TFunction<void()> Undo, Redo; int32 Id = 0; };

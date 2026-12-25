@@ -911,6 +911,34 @@ void FRobosimEditor::ToggleView(const FString& Topic)
 		if (V->Topic == Topic) V->Camera = CameraOf(Topic);
 }
 
+void FRobosimEditor::ReadSights()
+{
+	const double Time = FPlatformTime::Seconds();
+	for (const auto& V : Topics->Views())
+	{
+		if (V->Camera.IsEmpty() || Time < V->Asked + 0.5) continue;
+		V->Asked = Time, V->Angle = V->Tall = 0;
+		FString Answer;
+		if (!Robots->Tell("camera", TEXT("camera=") + V->Camera, Answer)) continue;
+		for (const auto& [K, Value] : ParseWords(Answer))
+			if (FString Wide, High; K == TEXT("fov")) V->Angle = FCString::Atod(*Value);
+			else if (K == TEXT("size") && Value.Split(TEXT("x"), &Wide, &High)) V->Tall = FCString::Atod(*High) / FMath::Max(FCString::Atod(*Wide), 1.0);
+	}
+}
+
+TArray<FVector> FRobosimEditor::Sight(const FRobosimViews::FView& View) const
+{
+	const FTransform* At = Robots.IsValid() && !View.Camera.IsEmpty() ? Robots->PoseOfId(Robots->IdOfSensor(View.Camera)) : nullptr;
+	if (!At || View.Angle <= 0 || View.Angle > 170) return {}; // a fisheye sees no pyramid
+	FString Model;
+	View.Camera.Split(TEXT("/"), &Model, nullptr);
+	const double Far = FMath::Clamp(Robots->ModelBox(Model).GetSize().GetMax() * 2.5, 100.0, 1000.0), Side = Far * FMath::Tan(FMath::DegreesToRadians(View.Angle / 2)), Up = Side * View.Tall;
+	TArray<FVector> Out{At->GetLocation()};
+	for (const auto& [Y, Z] : {TPair<int, int>(-1, 1), TPair<int, int>(1, 1), TPair<int, int>(1, -1), TPair<int, int>(-1, -1)})
+		Out.Add(At->GetLocation() + At->GetRotation().RotateVector(FVector(Far, Y * Side, Z * Up)));
+	return Out;
+}
+
 FString FRobosimEditor::CameraOf(const FString& Topic) const
 {
 	FString Answer;
@@ -1136,7 +1164,7 @@ void FRobosimEditor::Tick(float DeltaSeconds)
 	if (FPlatformTime::Seconds() > MessageUntil) Message.Empty();
 	if (!SettingsOf.IsEmpty() && Selected != SettingsOf) CloseSettings();
 	if (!Routing.IsEmpty() && Selected != Routing) Routing.Reset(), Drawn.Reset();
-	ReadRoute();
+	ReadRoute(), ReadSights();
 	if (bLooking && Player && Player->GetPawn())
 	{
 		FVector Go = FVector::ZeroVector;
