@@ -51,6 +51,17 @@ foreach(system advanced_lift_drag air_pressure air_speed dvl imu lift_drag magne
   set_target_properties(gz-sim-${name}-system PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${PLUGIN_DIR})
 endforeach()
 
+# Of the newer Gazebo Jetty; third_party/gz-sim-jetty/README.md.
+find_package(gz-common5 REQUIRED COMPONENTS graphics)
+foreach(system DriveToPoseController:drive-to-pose-controller LookupWheelSlip:lookup-wheel-slip Hydrodynamics:hydrodynamics JointController:joint-controller WheelSlip:wheel-slip)
+  string(REPLACE ":" ";" system ${system})
+  list(GET system 0 file)
+  list(GET system 1 name)
+  add_library(gz-sim-${name}-system SHARED third_party/gz-sim-jetty/${file}.cc)
+  target_link_libraries(gz-sim-${name}-system PRIVATE gz-sim8::core gz-plugin2::register gz-common5::graphics)
+  set_target_properties(gz-sim-${name}-system PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${PLUGIN_DIR})
+endforeach()
+
 add_executable(robosim-headless apps/headless.c)
 target_link_libraries(robosim-headless robosim_core m)
 
@@ -106,6 +117,11 @@ add_test(NAME infrared COMMAND infrared_test ${CMAKE_SOURCE_DIR}/tests/infrared.
   ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR}/infrared)
 set_tests_properties(infrared PROPERTIES TIMEOUT 60
   ENVIRONMENT "GZ_PARTITION=robosim_infrared_test;GZ_IP=127.0.0.1")
+add_executable(jetty_test tests/jetty_test.cpp)
+target_link_libraries(jetty_test robosim_core gz-sim8::core)
+add_test(NAME jetty COMMAND jetty_test ${CMAKE_SOURCE_DIR}/tests/jetty.sdf ${CMAKE_SOURCE_DIR}/config/server.config)
+set_tests_properties(jetty PROPERTIES TIMEOUT 60
+  ENVIRONMENT "GZ_PARTITION=robosim_jetty_test;GZ_IP=127.0.0.1")
 add_executable(extra_test tests/extra_test.cpp)
 target_link_libraries(extra_test robosim_core gz-sim8::core)
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/extra)

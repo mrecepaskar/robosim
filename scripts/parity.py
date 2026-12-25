@@ -94,7 +94,8 @@ def run(side, name, folder, steps):
     os.makedirs(f"{home}/.gz", exist_ok=True)
     if not os.path.lexists(f"{home}/.gz/fuel"):
         os.symlink(os.path.expanduser("~/.gz/fuel"), f"{home}/.gz/fuel")
-    env = {"HOME": home, "PATH": "/usr/bin:/bin", "GZ_PARTITION": f"parity_{side}_{name}", "GZ_IP": "127.0.0.1", "GZ_SIM_RESOURCE_PATH": WORLDS, "ROBOSIM_VIBRATION": "0"}
+    env = {"HOME": home, "PATH": "/usr/bin:/bin", "GZ_PARTITION": f"parity_{side}_{name}", "GZ_IP": "127.0.0.1", "GZ_SIM_RESOURCE_PATH": WORLDS, "ROBOSIM_VIBRATION": "0",
+           "GZ_SIM_SERVER_CONFIG_PATH": "/usr/share/gz/gz-sim8/server.config"}  # what `gz sim` loads when a world names no systems
     try:
         got = subprocess.run([f"{ROOT}/build/parity", side, world, str(steps), orders], env=env, cwd=folder, capture_output=True, text=True, timeout=150)
         out, errors, code = got.stdout, got.stderr, got.returncode
