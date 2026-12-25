@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<sdf version="1.9"><world name="fuzz">
+<physics name="p" type="dart"><max_step_size>0.004</max_step_size><real_time_factor>1</real_time_factor></physics>
+<spherical_coordinates><surface_model>EARTH_WGS84</surface_model><latitude_deg>47.4</latitude_deg><longitude_deg>8.5</longitude_deg><elevation>488</elevation></spherical_coordinates>
+<include><uri>model://yard_ground</uri><name>ground</name></include>
+<include><uri>model://barrel_01</uri><name>barrel</name><pose>3 3 0 0 0 0</pose></include>
+<include><uri>model://robosim_van</uri><name>van</name><pose>-8 0 0 0 0 0</pose></include>
+<include><uri>model://robosim_scout</uri><name>scout</name><pose>0 0 0.3 0 0 0</pose></include>
+</world></sdf>

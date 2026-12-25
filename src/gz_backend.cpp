@@ -88,6 +88,7 @@
 #include "bare_meshes.hpp"
 #include "battery.hpp"
 #include "map.hpp"
+#include "model_check.hpp"
 #include "motor_faults.hpp"
 #include "faults.hpp"
 #include "hearing.hpp"
@@ -1600,9 +1601,16 @@ class GzBackend : public Backend {
       text = printer.CStr();
     }
     sdf::Root root;
-    const sdf::Errors errors = root.LoadSdfString(text, sdf::ParserConfig::GlobalConfig());
+    sdf::ParserConfig later = sdf::ParserConfig::GlobalConfig();
+    later.SetCalculateInertialConfiguration(sdf::ConfigureResolveAutoInertials::SKIP_CALCULATION_IN_LOAD);
+    sdf::Errors errors = root.LoadSdfString(text, later);
     if (!errors.empty()) throw std::runtime_error(errors.front().Message());
     if (!root.Model()) throw std::runtime_error("the source contains no model");
+    if (!at.IsFinite()) throw std::runtime_error("the place is not a number");
+    CheckModel(*root.Model(), true);  // before masses are worked out from the shapes
+    root.ResolveAutoInertials(errors, sdf::ParserConfig::GlobalConfig());
+    if (!errors.empty()) throw std::runtime_error(errors.front().Message());
+    CheckModel(*root.Model(), false);
 
     sdf::Model model = *root.Model();
     if (!name.empty()) model.SetName(name);

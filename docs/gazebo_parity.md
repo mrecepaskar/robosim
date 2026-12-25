@@ -92,3 +92,9 @@ an IMU that feels the propellers. Also from Jetty, in the place of Harmonic's or
 [Weather and temperature](weather.md), [wind with gusts](wind.md), [sound](sound.md), [streams](video.md), [cameras that can be set and
 damaged](camera.md), [infrared](infrared.md), [sensor errors and batteries](sensors.md), [training data](dataset.md), PX4 inside, and
 [tools for AI agents](ai_agents.md).
+
+**Models with a fault in them.** Gazebo's physics library ends the program over a box without a size, a mesh without triangles, a mirrored
+mesh, crossed limits of a joint. robosim looks at a model before it takes it and says which part is wrong; normals that a file lacks are worked out.
+`scripts/fuzz/models.py` and `scripts/fuzz/settings.py` try thousands of broken models and settings. What is left: bodies that are valid one by
+one but extreme together (very light ones under heavy ones, lying in each other) can still stop the physics library, and a world file is not looked at
+before it opens.
