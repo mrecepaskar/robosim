@@ -26,7 +26,7 @@
 
 Two topics: TOPIC has the numbers (for `mwir` and `lwir` kelvin times 100 in 16 bits, as cameras for measuring give them), TOPIC`/colored` the picture
 for people. Fields of view and settings can be changed while it runs: `camera` in [services.md](services.md), "Lens" in the window, `set_camera` of AI
-agents. A film or a stream shows the coloured picture: [video.md](video.md).
+agents. `band` can be changed, too (`band=mwir`), as if another detector sat behind the lens, and `reset` brings back what the model says. A film or a stream shows the coloured picture: [video.md](video.md).
 
 ## Where the temperatures come from
 

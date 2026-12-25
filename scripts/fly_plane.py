@@ -143,7 +143,9 @@ touch = min(last[-1] + 1, len(rel) - 1) if len(last) else 0
 sink = -speed[max(touch - 8, 0):touch + 1, 2].min() if touch else 0
 end = rel[-1] - LANDING[-1]
 upright = abs(bank[-1]) < 20
-ok = landed and flying.any() and max(miss) < 40 and abs(end[1]) < 6 and abs(end[2]) < 0.5 and upright and rel[flying, 2].max() < CIRCUIT[:, 2].max() + 12
+# It touches down on the middle line. PX4 then only stops it from turning, without holding a direction, so that it may roll a few metres
+# aside; the runway is 24 m wide.
+ok = landed and abs(rel[touch][1] - LANDING[-1][1]) < 2 and flying.any() and max(miss) < 40 and abs(end[1]) < 11 and abs(end[2]) < 0.5 and upright and rel[flying, 2].max() < CIRCUIT[:, 2].max() + 12
 print(f"plane: {'PASS' if ok else 'FAIL'} landed={landed} highest={rel[:, 2].max():.1f}m points_missed_by_at_most={max(miss):.1f}m "
       f"ground_speed={np.linalg.norm(speed[flying, :2], axis=1).mean() if flying.any() else 0:.1f}m/s "
       f"bank_max={np.abs(bank[flying]).max() if flying.any() else 0:.0f}deg touch_down={rel[touch][0]:.0f}m,{rel[touch][1]:+.1f}m sink={sink:.1f}m/s "

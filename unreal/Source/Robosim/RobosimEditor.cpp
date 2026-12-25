@@ -509,7 +509,7 @@ namespace
 			{TEXT("bloom"), TEXT("Glow around bright things, 1 is usual")}, {TEXT("flare"), TEXT("Reflections of the sun in the lens, 1 is usual")}, {TEXT("vignetting"), TEXT("Darker corners, 0 to 1")}, {TEXT("aberration"), TEXT("Coloured edges, pixels at the corner")},
 			{TEXT("blur"), TEXT("Out of focus everywhere, pixels")}, {TEXT("rolling"), TEXT("Rolling shutter: seconds from the first row to the last")}, {TEXT("dirt"), TEXT("Dust and smears on the lens, 0 to 1")}, {TEXT("scratches"), TEXT("0 to 1")}, {TEXT("crack"), TEXT("A broken lens, 0 to 1")},
 			{TEXT("mist"), TEXT("Fogged up, 0 to 1")}, {TEXT("dead"), TEXT("It sends nothing any more; of a camera: share of dead pixels")}, {TEXT("palette"), TEXT("white_hot, black_hot, ironbow or green")}, {TEXT("gain"), TEXT("auto, or manual from low to high")},
-			{TEXT("low"), TEXT("The darkest temperature with manual gain, \u00b0C")}, {TEXT("high"), TEXT("The brightest temperature with manual gain, \u00b0C")}, {TEXT("netd"), TEXT("Noise, K")}, {TEXT("lamp"), TEXT("Reach of its own infrared lamp, m")},
+			{TEXT("band"), TEXT("nir, swir (light thrown back), mwir or lwir (heat)")}, {TEXT("low"), TEXT("The darkest temperature with manual gain, \u00b0C")}, {TEXT("high"), TEXT("The brightest temperature with manual gain, \u00b0C")}, {TEXT("netd"), TEXT("Noise, K")}, {TEXT("lamp"), TEXT("Reach of its own infrared lamp, m")},
 			{TEXT("speed"), TEXT("Share of the speed that the motor is told, 0 stands still")}, {TEXT("thrust"), TEXT("Share of the thrust that the propeller still gives")}, {TEXT("vibration"), TEXT("Times as rough as a good propeller")},
 			{TEXT("stuck"), TEXT("Says the same again and again")}, {TEXT("accel_bias"), TEXT("m/s\u00b2, one number or x,y,z")}, {TEXT("gyro_bias"), TEXT("degrees a second, one number or x,y,z")}, {TEXT("accel_scale"), TEXT("Percent too much, one number or x,y,z")}, {TEXT("gyro_scale"), TEXT("Percent too much")},
 			{TEXT("misalignment"), TEXT("Degrees that the sensor is turned against its place")}, {TEXT("accel_range"), TEXT("Most that it can measure, g")}, {TEXT("gyro_range"), TEXT("Most that it can measure, degrees a second")}, {TEXT("accel_drift"), TEXT("m/s\u00b2 for each kelvin away from 25 \u00b0C")},
@@ -546,7 +546,7 @@ void FRobosimEditor::AddLiveSettings(const FString& Model)
 	{
 		New.Add(MakeShared<FSetting>(FSetting{Live + FString(What) + TEXT("|") + Subject + TEXT("|") + Key, Group, Key, Value, AboutLive(Key), Value}));
 	};
-	static const TSet<FString> Told = {TEXT("camera"), TEXT("size"), TEXT("rate"), TEXT("topic"), TEXT("band")};
+	static const TSet<FString> Told = {TEXT("camera"), TEXT("size"), TEXT("rate"), TEXT("topic")};
 	static const TSet<FString> Switches = {TEXT("dead"), TEXT("stuck"), TEXT("satellites"), TEXT("ice"), TEXT("heater")};
 	for (const FString& Name : Named("camera", TEXT("cameras")))
 		for (const auto& [K, V] : Ask("camera", TEXT("camera=") + Name))

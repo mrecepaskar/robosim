@@ -135,6 +135,8 @@ else:
         # The thermal camera needs no graphics card.
         call("set_camera", "palette=ironbow", camera="thermal", palette="ironbow")
         call("camera", "colored.*low=.*picture", topic="robosim_scout_0/thermal")
+        call("set_camera", "band=mwir", camera="thermal", band="mwir")
+        call("set_camera", "band=lwir", camera="thermal", reset=True)
         film = os.path.abspath(out) + "/thermal.mp4"
         call("stream_camera", "outputs=1", camera="thermal", to=film)
         time.sleep(3)

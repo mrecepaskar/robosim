@@ -73,6 +73,7 @@ int main(int argc, char **argv) {
   // What the model says.
   CHECK(tell("") == "cameras=\"head/eye\"");
   CHECK(tell("camera=eye").find("camera=head/eye size=400x300 rate=20 topic=/") == 0 && tell("camera=eye").find(" fov=60 focal=5.34") != std::string::npos);
+  const std::string usual = tell("camera=eye");
   CHECK(cam.f_number == 2.8 && cam.focus == 5 && !cam.manual_exposure && cam.side_count == 0);
   Image p = shoot(grey);
   CHECK(at(p, 200, 150) == 120 && std::fabs(at(p, 0, 0) - 60) <= 2 && at(p, 0, 150) < 105 && at(p, 0, 150) > 80);
@@ -179,6 +180,11 @@ int main(int argc, char **argv) {
   CHECK(rs_get_camera(w, cam.id, &cam) == 0 && cam.manual_exposure && std::fabs(cam.stops + 12) < 0.05);  // the sunny 16 rule
   tell("camera=eye iso=200");
   CHECK(rs_get_camera(w, cam.id, &cam) == 0 && std::fabs(cam.stops + 11) < 0.05);
+
+  // As the model says, whatever was done.
+  tell("camera=eye fov=30 k1=0.1 dirt=0.5 vignetting=1");
+  CHECK(tell("camera=eye reset") == usual && tell("camera=eye dirt=0.3 reset").find("dirt=0.3") != std::string::npos);
+  tell("camera=eye reset");
 
   CHECK(tell("camera=eye fov=200").find("error") == 0 && tell("camera=eye dirt=2").find("dirt goes from 0 to 1") != std::string::npos);
   CHECK(tell("camera=eye colour=3").find("no setting colour") != std::string::npos && tell("camera=nose fov=3").find("there are: head/eye") != std::string::npos);

@@ -26,7 +26,7 @@ A camera of a robot can be set like a real one, in the SDF, in the window ("Lens
 | `bloom`, `flare` | times the usual light around lamps; the reflections of the sun in the lens |
 | `dirt`, `scratches`, `crack`, `mist`, `dead` | faults, 0 to 1; `dead` is the share of pixels |
 
-Rain on the lens has its own setting, `<robosim:glass>`: [sensors.md](sensors.md#rain-on-the-lens). Infrared cameras have others:
+`reset` brings back what the model says. Rain on the lens has its own setting, `<robosim:glass>`: [sensors.md](sensors.md#rain-on-the-lens). Infrared cameras have others:
 [infrared.md](infrared.md).
 
 ```bash

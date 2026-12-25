@@ -117,6 +117,8 @@ class CameraTopics {
   void ShowHost();  // the settings that the host follows
   sdf::Camera settings_;
   const double usual_fov_;
+  sdf::Camera own_;  // as the model says, like the next
+  Optics own_optics_;
   GlassAndSensor glass_;
   std::atomic<bool> rolls_{false};
   Turning turning_{};

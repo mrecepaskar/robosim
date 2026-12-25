@@ -67,7 +67,7 @@ coefficient is off by at most 0.008 and the power coefficient by 0.004. The blad
 same two, so other propellers will be less exact. The surfaces follow W. Khan and M. Nahon, "Real-time modeling
 of agile fixed-wing UAV aerodynamics" (2015); they are not compared with measurements yet.
 
-Not modelled: the swirl of the prop wash, ground effect, a battery that runs empty, and flutter.
+Not modelled: the swirl of the prop wash, ground effect, and flutter.
 
 ## Motors that fail
 

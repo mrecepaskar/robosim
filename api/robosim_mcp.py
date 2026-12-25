@@ -1024,7 +1024,7 @@ def words(wanted):
 
 
 @tool("The settings of a camera while it runs, like those of a real one: lens, distortion, exposure, damage. For infrared cameras: fov, zoom, "
-      "netd, blur, gain, low, high, palette, lamp. Without `camera`: the names of all cameras. Without a value: how it is set.",
+      "band, netd, blur, gain, low, high, palette, lamp. Without `camera`: the names of all cameras. Without a value: how it is set.",
       camera=(string("MODEL/SENSOR, or a part of it that is clear"), False),
       fov=(number("degrees from left to right"), False), zoom=(number("times the usual focal length", minimum=0.05), False), focal=(number("mm, with the width of the sensor"), False),
       k1=(number("radial distortion as in OpenCV; -0.3 is a strong barrel"), False), k2=(number("radial distortion"), False), k3=(number("radial distortion"), False),
@@ -1035,7 +1035,7 @@ def words(wanted):
       vignetting=(number("0 to 1"), False), aberration=(number("coloured edges, pixels"), False), blur=(number("pixels"), False), rolling=(number("seconds a rolling shutter takes"), False),
       bloom=(number("1 is usual"), False), flare=(number("1 is usual"), False),
       dirt=(number("0 to 1"), False), scratches=(number("0 to 1"), False), crack=(number("0 to 1"), False), mist=(number("fogged up, 0 to 1"), False), dead=(number("share of dead pixels"), False),
-      gain=(string("auto or manual, infrared"), False), low=(number("degrees Celsius that are darkest, manual gain"), False), high=(number("degrees Celsius that are brightest"), False),
+      reset=(flag("first back to what the model says"), False), band=(string("infrared: nir, swir (light), mwir, lwir (heat)"), False), gain=(string("auto or manual, infrared"), False), low=(number("degrees Celsius that are darkest, manual gain"), False), high=(number("degrees Celsius that are brightest"), False),
       palette=(string("white_hot, black_hot, ironbow, green"), False), netd=(number("noise of an infrared camera, kelvin"), False), lamp=(number("metres that its own infrared lamp reaches"), False))
 def set_camera(camera=None, **wanted):
     return told(session(), "camera", words({**({"camera": camera} if camera else {}), **wanted}))

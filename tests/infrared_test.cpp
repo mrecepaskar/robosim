@@ -109,6 +109,29 @@ int main(int argc, char **argv) {
   CHECK(hot > 350 && hot < 360);
   std::printf("what works: %.1f K above the ground beside it (20)\n", At("/lwir", -3, 3) - ground);
   CHECK(At("/lwir", -3, 3) - ground > 17 && At("/lwir", -3, 3) - ground < 20.5);  // its skin is not quite black
+  // Another detector behind the same lens, and back.
+  const std::string nir = Tell("camera", "camera=eyes/lwir reset band=nir gain=manual high=100");
+  Run();
+  {
+    // This model stores light in 8 bits, and as an eye takes it.
+    std::lock_guard lock(mutex);
+    const auto &m = last["/lwir"].m;
+    CHECK(m.pixel_format_type() == gz::msgs::PixelFormatType::L_INT8);
+    const double seen = std::pow(static_cast<uint8_t>(m.data()[m.data().size() / 2 + m.width() / 2]) / 255.0, 2.2);
+    uint16_t value;
+    std::memcpy(&value, last["/nir"].m.data().data() + m.data().size() + m.width(), 2);
+    std::printf("%s\nlwir as nir: %.4f, nir: %.4f\n", nir.c_str(), seen, value / 65535.0);
+    CHECK(std::fabs(seen - value / 65535.0) < 0.03);
+  }
+  CHECK(nir.find("band=nir") != std::string::npos && nir.find("lamp=0") != std::string::npos);
+  CHECK(Tell("camera", "camera=eyes/lwir band=mwir").find("gain=auto") != std::string::npos && Tell("camera", "camera=far/sky band=mwir").find("netd=0.025") != std::string::npos);
+  Run();
+  std::printf("mwir: %.2f and %.2f K\n", At("/lwir", 0, -0.6), At("/mwir", 0, -0.6));
+  CHECK(std::fabs(At("/lwir", 0, -0.6) - At("/mwir", 0, -0.6)) < 1.5);  // kelvin in both
+  const std::string back = Tell("camera", "camera=eyes/lwir reset");
+  CHECK(back.find("band=lwir") != std::string::npos && back.find("fov=60") != std::string::npos && back.find("gain=auto") != std::string::npos);
+  Tell("camera", "camera=far/sky reset"), Run();
+
   // The sun shines from the south at 53 degrees: the shadow of the roof at y = -2 lies at y = 1.
   CHECK(At("/lwir", 0, 1.9) < ground - 10);
   CHECK(At("/mwir", 3, -3) > 354 && At("/mwir", 3, -3) < 361);
@@ -167,7 +190,8 @@ int main(int argc, char **argv) {
   const std::string told = Tell("camera", "camera=eyes/lwir zoom=2 palette=white_hot low=10 high=40");
   std::printf("%s\n", told.c_str());
   CHECK(told.find("fov=32.2") != std::string::npos && told.find("gain=manual low=10 high=40") != std::string::npos);
-  CHECK(Refused("camera=eyes/lwir palette=pink") && Refused("camera=eyes/lwir lamp=5") && Refused("camera=eyes/lwir low=50 high=40") && Refused("camera=eyes/lwir band=nir") && Refused("camera=eyes/lwir f_number=2"));
+  CHECK(Refused("camera=eyes/lwir palette=pink") && Refused("camera=eyes/lwir lamp=5") && Refused("camera=eyes/lwir low=50 high=40") && Refused("camera=eyes/lwir band=nir lamp=-1") && Refused("camera=eyes/lwir band=radio") && Refused("camera=eyes/lwir f_number=2"));
+
   CHECK(Tell("camera", "").find("eyes/swir") != std::string::npos);
   rs_close(w);
   std::printf("ok\n");

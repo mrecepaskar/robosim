@@ -5,10 +5,12 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <stdexcept>
 #include <thread>
+#include <tuple>
 
 #include <gz/msgs/pointcloud_packed.pb.h>
 
@@ -88,8 +90,27 @@ struct InfraredCamera : RayCamera {
   uint64_t count = 0;
   double rate;
   std::vector<float> normal;
+  struct Settings {
+    Band band;
+    double focal, netd, lamp, blur, low, high;
+    bool automatic;
+    const Palette *palette;
+  };
+  Settings own{};  // as the model says
+  bool ready = false;
+  const double given_resolution;
+  Settings Now() const { return {band, focal, netd, lamp, blur, low, high, automatic, palette}; }
+  static double UsualNoise(Band of) { return of == Band::kMwir ? 0.025 : 0.05; }  // MWIR is cooled
 
-  InfraredCamera(const RaySensorSpec &spec, const char *usual, const char *settings) : RayCamera(spec, usual), usual_focal(focal), rate(spec.sensor.UpdateRate() > 0 ? spec.sensor.UpdateRate() : 30) {
+  // How the numbers of the plain picture are stored.
+  void Store() {
+    const auto format = spec_format;
+    wide = SeesHeat(band) ? format != sdf::PixelFormatType::L_INT8 : format == sdf::PixelFormatType::L_INT16;
+    resolution = given_resolution > 0 ? given_resolution : wide ? 0.01 : 3.0;
+  }
+  sdf::PixelFormatType spec_format;
+
+  InfraredCamera(const RaySensorSpec &spec, const char *usual, const char *settings) : RayCamera(spec, usual), usual_focal(focal), rate(spec.sensor.UpdateRate() > 0 ? spec.sensor.UpdateRate() : 30), given_resolution(spec.resolution), spec_format(spec.sensor.CameraSensor()->PixelFormat()) {
     const sdf::Camera &lens = *spec.sensor.CameraSensor();
     const auto e = lens.Element()->FindElement(settings);
     std::vector<Word> words;
@@ -98,12 +119,10 @@ struct InfraredCamera : RayCamera {
       if (a->GetKey() == "band") band = BandNamed(a->GetAsString());
       else words.push_back({a->GetKey(), a->GetAsString()});
     }
-    if (band == Band::kMwir) netd = 0.025;  // cooled
+    netd = UsualNoise(band);
     name = PlainName(ShortName(spec.scope));
     InfraredCamera::Tell(words);
-    const auto format = lens.PixelFormat();
-    wide = SeesHeat(band) ? format != sdf::PixelFormatType::L_INT8 : format == sdf::PixelFormatType::L_INT16;
-    resolution = spec.resolution > 0 ? spec.resolution : wide ? 0.01 : 3.0;
+    Store(), own = Now(), ready = true;
     topic = base;
     if (!std::strcmp(settings, "robosim:infrared")) image = node.Advertise<gz::msgs::Image>(base), colored = node.Advertise<gz::msgs::Image>(base + "/colored");
     std::minstd_rand random(static_cast<uint32_t>(spec.id) + 1);
@@ -123,10 +142,19 @@ struct InfraredCamera : RayCamera {
 
   std::string Tell(const std::vector<Word> &words) override {
     std::lock_guard lock(mutex);
-    double focal_next = focal, netd_next = netd, lamp_next = lamp, blur_next = blur, low_next = low, high_next = high;
-    bool auto_next = automatic;
-    const Palette *palette_next = palette;
+    Settings next = Now();
+    auto &[band_next, focal_next, netd_next, lamp_next, blur_next, low_next, high_next, auto_next, palette_next] = next;
+    for (const Word &w : words)
+      if (w.key == "reset") next = own;
+    // Another band is another detector: what belongs to the old one goes.
+    for (const Word &w : words)
+      if (w.key == "band" && BandNamed(w.text) != band_next) {
+        if (netd_next == UsualNoise(band_next)) netd_next = UsualNoise(BandNamed(w.text));
+        if (SeesHeat(band_next) != SeesHeat(BandNamed(w.text))) lamp_next = 0, auto_next = true;
+        band_next = BandNamed(w.text);
+      }
     for (const Word &w : words) {
+      if (w.key == "reset" || w.key == "band") continue;
       if (w.key == "fov") focal_next = width / (2 * std::tan(w.Number(0.1, 174) * M_PI / 360));
       else if (w.key == "zoom") focal_next = usual_focal * w.Number(0.05, 1000);
       else if (w.key == "netd") netd_next = w.Number(0, 10);
@@ -138,7 +166,7 @@ struct InfraredCamera : RayCamera {
         auto_next = w.text == "auto";
       } else if (w.key == "lamp") {
         lamp_next = w.Number(0, 10000);
-        if (lamp_next > 0 && SeesHeat(band)) throw std::runtime_error("only NIR and SWIR cameras have a lamp");
+        if (lamp_next > 0 && SeesHeat(band_next)) throw std::runtime_error("only NIR and SWIR cameras have a lamp");
       } else if (w.key == "palette") {
         palette_next = nullptr;
         std::string all;
@@ -147,12 +175,12 @@ struct InfraredCamera : RayCamera {
           all += std::string(" ") + p.name;
         }
         if (!palette_next) throw std::runtime_error("there is no palette " + w.text + "; there are:" + all);
-      } else if (w.key == "band") {
-        if (BandNamed(w.text) != band) throw std::runtime_error("the band belongs to the sensor and stays as the model says");
       } else throw std::runtime_error("an infrared camera has no setting " + w.key);
     }
     if (!auto_next && !(low_next < high_next)) throw std::runtime_error("low is below high");
-    focal = focal_next, netd = netd_next, lamp = lamp_next, blur = blur_next, low = low_next, high = high_next, automatic = auto_next, palette = palette_next;
+    if (band != band_next) shown = false, shown_low = shown_high = 0;
+    band = band_next, focal = focal_next, netd = netd_next, lamp = lamp_next, blur = blur_next, low = low_next, high = high_next, automatic = auto_next, palette = palette_next;
+    if (ready) Store();
     std::ostringstream out;
     out << "camera=" << Quoted(name) << " size=" << width << 'x' << height << " rate=" << rate << " band=" << NameOf(band) << " topic=" << Quoted(topic) << " fov=" << 2 * std::atan(width / (2 * focal)) * 180 / M_PI
         << " palette=" << palette->name << " gain=" << (automatic ? "auto" : "manual") ;
@@ -378,6 +406,7 @@ struct EventCamera : InfraredCamera {
   double refractory = 0;                               // seconds that a pixel rests after an event
   std::vector<float> level, last, own;                 // the logarithm at its last event; at the last look; the deviation of its threshold
   std::vector<int64_t> fired;
+  std::optional<std::tuple<double, double, double, double>> began;  // as the model says
   int64_t before = -1, drawn = -1;
   std::vector<int8_t> drawing;  // the events since the last picture of them
   std::mt19937_64 random;
@@ -422,17 +451,20 @@ struct EventCamera : InfraredCamera {
   std::string Tell(const std::vector<Word> &words) override {
     std::vector<Word> rest;
     double t = threshold, s = spread, n = noise, r = refractory;
+    for (const Word &w : words)
+      if (w.key == "reset" && began) std::tie(t, s, n, r) = *began;
     for (const Word &w : words) {
       if (w.key == "threshold") t = w.Number(0.01, 10);
       else if (w.key == "threshold_noise") s = w.Number(0, 1);
       else if (w.key == "noise") n = w.Number(0, 1000);
       else if (w.key == "refractory") r = w.Number(0, 1);
-      else if (w.key == "fov" || w.key == "zoom" || w.key == "blur") rest.push_back(w);
+      else if (w.key == "fov" || w.key == "zoom" || w.key == "blur" || w.key == "reset") rest.push_back(w);
       else throw std::runtime_error("an event camera has no setting " + w.key + "; it has threshold threshold_noise refractory noise fov zoom blur");
     }
     InfraredCamera::Tell(rest);
     std::lock_guard lock(mutex);
     threshold = t, spread = s, noise = n, refractory = r;
+    if (!began) began = {t, s, n, r};
     std::ostringstream out;
     out << "camera=" << Quoted(name) << " size=" << width << 'x' << height << " rate=" << rate << " kind=events topic=" << Quoted(topic) << " fov=" << 2 * std::atan(width / (2 * focal)) * 180 / M_PI
         << " threshold=" << threshold << " threshold_noise=" << spread << " refractory=" << refractory << " noise=" << noise << " blur=" << blur;

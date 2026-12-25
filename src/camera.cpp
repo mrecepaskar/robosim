@@ -247,6 +247,7 @@ CameraTopics::CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const 
     for (size_t i = 0; i < e->GetAttributeCount(); ++i) words.push_back({e->GetAttribute(static_cast<unsigned>(i))->GetKey(), e->GetAttribute(static_cast<unsigned>(i))->GetAsString()});
     Tell(words);
   }
+  own_ = settings_, own_optics_ = glass_.Settings();
   ShowHost();
   if (c.color && video) {
     video_ = video->Tap(name_, lens_.width, lens_.height, sensor.UpdateRate(), c.id);
@@ -292,6 +293,8 @@ std::string CameraTopics::Tell(const std::vector<Word> &words) {
   Optics optics = glass_.Settings();
   sdf::Camera next = settings_;
   bool bent = false;
+  for (const Word &w : words)
+    if (w.key == "reset") optics = own_optics_, next = own_, bent = !wide_;
   const auto open = [&](double radian) {
     if (wide_) throw std::runtime_error("the angle of a wide angle lens stays as its model says");
     if (!(radian > 0.0017 && radian < 3.05)) throw std::runtime_error("fov goes from 0.1 to 174 degrees");
@@ -303,7 +306,7 @@ std::string CameraTopics::Tell(const std::vector<Word> &words) {
     next.SetHorizontalFov(radian), bent = true;
   };
   for (const Word &w : words) {
-    if (optics.Set(w.key, w.text)) continue;
+    if (w.key == "reset" || optics.Set(w.key, w.text)) continue;
     if (w.key == "fov") open(w.Number() * M_PI / 180);
     else if (w.key == "zoom") open(2 * std::atan(std::tan(usual_fov_ / 2) / w.Number(0.05, 1000)));
     else if (w.key == "focal") open(2 * std::atan(optics.sensor / 2 / w.Number(0.1, 5000)));
