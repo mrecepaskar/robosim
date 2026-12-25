@@ -31,5 +31,7 @@
     <include><uri>model://city_facades</uri><name>city_facades_0</name><pose>0 0 -0.15 0 0 0</pose></include>
     <include><uri>model://city_things</uri><name>city_things_0</name><pose>0 0 -0.15 0 0 0</pose></include>
     <include><uri>model://city_trees</uri><name>city_trees_0</name><pose>0 0 -0.15 0 0 0</pose></include>
+    <include><uri>model://robosim_van</uri><name>robosim_van_0</name><pose>-29.9 -35.9 -0.13 0 0 0</pose></include>
+    <robosim:route model="robosim_van_0" points="41.9,-35.9 41.9,35.9 -41.9,35.9 -41.9,-35.9" speed="8" loop="yes"/>
   </world>
 </sdf>

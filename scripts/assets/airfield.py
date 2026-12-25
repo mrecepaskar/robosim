@@ -9,6 +9,7 @@ from build import CREDIT, OUT, block, noise, quad
 from gltf import ModelWriter, Part, merge
 from ground import landscape, maps
 from plants import scatter, small, tree
+from solid import merge as merge_solids
 from world import World
 
 POINTS, STEP = 1025, 4.0
@@ -249,6 +250,9 @@ w.add("orange", sock[0], diffuse=(0.9, 0.2, 0.02), roughness=0.9)
 w.add("white", sock[1], diffuse=(0.85, 0.85, 0.85), roughness=0.9)
 w.box((-0.05, -0.05, 0), (0.05, 0.05, 6.2))
 w.save(CREDIT)
+
+for name in ("airfield_trees",):
+    merge_solids(name)
 
 world = World("airfield", "airfield.py", CREDIT, sun=(0.62, 0.5, -0.6))
 for name in ("airfield_ground", "airfield_runway", "airfield_trees", "airfield_grass"):

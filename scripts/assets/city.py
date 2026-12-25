@@ -11,6 +11,7 @@ from gltf import Gltf, ModelWriter, Part, merge
 from ground import maps
 from plants import scatter, small, tree
 from simple import simplify
+from solid import merge as merge_solids
 from world import World
 
 rng = np.random.default_rng(21)
@@ -429,7 +430,14 @@ for name, m, tall in (("broadleaf", which, 8.5), ("small_tree", ~which, 6.5)):
     trunks += [(x, y, z, max(radius * k * 0.8, 0.06), natural * k * 0.6) for (x, y, z, _), k in zip(t[m], scale) if np.hypot(x, y) < 220]
 scatter(OUT, "city_trees", forest, CREDIT, trunks)
 
+for name in ("city_houses", "city_things", "city_trees"):
+    merge_solids(name)
+
 world = World("city", "city.py", CREDIT, sun=(0.55, 0.62, -0.72))
 for name in ("city_streets", "city_houses", "city_facades", "city_things", "city_trees"):
     world.put(name, z=-0.15)  # robots start on the plaza, at height 0
+# A van drives around the park, on the right side of the street. It is heard, and cameras have something to follow.
+x, y = PX / 2 + 2.4, PY / 2 + 2.4
+world.put("robosim_van", -x + 12, -y, z=-0.13)
+world.text += f'    <robosim:route model="robosim_van_0" points="{x:g},{-y:g} {x:g},{y:g} {-x:g},{y:g} {-x:g},{-y:g}" speed="8" loop="yes"/>\n'
 world.save()

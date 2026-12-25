@@ -15,6 +15,7 @@ from build import OUT, block, quad
 from gltf import AGENT, CACHE, ModelWriter, Part, get, merge
 from ground import landscape, maps
 from plants import scatter, small, tree
+from solid import merge as merge_solids
 from world import World
 
 CREDIT = "Source: Federal Office of Topography swisstopo; textures and plants from polyhaven.com (CC0)"
@@ -200,6 +201,9 @@ w.add("walls", walls, maps("brown_planks_05"))
 w.add("roofs", roofs, maps("grey_roof_tiles_02"))
 w.add("bases", bases, maps("beige_wall_001"))
 w.save(CREDIT)
+
+for name in ("alpine_forest", "alpine_houses"):
+    merge_solids(name)
 
 world = World("alpine_valley", "swiss.py", CREDIT, (46.58, 7.91, round(float(zero), 1)), (0.55, 0.42, -0.72))
 for model in ("alpine_valley", "alpine_forest", "alpine_meadow", "alpine_houses"):
