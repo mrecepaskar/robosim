@@ -5,8 +5,6 @@ reads it. It is one package that you download and open. Türkçe: [README.tr.md]
 
 ![A multicopter in the city and an aeroplane in an alpine valley, both flown by PX4](docs/images/flights.jpg)
 
-[**Watch the film**](https://github.com/mrecepaskar/robosim/releases/latest/download/robosim-film.mp4) (two minutes, in Turkish; everything in it was filmed in robosim)
-
 > Early work by one person, tried on one computer (Ubuntu 24.04, AMD graphics). Please try it and
 > [say what is missing or broken](https://github.com/mrecepaskar/robosim/issues). Reports from NVIDIA cards are worth the most.
 
