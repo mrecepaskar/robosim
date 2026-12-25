@@ -41,6 +41,7 @@ public:
 private:
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY() TObjectPtr<URobosimCapture> Recorder;
+	int32 RecorderWaking = -1; // images that are still to be drawn for nobody; -1: not begun
 	TSharedPtr<FRobosimVideo, ESPMode::ThreadSafe> Video;
 	int64 LastVideoFrame = -1;
 	FString Follow, ShotFolder;

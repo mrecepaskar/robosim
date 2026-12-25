@@ -151,9 +151,10 @@ void ARobosimPawn::Tick(float DeltaSeconds)
 		const int64 Frame = Robots->SimNanoseconds() * VideoRate / 1'000'000'000;
 		if (Frame != LastVideoFrame)
 		{
-			LastVideoFrame = Frame;
+			RecorderWaking = RecorderWaking < 0 ? URobosimCapture::kWaking : FMath::Max(RecorderWaking - 1, 0);
+			if (RecorderWaking == 0) LastVideoFrame = Frame;
 			Recorder->SetWorldLocationAndRotation(GetActorLocation(), GetControlRotation());
-			Recorder->Shoot(Robots->SimNanoseconds());
+			Recorder->Shoot(Robots->SimNanoseconds(), RecorderWaking);
 		}
 	}
 

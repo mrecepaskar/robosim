@@ -216,7 +216,7 @@ void URobosimCapture::ShareExposure(TSharedPtr<FRobosimExposure, ESPMode::Thread
 	ShowFlags.SetMotionBlur(false);
 }
 
-void URobosimCapture::Shoot(int64 SimTimeNs)
+void URobosimCapture::Shoot(int64 SimTimeNs, int32 Waking)
 {
 	if (Exposure) PostProcessSettings.AutoExposureBias = Exposure->Stops;
 	if (State->InFlight >= 6)
@@ -226,7 +226,7 @@ void URobosimCapture::Shoot(int64 SimTimeNs)
 	}
 	// The eye adapts by the time of one frame of the window in each image. A camera with few images
 	// a second would stay too bright or dark for minutes, so it gets the time since its last one.
-	const double Passed = Shots++ < 5 || SimTimeNs < LastShot ? 10.0 : FMath::Min((SimTimeNs - LastShot) * 1e-9, 10.0);
+	const double Passed = Waking || SimTimeNs < LastShot ? 10.0 : FMath::Min((SimTimeNs - LastShot) * 1e-9, 10.0);
 	const double Frame = FMath::Clamp(double(GetWorld()->GetDeltaSeconds()), 1e-3, 1.0);
 	// The part of a small error that one image takes away (PostProcessEyeAdaptation.cpp). With more
 	// than all of it the brightness would swing.
@@ -237,10 +237,15 @@ void URobosimCapture::Shoot(int64 SimTimeNs)
 		for (int32 I = 0; I < 30; ++I) (Part((Low + High) / 2) > 0.7 ? High : Low) = (Low + High) / 2;
 		Speed = Low;
 	}
-	if (Passed > 1) bCameraCutThisFrame = true; // what it saw then says nothing about now
+	if (Waking ? Waking == kWaking : Passed > 1) bCameraCutThisFrame = true; // what it saw then says nothing about now
 	LastShot = SimTimeNs;
 	PostProcessSettings.bOverride_AutoExposureSpeedUp = PostProcessSettings.bOverride_AutoExposureSpeedDown = true;
 	PostProcessSettings.AutoExposureSpeedUp = PostProcessSettings.AutoExposureSpeedDown = float(FMath::Max(Speed, 0.01));
+	if (Waking)
+	{
+		CaptureScene();
+		return;
+	}
 	++State->InFlight;
 	CaptureScene();
 	FTextureRenderTargetResource* Target = TextureTarget->GameThread_GetRenderTargetResource();

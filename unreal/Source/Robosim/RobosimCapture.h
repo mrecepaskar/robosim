@@ -37,8 +37,12 @@ public:
 	void Follow(const rs_camera& Spec, float Bias);
 	/** Call after SetupImage, for images that become one. */
 	void ShareExposure(TSharedPtr<FRobosimExposure, ESPMode::ThreadSafe> With);
-	/** Draws now. Skips the image when too many are still on their way. */
-	void Shoot(int64 SimTimeNs);
+	/**
+	 * Draws now. Skips the image when too many are still on their way. A camera that slept has neither found its brightness
+	 * nor the light that walls throw back: its first kWaking images count down with `Waking` and are not handed over.
+	 */
+	void Shoot(int64 SimTimeNs, int32 Waking = 0);
+	static constexpr int32 kWaking = 8;
 	/** Collects finished images; call every frame. */
 	void Collect();
 	/** Blocks until every image has been handed over. */
@@ -50,8 +54,7 @@ private:
 	TSharedPtr<FRobosimCaptureState, ESPMode::ThreadSafe> State;
 	TSharedPtr<FRobosimExposure, ESPMode::ThreadSafe> Exposure;
 	int32 Skipped = 0;
-	int64 LastShot = 0;
-	int32 Shots = 0;
+	int64 LastShot = MAX_int64;
 };
 
 /** Pipes images into ffmpeg at a constant rate of simulation time. */

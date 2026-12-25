@@ -319,9 +319,10 @@ void ARobosimWorld::ShootCameras(const FVector& Eye)
 			}
 			for (URobosimCapture* Capture : Camera.Captures) Capture->Follow(Spec, Camera.Bias);
 		}
-		Camera.LastShot = SimTime;
-		for (URobosimCapture* Capture : Camera.Captures)
-			Capture->Shoot(SimTime);
+		if (Camera.Waking == 0 && (Camera.LastShot < 0 || bRewound || SimTime - Camera.LastShot > FMath::Max(1e9, 2 * Period))) Camera.Waking = URobosimCapture::kWaking + 1;
+		if (Camera.Waking > 0) --Camera.Waking;
+		for (URobosimCapture* Capture : Camera.Captures) Capture->Shoot(SimTime, Camera.Waking);
+		if (Camera.Waking == 0) Camera.LastShot = SimTime;
 	}
 	if (bLooked) Weather->LookFrom(W, Eye, Weather->Eye()); // the window comes last
 }

@@ -82,6 +82,7 @@ private:
 		rs_camera Spec;
 		TArray<URobosimCapture*, TInlineAllocator<2>> Captures; // kept alive by Captures below
 		int64 LastShot = -1;
+		int32 Waking = 0; // images that are still to be drawn for nobody
 		float Bias = 1e9f; // of the weather, as the captures have it
 		FVector LastPlace = FVector::ZeroVector;
 	};
