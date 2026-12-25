@@ -82,7 +82,7 @@ soyle video "camera=day to=rtp://127.0.0.1:5600 codec=h264"
 soyle video "stop=all"
 ```
 
-Son yayın QGroundControl içindir ("UDP h.264", kapı 5600). H.264, H.265, Motion JPEG, ham YUV; RTSP, RTP, MPEG-TS, HTTP. Ubuntu'nun VLC paketinde RTSP yok; ffplay kullan ya da VLC'ye `.mjpeg` adresini ver.
+Aynı adla ikinci kez çekersen "dosya zaten var" der; var olan filmin üstüne yazmaz. Son yayın QGroundControl içindir ("UDP h.264", kapı 5600). H.264, H.265, Motion JPEG, ham YUV; RTSP, RTP, MPEG-TS, HTTP. Ubuntu'nun VLC paketinde RTSP yok; ffplay kullan ya da VLC'ye `.mjpeg` adresini ver.
 
 ## 6. Kamera ve lens (pencerede: görüntüde "Lens")
 

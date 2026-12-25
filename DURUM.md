@@ -24,6 +24,7 @@ Son güncelleme: 2026-12-25
 
 ## Bulgular
 - Gazebo'nun fiziği hiç kıpırdamayan çarpışma parçalarını da her adımda baştan diziyor: şehirde 2.475 parça adımı 1,76 ms yapıyordu. Tek ağa toplanınca (`scripts/assets/solid.py`) 0,18 ms. Ağın yüzey normali olmalı, yoksa fizik kitaplığı programı kapatıyor.
+- Bozuk modeller (boyutsuz kutu, üçgensiz ya da aynalanmış mesh, ters eklem sınırı) fizik kütüphanesini kapattırıyor; `src/model_check.cpp` nedenini söyleyip geri çeviriyor. Dünya dosyası açılırken denetlenmiyor. Rastgele sınavlar: `scripts/fuzz/`.
 - Paket 25 Aralık gecesi iki kez çöktü (04:50 açılışta, 06:30 kapanışta), nedeni bulunamadı. Artık çökünce çağrı zinciri `~/.local/state/robosim/crash.log` dosyasına yazılıyor (`src/crash.cpp`).
 - Turdaki 1,3 m'lik sapma: PX4'e yalnız konum ve hız gönderilince virajları kesiyor. İvme de gönderilince en büyük sapma 1,26 m'den 0,76 m'ye indi (birer uçuş); kalanın çoğu GNSS gürültüsü.
 - Unreal'ın eklentileri varsayılan olarak kapalı. Açılan her eklenti pakete geliştirici/editör modülü getirebilir (Cascade → NamingTokens); `scripts/unreal_parts.py` paketlemeyi durduruyor. Cascade yalnız editörde açık, yoksa içerik hazırlama hata sayıyor.

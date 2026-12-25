@@ -16,7 +16,7 @@ Kurallar: yayımlama yok, sormadan silme yok, GPU işi `logs/gpu.sh` ile, her bi
 - [x] 9. Sensör modelleri: pil, GPS, IMU, pitot, barometre, manyetometre (gerçek hata modelleri)
 - [x] 10. Denenmemiş Gazebo sistemleri: tekerlek, palet, pil, itici, yüzdürme, telsiz… testleri
 - [x] 11. Araştırmadan çıkan makul ekler
-- [ ] 12. Belgeler, paket testleri, sabah özeti
+- [x] 12. Belgeler, paket testleri, sabah özeti
 
 ## Notlar
 - 11'den çıkanlar: motor/pervane arızası, olay kamerası, yoğun optik akış, ultrasonik ve görüntüleyen sonar, Nav2 haritası, LiDAR noktalarında etiket, sesli film, rotada giden araç, ısınan motor/lastik, kameranın gördüğünün çizilmesi.
