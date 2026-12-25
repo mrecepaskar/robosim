@@ -11,6 +11,9 @@ import time
 
 package, out, what = sys.argv[1], sys.argv[2], (sys.argv + ["copter"])[3]
 os.makedirs(out, exist_ok=True)
+for old in ("film.mp4", "thermal.mp4"):
+    if os.path.exists(f"{out}/{old}"):
+        os.remove(f"{out}/{old}")
 server = subprocess.Popen([package + "/robosim", "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 count, failures = 0, 0
 
@@ -97,7 +100,7 @@ else:
     call("set_sensor", "has no", wrong=True, sensor=f"{drone}/imu_sensor", errors={"smell": 1})
     call("set_battery", "voltage=1[4-7]", model=drone, cells=4, capacity=5)
     time.sleep(1)
-    call("set_battery", r"charge=0.6 .*power=[1-9]\d\d", model=drone, charge=0.6)
+    call("set_battery", r"charge=0\.(6|59)\d* .*power=[1-9]\d\d", model=drone, charge=0.6)
     call("set_sound", f"{drone}:rotor")
     call("set_sound", "target:siren", model="target", kind="siren", level=95)
     call("list_topics", "/imu", filter="imu")

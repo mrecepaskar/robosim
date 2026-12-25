@@ -17,18 +17,18 @@ double AirMass(double rise) {
 }  // namespace
 
 Band BandNamed(const std::string &name) {
-  for (const Band b : {Band::kNir, Band::kSwir, Band::kMwir, Band::kLwir})
+  for (const Band b : {Band::kNir, Band::kSwir, Band::kMwir, Band::kLwir, Band::kVisible})
     if (name == NameOf(b)) return b;
-  throw std::runtime_error("the band of an infrared camera is nir, swir, mwir or lwir, not " + name);
+  throw std::runtime_error("the band of an infrared camera is nir, swir, mwir, lwir or visible, not " + name);
 }
 
 const char *NameOf(Band band) {
-  constexpr const char *names[] = {"nir", "swir", "mwir", "lwir"};
+  constexpr const char *names[] = {"nir", "swir", "mwir", "lwir", "visible"};
   return names[static_cast<int>(band)];
 }
 
 Glow::Glow(Band band) {
-  constexpr double kEnds[4][2] = {{0.7e-6, 1.0e-6}, {0.9e-6, 1.7e-6}, {3e-6, 5e-6}, {8e-6, 14e-6}};
+  constexpr double kEnds[5][2] = {{0.7e-6, 1.0e-6}, {0.9e-6, 1.7e-6}, {3e-6, 5e-6}, {8e-6, 14e-6}, {0.4e-6, 0.7e-6}};
   const auto [from, to] = kEnds[static_cast<int>(band)];
   constexpr double h = 6.62607015e-34, c = 299792458, k = 1.380649e-23;
   constexpr int kSteps = 60;
@@ -57,7 +57,7 @@ double Glow::Kelvin(double radiance) const {
 }
 
 const Glow &GlowOf(Band band) {
-  static const Glow all[] = {Glow(Band::kNir), Glow(Band::kSwir), Glow(Band::kMwir), Glow(Band::kLwir)};
+  static const Glow all[] = {Glow(Band::kNir), Glow(Band::kSwir), Glow(Band::kMwir), Glow(Band::kLwir), Glow(Band::kVisible)};
   return all[static_cast<int>(band)];
 }
 
@@ -73,18 +73,19 @@ Skin SkinOf(Band band, const std::array<float, 3> &colour, double metallic, doub
     case Band::kSwir: s.reflects = Mix(std::min(0.08 + 1.1 * bright, 0.9), 0.28, plant); break;
     case Band::kMwir: s.reflects = Mix(0.1, 0.05, plant); break;
     case Band::kLwir: s.reflects = Mix(0.06, 0.03, plant); break;
+    case Band::kVisible: s.reflects = std::min(0.01 + bright, 0.95); break;
   }
   if (metallic > 0) {
     s.absorbs = Mix(s.absorbs, 0.45, metallic);
     s.reflects = Mix(s.reflects, SeesHeat(band) ? 0.7 : 0.6, metallic);
   }
   if (wet > 0) {
-    constexpr double kLeft[] = {0.7, 0.35, 0.4, 0.5};  // water takes much of the longer waves
+    constexpr double kLeft[] = {0.7, 0.35, 0.4, 0.5, 0.65};  // water takes much of the longer waves
     s.reflects *= Mix(1, kLeft[static_cast<int>(band)], wet);
     s.absorbs = Mix(s.absorbs, 0.93, 0.7 * wet), s.evaporates = Mix(s.evaporates, 0.7, wet);
   }
   if (snow > 0) {
-    constexpr double kSnow[] = {0.8, 0.3, 0.03, 0.02};
+    constexpr double kSnow[] = {0.8, 0.3, 0.03, 0.02, 0.9};
     s.reflects = Mix(s.reflects, kSnow[static_cast<int>(band)], snow);
     s.absorbs = Mix(s.absorbs, 0.15, snow);
   }
@@ -100,12 +101,12 @@ Outdoors::Outdoors(Band band, const Air &air, double kelvin) : band_(band), air_
   // Kruse's rule with Kim's numbers for thick fog: drops of fog take all bands alike, haze takes the long ones less.
   const double haze = std::max(air.extinction - air.rain - air.snow, 0.0);
   if (haze > 0) {
-    constexpr double kMicrons[] = {0.85, 1.3, 4, 10};
+    constexpr double kMicrons[] = {0.85, 1.3, 4, 10, 0.55};
     const double km = 3.912 / haze / 1000;
     const double q = km > 50 ? 1.6 : km > 6 ? 1.3 : km > 1 ? 0.16 * km + 0.34 : km > 0.5 ? km - 0.5 : 0;
     takes_ = haze * std::pow(kMicrons[b] / 0.55, -q);
   }
-  constexpr double kGas[] = {0.02, 0.04, 0.10, 0.04}, kWater[] = {0.001, 0.004, 0.012, 0.016};  // per km; per km and g/m3
+  constexpr double kGas[] = {0.02, 0.04, 0.10, 0.04, 0.04}, kWater[] = {0.001, 0.004, 0.012, 0.016, 0};  // per km; per km and g/m3
   takes_ += air.rain + air.snow + (kGas[b] + kWater[b] * water) / 1000;
 
   // The clear sky is cold because little air lies in the way; the water in it hangs 2.2 km deep.
@@ -120,7 +121,7 @@ Outdoors::Outdoors(Band band, const Air &air, double kelvin) : band_(band), air_
     const double comes = (1 - air.clouds * air.clouds) * std::exp(-haze * 300 / std::max(to_sun_[2], 0.1));
     direct_ = clear * comes;
     diffuse_ = clear * (0.1 + 0.25 * to_sun_[2] * (1 - comes));
-    constexpr double kShare[] = {0.27, 0.25, 0.012, 0.0015}, kSky[] = {0.4, 0.15, 0, 0};  // the blue sky is dark in the infrared, clouds are not
+    constexpr double kShare[] = {0.27, 0.25, 0.012, 0.0015, 0.43}, kSky[] = {0.4, 0.15, 0, 0, 1.6};  // the blue sky is dark in the infrared, clouds are not
     in_band_ = kShare[b] * direct_;
     sky_band_ = kShare[b] * clear * (0.1 * kSky[b] + (SeesHeat(band) ? 0 : 0.25 * to_sun_[2] * (1 - comes)));
   } else if (length > 0 && to_sun_[2] > -0.2) {  // dusk

@@ -66,15 +66,23 @@ class Session:
 
     def world(self):
         """The name inside the world file, which its topics carry. Another world may have been opened since the start."""
-        m = re.search(r'data: "(.*?)"', self.gz("service", "-s", "/gazebo/worlds", "--reqtype", "gz.msgs.Empty", "--reptype",
-                                                "gz.msgs.StringMsg_V", "--timeout", "3000", "--req", ""))
-        if not m:
+        for _ in range(3):  # a computer with much to do may miss the first question
+            m = re.search(r'data: "(.*?)"', self.gz("service", "-s", "/gazebo/worlds", "--reqtype", "gz.msgs.Empty", "--reptype",
+                                                    "gz.msgs.StringMsg_V", "--timeout", "3000", "--req", ""))
+            if m:
+                break
+        else:
             raise Failed("the simulator does not answer (yet); see simulator_log")
         return m.group(1)
 
     def service(self, name, kind, request, reply="gz.msgs.Boolean", timeout=5000):
         out = self.gz("service", "-s", f"/world/{self.world()}/{name}", "--reqtype", "gz.msgs." + kind, "--reptype", reply,
                       "--timeout", str(timeout), "--req", request, timeout=timeout / 1000 + 5)
+        if reply != "gz.msgs.Boolean" and not out.strip():  # a question may be asked again
+            out = self.gz("service", "-s", f"/world/{self.world()}/{name}", "--reqtype", "gz.msgs." + kind, "--reptype", reply,
+                          "--timeout", str(timeout), "--req", request, timeout=timeout / 1000 + 5)
+            if not out.strip():
+                raise Failed("the simulator does not answer (yet); see simulator_log")
         if reply == "gz.msgs.Boolean" and "true" not in out:
             raise Failed(f"the simulator refused {name}: {out.strip() or 'no answer'}")
         return out
@@ -1059,7 +1067,11 @@ def set_sensor(sensor=None, errors=None, reset=False, clear=False):
       model=(string("its name"), False), charge=(number("0 to 1", minimum=0, maximum=1), False), cells=(number("lithium cells in series"), False), capacity=(number("Ah"), False),
       temperature=(number("of the cells, degrees Celsius"), False), resistance=(number("of a cell, milliohm"), False), idle=(number("W for the electronics"), False))
 def set_battery(model=None, **wanted):
-    return told(session(), "battery", words({**({"model": model} if model else {}), **wanted}))
+    sim, which = session(), {"model": model} if model else {}
+    if wanted:
+        told(sim, "battery", words({**which, **wanted}))
+        time.sleep(0.1)  # what it says next is measured with the new values
+    return told(sim, "battery", words(which))
 
 
 @tool("The sounds of the world: which models sound, how loud all is, and the sound of one model. Propellers and vehicles sound by themselves. Records what a microphone "
@@ -1069,7 +1081,12 @@ def set_battery(model=None, **wanted):
       pitch=(number("times as high"), False), file=(string("a .wav file for the kind `file`"), False), loop=(flag("again and again"), False),
       record=(string("a new .wav file"), False), microphone=(string("MODEL/SENSOR, when there are several"), False), stop=(string("ends the recording into this file, or `all`"), False))
 def set_sound(**wanted):
-    return told(session(), "sound", words(wanted))
+    sim = session()
+    answer = told(sim, "sound", words(wanted))
+    if "model" in wanted:
+        time.sleep(0.1)  # the new sound begins with the next step
+        answer = told(sim, "sound")
+    return answer
 
 
 @tool("Moves the sun: 60 is noon, 5 evening, below 0 night.", height=(number("degrees above the horizon, -90 to 90"), True),

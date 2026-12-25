@@ -66,6 +66,7 @@ struct Lidar : RaySensor {
     const double turn = Step(left, right, columns), tilt = Step(low, high, rows);
     std::vector<Vec3> rays(size_t{columns} * rows);  // in the sensor's frame
     std::vector<double> ranges(rays.size()), retro(rays.size());
+    std::vector<rs_id> hits(rays.size());
     InParts(rays.size(), [&](size_t from, size_t to) {
       for (size_t i = from; i < to; ++i) {
         const double a = left + turn * static_cast<double>(i % columns), b = low + tilt * static_cast<double>(i / columns);
@@ -82,7 +83,7 @@ struct Lidar : RaySensor {
           if (back >= range_min && std::isfinite(back)) ranges[i] = back, hit = 0;
         }
         ranges[i] = view.Echo(ranges[i], range_max);
-        if (hit && std::isfinite(ranges[i])) retro[i] = view.marks.Of(hit).retro;
+        if (hit && std::isfinite(ranges[i])) retro[i] = view.marks.Of(hit).retro, hits[i] = hit;
       }
     });
     if (stddev > 0 || bias != 0) {
@@ -91,7 +92,7 @@ struct Lidar : RaySensor {
         if (std::isfinite(r)) r = std::clamp(r + bias + stddev * noise(random), range_min, range_max);
     }
     if (scan.HasConnections()) PublishScan(ranges, retro, view.time, turn, tilt, pose);
-    if (points.HasConnections()) PublishPoints(ranges, retro, rays, view.time);
+    if (points.HasConnections()) PublishPoints(ranges, retro, rays, hits, view.marks, view.time);
   }
 
   void PublishScan(const std::vector<double> &ranges, const std::vector<double> &retro, int64_t time, double turn, double tilt,
@@ -117,7 +118,7 @@ struct Lidar : RaySensor {
     scan.Publish(m);
   }
 
-  void PublishPoints(const std::vector<double> &ranges, const std::vector<double> &retro, const std::vector<Vec3> &rays, int64_t time) {
+  void PublishPoints(const std::vector<double> &ranges, const std::vector<double> &retro, const std::vector<Vec3> &rays, const std::vector<rs_id> &hits, const Marks &marks, int64_t time) {
     using Field = gz::msgs::PointCloudPacked::Field;
     constexpr uint32_t kSize = 24;
     gz::msgs::PointCloudPacked m;
@@ -129,6 +130,9 @@ struct Lidar : RaySensor {
     };
     field("x", 0, Field::FLOAT32), field("y", 4, Field::FLOAT32), field("z", 8, Field::FLOAT32);
     field("intensity", 16, Field::FLOAT32), field("ring", 20, Field::UINT16);
+    // In a world with labels every point knows what it lies on, as the pixels of a segmentation camera do.
+    const bool labels = std::any_of(marks.marks.begin(), marks.marks.end(), [](const Mark &m) { return m.label != 0; });
+    if (labels) field("label", 22, Field::UINT8), field("instance", 12, Field::UINT32);
     m.set_width(columns), m.set_height(rows);
     m.set_point_step(kSize), m.set_row_step(kSize * columns);
     m.set_is_dense(false);
@@ -143,6 +147,10 @@ struct Lidar : RaySensor {
       const auto ring = static_cast<uint16_t>(i / columns);
       std::memcpy(&data[i * kSize], xyz, sizeof xyz);
       std::memcpy(&data[i * kSize + 20], &ring, sizeof ring);
+      if (!labels || !hits[i]) continue;
+      const Mark &mark = marks.Of(hits[i]);
+      std::memcpy(&data[i * kSize + 12], &mark.instance, sizeof mark.instance);
+      data[i * kSize + 22] = static_cast<char>(mark.label);
     }
     points.Publish(m);
   }

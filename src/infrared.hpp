@@ -5,6 +5,7 @@
 //   SWIR  0.9 - 1.7 um    reflected light; goes better through haze; snow and what is wet are dark
 //   MWIR  3 - 5 um        heat, and some sun
 //   LWIR  8 - 14 um       heat: the usual thermal camera
+//   visible 0.4 - 0.7 um  what people see, in grey; for event cameras, and for day cameras without a graphics card
 #pragma once
 
 #include <array>
@@ -15,7 +16,7 @@
 
 namespace robosim {
 
-enum class Band { kNir, kSwir, kMwir, kLwir };
+enum class Band { kNir, kSwir, kMwir, kLwir, kVisible };
 Band BandNamed(const std::string &name);  // throws
 const char *NameOf(Band band);
 inline bool SeesHeat(Band band) { return band == Band::kMwir || band == Band::kLwir; }

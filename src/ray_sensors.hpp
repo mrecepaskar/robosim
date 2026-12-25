@@ -127,6 +127,13 @@ bool IsInfrared(const sdf::Sensor &sensor);
 std::shared_ptr<RaySensor> MakeFlowSensor(const RaySensorSpec &spec);
 std::shared_ptr<RaySensor> MakeDvl(const RaySensorSpec &spec);
 std::shared_ptr<RaySensor> MakeRadar(const RaySensorSpec &spec);
+std::shared_ptr<RaySensor> MakeEventCamera(const RaySensorSpec &spec);
+std::shared_ptr<RaySensor> MakeMotionCamera(const RaySensorSpec &spec);
+std::shared_ptr<RaySensor> MakeSonar(const RaySensorSpec &spec);
+std::shared_ptr<RaySensor> MakeImagingSonar(const RaySensorSpec &spec);
+// The kind of a custom sensor that casts rays, or nullptr.
+using MakeCustom = std::shared_ptr<RaySensor> (*)(const RaySensorSpec &spec);
+MakeCustom CustomKind(const sdf::Sensor &sensor);
 // Whether it has the type "custom" and this one in gz:type, such as "optical_flow" or "dvl".
 bool IsCustom(const sdf::Sensor &sensor, const char *type);
 

@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<!-- Sensors that Gazebo does not have, before things with known places and speeds; for extra_test. -->
+<sdf version="1.9" xmlns:robosim="https://robosim.dev"><world name="extra">
+<physics name="p" type="ode"><max_step_size>0.002</max_step_size><real_time_factor>1</real_time_factor></physics>
+<gravity>0 0 0</gravity>
+<light name="sun" type="directional"><direction>1 0 -0.6</direction></light>
+<model name="eyes"><static>true</static><pose>0 0 2 0 0 0</pose><link name="l">
+<sensor name="events" type="custom" gz:type="event_camera" xmlns:gz="http://gazebosim.org/schema"><update_rate>250</update_rate><topic>/events</topic>
+<camera><horizontal_fov>1.0</horizontal_fov><image><width>200</width><height>100</height></image><clip><near>0.1</near><far>100</far></clip>
+<robosim:events threshold="0.2" threshold_noise="0" noise="0" blur="0"/></camera></sensor>
+<sensor name="noisy" type="custom" gz:type="event_camera" xmlns:gz="http://gazebosim.org/schema"><pose>0 0 0 0 0 3.14159</pose><update_rate>100</update_rate><topic>/noisy</topic>
+<camera><horizontal_fov>1.0</horizontal_fov><image><width>200</width><height>100</height></image><clip><near>0.1</near><far>100</far></clip>
+<robosim:events noise="2"/></camera></sensor>
+<sensor name="motion" type="custom" gz:type="motion_camera" xmlns:gz="http://gazebosim.org/schema"><update_rate>10</update_rate><topic>/flow</topic>
+<camera><horizontal_fov>1.0</horizontal_fov><image><width>200</width><height>100</height></image><clip><near>0.1</near><far>100</far></clip></camera></sensor>
+<sensor name="lidar" type="gpu_lidar"><update_rate>10</update_rate><topic>/lidar</topic><lidar><scan><horizontal><samples>81</samples><resolution>1</resolution><min_angle>-0.4</min_angle><max_angle>0.4</max_angle></horizontal></scan><range><min>0.1</min><max>50</max></range></lidar></sensor>
+</link></model>
+<!-- Half black, half white, moving to the left with 1 m/s. -->
+<model name="edge"><pose>10 -2 2 0 0 0</pose><link name="l"><inertial><mass>10</mass><inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial>
+<visual name="white"><pose>0 -10 0 0 0 0</pose><geometry><box><size>0.2 20 20</size></box></geometry><material><ambient>1 1 1 1</ambient><diffuse>0.8 0.8 0.8 1</diffuse></material></visual>
+<visual name="black"><pose>0 10 0 0 0 0</pose><geometry><box><size>0.2 20 20</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material></visual></link>
+<plugin filename="gz-sim-label-system" name="gz::sim::systems::Label"><label>7</label></plugin>
+<plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl"><initial_linear>0 1 0</initial_linear></plugin></model>
+<!-- Drives and turns under an open sky, with a floor. -->
+<model name="rover"><pose>0 0 101 0 0 0</pose><link name="l"><inertial><mass>10</mass><inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial>
+<sensor name="motion" type="custom" gz:type="motion_camera" xmlns:gz="http://gazebosim.org/schema"><update_rate>10</update_rate><topic>/driving</topic>
+<camera><horizontal_fov>1.0</horizontal_fov><image><width>200</width><height>100</height></image><clip><near>0.1</near><far>100</far></clip></camera></sensor></link>
+<plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl"><initial_linear>5 0 0</initial_linear><initial_angular>0 0 0.2</initial_angular></plugin></model>
+<model name="floor"><static>true</static><pose>0 0 100 0 0 0</pose><link name="l"><visual name="v"><geometry><box><size>400 400 0.002</size></box></geometry></visual></link></model>
+<!-- Sound: a wall ahead, one askew, a pole near and far, nothing. -->
+<model name="ears"><static>true</static><pose>0 0 -50 0 0 0</pose><link name="l">
+<sensor name="wall" type="custom" gz:type="sonar" xmlns:gz="http://gazebosim.org/schema"><update_rate>10</update_rate><topic>/sonar/wall</topic><gz:sonar><noise>0</noise></gz:sonar></sensor>
+<sensor name="askew" type="custom" gz:type="sonar" xmlns:gz="http://gazebosim.org/schema"><pose>0 0 0 0 0 1.5708</pose><update_rate>10</update_rate><topic>/sonar/askew</topic><gz:sonar><noise>0</noise></gz:sonar></sensor>
+<sensor name="near" type="custom" gz:type="sonar" xmlns:gz="http://gazebosim.org/schema"><pose>0 0 0 0 0 3.1416</pose><update_rate>10</update_rate><topic>/sonar/near</topic><gz:sonar><noise>0</noise></gz:sonar></sensor>
+<sensor name="far" type="custom" gz:type="sonar" xmlns:gz="http://gazebosim.org/schema"><pose>0 0 0 0 0 -1.5708</pose><update_rate>10</update_rate><topic>/sonar/far</topic><gz:sonar><noise>0</noise></gz:sonar></sensor>
+<sensor name="picture" type="custom" gz:type="imaging_sonar" xmlns:gz="http://gazebosim.org/schema"><pose>0 0 -50 0 0.15 0</pose><update_rate>5</update_rate><topic>/sonar/picture</topic><gz:sonar><speckle>0</speckle></gz:sonar></sensor>
+</link></model>
+<model name="walls"><static>true</static><pose>0 0 -50 0 0 0</pose><link name="l">
+<visual name="ahead"><pose>4.05 0 0 0 0 0</pose><geometry><box><size>0.1 4 4</size></box></geometry></visual>
+<visual name="askew"><pose>0 3 0 0 0 0.7854</pose><geometry><box><size>4 0.1 4</size></box></geometry></visual>
+<visual name="near"><pose>-1 0 0 0 0 0</pose><geometry><cylinder><radius>0.02</radius><length>4</length></cylinder></geometry></visual>
+<visual name="far"><pose>0 -4.5 0 0 0 0</pose><geometry><cylinder><radius>0.02</radius><length>4</length></cylinder></geometry></visual>
+<visual name="bottom"><pose>0 0 -52.5 0 0 0</pose><geometry><box><size>100 100 1</size></box></geometry></visual>
+<visual name="ball"><pose>9.397 3.42 -51 0 0 0</pose><geometry><sphere><radius>0.5</radius></sphere></geometry></visual>
+</link></model>
+</world></sdf>

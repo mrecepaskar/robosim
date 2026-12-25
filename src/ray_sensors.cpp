@@ -42,14 +42,21 @@ void InParts(size_t count, const std::function<void(size_t, size_t)> &work, size
   for (auto &o : others) o.get();
 }
 
+MakeCustom CustomKind(const sdf::Sensor &sensor) {
+  constexpr std::pair<const char *, MakeCustom> kKinds[] = {{"optical_flow", MakeFlowSensor}, {"dvl", MakeDvl}, {"radar", MakeRadar}, {"event_camera", MakeEventCamera},
+                                                           {"motion_camera", MakeMotionCamera}, {"sonar", MakeSonar}, {"imaging_sonar", MakeImagingSonar}};
+  for (const auto &[type, make] : kKinds)
+    if (IsCustom(sensor, type)) return make;
+  return nullptr;
+}
+
 namespace {
 std::shared_ptr<RaySensor> Make(const RaySensorSpec &spec) {
   switch (spec.sensor.Type()) {
     case sdf::SensorType::SEGMENTATION_CAMERA:
     case sdf::SensorType::BOUNDINGBOX_CAMERA: return MakeLabelCamera(spec);
     case sdf::SensorType::THERMAL_CAMERA: return IsInfrared(spec.sensor) ? MakeInfraredCamera(spec) : MakeThermalCamera(spec);
-    case sdf::SensorType::CUSTOM: 
-      return IsCustom(spec.sensor, "dvl") ? MakeDvl(spec) : IsCustom(spec.sensor, "radar") ? MakeRadar(spec) : MakeFlowSensor(spec);
+    case sdf::SensorType::CUSTOM: return CustomKind(spec.sensor)(spec);
     default: return MakeLidar(spec);
   }
 }
