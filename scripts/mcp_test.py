@@ -100,6 +100,8 @@ else:
     call("set_sensor", "has no", wrong=True, sensor=f"{drone}/imu_sensor", errors={"smell": 1})
     call("set_battery", "voltage=1[4-7]", model=drone, cells=4, capacity=5)
     time.sleep(1)
+    call("set_motor", "motors=4 .*motor1=.speed=0.9 thrust=0.8 vibration=5", model=drone, motor=1, speed=0.9, thrust=0.8, vibration=5)
+    call("set_motor", "motor3=.speed=1 thrust=1", model=drone, good=True)
     call("set_battery", r"charge=0\.(6|59)\d* .*power=[1-9]\d\d", model=drone, charge=0.6)
     call("set_sound", f"{drone}:rotor")
     call("set_sound", "target:siren", model="target", kind="siren", level=95)

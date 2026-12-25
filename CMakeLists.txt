@@ -12,7 +12,7 @@ find_package(gz-sim8 REQUIRED)
 find_package(gz-common5 REQUIRED COMPONENTS graphics geospatial)
 find_package(gz-transport13 REQUIRED COMPONENTS log)
 
-add_library(robosim_core SHARED src/actors.cpp src/core.cpp src/gz_backend.cpp src/hands.cpp src/infrared.cpp src/infrared_camera.cpp src/motion_camera.cpp src/sonar.cpp src/battery.cpp src/faults.cpp src/hearing.cpp src/insight.cpp src/sound.cpp src/camera.cpp src/change.cpp src/climate.cpp src/control.cpp src/dataset.cpp src/drops.cpp src/optics.cpp src/dvl.cpp src/flow.cpp src/lidar.cpp src/markers.cpp src/mesh.cpp src/particles.cpp src/radar.cpp
+add_library(robosim_core SHARED src/actors.cpp src/core.cpp src/gz_backend.cpp src/hands.cpp src/infrared.cpp src/infrared_camera.cpp src/motion_camera.cpp src/sonar.cpp src/battery.cpp src/motor_faults.cpp src/map.cpp src/faults.cpp src/hearing.cpp src/insight.cpp src/sound.cpp src/camera.cpp src/change.cpp src/climate.cpp src/control.cpp src/dataset.cpp src/drops.cpp src/optics.cpp src/dvl.cpp src/flow.cpp src/lidar.cpp src/markers.cpp src/mesh.cpp src/particles.cpp src/radar.cpp
   src/ray_cameras.cpp src/ray_sensors.cpp src/rays.cpp src/settings.cpp src/terrain.cpp src/urdf.cpp src/video.cpp src/video_output.cpp src/video_server.cpp src/views.cpp src/wind.cpp)
 target_include_directories(robosim_core PUBLIC include)
 find_package(PNG REQUIRED)
@@ -117,6 +117,10 @@ add_test(NAME infrared COMMAND infrared_test ${CMAKE_SOURCE_DIR}/tests/infrared.
   ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR}/infrared)
 set_tests_properties(infrared PROPERTIES TIMEOUT 60
   ENVIRONMENT "GZ_PARTITION=robosim_infrared_test;GZ_IP=127.0.0.1")
+add_executable(map_test tests/map_test.cpp)
+target_link_libraries(map_test robosim_core)
+add_test(NAME map COMMAND map_test ${CMAKE_SOURCE_DIR}/tests/map.sdf ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR}/map_test_out)
+set_tests_properties(map PROPERTIES TIMEOUT 60 ENVIRONMENT "GZ_PARTITION=robosim_map_test;GZ_IP=127.0.0.1")
 add_executable(jetty_test tests/jetty_test.cpp)
 target_link_libraries(jetty_test robosim_core gz-sim8::core)
 add_test(NAME jetty COMMAND jetty_test ${CMAKE_SOURCE_DIR}/tests/jetty.sdf ${CMAKE_SOURCE_DIR}/config/server.config)

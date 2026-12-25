@@ -175,7 +175,9 @@ void Batteries::PreUpdate(const gz::sim::UpdateInfo &info, gz::sim::EntityCompon
     double watts = b.idle, most = b.idle + 1e-6;
     for (const Motor &motor : b.motors) watts += motor.Power(motor.Speed(ecm)) / b.efficiency, most += motor.Power(motor.fastest) / b.efficiency;
     const auto place = worldPose(id, ecm).Pos();
-    if (b.motors.empty() && b.known) {
+    if (const auto *drain = ecm.Component<DrainComponent>(id)) {
+      watts += drain->Data().watts, most += drain->Data().most;
+    } else if (b.motors.empty() && b.known) {
       // Wheels: rolling, climbing and speeding up.
       const auto velocity = (place - b.place) / passed;
       if (velocity.Length() < 100) {

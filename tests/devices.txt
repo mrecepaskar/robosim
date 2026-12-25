@@ -85,3 +85,17 @@ click Sound
 expect told sound on=no
 click Sound
 expect told sound on=yes
+
+# A propeller that lost a piece
+model fan
+click Settings
+wait 1
+click @FindSetting
+type Now: motor0 thrust
+wait 1
+click @Now:_motor0|thrust
+type 0.6
+shot OUT/8_motor.png
+click Apply 1
+wait 0.5
+expect answer motor model=fan thrust=0.6

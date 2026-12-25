@@ -25,6 +25,7 @@
 #include <gz/transport/Node.hh>
 
 #include "../air.hpp"
+#include "../errors.hpp"
 #include "../wind.hpp"
 #include "surface.hpp"
 
@@ -55,6 +56,7 @@ class Aircraft : public sim::System, public sim::ISystemConfigure, public sim::I
     Pose3d pose;  // the hub; x is the direction of the thrust
     flight::Propeller propeller;
     flight::Motor motor;
+    double usual = 14.8;  // V
     double turn = 1, full = 1000, inertia = 4e-5, slowdown = 10;
     int number = 0;
     flight::PropellerLoad load;
@@ -116,6 +118,7 @@ class Aircraft : public sim::System, public sim::ISystemConfigure, public sim::I
       g.motor.kv = number(e, "kv", g.motor.kv), g.motor.resistance = number(e, "resistance", g.motor.resistance);
       g.motor.idle_current = number(e, "idle_current", g.motor.idle_current), g.motor.battery = number(e, "battery_voltage", g.motor.battery);
       g.inertia = g.motor.inertia = number(e, "inertia", g.motor.inertia);
+      g.usual = g.motor.battery;
       engines_.push_back(g);
     }
     body_drag_ = config->Get<Vector3d>("body_drag", Vector3d::Zero).first;
@@ -144,6 +147,8 @@ class Aircraft : public sim::System, public sim::ISystemConfigure, public sim::I
     Vector3d force, torque;  // about the origin of the link
 
     double current = 0, thrust = 0;
+    const auto *supply = ecm.Component<SupplyComponent>(sim::topLevelModel(model_.Entity(), ecm));
+    Drain drain{0, 0};
     for (auto &g : engines_) {
       double command = 0;
       {
@@ -153,7 +158,12 @@ class Aircraft : public sim::System, public sim::ISystemConfigure, public sim::I
       const Vector3d hub = through + turning.Cross(g.pose.Pos()) + differs(g.pose.Pos()), axis = g.pose.Rot().RotateVector(Vector3d::UnitX);
       const double axial = hub.Dot(axis);
       g.load = g.propeller.Load(g.motor.speed, axial, density);
-      g.motor.Step(command / g.full, g.load.torque, dt);
+      const MotorState &state = StateOf(ecm, g.joint);
+      g.load.thrust *= state.thrust, g.load.torque *= state.thrust;
+      if (supply) g.motor.battery = g.usual * supply->Data().push;
+      g.motor.Step(command / g.full * state.speed, g.load.torque, dt);
+      drain.watts += std::max(g.motor.current, 0.0) * std::clamp(command / g.full, 0.0, 1.0) * g.motor.battery;
+      drain.most += g.usual * g.usual / g.motor.resistance / 4;
       // Air from the side pushes on the disk a little, too.
       const Vector3d aside = hub - axis * axial;
       const double swept = flight::kPi * g.propeller.diameter * g.propeller.diameter / 4;
@@ -163,6 +173,11 @@ class Aircraft : public sim::System, public sim::ISystemConfigure, public sim::I
       torque += g.pose.Pos().Cross(push) - axis * (g.turn * g.motor.torque) - turning.Cross(axis * (g.turn * g.inertia * g.motor.speed));
       if (g.joint != sim::kNullEntity) SetSpeed(ecm, g.joint, g.turn * g.motor.speed / g.slowdown);
       current += g.motor.current, thrust += g.load.thrust;
+    }
+
+    if (supply) {
+      if (auto *there = ecm.Component<DrainComponent>(sim::topLevelModel(model_.Entity(), ecm))) there->Data() = drain;
+      else ecm.CreateComponent(sim::topLevelModel(model_.Entity(), ecm), DrainComponent(drain));
     }
 
     double lift = 0, drag = 0, alpha = 0;

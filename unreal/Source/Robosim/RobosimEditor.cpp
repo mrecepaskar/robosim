@@ -509,6 +509,7 @@ namespace
 			{TEXT("blur"), TEXT("Out of focus everywhere, pixels")}, {TEXT("rolling"), TEXT("Rolling shutter: seconds from the first row to the last")}, {TEXT("dirt"), TEXT("Dust and smears on the lens, 0 to 1")}, {TEXT("scratches"), TEXT("0 to 1")}, {TEXT("crack"), TEXT("A broken lens, 0 to 1")},
 			{TEXT("mist"), TEXT("Fogged up, 0 to 1")}, {TEXT("dead"), TEXT("It sends nothing any more; of a camera: share of dead pixels")}, {TEXT("palette"), TEXT("white_hot, black_hot, ironbow or green")}, {TEXT("gain"), TEXT("auto, or manual from low to high")},
 			{TEXT("low"), TEXT("The darkest temperature with manual gain, \u00b0C")}, {TEXT("high"), TEXT("The brightest temperature with manual gain, \u00b0C")}, {TEXT("netd"), TEXT("Noise, K")}, {TEXT("lamp"), TEXT("Reach of its own infrared lamp, m")},
+			{TEXT("speed"), TEXT("Share of the speed that the motor is told, 0 stands still")}, {TEXT("thrust"), TEXT("Share of the thrust that the propeller still gives")}, {TEXT("vibration"), TEXT("Times as rough as a good propeller")},
 			{TEXT("stuck"), TEXT("Says the same again and again")}, {TEXT("accel_bias"), TEXT("m/s\u00b2, one number or x,y,z")}, {TEXT("gyro_bias"), TEXT("degrees a second, one number or x,y,z")}, {TEXT("accel_scale"), TEXT("Percent too much, one number or x,y,z")}, {TEXT("gyro_scale"), TEXT("Percent too much")},
 			{TEXT("misalignment"), TEXT("Degrees that the sensor is turned against its place")}, {TEXT("accel_range"), TEXT("Most that it can measure, g")}, {TEXT("gyro_range"), TEXT("Most that it can measure, degrees a second")}, {TEXT("accel_drift"), TEXT("m/s\u00b2 for each kelvin away from 25 \u00b0C")},
 			{TEXT("gyro_drift"), TEXT("degrees a second for each kelvin away from 25 \u00b0C")}, {TEXT("warms"), TEXT("Kelvin that it gets warmer than the air while it runs")}, {TEXT("accuracy"), TEXT("Error of the place in good conditions, m")}, {TEXT("satellites"), TEXT("Buildings and trees hide satellites")},
@@ -575,6 +576,14 @@ void FRobosimEditor::AddLiveSettings(const FString& Model)
 				if (K == Key) Value = V;
 			Add(TEXT("battery"), TEXT("model=") + Model, Battery.Num() ? TEXT("Now: battery") : TEXT("Now: battery (it has none)"), Key, Value);
 		}
+	for (const auto& [Which, State] : Ask("motor", TEXT("model=") + Model))
+		if (Which.StartsWith(TEXT("motor")) && FChar::IsDigit(Which[Which.Len() - 1]))
+			for (const TCHAR* Key : {TEXT("speed"), TEXT("thrust"), TEXT("vibration")})
+			{
+				FString Value;
+				FParse::Value(*State, *(FString(Key) + TEXT("=")), Value);
+				Add(TEXT("motor"), TEXT("model=") + Model + TEXT(" motor=") + Which.Mid(5), TEXT("Now: ") + Which, Key, Value);
+			}
 	FString Kind = TEXT("none"), Rest;
 	if (Sounds.Num()) Sounds[0].Split(TEXT(":"), &Rest, &Kind);
 	for (const TCHAR* Key : {TEXT("kind"), TEXT("level"), TEXT("pitch"), TEXT("file")})

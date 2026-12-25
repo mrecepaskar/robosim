@@ -1078,6 +1078,34 @@ def set_battery(model=None, **wanted):
     return told(sim, "battery", words(which))
 
 
+@tool("Motors and propellers of a flying vehicle that fail or lose a piece, while it flies. Without a value: how each turns now. PX4 is not told; see how it copes.",
+      model=(string("its name; may be left out when only one flies"), False), motor=(number("0, 1, 2 ... as in the model; without it: all"), False),
+      speed=(number("share of the speed it is told to turn with; 0 stands still", minimum=0, maximum=1.5), False),
+      thrust=(number("share of the thrust that a damaged propeller still gives", minimum=0, maximum=1.5), False),
+      vibration=(number("times as rough as a good one; a chipped blade 5 to 20", minimum=0, maximum=100), False), good=(flag("makes it good again"), False))
+def set_motor(model=None, motor=None, good=False, **wanted):
+    sim, which = session(), {}
+    models = re.findall(r'"(.*?)"', told(sim, "motor"))[0].split()
+    if model or sim.vehicle_model() in models or len(models) == 1:
+        which["model"] = model or (sim.vehicle_model() if sim.vehicle_model() in models else models[0])
+    if motor is not None:
+        which["motor"] = int(motor)
+    if good or wanted:
+        told(sim, "motor", words(which) + (" good" if good else "") + " " + words(wanted))
+        time.sleep(0.3)
+    return told(sim, "motor", words(which))
+
+
+@tool("Writes the plan of the world for a driving robot: FILE.yaml and FILE.pgm, as the map server of ROS 2 and Nav2 read them. Walls and things that never move, "
+      "between two heights above z=0; what a robot cannot get to stays unknown.",
+      to=(string("a new file, such as ~/maps/hall.yaml"), True), size=(string("WIDTHxDEPTH in metres; without it: all that stands there"), False), centre=(string("x,y"), False),
+      resolution=(number("metres a cell, 0.05 usual"), False), low=(number("m, 0.1 usual"), False), high=(number("m, the height of the robot; 0.6 usual"), False),
+      start=(string("x,y of a free place where the robot begins"), False), all=(flag("with the things that can move"), False))
+def write_map(to, start=None, **wanted):
+    to = os.path.abspath(os.path.expanduser(to))
+    return told(session(), "map", words({"to": to, **({"from": start} if start else {}), **wanted}))
+
+
 @tool("The sounds of the world: which models sound, how loud all is, and the sound of one model. Propellers and vehicles sound by themselves. Records what a microphone "
       "of a robot hears into a .wav file. Without a value: what sounds now.",
       volume=(number("of the loudspeakers, 1 is usual", minimum=0, maximum=10), False), on=(flag("loudspeakers on or off"), False),

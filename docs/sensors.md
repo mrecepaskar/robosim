@@ -120,7 +120,7 @@ pattern, not where they are today. PX4 v1.18 does not read their number from Gaz
 ```
 
 `cells` in series, `capacity` (Ah), `charge` (0 to 1), `resistance` (mΩ of a cell), `temperature` (°C, unless given that of the air), `idle` (W of the
-electronics), `efficiency` (of the motors), `push` (whether an empty battery stops them). The motors' work empties it, its voltage sags with
+electronics), `efficiency` (of the motors), `push` (whether an empty battery stops them). The work of the motors, of multicopters and of [aeroplanes](aircraft.md), or of the wheels empties it, its voltage sags with
 the current, it warms up by itself and gives less in the cold. The state is on `/model/MODEL/battery/NAME/state`. The service is `battery`.
 PX4 v1.18 does not read this topic: it goes on with its own simulated battery (`SIM_BAT_DRAIN`), so its warnings do not come from this one.
 Gazebo's `LinearBattery` works as well.

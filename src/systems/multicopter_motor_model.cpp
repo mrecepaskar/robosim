@@ -699,7 +699,9 @@ void MulticopterMotorModelPrivate::UpdateForcesAndMoments(
       Vector3 windSpeedWorld = this->air.At(_ecm, worldPose->Pos());
       // Thin air, warm or high, carries less.
       const double share = robosim::ClimateOf(_ecm).Share(worldPose->Pos().Z());
-      thrust *= share;
+      const robosim::MotorState &state =
+          robosim::StateOf(_ecm, this->jointEntity);
+      thrust *= share * state.thrust;
 
       // A blade that moves on through the air meets it at a smaller angle:
       // less thrust when the vehicle climbs or a gust comes from above.
@@ -798,7 +800,7 @@ void MulticopterMotorModelPrivate::UpdateForcesAndMoments(
           topLevelModel(this->model.Entity(), _ecm)))
         push = supply->Data().push;
       refMotorRotVel = this->rotorVelocityFilter->UpdateFilter(
-          this->refMotorInput * push, this->samplingTime);
+          this->refMotorInput * push * state.speed, this->samplingTime);
 
       const auto jointVelCmd = _ecm.Component<components::JointVelocityCmd>(
           this->jointEntity);

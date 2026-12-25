@@ -81,6 +81,29 @@ inline std::istream &operator>>(std::istream &in, Supply &) { return in; }
 using SupplyComponent = gz::sim::components::Component<Supply, class SupplyTag>;
 GZ_SIM_REGISTER_COMPONENT("robosim.Supply", SupplyComponent)
 
+/// What the motors of an aeroplane take from the battery, on the model's entity.
+struct Drain {
+  double watts = 0, most = 1;
+};
+inline std::ostream &operator<<(std::ostream &out, const Drain &) { return out; }
+inline std::istream &operator>>(std::istream &in, Drain &) { return in; }
+using DrainComponent = gz::sim::components::Component<Drain, class DrainTag>;
+GZ_SIM_REGISTER_COMPONENT("robosim.Drain", DrainComponent)
+
+/// What is left of a motor and its propeller, on the joint that it turns: shares of a good one, and how many times as rough it runs.
+struct MotorState {
+  double speed = 1, thrust = 1, vibration = 1;
+};
+inline std::ostream &operator<<(std::ostream &out, const MotorState &) { return out; }
+inline std::istream &operator>>(std::istream &in, MotorState &) { return in; }
+using MotorStateComponent = gz::sim::components::Component<MotorState, class MotorStateTag>;
+GZ_SIM_REGISTER_COMPONENT("robosim.MotorState", MotorStateComponent)
+inline const MotorState &StateOf(const gz::sim::EntityComponentManager &ecm, gz::sim::Entity joint) {
+  static const MotorState good;
+  const auto *found = ecm.Component<MotorStateComponent>(joint);
+  return found ? found->Data() : good;
+}
+
 /// A value that wanders around zero and forgets where it was after `seconds`.
 class Wander {
  public:

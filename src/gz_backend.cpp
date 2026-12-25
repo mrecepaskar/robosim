@@ -86,6 +86,8 @@
 #include "camera.hpp"
 #include "climate.hpp"
 #include "battery.hpp"
+#include "map.hpp"
+#include "motor_faults.hpp"
 #include "faults.hpp"
 #include "hearing.hpp"
 #include "markers.hpp"
@@ -440,6 +442,7 @@ class SceneSystem : public System,
   bool wind_changed = false;  // the world's SDF does not know it yet
   VideoHub video;  // outlives the cameras
   Batteries batteries;
+  MotorFaults motor_faults;
   Faults faults{[this](const Vec3 &from, const Vec3 &way) { return LookUp(from, way); }};
   Hearing hearing{[this](const Point &at, const Point &velocity) { return WeatherFor(at, velocity); }};
   mutable std::mutex climate_mutex;
@@ -513,6 +516,7 @@ class SceneSystem : public System,
     if (std::vector<std::string> sounds; hearing.Changed(sounds)) KeepSounds(ecm, sounds);
     MoveClimate(info, ecm);
     batteries.PreUpdate(info, ecm);
+    motor_faults.PreUpdate(ecm);
     faults.PreUpdate(info, ecm);
   }
 
@@ -1437,7 +1441,7 @@ class GzBackend : public Backend {
     Step(0);
     name_ = scene_->world_name;
     // For programs without our interface; see docs/services.md.
-    for (const char *what : {"wind", "weather", "temperature", "video", "camera", "sound", "battery", "sensor"}) {
+    for (const char *what : {"wind", "weather", "temperature", "video", "camera", "sound", "battery", "sensor", "motor", "map"}) {
       std::function<bool(const gz::msgs::StringMsg &, gz::msgs::StringMsg &)> answer = [this, what](const gz::msgs::StringMsg &ask, gz::msgs::StringMsg &reply) {
         try {
           reply.set_data(Tell(what, ask.data()));
@@ -1674,6 +1678,8 @@ class GzBackend : public Backend {
     if (what == "temperature") return TellTemperature(text);
     if (what == "video") return scene_->video.Tell(text);
     if (what == "camera") return TellCamera(text);
+    if (what == "map") return WriteMap(*Latest(), text);
+    if (what == "motor") return scene_->motor_faults.Tell(text);
     if (what == "battery") return scene_->batteries.Tell(text);
     if (what == "sensor") return scene_->faults.Tell(text);
     if (what == "sound") return scene_->hearing.Tell(text);

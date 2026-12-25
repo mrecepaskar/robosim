@@ -310,6 +310,12 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 		Answer.ParseIntoArrayWS(Told);
 		return W.IsValidIndex(3) && Told.Contains(W[3]);
 	}
+	if (What == TEXT("answer")) // what, one word that is told, text that has to be in the answer
+	{
+		FString Answer;
+		World.Tell(TCHAR_TO_UTF8(*Name), W.IsValidIndex(3) ? W[3] : FString(), Answer);
+		return W.IsValidIndex(4) && Answer.Contains(W[4]);
+	}
 	if (What == TEXT("lens") || What == TEXT("fault")) // MODEL/SENSOR, key=value
 	{
 		FString Answer;

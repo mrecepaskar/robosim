@@ -18,6 +18,8 @@
 #include <gz/sim/components/JointVelocity.hh>
 #include <gz/sim/components/SystemPluginInfo.hh>
 
+#include "../errors.hpp"
+
 namespace robosim {
 
 class Vibration {
@@ -40,7 +42,7 @@ class Vibration {
     for (Rotor &r : rotors_) {
       const auto velocity = ecm.Component<gz::sim::components::JointVelocity>(r.joint);
       if (!velocity || velocity->Data().empty()) continue;
-      const double speed = std::fabs(velocity->Data()[0]) * r.slowdown, part = std::pow(speed / r.fastest, 2);
+      const double speed = std::fabs(velocity->Data()[0]) * r.slowdown, part = std::pow(speed / r.fastest, 2) * StateOf(ecm, r.joint).vibration;
       // A real IMU measures some thousand times a second and hands on the mean. Taking single points of these waves would
       // turn them into slow ones, which fool an autopilot's height; so this is their mean over the time that passed.
       const double before = r.phase, moved = speed * passed;

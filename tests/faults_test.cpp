@@ -192,6 +192,15 @@ int main(int argc, char **argv) {
   const double fast = turns();
   Near("power: V x I (W)", fresh.voltage() * fresh.current(), 5 + 0.016 * 8.54858e-06 * std::pow(fast * 10, 3) / 0.75, 3);
   Near("a full battery turns the motor faster", fast, speed_command * fresh.voltage() / 15.2, 0.8);
+  // A motor that fails.
+  True("its motor", Tell("motor", "model=rotor").find("motors=1 motor0=\"speed=1 thrust=1 vibration=1 rpm=") != std::string::npos);
+  Tell("motor", "motor=0 speed=0.5"), Run(1);
+  Near("half as fast, and a little more because the battery sags less", turns(), fast / 2 + 1, 2);
+  Tell("motor", "motor=0 speed=0"), Run(1);
+  True("it stands still", std::fabs(turns()) < 0.5);
+  Tell("motor", "motor=3 speed=0", false), Tell("motor", "motor=0 speed=2", false), Tell("motor", "motor=0 size=2", false);
+  Tell("motor", "good"), Run(1);
+  Near("it is good again", turns(), fast, 1);
   Tell("battery", "model=rotor charge=0.08"), Run(1);
   True("a nearly empty one slower", turns() < fast - 6);
   Run(50);

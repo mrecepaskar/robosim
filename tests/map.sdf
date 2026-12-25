@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<!-- A room of 10 x 8 m with a door in the east, a cupboard, a beam high above, and a crate that can be moved. -->
+<sdf version="1.9"><world name="map">
+<model name="ground"><static>true</static><link name="l"><collision name="c"><geometry><plane><normal>0 0 1</normal></plane></geometry></collision><visual name="v"><geometry><plane><normal>0 0 1</normal><size>50 50</size></plane></geometry></visual></link></model>
+<model name="north"><static>true</static><pose>0 4.1 1 0 0 0</pose><link name="l"><collision name="c"><geometry><box><size>10.4 0.2 2</size></box></geometry></collision><visual name="v"><geometry><box><size>10.4 0.2 2</size></box></geometry></visual></link></model>
+<model name="south"><static>true</static><pose>0 -4.1 1 0 0 0</pose><link name="l"><collision name="c"><geometry><box><size>10.4 0.2 2</size></box></geometry></collision><visual name="v"><geometry><box><size>10.4 0.2 2</size></box></geometry></visual></link></model>
+<model name="west"><static>true</static><pose>-5.1 0 1 0 0 0</pose><link name="l"><collision name="c"><geometry><box><size>0.2 8 2</size></box></geometry></collision><visual name="v"><geometry><box><size>0.2 8 2</size></box></geometry></visual></link></model>
+<model name="east1"><static>true</static><pose>5.1 2.25 1 0 0 0</pose><link name="l"><collision name="c"><geometry><box><size>0.2 3.5 2</size></box></geometry></collision><visual name="v"><geometry><box><size>0.2 3.5 2</size></box></geometry></visual></link></model>
+<model name="east2"><static>true</static><pose>5.1 -2.25 1 0 0 0</pose><link name="l"><collision name="c"><geometry><box><size>0.2 3.5 2</size></box></geometry></collision><visual name="v"><geometry><box><size>0.2 3.5 2</size></box></geometry></visual></link></model>
+<model name="cupboard"><static>true</static><pose>-3 2 0.5 0 0 0</pose><link name="l"><collision name="c"><geometry><box><size>2 1 1</size></box></geometry></collision><visual name="v"><geometry><box><size>2 1 1</size></box></geometry></visual></link></model>
+<model name="beam"><static>true</static><pose>0 0 1.8 0 0 0</pose><link name="l"><collision name="c"><geometry><box><size>9 0.3 0.3</size></box></geometry></collision><visual name="v"><geometry><box><size>9 0.3 0.3</size></box></geometry></visual></link></model>
+<model name="crate"><static>false</static><pose>2 -2 0.25 0 0 0</pose><link name="l"><collision name="c"><geometry><box><size>0.5 0.5 0.5</size></box></geometry></collision><visual name="v"><geometry><box><size>0.5 0.5 0.5</size></box></geometry></visual></link></model>
+</world></sdf>

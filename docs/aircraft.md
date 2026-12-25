@@ -68,3 +68,17 @@ same two, so other propellers will be less exact. The surfaces follow W. Khan an
 of agile fixed-wing UAV aerodynamics" (2015); they are not compared with measurements yet.
 
 Not modelled: the swirl of the prop wash, ground effect, a battery that runs empty, and flutter.
+
+## Motors that fail
+
+The service `motor` ([services.md](services.md)), or `set_motor` of AI agents, breaks motors of multicopters and aeroplanes while they fly:
+
+| Key | |
+|---|---|
+| `model`, `motor` | the vehicle; the number of the motor in its model, all without it |
+| `speed` | share of the speed that it is told to turn with; 0 stands still |
+| `thrust` | share of the thrust that a damaged propeller still gives |
+| `vibration` | how many times as rough as a good one it runs; the IMU feels it |
+| `good` | repaired |
+
+`motor=1 thrust=0.7 vibration=10` is a chipped propeller. PX4 is not told of it; its own detection of failures has to notice.

@@ -14,6 +14,8 @@ Without words it only answers. A mistake comes back as `error: ` and what is wro
 | `video` | [video.md](video.md) |
 | `sound` | [sound.md](sound.md) |
 | `sensor`, `battery` | [sensors.md](sensors.md) |
+| `map` | [below](#a-map-for-nav2) |
+| `motor` | [aircraft.md](aircraft.md#motors-that-fail) |
 
 ```bash
 export GZ_IP=127.0.0.1
@@ -27,3 +29,16 @@ world.tell("temperature", "ground=-5 lapse=7")     # the same from Python; retur
 
 What is set for the weather, the wind, the temperature and sounds is saved with the world. The settings of cameras, sensors and batteries belong to
 the model: put them into its SDF, as the pages above show, to keep them.
+
+## A map for Nav2
+
+`map` writes the plan of the world as the map server of ROS 2 reads it, without a run of SLAM; good for tests of planners, and to compare a
+map that a robot made with the truth.
+
+```python
+world.tell("map", "to=~/maps/hall.yaml size=60x40 centre=0,0 resolution=0.05 low=0.1 high=0.6 from=0,0")
+```
+
+Occupied is what stands between the heights `low` and `high` above z = 0 and never moves (with `all=yes` also what can move); free is what can be
+reached from the place `from`; the rest is unknown. Without `size` it is as large as what stands there. It is made for flat ground: a slope
+higher than `low` counts as a wall. AI agents call it `write_map`. Checked in `tests/map_test.cpp`.
