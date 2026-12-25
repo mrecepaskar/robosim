@@ -2,7 +2,8 @@
 
 What people do with Gazebo, taken from the 60 systems, 50 window plugins and 128 example worlds of Harmonic that are
 installed here, from its release notes, and from surveys of simulator users, set against what robosim does.
-"Works" was tried here; "comes along" is a system of Gazebo in the package that nobody has tried in robosim yet.
+"Works" was tried here. [gazebo_parity.md](gazebo_parity.md) goes through Gazebo sensor by sensor and system by system,
+[other_simulators.md](other_simulators.md) through the others.
 
 ## What is there
 
@@ -16,7 +17,7 @@ installed here, from its release notes, and from surveys of simulator users, set
 | Wind: with turbulence and gusts, set or measured | works, [wind.md](wind.md) |
 | Without a window, faster than real time | works |
 | Add, move, turn, copy, delete, undo, save | works |
-| Wheels, tracks, joints, trajectories, buoyancy, thrusters, battery, radio, lifts | comes along |
+| Wheels, tracks, joints, trajectories, buoyancy, thrusters, battery, radio, lifts | works: the example worlds move as in Gazebo |
 
 ## What is missing, in this order
 
@@ -45,10 +46,12 @@ The plan with its order, reasons and open decisions is in Turkish in [YOL_HARITA
 - [x] Drops on the lens of a camera; depth cameras see smoke, fog and snow
 - [ ] Fog that stays out of rooms, tracks in the snow
 - [ ] A library of worlds and vehicles with pictures; building a room from walls, doors and windows (Gazebo Classic had it, the new one does not)
-- [ ] Camera effects: motion blur, exposure, rolling shutter, lens flare
+- [x] Camera effects: motion blur, exposure, rolling shutter, lens flare, faults ([camera.md](camera.md))
+- [x] Infrared cameras ([infrared.md](infrared.md)); video as streams and films ([video.md](video.md)); sound ([sound.md](sound.md))
+- [x] Temperature that falls with height; skies by name ([weather.md](weather.md)); batteries and errors of sensors ([sensors.md](sensors.md))
 - [x] DVL, wide-angle and triggered cameras
 - [x] Radar with speeds, which sees through fog and snow
-- [ ] Sonar, event cameras
+- [x] Sonar, event cameras
 - [x] Data for training: pictures with masks, depth and boxes for YOLO and COCO, straight to files ([dataset.md](dataset.md))
 - [x] Worlds that a Python program steps, many at once, for learning and tests ([python.md](python.md))
 

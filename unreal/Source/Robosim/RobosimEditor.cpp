@@ -1012,9 +1012,16 @@ bool FRobosimEditor::Key(const FKey& K, bool bCtrl, bool bShift)
 	else if (K == EKeys::T) bTopics = !bTopics;
 	else if (K == EKeys::C) Insight.bContacts = !Insight.bContacts;
 	else if (K == EKeys::G) Insight.bFrames = !Insight.bFrames;
+	else if (K == EKeys::V) ToggleFollow();
+	else if (K == EKeys::M) bMeasuring = !bMeasuring, Measured.Reset();
+	else if (K == EKeys::P) TakePicture();
+	else if (K == EKeys::One) LookFrom(ESide::Front);
+	else if (K == EKeys::Two) LookFrom(ESide::Side);
+	else if (K == EKeys::Three) LookFrom(ESide::Above);
 	else if (K == EKeys::Delete) Remove();
 	else if (K == EKeys::SpaceBar) TogglePause();
 	else if (K == EKeys::Escape && !SettingsOf.IsEmpty()) CloseSettings();
+	else if (K == EKeys::Escape && bMeasuring) bMeasuring = false, Measured.Reset();
 	else if (K == EKeys::Escape) Dialog != EDialog::None ? void(Dialog = EDialog::None) : Select(FString());
 	else return false;
 	return true;
@@ -1056,6 +1063,15 @@ void FRobosimEditor::Tick(float DeltaSeconds)
 		Push(EKeys::E, FVector::UpVector), Push(EKeys::Q, FVector::DownVector);
 		const bool bFast = Held.Contains(EKeys::LeftShift);
 		Player->GetPawn()->AddActorWorldOffset(Go.GetSafeNormal() * Speed * (bFast ? 4 : 1) * DeltaSeconds);
+	}
+	if (!Followed.IsEmpty() && Player && Player->GetPawn())
+	{
+		FTransform There;
+		if (Pose(Followed, There))
+		{
+			Player->GetPawn()->AddActorWorldOffset(There.GetLocation() - FollowedAt);
+			FollowedAt = There.GetLocation();
+		}
 	}
 	Hands.Tick(*Robots, Selected, Held, DeltaSeconds);
 	Insight.Tick(*Robots, Selected);
@@ -1252,6 +1268,18 @@ FRobosimEditor::FPoses FRobosimEditor::Carried() const
 
 bool FRobosimEditor::Pressed(const FVector2D& At, const FVector2D& Size, bool bToggle)
 {
+	if (bMeasuring)
+	{
+		FVector Point;
+		if (Measured.Num() >= 2) Measured.Reset();
+		if (PointUnder(At, Point)) Measured.Add(Point);
+		if (Measured.Num() == 2)
+		{
+			const FVector Way = (Measured[1] - Measured[0]) / 100;
+			Say(FString::Printf(TEXT("%.3f m: %.3f east, %.3f north, %.3f up"), Way.Size(), Way.X, 0 - Way.Y, Way.Z));
+		}
+		return false;
+	}
 	Grabbed = HandleAt(At, Size);
 	if (Grabbed != EHandle::None && Pose(Selected, Before) && OnHandle(At, GrabPoint))
 	{
@@ -1331,4 +1359,59 @@ void FRobosimEditor::Focus()
 	Way.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Way.Pitch), -60.0, -15.0); // from above, never through the ground
 	Player->SetControlRotation(Way);
 	Player->GetPawn()->SetActorLocation(Middle - Way.Vector() * Radius * 4);
+}
+
+void FRobosimEditor::ToggleFollow()
+{
+	FTransform At;
+	if (!Followed.IsEmpty() && (Selected == Followed || Selected.IsEmpty()))
+	{
+		Say(TEXT("The camera stays"));
+		Followed.Reset();
+	}
+	else if (!Pose(Selected, At)) Say(TEXT("Select what the camera shall follow"));
+	else
+	{
+		Followed = Selected, FollowedAt = At.GetLocation();
+		Say(TEXT("The camera goes along with ") + Followed);
+	}
+}
+
+void FRobosimEditor::LookFrom(ESide Side)
+{
+	FBox Box(ForceInit);
+	FTransform At;
+	TArray<FString> Names = Selection();
+	const bool bAll = Names.IsEmpty();
+	if (bAll) Names = Robots->ModelNames();
+	for (const FString& Name : Names)
+	{
+		const FBox Own = Robots->ModelBox(Name);
+		// The ground has no end; it does not count.
+		if (Own.IsValid && Pose(Name, At) && (!bAll || Own.GetSize().GetMax() < 20000)) Box += Own.TransformBy(At);
+	}
+	if (!Box.IsValid) return;
+	const FVector Way = Side == ESide::Above ? FVector(0, 0, -1) : Side == ESide::Front ? FVector(-1, 0, 0) : FVector(0, 1, 0);
+	APlayerController* Player = Robots->GetWorld()->GetFirstPlayerController();
+	// From above, north is up in the picture.
+	Player->SetControlRotation(Side == ESide::Above ? FRotator(-89, -90, 0) : Way.Rotation());
+	Player->GetPawn()->SetActorLocation(Box.GetCenter() - Way * FMath::Max(Box.GetExtent().Size() * 3.5, 100.0));
+}
+
+void FRobosimEditor::TakePicture()
+{
+	FString Folder = FPlatformMisc::GetEnvironmentVariable(TEXT("ROBOSIM_PICTURES"));
+	if (Folder.IsEmpty()) Folder = FPlatformMisc::GetEnvironmentVariable(TEXT("HOME")) / TEXT("robosim/pictures");
+	const FString File = Folder / FDateTime::Now().ToString(TEXT("%Y-%m-%d_%H-%M-%S")) + TEXT(".png");
+	FScreenshotRequest::RequestScreenshot(File, false, false);
+	Say(TEXT("Picture: ") + File);
+}
+
+void FRobosimEditor::NextPace()
+{
+	static const double Paces[] = {0, 2, 5, -1, 0.1, 0.5};
+	int32 I = 0;
+	while (I < 5 && Paces[I] != Pace) ++I;
+	Pace = Paces[(I + 1) % 6];
+	if (Robots.IsValid()) Robots->SetPace(Pace);
 }

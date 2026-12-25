@@ -450,6 +450,13 @@ public:
 			Line({At, Tip}, Color, 2);
 			if (Contacts.Num() <= 16) Say(Tip, FString::Printf(TEXT("%.*f N"), Push.Size() < 10 ? 2 : 1, Push.Size()), Color);
 		}
+		for (const FVector& P : Ed->Measured) Dot(P, 9, Accent);
+		if (Ed->Measured.Num() == 2)
+		{
+			const FVector A = Ed->Measured[0], B = Ed->Measured[1];
+			Line({A, B}, Accent, 2);
+			Say(B, FString::Printf(TEXT("  %.3f m"), FVector::Dist(A, B) / 100), FLinearColor::White);
+		}
 		if (Ed->DropPoint)
 		{
 			TArray<FVector> Ring;
@@ -740,6 +747,10 @@ TSharedRef<SWidget> SRobosimEditor::Toolbar()
 		TAttribute<bool>::CreateLambda([E] { return E->Insight.bContacts; })));
 	Slot(Row, Button(LOCTEXT("Frames", "Frames"), LOCTEXT("FramesTip", "Links, joints, sensors and masses of the selected model (G)"), [E] { E->Insight.bFrames = !E->Insight.bFrames; }, true,
 		TAttribute<bool>::CreateLambda([E] { return E->Insight.bFrames; })), 14);
+	Slot(Row, Button(LOCTEXT("Measure", "Measure"), LOCTEXT("MeasureTip", "Click two points to see how far they are apart (M)"), [E] { E->bMeasuring = !E->bMeasuring, E->Measured.Reset(); }, true,
+		TAttribute<bool>::CreateLambda([E] { return E->bMeasuring; })));
+	Slot(Row, Button(LOCTEXT("Follow", "Follow"), LOCTEXT("FollowTip", "The camera goes along with the selected model (V). 1, 2 and 3 look from the front, the side and above; P keeps a picture."), [E] { E->ToggleFollow(); }, true,
+		TAttribute<bool>::CreateLambda([E] { return !E->Followed.IsEmpty(); })), 14);
 	Slot(Row, Button(LOCTEXT("Sound", "Sound"), LOCTEXT("SoundTip", "Propellers, vehicles, wind, rain and thunder, as they are heard where you look from"), [E] { E->ToggleSound(); }, true,
 		TAttribute<bool>::CreateLambda([E] { return E->bSound; })));
 	Slot(Row, Button(TAttribute<FText>::CreateLambda([E] { const int64 N = E->Collected(); return N < 0 ? LOCTEXT("Collect", "Collect") : FText::Format(LOCTEXT("Collecting", "Collect: {0}"), N); }),
@@ -748,7 +759,10 @@ TSharedRef<SWidget> SRobosimEditor::Toolbar()
 	Slot(Row, SNew(SBox).WidthOverride(74)[Button(TAttribute<FText>::CreateLambda([E] { return E->World() && E->World()->IsPaused() ? LOCTEXT("Play", "Play") : LOCTEXT("Pause", "Pause"); }),
 		LOCTEXT("PlayTip", "Run or stop the time (Space)"), [E] { E->TogglePause(); })]);
 	Slot(Row, Button(LOCTEXT("Step", "Step"), LOCTEXT("StepTip", "One physics step"), [E] { E->StepOnce(); },
-		TAttribute<bool>::CreateLambda([E] { return E->World() && E->World()->IsPaused(); })), 0);
+		TAttribute<bool>::CreateLambda([E] { return E->World() && E->World()->IsPaused(); })));
+	Slot(Row, SNew(SBox).WidthOverride(58)[Button(TAttribute<FText>::CreateLambda([E] { return E->Pace == 0 ? LOCTEXT("PaceUsual", "1x") : E->Pace < 0 ? LOCTEXT("PaceMost", "Max") : FText::FromString(FString::Printf(TEXT("%gx"), E->Pace)); }),
+		LOCTEXT("PaceTip", "How fast the time goes: a click changes it to 2, 5, as fast as this computer can, 0.1, 0.5 times"), [E] { E->NextPace(); }, true,
+		TAttribute<bool>::CreateLambda([E] { return E->Pace != 0; }))], 0);
 	return SNew(SBorder).BorderImage(Panel()).Padding(6)[Row];
 }
 

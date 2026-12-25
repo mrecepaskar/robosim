@@ -98,7 +98,7 @@ uint32 FRobosimRunner::Run()
 	int32 WindowSteps = 0;
 	while (!bStop)
 	{
-		const double Rate = Api.rs_requested_rtf(W);
+		const double Rate = Pace == 0 ? Api.rs_requested_rtf(W) : FMath::Max(Pace.load(), 0.0);
 		const bool bPaused = Api.rs_paused(W) != 0;
 		if (Rate > 0 || bPaused)
 		{

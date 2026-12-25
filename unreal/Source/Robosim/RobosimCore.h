@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include <atomic>
 #include "Containers/Queue.h"
 #include "HAL/Runnable.h"
 #include "HAL/ThreadSafeBool.h"
@@ -45,6 +46,8 @@ public:
 	bool HasFailed() const { return bFailed; }
 	/** Seconds of simulation per second of wall time, over the last second. */
 	double RealTimeFactor() const { return Rtf; }
+	/** How fast the time shall go: 0 as the world asks for, below 0 as fast as it can. */
+	std::atomic<double> Pace{0};
 	double StepMilliseconds() const { return StepMs; }
 
 	/** Runs `Edit` on the physics thread between two steps, in the order of the calls. */

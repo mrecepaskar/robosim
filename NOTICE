@@ -3,3 +3,4 @@ Copyright 2026 Mehmet Recep Aşkar (https://github.com/mrecepaskar)
 
 Made with Gazebo (Apache-2.0), PX4 (BSD-3-Clause) and Unreal® Engine (Epic Games, Inc.; its own licence).
 Textures, plants and objects: polyhaven.com (CC0). Alpine valley: Source: Federal Office of Topography swisstopo.
+Systems and parts of Gazebo (gz-sim 8 and 10) are used in changed form: Copyright Open Source Robotics Foundation, Apache-2.0.

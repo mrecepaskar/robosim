@@ -35,6 +35,13 @@ user can replace. Their source has to be offered: the package's `SOURCES.txt` na
 (`scripts/library_sources.sh`; `--check` tries the links, `--download` fetches the sources). A release should carry the
 downloaded sources beside it, because we cannot promise that Ubuntu keeps every version.
 
+### Video
+
+OpenH264 (BSD-2-Clause), Kvazaar (BSD-3-Clause) and FFmpeg's libraries (LGPL, built without its GPL parts; x264 and x265 are not inside) are free software, but H.264
+and H.265 are also covered by patents, which a licence for the code does not settle. Cisco pays for H.264 only when its own finished file of OpenH264 is downloaded
+from Cisco; ours is built from source. That is usual for free software and research. Whoever sells a product with it should ask
+Via LA (H.264) and Access Advance or Via LA (H.265), or leave the encoders out: Motion JPEG, raw video and FFV1 do without them.
+
 ## Worlds and models
 
 | What | Licence | Duty |
@@ -42,6 +49,7 @@ downloaded sources beside it, because we cannot promise that Ubuntu keeps every 
 | Textures, plants, objects of Poly Haven | CC0 | none |
 | Alpine valley: heights and pictures of swisstopo | free use, also commercial | name the source: "Source: Federal Office of Topography swisstopo" |
 | Measured winds: Alexa and Wildmann, TEAMx-PC22 (Zenodo); a public log of PX4 Flight Review | CC BY 4.0 | name them, as in `wind/*.csv`, [wind.md](wind.md) and NOTICE |
+| Systems of Gazebo Jetty (`third_party/gz-sim-jetty`), and what was made after Gazebo's magnetometer | Apache-2.0 | keep the notices; changed places are marked |
 | PX4, its models and airframes | BSD-3-Clause | keep the licence text (`licenses/`) |
 
 ## Licence of our own code: Apache-2.0

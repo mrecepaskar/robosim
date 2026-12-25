@@ -6,8 +6,8 @@ They are switched on in every world; a world file does not have to load any syst
 | Sensor (SDF type) | Made by | Checked against |
 |---|---|---|
 | `imu`: accelerometer, gyroscope, orientation | Gazebo's system, with the vibration of the propellers by robosim | rest, free fall, an arm that turns; real flights ([realism.md](realism.md)) |
-| `magnetometer` (compass) | Gazebo's system | strength, declination and inclination in Zurich, within the 10 degree table that Gazebo and PX4 use |
-| `navsat` (GNSS) | Gazebo's system | position and speed on a circle |
+| `magnetometer` (compass) | robosim, after Gazebo's system | strength, declination and inclination in Zurich, within the 10 degree table that Gazebo and PX4 use |
+| `navsat` (GNSS) | robosim | position and speed on a circle; satellites and error between walls |
 | `altimeter` | Gazebo's system | free fall; noise |
 | `air_pressure` (barometer) | robosim | standard atmosphere, at the elevation of the world |
 | `air_speed` (pitot tube) | robosim | with wind, and on a turning arm |
@@ -17,15 +17,20 @@ They are switched on in every world; a world file does not have to load any syst
 | `gpu_lidar`, `lidar` | robosim, rays on the CPU | distances to known shapes, rate, noise |
 | `segmentation` | robosim, rays on the CPU | Gazebo's image: the same number of pixels for each label |
 | `boundingbox_camera` (`2d`, `full_2d`, `3d`) | robosim, rays on the CPU | Gazebo's boxes, within 1 pixel |
-| `thermal` | robosim, rays on the CPU | temperatures of the world file |
+| `thermal` and infrared: NIR, SWIR, MWIR, LWIR | robosim, rays on the CPU | temperatures of the world file; Planck's law: [infrared.md](infrared.md) |
 | `camera` | Unreal, lens and noise by the core | known colours, `camera_info` |
 | `depth_camera`, `rgbd_camera`, with point clouds | Unreal; lens, noise, smoke, fog, drops and flakes by the core | a known wall, with smoke, snow and fog before it |
 | `optical_flow` of PX4's models | robosim, from geometry | flights of the x500 without GPS |
 | `dvl` (Doppler velocity log) | robosim, rays on the CPU | Gazebo's messages, speeds within 0.001 m/s |
 | `wide_angle_camera`, `triggered` cameras | Unreal, lens by the core | fisheye: Gazebo's pixels |
 | `radar`, which Gazebo does not have | robosim, rays on the CPU | metal balls: place, speed, cross section, loss in rain |
+| event camera, motion camera, sonar, imaging sonar, which Gazebo does not have | robosim, rays on the CPU | edges and walls at known places |
+| microphone, which Gazebo does not have | robosim | pitch, level, Doppler shift: [sound.md](sound.md) |
+| battery | robosim | charge, voltage and heat of a known load |
 
-The tests are `tests/sensor_test.cpp`, `labels_test.cpp`, `lens_test.cpp`, `lidar_test.cpp`, `dvl_test.cpp`, `wide_test.cpp`, `radar_test.cpp`, `vibration_test.cpp`, `smoke_test.cpp`, `drops_test.cpp` and `camera_test.cpp`.
+The tests are `tests/sensor_test.cpp`, `labels_test.cpp`, `lens_test.cpp`, `lidar_test.cpp`, `dvl_test.cpp`, `wide_test.cpp`, `radar_test.cpp`, `vibration_test.cpp`, `smoke_test.cpp`, `drops_test.cpp`,
+`camera_test.cpp`, `infrared_test.cpp`, `faults_test.cpp` (battery too), `hearing_test.cpp` and `extra_test.cpp`.
+Cameras have settings of their own: [camera.md](camera.md); films and streams: [video.md](video.md).
 
 ## Differences from Gazebo
 
@@ -37,6 +42,7 @@ The tests are `tests/sensor_test.cpp`, `labels_test.cpp`, `lens_test.cpp`, `lida
 - `<distortion>` and `<lens><intrinsics>` follow OpenCV and ROS: the numbers in `camera_info` describe the image exactly. The
   corners stay filled, because the picture is drawn larger and then bent.
 - Everything except `camera`, `depth_camera` and `rgbd_camera` also works with `--headless` and without a graphics card.
+- Point clouds of LiDARs carry the `label` and the `instance` of what was hit when the world has labels.
 - A thermal camera sees one temperature per visual; an image with a heat pattern counts with its mean.
 - Optical flow is computed from the motion and the ground, not from images. It is therefore better than a real sensor above
   plain ground or in the dark.
@@ -83,7 +89,70 @@ negative when the thing comes nearer), `rcs` (dBsm) and `snr` (dB, 13 and more).
 Rain weakens it after ITU-R P.838 at 77 GHz; fog, smoke and dry snow do not. Not there: mirror flashes of flat plates and
 corners, ghosts by a second reflection, echoes of the rain itself, and other radars that disturb it.
 
-## Not there yet
+## Errors of real sensors
 
-`sonar`, `rfid`, `wireless_transmitter` and `wireless_receiver`, event cameras, and lens flare.
-(Gazebo Harmonic itself has no `sonar`, `rfid` or wireless sensors either.)
+Sensors are as good as their `<noise>` says, unless they are told to err:
+
+```xml
+<sensor name="imu" type="imu"> ... <robosim:errors gyro_bias="0.3 0 -0.2" accel_drift="0.002" warms="20"/> </sensor>
+```
+
+| Sensor | Keys |
+|---|---|
+| all of these | `dead`: it says nothing |
+| all but `imu` and `magnetometer` | `stuck`: it repeats itself |
+| `imu` | `accel_bias` (m/s²), `gyro_bias` (degrees/s), `accel_scale`, `gyro_scale` (%), `misalignment` (degrees), `accel_range` (g), `gyro_range` (degrees/s), `accel_drift`, `gyro_drift` (for each kelvin away from 25 °C), `warms` (so many kelvin by itself, within minutes) |
+| `navsat` | `accuracy` (m), `satellites` (at most), `jamming` (dB), `spoof` (metres east, north, up), `delay` (s) |
+| `air_pressure` | `bias` (Pa), `drift` (Pa/K), `wander` (Pa/h), `airspeed` (share of the dynamic pressure that gets in) |
+| `air_speed` | `bias` (Pa), `scale` (%), `blocked` (0 to 1), `ice` (freezes in cold wet air), `heater` |
+| `magnetometer` | `iron` (µT, three numbers), `soft` (%), `motors` (µT at full throttle) |
+
+While it runs: "Settings" of the model in the window, the service `sensor` ([services.md](services.md)) with `sensor=MODEL/SENSOR`, or `set_sensor` of
+AI agents; `reset` brings back what the model says, `clear` makes the sensor good.
+
+A `navsat` counts the satellites that it sees past walls and roofs, and gets worse with fewer; indoors it has no fix. Satellites stand in a fixed usual
+pattern, not where they are today. PX4 v1.18 does not read their number from Gazebo's messages, only the position with its error.
+
+## Battery
+
+```xml
+<model name="drone"> <robosim:battery cells="4" capacity="5" charge="1" temperature="20"/> ... </model>
+```
+
+`cells` in series, `capacity` (Ah), `charge` (0 to 1), `resistance` (mΩ of a cell), `temperature` (°C, unless given that of the air), `idle` (W of the
+electronics), `efficiency` (of the motors), `push` (whether an empty battery stops them). The motors' work empties it, its voltage sags with
+the current, it warms up by itself and gives less in the cold. The state is on `/model/MODEL/battery/NAME/state`. The service is `battery`.
+PX4 v1.18 does not read this topic: it goes on with its own simulated battery (`SIM_BAT_DRAIN`), so its warnings do not come from this one.
+Gazebo's `LinearBattery` works as well.
+
+## Event camera
+
+It tells only which pixels got brighter or darker, and when. `<sensor type="custom" gz:type="event_camera">` with a `<camera>` as usual and in it
+`<robosim:events threshold="0.2" threshold_noise="0.03" refractory="0.001" noise="0.1"/>`: the step of the logarithm of brightness that makes an event and how it varies from pixel to
+pixel; the rest after an event (s); false events a second and pixel. `<update_rate>`, 200 unless given, is how often it looks; the times of events lie between.
+
+TOPIC is a `PointCloudPacked` with `x`, `y`, `t` (ns after the header), `polarity` (1 or -1), TOPIC`/image` a picture of the last ones.
+It sees colours and shadows but no textures.
+
+## Motion camera
+
+`<sensor type="custom" gz:type="motion_camera">` with a `<camera>`: the true optical flow of every pixel, for training and for checking an algorithm.
+TOPIC (`/flow`) is an image of three floats: pixels to the right, pixels down, both since the previous picture, and the distance; TOPIC`/colored` shows it.
+
+## Sonar
+
+```xml
+<sensor name="range" type="custom" gz:type="sonar"> <topic>/range</topic> <update_rate>20</update_rate>
+  <gz:sonar><fov>0.52</fov><min_range>0.2</min_range><max_range>5</max_range><resolution>0.01</resolution><noise>0.005</noise></gz:sonar></sensor>
+```
+
+An ultrasonic range finder: the nearest echo that is strong enough within its cone, as a `LaserScan` with one ray. A smooth wall that stands slanted
+throws the sound away, and it hears nothing, as real ones do.
+
+`gz:type="imaging_sonar"` is that of an underwater robot: a grey picture, each column a direction, each row a distance, with shadows and speckle.
+Settings in `<gz:sonar>`: `horizontal_fov`, `vertical_fov`, `min_range`, `max_range`, `beams`, `bins`, `speckle`, `noise`. No second reflections.
+
+## Not there
+
+`rfid`, `wireless_transmitter` and `wireless_receiver`, which Harmonic does not have either (its radio systems work), touch skins, and
+infrared pictures with textures.

@@ -226,6 +226,11 @@ bool FRobosimScript::Run(const FString& Line)
 		for (int32 I = 0; I < 10; ++I) Queue([] {});
 		Queue([this] { Button(EKeys::LeftMouseButton, false); bShiftHeld = false; });
 	}
+	else if (W[0] == TEXT("point")) // clicks where this place of the world is in the picture
+	{
+		if (!ToScreen(FVector(N(1) * 100, -N(2) * 100, N(3) * 100), At)) return false;
+		ClickAt(At);
+	}
 	else if (W[0] == TEXT("open")) Editor.Open(Tail);
 	else if (W[0] == TEXT("type"))
 	{
@@ -354,6 +359,18 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 		for (const auto& V : Editor.Views().Views())
 			if (V->Topic == Name) return V->Rate >= N(3) && V->Rate <= N(4);
 		return false;
+	}
+	if (What == TEXT("follows")) return Editor.Followed == Name;
+	if (What == TEXT("pace")) return Editor.Pace == N(2);
+	if (What == TEXT("measured")) // metres, tolerance
+		return Editor.Measured.Num() == 2 && FMath::Abs(FVector::Dist(Editor.Measured[0], Editor.Measured[1]) / 100 - N(2)) <= N(3);
+	if (What == TEXT("eye")) // x y z of the camera, tolerance
+		return FVector::Dist(World.GetWorld()->GetFirstPlayerController()->GetPawn()->GetActorLocation(), FVector(N(2) * 100, -N(3) * 100, N(4) * 100)) <= N(5) * 100;
+	if (What == TEXT("pictures")) // so many are in the folder of the kept ones
+	{
+		TArray<FString> Files;
+		IFileManager::Get().FindFiles(Files, *(FPlatformMisc::GetEnvironmentVariable(TEXT("ROBOSIM_PICTURES")) / TEXT("*.png")), true, false);
+		return Files.Num() == int32(N(2));
 	}
 	if (What == TEXT("contacts")) return World.GetRunner() && Editor.Insight.Contacts().Num() >= int32(N(2)) && Editor.Insight.Contacts().Num() <= int32(N(3));
 	if (What == TEXT("collected")) return Editor.Collected() >= int32(N(2)) && Editor.Collected() <= int32(N(3));

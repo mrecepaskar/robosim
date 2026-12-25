@@ -5,7 +5,9 @@ world editor, an independent C++ core for the simulation, and the interfaces rob
 already uses (SDF, gz-transport, ROS 2, PX4).
 
 **Status: early, but it flies.** An unmodified PX4 takes off, flies a tour and lands in it, with cameras and LiDARs in ROS 2.
-There are five realistic worlds, an editor inside the picture, weather that reaches the sensors, [wind](docs/wind.md) with gusts, set or measured, a [radar](docs/sensors.md#radar),
+There are five realistic worlds, an editor inside the picture, [skies, weather and temperature](docs/weather.md) that reach the sensors, [wind](docs/wind.md) with gusts, set or measured,
+[sound](docs/sound.md), [cameras](docs/camera.md) with real lenses and faults, [infrared cameras](docs/infrared.md) from NIR to LWIR, [video](docs/video.md) as H.264, H.265, Motion JPEG or raw over RTSP and RTP and into files,
+[sensors that err, batteries, radar, sonar and event cameras](docs/sensors.md),
 [training data](docs/dataset.md), an [aeroplane](docs/aircraft.md) and a [Python interface](docs/python.md). Physics is still
 Gazebo's. It has been tried on one PC only. Start with the [first steps](docs/first_steps.md); what is missing is in the
 [roadmap](docs/roadmap.md).
@@ -98,7 +100,7 @@ ros2 service call /step_simulation simulation_interfaces/srv/StepSimulation "{st
 | Move, turn | `W` and `E` choose the handles; hold Ctrl for steps of 0.25 m and 15 degrees; or type exact numbers |
 | Size, colour | Below the numbers, for all that is selected. Models with plugins, such as drones, keep their size |
 | Lights | Lamps are in the library and shine in the colour they are given. With nothing selected, two sliders move the sun, down to night |
-| Weather | With nothing selected: fog, rain, clouds, wet ground, falling snow and snow that lies on all that looks up. Saved with the world as `<robosim:weather visibility="300" rain="8" clouds="1" wet="1" snow="2" snow_cover="1"/>` (metres, mm/h, 0 to 1; snow in mm of water). It stays dry under roofs; LiDARs see less far in it, by the same law as the picture, and get false returns from drops and flakes near them |
+| Weather | With nothing selected: a sky by name, from clear to blizzard, the temperature and the wind ([weather](docs/weather.md)), or each part alone: fog, rain, clouds, wet ground, falling snow and snow that lies on all that looks up. Saved with the world as `<robosim:weather visibility="300" rain="8" clouds="1" wet="1" snow="2" snow_cover="1"/>` (metres, mm/h, 0 to 1; snow in mm of water). It stays dry under roofs; LiDARs see less far in it, by the same law as the picture, and get false returns from drops and flakes near them |
 | Robots in URDF | `Ctrl+O` with a `.urdf` or `.xacro` file puts the robot into the world; those in `~/robosim/robots` are in the library. Meshes of `package://` are found around the file and in the ROS workspace that is set up in the terminal; `.xacro` needs the program xacro of ROS 2. Links without a mass, which Gazebo leaves out, get 10 g |
 | Drive | The arrow keys steer the selected robot when one of its systems listens to a velocity (DiffDrive, Ackermann, tracks, Mecanum, VelocityControl, MulticopterVelocityControl); those that fly also have page up and down, and Shift for sideways |
 | Joints | A slider for each joint of the selected model, also without any controller in it. When it has a JointPositionController, that gets the value on its topic. "Free" lets go |
@@ -109,14 +111,19 @@ ros2 service call /step_simulation simulation_interfaces/srv/StepSimulation "{st
 | Contacts | `C` shows where bodies touch and the forces there |
 | Frames | `G` shows the links, joint axes, sensors and masses of the selected model. A mass is drawn as the box that has its inertia: one that does not look like the part has wrong numbers |
 | Collect | Keeps a picture of every camera each half second, with masks, depth and boxes for YOLO and COCO: [training data](docs/dataset.md) |
+| Look along | `V` or "Follow": the camera goes along with the selected model. `1`, `2`, `3` look from the front, the side and above |
+| Measure | `M`, then two clicks: the distance, and how much of it is east, north and up |
+| Pictures | `P` keeps the picture without the panels in `~/robosim/pictures`; "Rec" at a robot's camera films it into `~/robosim/videos`, "Live" gives the address of its stream ([video](docs/video.md)) |
+| Cameras | "Lens" at a camera's picture: field of view, distortion, focus, exposure, dirt and cracks, while it runs ([cameras](docs/camera.md)) |
+| Sound | "Sound" turns it on and off; each object's own is in its settings ([sound](docs/sound.md)) |
 | Copy, delete | `Ctrl+D`, `Delete` |
 | Undo, redo | `Ctrl+Z`, `Ctrl+Shift+Z` |
-| Time | Space runs and stops it. It also stops while a model is in the hand |
+| Time | Space runs and stops it; the button beside "Step" makes it faster or slower. It also stops while a model is in the hand |
 | Files | `Ctrl+O`, `Ctrl+S`. Worlds are plain SDF; by default they are saved in `~/robosim/worlds` |
 | Camera | Hold the right button to look and fly with `WASD`, `Q`, `E`; middle button to pan; wheel to come closer |
 
 It is off while the camera follows a model or records. `scripts/editor_test.sh` works it with
-simulated mouse and keys and checks the result (`tests/topics.txt`, `tests/change.txt`, `tests/hands.txt`, `tests/insight.txt`, `tests/dataset.txt` and `tests/settings.txt` are more scripts for it); it needs a graphics card but no screen.
+simulated mouse and keys and checks the result (`tests/topics.txt`, `tests/change.txt`, `tests/hands.txt`, `tests/insight.txt`, `tests/look.txt`, `tests/devices.txt`, `tests/dataset.txt` and `tests/settings.txt` are more scripts for it); it needs a graphics card but no screen.
 
 ## In Python
 

@@ -1,0 +1,42 @@
+# Views, following, measuring, pictures and the pace: editor_test.sh tests/look.txt tests/hands.sdf
+look -4 -4 3  1 0 0.5
+expect running
+model car
+expect selected car
+key V
+expect follows car
+shot OUT/toolbar.png
+hold Up 1.2
+expect pose car 1.2 0 0.2 0.15
+wait 0.5
+expect eye -2.8 -4 3 0.2
+key V
+expect follows
+
+# From the edge of the crate's place to a point two metres away, on the ground
+key Escape
+look 0 -5 4  3 -1.5 0
+key M
+point 2 -2 0
+point 4 -2 0
+expect measured 2 0.03
+shot OUT/measure.png
+key Escape
+
+key P
+wait 1
+expect pictures 1
+
+model crate
+key Two
+wait 0.3
+shot OUT/side.png
+key Three
+wait 0.3
+shot OUT/above.png
+key One
+wait 0.3
+shot OUT/front.png
+expect pace 0
+click 1x
+expect pace 2

@@ -68,6 +68,7 @@ public:
 	bool FindModel(const FString& Name, FTransform& Out) const;
 	const FRobosimApi& GetApi() const { return Api; }
 	const FRobosimRunner* GetRunner() const { return Runner.Get(); }
+	void SetPace(double Pace) { if (Runner) Runner->Pace = Pace; }
 	double SimSeconds() const { return SimTime * 1e-9; }
 	int64 SimNanoseconds() const { return SimTime; }
 

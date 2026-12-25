@@ -18,7 +18,7 @@ with robosim.World("api/examples/cart_pole.sdf") as world:
 
 | | |
 |---|---|
-| `World(file, record=None, sensors=True)` | `time`, `dt`, `name`, `step(n)`, `reset()`, `models`, `model(name)`, `spawn(source, name, position, rotation)`, `look(origin, direction)` (a ray), `watch_contacts()`, `contacts()`, `set_weather(...)`, `set_wind(speed=6, direction=270, record=...)`, `gust(speed)`, `wind_at(place)` ([wind](wind.md)), `save(file)` |
+| `World(file, record=None, sensors=True)` | `time`, `dt`, `name`, `step(n)`, `reset()`, `models`, `model(name)`, `spawn(source, name, position, rotation)`, `look(origin, direction)` (a ray), `watch_contacts()`, `contacts()`, `set_weather(...)`, `set_wind(speed=6, direction=270, record=...)`, `gust(speed)`, `wind_at(place)` ([wind](wind.md)), `tell(what, words)`: weather, temperature, camera, video, sound, sensor, battery ([settings](services.md)), `save(file)` |
 | `Model` | `position`, `rotation` (w, x, y, z), `velocity`, `joints`, `place(position, rotation, velocity, spin)`, `drive(forward, turn)` for robots with DiffDrive and the like, `remove()` |
 | `Joint` | `position`, `velocity`, `lower`, `upper`, `strongest`, `push(effort)` from now on, `place(position, velocity)` at once |
 | `turn(roll, pitch, yaw)`, `pool(processes)` | a quaternion; a multiprocessing pool whose processes can open worlds |

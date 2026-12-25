@@ -106,6 +106,20 @@ public:
 	void TogglePause();
 	void StepOnce();
 	void Focus();
+	/** The model that the camera goes along with; empty: none. */
+	FString Followed;
+	void ToggleFollow();
+	/** Looks at the selection, or at the whole world, from above, the front or the side. */
+	enum class ESide { Above, Front, Side };
+	void LookFrom(ESide Side);
+	/** Keeps the picture, without the panels, in ~/robosim/pictures. */
+	void TakePicture();
+	/** While it measures, clicks set the two ends of a line. */
+	bool bMeasuring = false;
+	TArray<FVector> Measured;
+	/** How fast the time goes: 0 as the world asks for, below 0 as fast as it can. */
+	double Pace = 0;
+	void NextPace();
 	void Save(const FString& Path);
 	void SaveOrAsk();
 	void Open(const FString& Path);
@@ -191,6 +205,7 @@ private:
 	// While a handle is dragged
 	FTransform Before, Now;
 	FPoses AllBefore;
+	FVector FollowedAt = FVector::ZeroVector;
 	bool bSunUnderWay = false, bWeatherUnderWay = false, bWindUnderWay = false;
 	FVector GrabPoint = FVector::ZeroVector;
 	bool bResume = false, bPoseUnderWay = false, bPoseWaiting = false;

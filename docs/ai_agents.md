@@ -24,6 +24,8 @@ Check it with `claude mcp list`. It needs Python 3.10 or newer and nothing else.
 - "Put five red boxes in a row in front of the drone and fly a slalom around them."
 - "Fly the same mission in clear weather, in fog and at night, and compare the pictures of the camera."
 - "Fly a circuit with the aeroplane at the airfield and land."
+- "Fly the scout at night, show me its thermal camera and record a film of it in H.265."
+- "Let the pitot tube freeze during the climb and tell me what the aeroplane does."
 - "Set MPC_XY_VEL_MAX to 3, fly the square again, and tell me how the path differs."
 
 ## Tools
@@ -32,6 +34,8 @@ Check it with `claude mcp list`. It needs Python 3.10 or newer and nothing else.
 |---|---|
 | The program | `status`, `list_library`, `start`, `stop`, `simulator_log`, `read_guide` |
 | Flying | `takeoff`, `fly_to`, `fly_mission`, `land`, `px4_console` (parameters, modes, failures, everything PX4's console knows) |
+| Cameras | `set_camera` (lens, exposure, faults, infrared), `stream_camera` (RTSP, RTP, UDP, films) |
+| What can go wrong | `set_sensor` (errors of IMU, GNSS, barometer, pitot tube, compass), `set_battery` |
 | Seeing | `picture` (from anywhere), `camera` (what a robot sees), `list_topics`, `read_topic` |
 | The world | `list_models`, `add_model`, `move_model`, `remove_model`, `set_weather`, `set_wind`, `set_sun`, `time_control`, `save_world` |
 | Other robots | `publish`: any message on any topic, such as a velocity for a rover |
@@ -41,7 +45,8 @@ Check it with `claude mcp list`. It needs Python 3.10 or newer and nothing else.
 - Metres and degrees; x east, y north, z up. A vehicle `x500` is called `x500_0` in the world.
 - `takeoff`, `fly_to`, `fly_mission` and `land` wait for 45 s at most; the flight goes on after that, and `status` tells how far it is.
 - Nothing avoids obstacles by itself.
-- The battery's percentage is PX4's guess from the voltage: it falls under load and rises again after landing.
+- There are two batteries: PX4's own simulated one, which its warnings follow, and robosim's (`set_battery`, shown by `status`), which knows the work of the
+  motors and the cold. PX4 v1.18 does not read the second.
 - `fly_mission` tells which step it is at, not the path that was flown; that is in PX4's log, `~/.local/state/robosim/px4/log`.
 - An aeroplane lands on the runway where it took off, in the same direction.
 - One simulator at a time. `start` finds one that the user has opened; `stop` closes such a one only when told to.
