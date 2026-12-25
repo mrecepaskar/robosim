@@ -1047,6 +1047,7 @@ def set_camera(camera=None, **wanted):
       camera=(string("MODEL/SENSOR, or a part of it that is clear"), False), to=(string("file or address"), False),
       codec=(string("h264 (usual), h265, mjpeg, raw (YUV without compression), ffv1 (without loss, files only)"), False), size=(string("such as 640x360; usual: as the camera"), False),
       rate=(number("pictures a second, at most those of the camera"), False), bitrate=(number("kbit/s"), False), pixels=(string("for raw: uyvy422, yuv420p, rgb24 ..."), False),
+      sound=(string("of .mp4, .mkv, .avi files: `yes` for what is heard at the camera, or MODEL/SENSOR of a microphone"), False),
       stop=(string("ends what goes to this file or address, all of this camera, or `all`"), False))
 def stream_camera(**wanted):
     if "to" in wanted and "://" not in wanted["to"]:

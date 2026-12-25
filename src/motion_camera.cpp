@@ -49,7 +49,7 @@ struct MotionCamera : RayCamera {
   explicit MotionCamera(const RaySensorSpec &spec) : RayCamera(Eyes(spec), "/flow") {
     flow = node.Advertise<gz::msgs::Image>(base);
     colored = node.Advertise<gz::msgs::Image>(base + "/colored");
-    if (spec.video) video = spec.video->Tap(PlainName(ShortName(spec.scope)), width, height, spec.sensor.UpdateRate());
+    if (spec.video) video = spec.video->Tap(PlainName(ShortName(spec.scope)), width, height, spec.sensor.UpdateRate(), spec.id);
   }
 
   bool Wanted() const override { return flow.HasConnections() || colored.HasConnections() || info.HasConnections() || (video && video->Wanted()); }

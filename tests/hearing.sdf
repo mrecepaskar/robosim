@@ -19,5 +19,6 @@
 <model name="ears"><static>true</static><pose>1 0 2.2 0 0 0</pose><link name="l">
   <sensor name="mic" type="custom" gz:type="microphone"><topic>mic</topic><update_rate>50</update_rate><robosim:microphone rate="16000" noise="20"/></sensor>
   <sensor name="far" type="custom" gz:type="microphone"><pose>34 0 0 0 0 0</pose><topic>far</topic><update_rate>50</update_rate><robosim:microphone rate="48000" noise="20"/></sensor>
+  <sensor name="eye" type="camera"><topic>eye</topic><update_rate>20</update_rate><camera><image><width>64</width><height>48</height></image></camera></sensor>
 </link></model>
 </world></sdf>

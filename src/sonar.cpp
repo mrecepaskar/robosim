@@ -121,7 +121,7 @@ struct ImagingSonar : RaySensor {
     grain = s("speckle", 1, 0, 1), floor = s("noise", 0.02, 0, 1);
     if (least >= most) throw std::runtime_error("the ranges of the sonar make no sense");
     publisher = node.Advertise<gz::msgs::Image>(TopicOf(spec, "/image"));
-    if (spec.video) video = spec.video->Tap(PlainName(ShortName(spec.scope)), beams, bins, spec.sensor.UpdateRate());
+    if (spec.video) video = spec.video->Tap(PlainName(ShortName(spec.scope)), beams, bins, spec.sensor.UpdateRate(), spec.id);
   }
   bool Wanted() const override { return publisher.HasConnections() || (video && video->Wanted()); }
 

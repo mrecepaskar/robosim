@@ -929,7 +929,7 @@ void FRobosimEditor::ToggleRecording(FRobosimViews::FView& View)
 	if (Folder.IsEmpty()) Folder = FPaths::GetPath(UserWorlds()) / TEXT("videos");
 	IFileManager::Get().MakeDirectory(*Folder, true);
 	const FString File = Folder / View.Camera.Replace(TEXT("/"), TEXT("_")) + FDateTime::Now().ToString(TEXT("_%Y%m%d_%H%M%S.mp4"));
-	if (Tell("video", FString::Printf(TEXT("camera=\"%s\" to=\"%s\""), *View.Camera, *File)).IsEmpty()) return;
+	if (Tell("video", FString::Printf(TEXT("camera=\"%s\" to=\"%s\" sound=yes"), *View.Camera, *File)).IsEmpty()) return;
 	View.Recording = File;
 	Say(TEXT("Recording into ") + File);
 }

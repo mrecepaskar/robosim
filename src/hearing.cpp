@@ -146,6 +146,7 @@ struct Hearing::Impl {
     double start = 0;            // time of the first of them
     std::shared_ptr<WavWriter> file;
     std::string file_name;
+    std::vector<SoundSink> sinks;  // films
     uint64_t random = 88172645463325252u;
     gz::math::Vector3d place;
     bool known = false;
@@ -153,7 +154,7 @@ struct Hearing::Impl {
 
   std::vector<Thing> things;
   std::map<Entity, Body> bodies;
-  std::vector<std::shared_ptr<Microphone>> microphones;
+  std::vector<std::shared_ptr<Microphone>> microphones, guests;  // guests: ears at cameras that make a film
   gz::transport::Node node;
   SoundField field;  // in the time of the simulation
   double owed = 0;   // samples that it still has to make
@@ -172,8 +173,15 @@ struct Hearing::Impl {
   bool changed = false, reread = false, first = true;
   std::string folder;
   std::vector<std::pair<std::string, std::string>> recordings;  // asked: file, microphone
+  struct Film {
+    std::string microphone;
+    Entity place;
+    SoundSink sink;
+  };
+  std::vector<Film> films;  // asked
   std::vector<std::string> stops;
   std::string names, ears;  // to tell
+  std::map<std::string, uint32_t> rates;  // of the microphones
 
   std::mutex field_mutex;
   SoundField person;
@@ -365,6 +373,8 @@ void Hearing::ReadScene(const EntityComponentManager &ecm) {
   for (const auto &[name, kinds] : each) names += (names.empty() ? "" : " ") + name + ":" + kinds;
   std::lock_guard lock(m.mutex);
   m.names = names, m.ears = ears;
+  m.rates.clear();
+  for (const auto &mic : m.microphones) m.rates[mic->name] = static_cast<uint32_t>(mic->rate);
 }
 
 void Hearing::Update(const UpdateInfo &info, const EntityComponentManager &ecm) {
@@ -373,6 +383,7 @@ void Hearing::Update(const UpdateInfo &info, const EntityComponentManager &ecm) 
   Point head;
   std::vector<std::pair<std::string, std::string>> recordings;
   std::vector<std::string> stops;
+  std::vector<Impl::Film> films;
   {
     std::lock_guard lock(m.mutex);
     m.quiet = info.paused;
@@ -380,7 +391,7 @@ void Hearing::Update(const UpdateInfo &info, const EntityComponentManager &ecm) 
     reread = m.reread, m.reread = false;
     person = m.on && Clock::now() - m.heard < std::chrono::seconds(1);
     head = m.head;
-    recordings.swap(m.recordings), stops.swap(m.stops);
+    recordings.swap(m.recordings), stops.swap(m.stops), films.swap(m.films);
   }
   if (reread) ReadScene(ecm);
   for (const auto &[file, name] : recordings)
@@ -393,15 +404,27 @@ void Hearing::Update(const UpdateInfo &info, const EntityComponentManager &ecm) 
   for (const auto &stop : stops)
     for (const auto &mic : m.microphones)
       if (stop == "all" || stop == mic->file_name || stop == mic->name) mic->file.reset(), mic->file_name.clear();
+  for (const auto &film : films) {
+    if (film.microphone.empty()) {
+      auto ear = std::make_shared<Impl::Microphone>();
+      ear->id = film.place, ear->rate = kSoundRate, ear->window = {1}, ear->ear.seed = film.place, ear->most = 140;
+      ear->sinks.push_back(film.sink), m.guests.push_back(ear);
+    }
+    for (const auto &mic : m.microphones)
+      if (!film.microphone.empty() && mic->name == film.microphone) mic->sinks.push_back(film.sink);
+  }
   if (info.paused) return;
+  m.guests.erase(std::remove_if(m.guests.begin(), m.guests.end(), [&](const auto &g) { return g->sinks.empty() || !ecm.HasEntity(g->id); }), m.guests.end());
+  auto all = m.microphones;
+  all.insert(all.end(), m.guests.begin(), m.guests.end());
   const int64_t time = std::chrono::duration_cast<std::chrono::nanoseconds>(info.simTime).count();
   if (time < m.last_ns) {
     m.field.Clear(), m.last_ns = -1, m.owed = 0;
     for (auto &[id, b] : m.bodies) b.known = false, b.struck = -10;
-    for (auto &mic : m.microphones) mic->fine.clear(), mic->ready.clear();
+    for (auto &mic : all) mic->fine.clear(), mic->ready.clear();
   }
   bool machine = false;
-  for (const auto &mic : m.microphones) machine |= mic->file || mic->to.HasConnections();
+  for (const auto &mic : all) machine |= mic->file || !mic->sinks.empty() || mic->to.HasConnections();
   if (!machine && !person) {
     m.last_ns = -1;
     return;
@@ -457,8 +480,8 @@ void Hearing::Update(const UpdateInfo &info, const EntityComponentManager &ecm) 
   m.owed -= static_cast<double>(count);
   if (!count) return;
   m.field.Run(sources, count, false);
-  for (const auto &mic : m.microphones) {
-    if (!mic->file && !mic->to.HasConnections()) {
+  for (const auto &mic : all) {
+    if (!mic->file && mic->sinks.empty() && !mic->to.HasConnections()) {
       mic->known = false, mic->fine.clear(), mic->ready.clear();
       continue;
     }
@@ -495,6 +518,7 @@ void Hearing::Update(const UpdateInfo &info, const EntityComponentManager &ecm) 
         mic->to.Publish(out);
       }
       if (mic->file) mic->file->Write(part, most / 4);
+      mic->sinks.erase(std::remove_if(mic->sinks.begin(), mic->sinks.end(), [&](const SoundSink &sink) { return !sink(mic->start, part); }), mic->sinks.end());
       mic->start += static_cast<double>(piece) / mic->rate;
     }
   }
@@ -592,6 +616,29 @@ std::string Hearing::Tell(const std::string &text) {
   std::ostringstream out;
   out << "volume=" << m.volume << " on=" << (m.on ? "yes" : "no") << " sounds=\"" << m.names << "\" microphones=\"" << m.ears << '"';
   return out.str();
+}
+
+SoundLine Hearing::Line(const std::string &microphone, uint64_t place) {
+  Impl &m = *impl_;
+  std::lock_guard lock(m.mutex);
+  std::string found;
+  if (!microphone.empty()) {
+    std::vector<std::string> all;
+    std::istringstream names(m.ears);
+    for (std::string n; names >> n;) all.push_back(n);
+    const int one = Meant(all, microphone);
+    if (one < 0) throw std::runtime_error("sound: there is no microphone " + microphone + (m.ears.empty() ? "; this world has none" : "; there are: " + m.ears));
+    found = all[one];
+  }
+  SoundLine line;
+  line.rate = static_cast<uint32_t>(kSoundRate);
+  for (const auto &[name, rate] : m.rates)
+    if (name == found) line.rate = rate;
+  line.begin = [this, found, place](SoundSink sink) {
+    std::lock_guard lock(impl_->mutex);
+    impl_->films.push_back({found, place, std::move(sink)});
+  };
+  return line;
 }
 
 bool Hearing::Changed(std::vector<std::string> &sounds) {

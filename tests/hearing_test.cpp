@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -15,6 +16,11 @@
 #include <gz/msgs/actuators.pb.h>
 #include <gz/msgs/float_v.pb.h>
 #include <gz/transport/Node.hh>
+
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+}
 
 #include "robosim/core.h"
 
@@ -61,6 +67,41 @@ double Loudest(const std::vector<float> &x, double rate, double low, double high
     if (const double t = std::hypot(a, b); t > best) best = t, at = f;
   }
   return at;
+}
+// The sound of a film, as shares of the loudest that fits in.
+struct Film {
+  std::vector<float> sound;
+  int rate = 0, pictures = 0;
+  std::string codec;
+};
+Film Open(const std::string &file) {
+  Film film;
+  AVFormatContext *in = nullptr;
+  CHECK(avformat_open_input(&in, file.c_str(), nullptr, nullptr) >= 0 && avformat_find_stream_info(in, nullptr) >= 0 && in->nb_streams == 2);
+  const auto *about = in->streams[1]->codecpar;
+  film.codec = avcodec_get_name(about->codec_id), film.rate = about->sample_rate;
+  AVCodecContext *codec = avcodec_alloc_context3(avcodec_find_decoder(about->codec_id));
+  avcodec_parameters_to_context(codec, about);
+  codec->pkt_timebase = in->streams[1]->time_base;
+  CHECK(avcodec_open2(codec, nullptr, nullptr) >= 0);
+  AVPacket *packet = av_packet_alloc();
+  AVFrame *frame = av_frame_alloc();
+  for (bool more = true; more;) {
+    more = av_read_frame(in, packet) >= 0;
+    if (more && packet->stream_index == 0) ++film.pictures;
+    if (!more || packet->stream_index == 1) avcodec_send_packet(codec, more ? packet : nullptr);
+    av_packet_unref(packet);
+    while (avcodec_receive_frame(codec, frame) >= 0) {
+      // At its place in time, as a player does it.
+      const auto at = std::llround(static_cast<double>(frame->pts) * av_q2d(in->streams[1]->time_base) * film.rate);
+      if (at >= 0 && film.sound.size() < static_cast<size_t>(at)) film.sound.resize(static_cast<size_t>(at));
+      // What the encoder needed to begin lies before zero.
+      for (int i = at < 0 ? static_cast<int>(-at) : 0; i < frame->nb_samples; ++i)
+        film.sound.push_back(frame->format == AV_SAMPLE_FMT_FLTP ? reinterpret_cast<float *>(frame->data[0])[i] : reinterpret_cast<int16_t *>(frame->data[0])[i] / 32768.f);
+    }
+  }
+  av_frame_free(&frame), av_packet_free(&packet), avcodec_free_context(&codec), avformat_close_input(&in);
+  return film;
 }
 }  // namespace
 
@@ -134,6 +175,48 @@ int main(int argc, char **argv) {
   Next("/mic", 1);
   CHECK(Level(Next("/mic", 0.4)) < 35);
   Tell("model=box kind=trumpet", false), Tell("model=box file=none.wav", false), Tell("record=" + file + " microphone=ears/mic", false), Tell("record=a.wav microphone=nose", false);
+
+  // Films with sound: it begins with the first picture, and what is heard is where it is seen.
+  {
+    char told[4096] = "";
+    const auto video = [&](const std::string &words) { return rs_tell(w, "video", words.c_str(), told, sizeof told) == 0; };
+    rs_camera eye;
+    CHECK(rs_cameras(w, &eye, 1) == 1);
+    struct One { const char *name, *sound, *codec; int rate; };
+    const One films[] = {{"film.mp4", "yes", "aac", 48000}, {"film.mkv", "ears/mic", "aac", 16000}, {"film.avi", "far", "pcm_s16le", 48000}};
+    for (const One &f : films) {
+      std::filesystem::remove(folder + "/" + f.name);
+      if (!video("camera=eye to=" + folder + "/" + f.name + " sound=" + f.sound)) std::fprintf(stderr, "%s\n", told), std::exit(1);
+    }
+    CHECK(!video("camera=eye to=" + folder + "/film.ts sound=yes") && std::strstr(told, "not into .ts"));
+    CHECK(!video("camera=eye to=udp://127.0.0.1:25711 sound=yes") && std::strstr(told, "only files"));
+    CHECK(!video("camera=eye to=" + folder + "/film2.mp4 sound=nose") && std::strstr(told, "there are: ears/mic ears/far"));
+    const std::vector<uint8_t> grey(64 * 48 * 3, 128);
+    const auto before = rs_sim_time_ns(w);
+    for (int i = 0; i < 40; ++i) {
+      if (i == 20) Tell("model=box kind=siren level=120");
+      CHECK(!rs_step(w, 25));
+      CHECK(!rs_publish_image(w, eye.id, RS_IMAGE_RGB8, rs_sim_time_ns(w), grey.data(), grey.size(), err, sizeof err));
+    }
+    CHECK(video("stop=all"));
+    std::printf("the siren begins %.2f s after the first picture, 60 m away\n", 19 * 0.05);
+    for (const One &f : films) {
+      const Film film = Open(folder + "/" + f.name);
+      size_t from = 0;
+      while (from < film.sound.size() && std::fabs(film.sound[from]) < 0.02) ++from;
+      std::vector<float> loud(film.sound.begin() + static_cast<std::ptrdiff_t>(std::min(from + film.rate / 5, film.sound.size() - 1)), film.sound.end() - film.rate / 10);
+      for (float &v : loud) v *= 1.41754f;
+      std::printf("%s: %s, %d Hz, %d pictures, %.2f s of sound, the siren from %.3f s on with %.0f dB\n", f.name, film.codec.c_str(), film.rate, film.pictures,
+                  static_cast<double>(film.sound.size()) / film.rate, static_cast<double>(from) / film.rate, Level(loud));
+      CHECK(film.codec == f.codec && film.rate == f.rate && film.pictures == 40);
+      CHECK(std::fabs(static_cast<double>(film.sound.size()) / film.rate - 1.95) < 0.1);
+      const double late = std::strcmp(f.sound, "far") ? 0.95 + 0.175 : 0.95 + 0.2;
+      CHECK(std::fabs(static_cast<double>(from) / film.rate - late) < 0.04);
+      CHECK(std::fabs(Level(loud) - (std::strcmp(f.sound, "far") ? 84 : 82.5)) < 3);
+    }
+    CHECK(before > 0);
+    Tell("model=box kind=none"), Next("/mic", 0.5);
+  }
 
   // It is written into the file of the world.
   Tell("model=box kind=beep level=95");

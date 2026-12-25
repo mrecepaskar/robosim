@@ -25,7 +25,7 @@ password. In the window, "Live" at a camera's picture gives its address and copi
 
 ## Send and record
 
-"Rec" at a camera's picture records to `~/robosim/videos`. For everything else there is the service `video` ([services.md](services.md)), the tool
+"Rec" at a camera's picture records to `~/robosim/videos`, with sound. For everything else there is the service `video` ([services.md](services.md)), the tool
 `stream_camera` of AI agents, and SDF:
 
 ```xml
@@ -39,6 +39,7 @@ password. In the window, "Live" at a camera's picture gives its address and copi
 | `codec` | `h264`, `h265`, `mjpeg`, `raw` (YUV without compression), `ffv1` (without any loss, files only) |
 | `pixels` | of raw video: `yuv420p`, `nv12`, `yuyv422`, `uyvy422`, `rgb24`, `gray` |
 | `size`, `rate`, `bitrate`, `keys` | `640x360`; pictures a second at most; kbit/s; seconds between pictures that stand alone |
+| `sound` | of `.mp4 .mov .mkv .avi` files: `yes` hears what an ear at the camera would hear, `MODEL/SENSOR` takes that microphone ([sound.md](sound.md)). 94 dB fill the file, louder things are pressed together |
 | `stop` | the target, the camera, or `all` |
 | `listen`, `port` | begins (`listen=0.0.0.0`) or ends (`listen=no`) the server |
 
@@ -54,6 +55,6 @@ gz service -s /world/industrial_yard/video/set --reqtype gz.msgs.StringMsg --rep
 - The encoders run on the processor. One 1920x1080 picture at 30 Hz takes about one core in H.264 and two to three in H.265.
 - The files end properly when the simulator is closed; an `.mp4` can be read even when it dies.
 - H.264 and H.265 are covered by patents in some countries: [licensing.md](licensing.md). Motion JPEG and FFV1 are free.
-- No sound in the video; microphones record into files of their own ([sound.md](sound.md)). No WebRTC and no SRT.
+- Streams have no sound. No WebRTC and no SRT.
 
 `tests/video_test.cpp` reads every format back and compares the pictures.

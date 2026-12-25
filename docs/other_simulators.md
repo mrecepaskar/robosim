@@ -36,7 +36,9 @@ documentation and source in December 2026; [gazebo_parity.md](gazebo_parity.md) 
 | Side-scan and bottom-profiling sonar | HoloOcean | not there |
 | Battery that empties and sags | Webots, Project AirSim | here, with temperature: [sensors.md](sensors.md#battery) |
 | Sensor bias, drift, satellites that buildings hide | AirSim, Project AirSim in part | here: [sensors.md](sensors.md#errors-of-real-sensors) |
-| Sound: motors, speakers, microphones | Webots | here: [sound.md](sound.md) |
+| Motors and propellers that fail in flight | X-Plane, RealFlight | here: [aircraft.md](aircraft.md#motors-that-fail) |
+| Map of free and occupied ground for Nav2 | Isaac Sim | here: [services.md](services.md#a-map-for-nav2) |
+| Sound: motors, speakers, microphones | Webots | here, in films too: [sound.md](sound.md) |
 | Recording of pictures and poses for training | AirSim, Isaac Sim | here: [dataset.md](dataset.md) |
 | Many worlds at once for learning | MuJoCo, Isaac Lab | here on the processor, one process each: [python.md](python.md). Nothing runs on the graphics card |
 | The standard ROS 2 services for simulators | Isaac Sim | here |

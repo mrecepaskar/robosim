@@ -35,6 +35,7 @@ While it runs, `sound` in [services.md](services.md) takes the same words with `
 
 `rate` is 8000, 12000, 16000, 24000 or 48000 a second, `noise` its own noise in dB, `loudest` the level (dB) at which it clips. It publishes the sound as
 `gz.msgs.Float_V`, -1 to 1, and works with `--headless`. `record=FILE.wav microphone=MODEL/SENSOR` to the service `sound` writes a file, `stop=all` ends it.
+Films have sound, too: `sound=yes` or `sound=MODEL/SENSOR` to the service `video` ([video.md](video.md)).
 
 ## Limits
 

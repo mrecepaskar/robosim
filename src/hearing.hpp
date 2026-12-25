@@ -19,6 +19,7 @@
 
 #include "robosim/core.h"
 #include "sound.hpp"
+#include "video.hpp"
 
 namespace robosim {
 
@@ -35,6 +36,8 @@ class Hearing {
   void Listen(const rs_pose &head, float *stereo, size_t frames);
   /// "volume=0.5", "model=truck kind=beep level=90", "record=FILE.wav microphone=robot/ear", "stop=FILE.wav"; docs/sound.md.
   std::string Tell(const std::string &words);
+  /// For the sound of a film: the microphone of this name, or without a name an ear at this entity. Throws when there is none.
+  SoundLine Line(const std::string &microphone, uint64_t place);
   /// Settings of the world that changed since the last call, to be written into its file: one list of words for each sound.
   bool Changed(std::vector<std::string> &sounds);
 

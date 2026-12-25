@@ -445,6 +445,7 @@ class SceneSystem : public System,
   MotorFaults motor_faults;
   Faults faults{[this](const Vec3 &from, const Vec3 &way) { return LookUp(from, way); }};
   Hearing hearing{[this](const Point &at, const Point &velocity) { return WeatherFor(at, velocity); }};
+  const bool films_hear = (video.listen = [this](const std::string &microphone, uint64_t place) { return hearing.Line(microphone, place); }, true);
   mutable std::mutex climate_mutex;
   mutable ClimateClock climate;
   bool climate_changed = false;
@@ -1227,8 +1228,8 @@ class SceneSystem : public System,
         });
     ReadActors(ecm);
     ReadFrames();
+    hearing.ReadScene(ecm);  // before the cameras: their films may have sound
     ReadCameras(ecm);
-    hearing.ReadScene(ecm);
     scene_ = std::make_shared<Scene>(Scene{entities_, visuals_, lights_, cameras_, grounds_, ReadRaySensors(ecm)});
     ++version_;
   }

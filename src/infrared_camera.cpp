@@ -111,7 +111,7 @@ struct InfraredCamera : RayCamera {
     normal.resize(1 << 16);
     for (float &v : normal) v = bell(random);
     if (spec.video) {
-      video = spec.video->Tap(name, width, height, spec.sensor.UpdateRate());
+      video = spec.video->Tap(name, width, height, spec.sensor.UpdateRate(), spec.id);
       name = video->name;
       StreamAsAsked(lens, *spec.video, name);
     }

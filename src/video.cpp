@@ -73,12 +73,12 @@ VideoHub::~VideoHub() {
   }
 }
 
-std::shared_ptr<VideoTap> VideoHub::Tap(const std::string &name, uint32_t width, uint32_t height, double rate) {
+std::shared_ptr<VideoTap> VideoHub::Tap(const std::string &name, uint32_t width, uint32_t height, double rate, uint64_t id) {
   std::lock_guard lock(mutex_);
   const std::string plain = PlainName(name);
   std::string own = plain;
   for (int k = 2; taps_.count(own) && !taps_[own].expired(); ++k) own = plain + "_" + std::to_string(k);
-  auto tap = std::make_shared<VideoTap>(own, width, height, rate);
+  auto tap = std::make_shared<VideoTap>(own, width, height, rate, id);
   taps_[own] = tap;
   return tap;
 }
@@ -109,7 +109,7 @@ std::shared_ptr<VideoTap> VideoHub::Find(const std::string &name) {
 }
 
 std::string VideoHub::Tell(const std::string &words) {
-  std::string camera, to, stop, listen;
+  std::string camera, to, stop, address, sound;
   int port = 8554;
   bool serve = false;
   VideoFormat format;
@@ -122,10 +122,11 @@ std::string VideoHub::Tell(const std::string &words) {
     else if (w.key == "bitrate") format.bitrate = w.Number(10, 1e6);
     else if (w.key == "rate") format.rate = w.Number(0.01, 1000);
     else if (w.key == "keys") format.keys = w.Number(0.01, 1000);
+    else if (w.key == "sound") sound = w.text;
     else if (w.key == "size") {
       char rest = 0;
       if (std::sscanf(w.text.c_str(), "%ux%u%c", &format.width, &format.height, &rest) != 2) throw std::runtime_error("video: size is WIDTHxHEIGHT, such as 1280x720");
-    } else if (w.key == "listen") serve = true, listen = w.text;
+    } else if (w.key == "listen") serve = true, address = w.text;
     else if (w.key == "port") serve = true, port = static_cast<int>(w.Number(1, 65500));
     else throw std::runtime_error("video: there is no " + w.key);
   }
@@ -136,8 +137,8 @@ std::string VideoHub::Tell(const std::string &words) {
       old = std::move(server_);
     }
     old.reset();  // its port may be wanted again
-    if (listen != "no") {
-      auto made = std::make_unique<VideoServer>(*this, listen.empty() || listen == "yes" ? "127.0.0.1" : listen, port);
+    if (address != "no") {
+      auto made = std::make_unique<VideoServer>(*this, address.empty() || address == "yes" ? "127.0.0.1" : address, port);
       std::lock_guard lock(mutex_);
       server_ = std::move(made);
     }
@@ -180,6 +181,13 @@ std::string VideoHub::Tell(const std::string &words) {
         if (s.to == to) throw std::runtime_error("video: something goes to " + to + " already");
     }
     std::shared_ptr<VideoOutput> output;
+    SoundLine line;
+    if (!sound.empty() && sound != "no") {
+      if (to.find("://") != std::string::npos) throw std::runtime_error("video: only files have sound");
+      if (!listen) throw std::runtime_error("video: nothing can be heard here");
+      line = listen(sound == "yes" ? "" : sound, tap->id);
+      format.sound = line.rate;
+    }
     const bool rtp = to.rfind("rtp://", 0) == 0, ts = to.rfind("udp://", 0) == 0;
     if (rtp || ts) {
       const std::string where = to.substr(6, to.find('/', 6) - 6);
@@ -207,6 +215,11 @@ std::string VideoHub::Tell(const std::string &words) {
       output = std::make_shared<VideoOutput>(VideoOutput::Way::kFile, format, tap->width, tap->height, tap->rate, to, nullptr);
     }
     tap->Add(output);
+    if (line.begin)
+      line.begin([weak = std::weak_ptr<VideoOutput>(output)](double time, const std::vector<float> &pascal) {
+        const auto o = weak.lock();
+        return o && o->Hear(time, pascal);
+      });
     std::lock_guard lock(mutex_);
     sent_.push_back({tap, output, to});
   } else if (!camera.empty()) {
@@ -224,6 +237,7 @@ std::string VideoHub::Tell(const std::string &words) {
     const std::string n = std::to_string(++k), error = s.output->Error();
     out << " to" << n << '=' << Quoted(s.to) << " camera" << n << '=' << (tap ? tap->name : "gone") << " codec" << n << '=' << f.codec << " size" << n << '=' << f.width << 'x' << f.height
         << " frames" << n << '=' << s.output->Frames() << " missed" << n << '=' << s.output->Missed() << " bytes" << n << '=' << s.output->Bytes();
+    if (f.sound) out << " sound" << n << "=yes";
     if (!error.empty()) out << " error" << n << "=\"" << error << '"';
   }
   return out.str();

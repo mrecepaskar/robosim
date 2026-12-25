@@ -137,7 +137,9 @@ add_executable(sound_test tests/sound_test.cpp src/sound.cpp)
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/sound)
 add_test(NAME sound COMMAND sound_test ${CMAKE_BINARY_DIR}/sound)
 add_executable(hearing_test tests/hearing_test.cpp)
-target_link_libraries(hearing_test robosim_core gz-sim8::core)
+target_include_directories(hearing_test PRIVATE ${VIDEO}/include)
+target_link_directories(hearing_test PRIVATE ${VIDEO}/lib)
+target_link_libraries(hearing_test robosim_core gz-sim8::core avformat avcodec avutil)
 add_test(NAME hearing COMMAND hearing_test ${CMAKE_SOURCE_DIR}/tests/hearing.sdf
   ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR}/sound)
 set_tests_properties(hearing PROPERTIES TIMEOUT 60

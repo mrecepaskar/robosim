@@ -115,7 +115,7 @@ else:
         call("set_camera", "fov=40 .*k1=-0.2 ", camera=f"{drone}/IMX214", fov=40, k1=-0.2, dirt=0.4)
         call("camera", "IMX214.*picture")
         film = os.path.abspath(out) + "/film.mp4"
-        call("stream_camera", "outputs=1", camera="IMX214", to=film)
+        call("stream_camera", "outputs=1 .*sound1=yes", camera="IMX214", to=film, sound="yes")
         call("stream_camera", "outputs=2", camera="IMX214", to="rtp://127.0.0.1:5600", codec="h265")
         time.sleep(4)
         call("stream_camera", "frames1=[1-9]")

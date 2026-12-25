@@ -249,7 +249,7 @@ CameraTopics::CameraTopics(const rs_camera &c, const sdf::Sensor &sensor, const 
   }
   ShowHost();
   if (c.color && video) {
-    video_ = video->Tap(name_, lens_.width, lens_.height, sensor.UpdateRate());
+    video_ = video->Tap(name_, lens_.width, lens_.height, sensor.UpdateRate(), c.id);
     name_ = video_->name;
     StreamAsAsked(settings, *video, name_);
   }

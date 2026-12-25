@@ -18,6 +18,10 @@ namespace robosim {
 namespace {
 
 constexpr int kClock = 90000;  // ticks a second, as RTP counts video
+constexpr double kFull = 1.0023743 * 1.41421356;  // pascal: a tone of 94 dB, the usual reference of microphones, fills the file
+
+// What is louder is pressed together instead of cut off.
+float Softly(double x) { return static_cast<float>(std::fabs(x) <= 0.7 ? x : std::copysign(0.7 + 0.29 * std::tanh((std::fabs(x) - 0.7) / 0.29), x)); }
 
 std::string Why(int code) {
   char text[AV_ERROR_MAX_STRING_SIZE] = "";
@@ -80,6 +84,16 @@ void VideoOutput::Finish() {
 std::string VideoOutput::Error() const {
   std::lock_guard lock(mutex_);
   return error_;
+}
+
+bool VideoOutput::Hear(double time, const std::vector<float> &pascal) {
+  {
+    std::lock_guard lock(mutex_);
+    if (stop_ || !error_.empty() || !voice_) return false;
+    heard_.push_back({time, pascal});
+    if (heard_.size() > 5000) heard_.pop_front();  // no pictures come
+  }
+  return true;
 }
 
 int VideoOutput::Write(void *self, const uint8_t *data, int size) {
@@ -171,6 +185,7 @@ void VideoOutput::Open(const std::string &file) {
   AVStream *stream = avformat_new_stream(muxer_, nullptr);
   Check(avcodec_parameters_from_context(stream->codecpar, codec_), "no parameters");
   stream->time_base = codec_->time_base, stream->avg_frame_rate = stream->r_frame_rate = rate;
+  if (format_.sound) OpenSound(ending);
   if (way_ == Way::kFile) {
     std::error_code error;
     if (const auto folder = std::filesystem::path(file).parent_path(); !folder.empty()) std::filesystem::create_directories(folder, error);
@@ -199,6 +214,75 @@ void VideoOutput::Open(const std::string &file) {
   }
 }
 
+void VideoOutput::OpenSound(const std::string &ending) {
+  const bool plain = ending == ".avi";
+  if (way_ != Way::kFile || !(plain || ending == ".mp4" || ending == ".mov" || ending == ".mkv")) throw std::runtime_error("video: sound goes into .mp4 .mov .mkv and .avi files, not into " + (ending.empty() ? "streams" : ending));
+  const AVCodec *codec = avcodec_find_encoder(plain ? AV_CODEC_ID_PCM_S16LE : AV_CODEC_ID_AAC);
+  if (!codec) throw std::runtime_error("video: this build has no encoder for sound");
+  voice_ = avcodec_alloc_context3(codec);
+  voice_->sample_rate = static_cast<int>(format_.sound), voice_->sample_fmt = plain ? AV_SAMPLE_FMT_S16 : AV_SAMPLE_FMT_FLTP;
+  voice_->time_base = {1, voice_->sample_rate};
+  voice_->bit_rate = std::min<int64_t>(128000, 4 * voice_->sample_rate);
+  av_channel_layout_default(&voice_->ch_layout, 1);
+  if (muxer_->oformat->flags & AVFMT_GLOBALHEADER) voice_->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+  Check(avcodec_open2(voice_, codec, nullptr), "cannot encode the sound");
+  voice_stream_ = avformat_new_stream(muxer_, nullptr);
+  Check(avcodec_parameters_from_context(voice_stream_->codecpar, voice_), "no parameters");
+  voice_stream_->time_base = voice_->time_base;
+  voice_frame_ = av_frame_alloc();
+  voice_frame_->nb_samples = voice_->frame_size ? voice_->frame_size : 1024;
+  voice_frame_->format = voice_->sample_fmt, voice_frame_->sample_rate = voice_->sample_rate;
+  av_channel_layout_copy(&voice_frame_->ch_layout, &voice_->ch_layout);
+  Check(av_frame_get_buffer(voice_frame_, 0), "no memory");
+}
+
+// Sound begins with the first picture and stays with the time of the world: gaps become silence, what comes twice falls away.
+void VideoOutput::EncodeSound(bool end) {
+  if (!voice_ || first_ < 0) return;
+  std::deque<Heard> heard;
+  {
+    std::lock_guard lock(mutex_);
+    heard.swap(heard_);
+  }
+  const double rate = format_.sound;
+  for (const Heard &h : heard) {
+    const int64_t at = std::llround((h.time + (shift_ - first_) * 1e-9) * rate), slack = static_cast<int64_t>(rate / 50);
+    int64_t skip = at < voiced_ - slack || voiced_ == 0 ? voiced_ - at : 0;
+    if (skip >= static_cast<int64_t>(h.samples.size())) continue;
+    if (at > voiced_ + slack || (voiced_ == 0 && at > 0)) {
+      const int64_t gap = std::min(at - voiced_, static_cast<int64_t>(600 * rate));
+      samples_.insert(samples_.end(), static_cast<size_t>(gap), 0.f), voiced_ += gap;
+    }
+    skip = std::max<int64_t>(skip, 0);
+    for (size_t i = static_cast<size_t>(skip); i < h.samples.size(); ++i) samples_.push_back(Softly(h.samples[i] / kFull));
+    voiced_ += static_cast<int64_t>(h.samples.size()) - skip;
+  }
+  const auto size = static_cast<size_t>(voice_->frame_size ? voice_->frame_size : 1024);
+  if (end) samples_.resize((samples_.size() + size - 1) / size * size, 0.f);
+  const auto take = [&](const AVFrame *frame) {
+    Check(avcodec_send_frame(voice_, frame), "encoding the sound");
+    for (int got; (got = avcodec_receive_packet(voice_, packet_)) != AVERROR(EAGAIN) && got != AVERROR_EOF;) {
+      Check(got, "encoding the sound");
+      bytes_ += packet_->size;
+      packet_->stream_index = voice_stream_->index;
+      av_packet_rescale_ts(packet_, voice_->time_base, voice_stream_->time_base);
+      Check(av_interleaved_write_frame(muxer_, packet_), "writing");
+    }
+  };
+  size_t done = 0;
+  for (; done + size <= samples_.size(); done += size) {
+    Check(av_frame_make_writable(voice_frame_), "no memory");
+    for (size_t i = 0; i < size; ++i) {
+      if (voice_->sample_fmt == AV_SAMPLE_FMT_FLTP) reinterpret_cast<float *>(voice_frame_->data[0])[i] = samples_[done + i];
+      else reinterpret_cast<int16_t *>(voice_frame_->data[0])[i] = static_cast<int16_t>(std::lround(32767 * samples_[done + i]));
+    }
+    voice_frame_->pts = voice_pts_, voice_pts_ += static_cast<int64_t>(size);
+    take(voice_frame_);
+  }
+  samples_.erase(samples_.begin(), samples_.begin() + static_cast<std::ptrdiff_t>(done));
+  if (end) take(nullptr);
+}
+
 void VideoOutput::Close() {
   if (muxer_ && begun_) av_write_trailer(muxer_);
   if (muxer_ && muxer_->pb) {
@@ -210,6 +294,7 @@ void VideoOutput::Close() {
     }
   }
   avformat_free_context(muxer_), muxer_ = nullptr;
+  av_frame_free(&voice_frame_), avcodec_free_context(&voice_);
   av_frame_free(&frame_), av_packet_free(&packet_);
   sws_freeContext(scale_), scale_ = nullptr;
   avcodec_free_context(&codec_);
@@ -240,8 +325,9 @@ void VideoOutput::Run() {
       }
       changed_.notify_all();
       Encode(next.get());
+      EncodeSound(false);
     }
-    if (way_ == Way::kFile) Encode(nullptr);
+    if (way_ == Way::kFile) Encode(nullptr), EncodeSound(true);
   } catch (const std::exception &e) {
     std::lock_guard lock(mutex_);
     error_ = e.what();
