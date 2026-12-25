@@ -66,11 +66,11 @@ soyle route "model=robosim_van_0"
 soyle route "stop=robosim_van_0"
 ```
 
-Motor sesi hızına göre değişir. Önüne bir şey bırakırsan bekler ve neyi beklediğini söyler (`before=`).
+Hazır görmek için: `~/projects/robosim/dist/robosim/robosim city`; parkın çevresinde bir kamyonet kendiliğinden dolaşır. Motor sesi hızına göre değişir. Önüne bir şey bırakırsan bekler ve neyi beklediğini söyler (`before=`).
 
 ## 5. Kamera yayını ve kayıt
 
-Pencerede `T` konuları açar; bir kamera görüntüsünde "Live" yayının adresini verir, "Rec" sesli film çeker (`~/robosim/videos`).
+Pencerede `T` konuları açar; bir kamera konusuna tıklayınca görüntüsü gelir ve dünyada ne gördüğü mavi çizgilerle gösterilir. Görüntüde "Live" yayının adresini verir, "Rec" sesli film çeker (`~/robosim/videos`).
 
 ```bash
 ffplay -fflags nobuffer rtsp://127.0.0.1:8554/robosim_scout_0/day

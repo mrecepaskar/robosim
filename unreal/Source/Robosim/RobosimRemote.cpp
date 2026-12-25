@@ -36,6 +36,7 @@ void FRobosimRemote::Tick()
 		Reply(false, TEXT("the picture did not come"));
 		return;
 	}
+	if (bAlong && FPlatformTime::Seconds() > Along + 5) Leave(); // nobody took the picture
 	const FString Ask = Folder / FString::FromInt(Next) + TEXT(".ask");
 	FString Line, Answer;
 	if (!IFileManager::Get().FileExists(*Ask)) return;
@@ -68,7 +69,14 @@ bool FRobosimRemote::Run(const TArray<FString>& W, FString& Answer)
 	if (W[0] == TEXT("look"))
 	{
 		if (!Needs(6) || !Player || !Player->GetPawn()) return false;
-		const FVector From(N(1) * 100, -N(2) * 100, N(3) * 100), To(N(4) * 100, -N(5) * 100, N(6) * 100);
+		FVector From(N(1) * 100, -N(2) * 100, N(3) * 100), To(N(4) * 100, -N(5) * 100, N(6) * 100);
+		Leave();
+		if (FTransform At; Given > 6 && Editor.Pose(W[7], At))
+		{
+			From += At.GetLocation() - To, To = At.GetLocation();
+			Before = Editor.Followed, bAlong = true, Along = FPlatformTime::Seconds();
+			Editor.GoWith(W[7]);
+		}
 		Player->GetPawn()->SetActorLocation(From);
 		Player->SetControlRotation((To - From).Rotation());
 		return true;
@@ -123,6 +131,12 @@ bool FRobosimRemote::Run(const TArray<FString>& W, FString& Answer)
 	return false;
 }
 
+void FRobosimRemote::Leave()
+{
+	if (bAlong) Editor.GoWith(Before);
+	bAlong = false;
+}
+
 void FRobosimRemote::Shoot(const FString& File, int32 Width, bool bPlain)
 {
 	bBusy = true;
@@ -140,6 +154,7 @@ void FRobosimRemote::Shoot(const FString& File, int32 Width, bool bPlain)
 		for (FColor& C : Whole.AsBGRA8()) C.A = 255;
 		const int32 To = FMath::Clamp(Width, 64, W);
 		FImageCore::ResizeImageAllocDest(Whole, Small, To, FMath::Max(1, FMath::RoundToInt32(double(H) * To / W)));
+		Me->Leave();
 		const bool bOk = FImageUtils::SaveImageByExtension(*File, Small, 85);
 		Me->Reply(bOk, bOk ? FString::Printf(TEXT("%d\t%d"), Small.SizeX, Small.SizeY) : TEXT("cannot write ") + File);
 	});

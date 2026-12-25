@@ -789,7 +789,7 @@ def picture(model=None, at=None, eye=None, distance=6, height=None, bearing=225,
         height = 0.4 * distance if height is None else height
         a = math.radians(bearing)
         eye = eye or [at[0] + distance * math.cos(a), at[1] + distance * math.sin(a), at[2] + height]
-        sim.window("look", *eye, *at)
+        sim.window("look", *eye, *at, *([model] if model else []))  # with a model that moves the eye goes along
         time.sleep(1.0)  # light and shadows come in
     path = f"{sim.folder}/picture_{time.time_ns()}.jpg"
     sim.window("shot", path, int(width), *([] if panels else ["plain"]))

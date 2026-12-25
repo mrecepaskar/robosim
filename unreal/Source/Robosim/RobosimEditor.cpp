@@ -1498,6 +1498,13 @@ void FRobosimEditor::ToggleFollow()
 	}
 }
 
+void FRobosimEditor::GoWith(const FString& Model)
+{
+	FTransform At;
+	Followed = !Model.IsEmpty() && Pose(Model, At) ? Model : FString();
+	FollowedAt = At.GetLocation();
+}
+
 void FRobosimEditor::LookFrom(ESide Side)
 {
 	FBox Box(ForceInit);

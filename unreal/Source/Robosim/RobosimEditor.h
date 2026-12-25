@@ -110,6 +110,7 @@ public:
 	void Focus();
 	/** The model that the camera goes along with; empty: none. */
 	FString Followed;
+	void GoWith(const FString& Model); // or with nobody
 	void ToggleFollow();
 	/** Looks at the selection, or at the whole world, from above, the front or the side. */
 	enum class ESide { Above, Front, Side };

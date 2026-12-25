@@ -9,7 +9,8 @@ class FRobosimEditor;
  * The program writes N.ask (N counts up from 1; written elsewhere and renamed, so that it is whole), one command with its
  * words parted by tabs, and gets N.answer: "ok" or "error", then the answer in further lines. Metres and degrees, z up.
  *
- *   state                                     look  X Y Z  AT_X AT_Y AT_Z       focus NAME
+ *   state                                     look  X Y Z  AT_X AT_Y AT_Z [MODEL]       focus NAME
+ *   (look with a model: the same way to where it is now, and the eye goes along with it until the next picture is taken)
  *   shot FILE.jpg WIDTH [plain]               (plain: without the panels)
  *   weather VISIBILITY RAIN CLOUDS WET SNOW SNOW_COVER      sun HEIGHT DIRECTION
  *   select [NAME]    undo    redo             save FILE.sdf                     open FILE
@@ -34,4 +35,8 @@ private:
 	bool bBusy = false; // a picture is on its way
 	FDelegateHandle Shot;
 	double GiveUp = 0;
+	void Leave(); // the model that the eye went along with
+	bool bAlong = false;
+	double Along = 0;
+	FString Before; // whom the user follows
 };
