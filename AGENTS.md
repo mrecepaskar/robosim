@@ -22,7 +22,7 @@ Without them: `robosim --help`, [docs/first_steps.md](docs/first_steps.md), [doc
 
 ## Change it
 
-- Building needs Gazebo Harmonic, for the pictures also Unreal Engine 5.9, for flights PX4: README, "Build and test", "Unreal", "The package".
+- Building needs Gazebo Harmonic, for the pictures also Unreal Engine 5.9, for flights PX4: [docs/building.md](docs/building.md).
 - A shell without ROS: `env -i HOME=$HOME PATH=/usr/bin:/bin cmake -B build && ... cmake --build build -j4 && ... ctest --test-dir build`.
 - The core (`src/`, `include/`) knows nothing of Unreal; `include/robosim/core.h` is the only way between them.
 - No GPL code, and nothing of Unreal's `Developer` or `Editor` folders in the package: [docs/licensing.md](docs/licensing.md).

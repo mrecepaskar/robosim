@@ -23,7 +23,7 @@ installed here, from its release notes, and from surveys of simulator users, set
 
 The order is: what stops somebody from using robosim for the work they do today, then what makes it better than Gazebo.
 
-The plan with its order, reasons and open decisions is in Turkish in [YOL_HARITASI.md](../YOL_HARITASI.md).
+The plan with its order, reasons and open decisions is in Turkish in [notlar/YOL_HARITASI.md](../notlar/YOL_HARITASI.md).
 
 **1. A daily tool**
 - [x] Sensors keep working after a reset; record a run and play it back

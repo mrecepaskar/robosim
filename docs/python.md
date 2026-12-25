@@ -25,7 +25,7 @@ with robosim.World("api/examples/cart_pole.sdf") as world:
 
 Sensors, ROS 2 and other programs reach such a world through its topics. Each process has a `GZ_PARTITION` of its own unless
 that variable is set, so that many can run side by side. Pictures of cameras need Unreal: record the run, then play the
-[recording](../README.md#recordings) in the window or make [training data](dataset.md) of it.
+[recording](building.md#recordings) in the window or make [training data](dataset.md) of it.
 
 ## Many worlds at once
 

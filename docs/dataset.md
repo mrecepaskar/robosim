@@ -8,7 +8,7 @@ robosim industrial_yard --px4 x500_mono_cam --dataset ~/data/yard --every 0.5
 
 In the window "Collect" in the toolbar starts and stops it, a picture each 0.5 s in `~/robosim/datasets`. With the Unreal
 project the arguments are `-RobosimDataset=FOLDER -RobosimDatasetEvery=SECONDS`; a host of its own calls `rs_collect`.
-A [recording](../README.md#recordings) works as the world, too: fly once, then make the pictures.
+A [recording](building.md#recordings) works as the world, too: fly once, then make the pictures.
 
 | File | What is in it |
 |---|---|

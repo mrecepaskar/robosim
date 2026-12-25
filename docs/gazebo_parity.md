@@ -62,7 +62,7 @@ an IMU that feels the propellers. Also from Jetty, in the place of Harmonic's or
 | Gazebo | In robosim |
 |---|---|
 | CameraVideoRecorder | left out; [recording and streaming](video.md) of every camera instead |
-| LogVideoRecorder | comes along, not tried; a recording is opened like a world and filmed ([README](../README.md#recordings)) |
+| LogVideoRecorder | comes along, not tried; a recording is opened like a world and filmed ([recordings](building.md#recordings)) |
 | ModelPhotoShoot | does nothing, since Gazebo's renderer is not there; the tool `picture` or key `P` |
 | ShaderParam | does nothing: shaders written for Gazebo's renderer do not run in Unreal |
 | LensFlare | does nothing; `flare` among the [settings of a camera](camera.md) |

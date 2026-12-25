@@ -26,7 +26,10 @@ public:
 	TSharedPtr<class FRobosimEditor> Editor;
 };
 
-/** Free camera; with -RobosimFollow=MODEL it follows a model instead. -RobosimVideo=FILE.mp4 records it. */
+/**
+ * Free camera; with -RobosimFollow=MODEL it follows a model instead, with -RobosimPath=FILE it goes along a path (docs/video.md).
+ * -RobosimVideo=FILE.mp4 records it, and into FILE.wav what is heard there.
+ */
 UCLASS()
 class ARobosimPawn : public ADefaultPawn
 {
@@ -50,6 +53,22 @@ private:
 	bool bHasTarget = false;
 	bool bChase = false;
 	FQuat Turn = FQuat::Identity;
+
+	/** Where the camera is and looks at a time of the simulation. Points without a time in between belong to one take, a new take is a cut. */
+	struct FKey { double Time; FVector Eye, At; double Fov; FString Model; };
+	void ReadPath();
+	/** True when a take holds at this time. */
+	bool AlongPath(const class ARobosimWorld& Robots, float DeltaSeconds);
+	/** What an ear at the camera hears until this frame, into the file beside the video. */
+	void Hear(const class ARobosimWorld& Robots, int64 Frame);
+	TArray<TArray<FKey>> Takes;
+	FString PathFile;
+	FDateTime PathRead;
+	double NextLook = 0;
+	int32 Take = -1;
+	TUniquePtr<FArchive> Ear;
+	int64 FirstFrame = -1, Heard = 0;
+
 	double ShotEvery = 1, NextShot = 0;
 	bool bCommanded = false;
 	int32 Shots = 0;

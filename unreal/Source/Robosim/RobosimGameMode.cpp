@@ -11,7 +11,9 @@
 #include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
+#include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "RobosimCapture.h"
 #include "RobosimEditor.h"
@@ -78,7 +80,7 @@ void ARobosimGameMode::StartPlay()
 	const TCHAR* Line = FCommandLine::Get();
 	FString Value;
 	const bool bFilming = FParse::Value(Line, TEXT("RobosimFollow="), Value) || FParse::Value(Line, TEXT("RobosimVideo="), Value) ||
-		FParse::Value(Line, TEXT("RobosimShots="), Value);
+		FParse::Value(Line, TEXT("RobosimShots="), Value) || FParse::Value(Line, TEXT("RobosimPath="), Value);
 	if (!bFilming || FParse::Param(Line, TEXT("RobosimEditor"))) Editor = FRobosimEditor::Create(*Robots);
 }
 
@@ -99,6 +101,7 @@ void ARobosimPawn::BeginPlay()
 	Super::BeginPlay();
 	FParse::Value(FCommandLine::Get(), TEXT("RobosimFollow="), Follow);
 	bChase = FParse::Param(FCommandLine::Get(), TEXT("RobosimChase"));
+	FParse::Value(FCommandLine::Get(), TEXT("RobosimPath="), PathFile);
 	FParse::Value(FCommandLine::Get(), TEXT("RobosimShots="), ShotFolder);
 	FParse::Value(FCommandLine::Get(), TEXT("RobosimShotEvery="), ShotEvery);
 	FString Text;
@@ -107,9 +110,14 @@ void ARobosimPawn::BeginPlay()
 	FString File;
 	if (FParse::Value(FCommandLine::Get(), TEXT("RobosimVideo="), File))
 	{
-		Video = MakeShared<FRobosimVideo, ESPMode::ThreadSafe>(File, 1920, 1080, VideoRate);
+		int32 Lines = 1080;
+		FParse::Value(FCommandLine::Get(), TEXT("RobosimVideoLines="), Lines);
+		Lines = FMath::Clamp(Lines, 180, 2160) / 18 * 18;
+		const int32 Columns = Lines / 9 * 16;
+		Video = MakeShared<FRobosimVideo, ESPMode::ThreadSafe>(File, Columns, Lines, VideoRate);
+		Ear.Reset(IFileManager::Get().CreateFileWriter(*FPaths::ChangeExtension(File, TEXT("wav"))));
 		Recorder = NewObject<URobosimCapture>(this);
-		Recorder->SetupImage(1920, 1080, FMath::DegreesToRadians(double(Camera->FieldOfView)), 0.05, 1e6, false,
+		Recorder->SetupImage(Columns, Lines, FMath::DegreesToRadians(double(Camera->FieldOfView)), 0.05, 1e6, false,
 			[Out = Video](int64 Time, TArray<uint8>&& Rgb) { Out->Write(Time, Rgb); });
 		Recorder->SetupAttachment(RootComponent);
 		Recorder->SetUsingAbsoluteRotation(true);
@@ -127,8 +135,9 @@ void ARobosimPawn::Tick(float DeltaSeconds)
 	const ARobosimWorld* Robots = Mode ? Mode->Robots : nullptr;
 	if (!Robots) return;
 
+	const bool bOnPath = AlongPath(*Robots, DeltaSeconds);
 	FTransform Model;
-	if (!Follow.IsEmpty() && Robots->FindModel(Follow, Model))
+	if (!bOnPath && !Follow.IsEmpty() && Robots->FindModel(Follow, Model))
 	{
 		// Trails the model a little, so that its own motion stays visible.
 		Target = bHasTarget ? FMath::VInterpTo(Target, Model.GetLocation(), DeltaSeconds, 5.f) : Model.GetLocation();
@@ -152,7 +161,8 @@ void ARobosimPawn::Tick(float DeltaSeconds)
 		if (Frame != LastVideoFrame)
 		{
 			RecorderWaking = RecorderWaking < 0 ? URobosimCapture::kWaking : FMath::Max(RecorderWaking - 1, 0);
-			if (RecorderWaking == 0) LastVideoFrame = Frame;
+			if (RecorderWaking == 0) LastVideoFrame = Frame, Hear(*Robots, Frame);
+			Recorder->FOVAngle = Camera->FieldOfView;
 			Recorder->SetWorldLocationAndRotation(GetActorLocation(), GetControlRotation());
 			Recorder->Shoot(Robots->SimNanoseconds(), RecorderWaking);
 		}
@@ -171,12 +181,109 @@ void ARobosimPawn::Tick(float DeltaSeconds)
 	}
 }
 
+void ARobosimPawn::ReadPath()
+{
+	const FDateTime Changed = IFileManager::Get().GetTimeStamp(*PathFile);
+	TArray<FString> Lines;
+	if (Changed == PathRead || !FFileHelper::LoadFileToStringArray(Lines, *PathFile)) return;
+	PathRead = Changed;
+	Takes.Reset();
+	bool bNew = true;
+	for (const FString& Line : Lines)
+	{
+		TArray<FString> Words;
+		Line.TrimStartAndEnd().ParseIntoArrayWS(Words);
+		if (Words.IsEmpty() || Words[0].StartsWith(TEXT("#"))) { bNew |= Words.IsEmpty(); continue; }
+		if (Words.Num() < 8) { ROBOSIM_LOG(Warning, TEXT("%s: a line needs a time, an eye, a target and a field of view: %s"), *PathFile, *Line); continue; }
+		double N[8];
+		for (int32 I = 0; I < 8; ++I) N[I] = FCString::Atod(*Words[I]);
+		if (bNew) Takes.AddDefaulted();
+		bNew = false;
+		Takes.Last().Add({N[0], FVector(N[1], -N[2], N[3]) * 100, FVector(N[4], -N[5], N[6]) * 100, FMath::Clamp(N[7], 5.0, 150.0), Words.IsValidIndex(8) ? Words[8] : FString()});
+	}
+}
+
+bool ARobosimPawn::AlongPath(const ARobosimWorld& Robots, float DeltaSeconds)
+{
+	if (PathFile.IsEmpty()) return false;
+	if (const double Now = FPlatformTime::Seconds(); Now > NextLook) NextLook = Now + 0.25, ReadPath(); // it may be written while the film runs
+	const double Time = Robots.SimSeconds();
+	int32 Now = -1;
+	for (int32 I = 0; I < Takes.Num(); ++I)
+		if (Takes[I][0].Time <= Time) Now = I; // the last that has begun; it holds its end until the next one
+	if (Now < 0) return false;
+	const TArray<FKey>& Keys = Takes[Now];
+	int32 K = 0;
+	while (K + 2 < Keys.Num() && Keys[K + 1].Time <= Time) ++K;
+	const FKey& A = Keys[K];
+	const FKey& B = Keys[FMath::Min(K + 1, Keys.Num() - 1)];
+	const FKey& Before = Keys[FMath::Max(K - 1, 0)];
+	const FKey& After = Keys[FMath::Min(K + 2, Keys.Num() - 1)];
+	const double Span = B.Time - A.Time, Part = Span > 0 ? FMath::Clamp((Time - A.Time) / Span, 0.0, 1.0) : 0;
+	// Through all points without a jump in speed; at both ends the camera comes to rest only if it is told to.
+	auto Curve = [&](auto Value)
+	{
+		const auto Leave = K > 0 && B.Time > Before.Time ? (Value(B) - Value(Before)) * (Span / (B.Time - Before.Time)) : Value(B) - Value(A);
+		const auto Arrive = K + 2 < Keys.Num() && After.Time > A.Time ? (Value(After) - Value(A)) * (Span / (After.Time - A.Time)) : Value(B) - Value(A);
+		return FMath::CubicInterp(Value(A), Leave, Value(B), Arrive, Part);
+	};
+	FVector Eye = Curve([](const FKey& Key) { return Key.Eye; }), At = Curve([](const FKey& Key) { return Key.At; });
+	const bool bCut = Now != Take;
+	Take = Now;
+	const bool bStands = A.Model.StartsWith(TEXT("@")); // the eye stands in the world and only looks at the model
+	if (FTransform Model; !A.Model.IsEmpty() && Robots.FindModel(A.Model.RightChop(bStands), Model))
+	{
+		// Goes along with the model, a little softer than it moves.
+		Target = bHasTarget && !bCut ? FMath::VInterpTo(Target, Model.GetLocation(), DeltaSeconds, 40.f) : Model.GetLocation();
+		bHasTarget = true;
+		At += Target;
+		if (!bStands) Eye += Target;
+	}
+	else bHasTarget = false;
+	SetActorLocation(Eye);
+	if (Controller) Controller->SetControlRotation((At - Eye).Rotation());
+	Camera->SetFieldOfView(float(Curve([](const FKey& Key) { return Key.Fov; })));
+	if (bCut && Recorder) Recorder->bCameraCutThisFrame = true;
+	return true;
+}
+
+void ARobosimPawn::Hear(const ARobosimWorld& Robots, int64 Frame)
+{
+	const FRobosimRunner* Runner = Robots.GetRunner();
+	if (!Ear || !Runner || !Runner->World()) return;
+	if (FirstFrame < 0)
+	{
+		FirstFrame = Frame;
+		uint32 Zero = 0, Size = 16, Rate = 48000, Bytes = Rate * 8;
+		uint16 Float = 3, Channels = 2, Block = 8, Bits = 32;
+		Ear->Serialize(const_cast<char*>("RIFF"), 4), *Ear << Zero;
+		Ear->Serialize(const_cast<char*>("WAVEfmt "), 8), *Ear << Size << Float << Channels << Rate << Bytes << Block << Bits;
+		Ear->Serialize(const_cast<char*>("data"), 4), *Ear << Zero;
+	}
+	const int64 Until = (Frame - FirstFrame + 1) * 48000 / VideoRate, Wanted = FMath::Min<int64>(Until - Heard, 48000);
+	if (Wanted <= 0) return;
+	TArray<float> Stereo;
+	Stereo.SetNumZeroed(int32(Wanted * 2));
+	const rs_pose Head = RobosimFrames::Pose(FTransform(GetControlRotation(), GetActorLocation()));
+	Robots.GetApi().rs_listen(const_cast<rs_world*>(Runner->World()), &Head, Stereo.GetData(), size_t(Wanted));
+	Ear->Serialize(Stereo.GetData(), Stereo.Num() * sizeof(float));
+	Heard += Wanted;
+}
+
 void ARobosimPawn::EndPlay(const EEndPlayReason::Type Reason)
 {
 	if (Recorder)
 	{
 		Recorder->Finish();
 		Video->Close();
+		if (Ear)
+		{
+			// The length was not known when the file was begun.
+			uint32 Data = uint32(FMath::Min<int64>(Heard * 8, MAX_uint32 - 64)), Riff = Data + 36;
+			Ear->Seek(4), *Ear << Riff;
+			Ear->Seek(40), *Ear << Data;
+			Ear->Close();
+		}
 		ROBOSIM_LOG(Display, TEXT("Video skipped %d images"), Recorder->NumSkipped());
 	}
 	Super::EndPlay(Reason);

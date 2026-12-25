@@ -58,3 +58,27 @@ gz service -s /world/industrial_yard/video/set --reqtype gz.msgs.StringMsg --rep
 - Streams have no sound. No WebRTC and no SRT.
 
 `tests/video_test.cpp` reads every format back and compares the pictures.
+
+## Films of a flight
+
+For a film the camera moves by itself, along takes from a file. `scripts/film/film.py` writes that file and flies meanwhile:
+
+```python
+from film import Film                       # in scripts/film; needs ffmpeg and the package in dist/robosim, or ROBOSIM_PACKAGE
+with Film("city", "robosim_scout", "out/city.mp4") as f:
+    f.sim.takeoff(height=6)                 # f.sim has all tools of ai_agents.md
+    f.take([(0, (1.3, 1.5, 0.3), (0, 0, 0), 50), (6, (-1.9, 1.0, 0.5), (0, 0, 0), 60)], on="robosim_scout_0")
+    f.rest()
+```
+
+What it gives to the simulator, after `--`:
+
+| Argument | |
+|---|---|
+| `-RobosimVideo=FILE.mp4` | the film, 60 pictures a second of simulation (needs ffmpeg), and beside it `FILE.wav` with what is heard at the camera |
+| `-RobosimVideoLines=1080` | its height |
+| `-RobosimPath=FILE` | the takes; read again while it runs, so they can be written during the flight |
+
+A line of the path file is `TIME EX EY EZ TX TY TZ FOV [MODEL|@MODEL]`: second of the simulation, eye, target (metres), degrees from left to right.
+With `MODEL`, eye and target count from that model; with `@MODEL` the eye stands in the world and looks at it. Between the lines the
+camera glides; an empty line is a cut. Before the first take and between two takes nothing is filmed.

@@ -68,4 +68,4 @@ program was when it crashed. Please send both with a report.
 ## Where to go on
 
 [Sensors](sensors.md) · [training data](dataset.md) · [Python](python.md) · [aeroplanes](aircraft.md) ·
-[the editor, recordings and the rest](../README.md)
+[the editor](editor.md) · [recordings and building](building.md)

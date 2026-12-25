@@ -130,6 +130,6 @@ Yeni bir Claude oturumunda örneğin: "Avluyu keşif drone'uyla aç, 10 metreye 
 
 ## 10. Tablolar
 
-- Gazebo'da ne var, bizde ne var, nasıl denendi: [docs/gazebo_parity.md](docs/gazebo_parity.md)
-- Öteki simülatörler, neyi aldık, neyi neden almadık: [docs/other_simulators.md](docs/other_simulators.md)
-- Ayrıntılar: [hava](docs/weather.md) · [ses](docs/sound.md) · [kamera](docs/camera.md) · [yayın](docs/video.md) · [kızılötesi](docs/infrared.md) · [sensörler](docs/sensors.md) · [rotalar](docs/routes.md)
+- Gazebo'da ne var, bizde ne var, nasıl denendi: [docs/gazebo_parity.md](../docs/gazebo_parity.md)
+- Öteki simülatörler, neyi aldık, neyi neden almadık: [docs/other_simulators.md](../docs/other_simulators.md)
+- Ayrıntılar: [hava](../docs/weather.md) · [ses](../docs/sound.md) · [kamera](../docs/camera.md) · [yayın](../docs/video.md) · [kızılötesi](../docs/infrared.md) · [sensörler](../docs/sensors.md) · [rotalar](../docs/routes.md)

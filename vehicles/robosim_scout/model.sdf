@@ -6,7 +6,7 @@
     <!-- Four lithium cells of 5 Ah: about 14 minutes in the air. -->
     <robosim:battery name="battery" cells="4" capacity="5" charge="1" idle="12"/>
     <link name="eyes">
-      <pose relative_to="base_link">0.13 0 0.235 0 0 0</pose>
+      <pose relative_to="base_link">0.125 0 -0.03 0 0 0</pose>
       <inertial><mass>0.08</mass><inertia><ixx>4e-5</ixx><iyy>3e-5</iyy><izz>4e-5</izz></inertia></inertial>
       <visual name="body"><geometry><box><size>0.045 0.09 0.05</size></box></geometry><material><ambient>0.02 0.02 0.025 1</ambient><diffuse>0.02 0.02 0.025 1</diffuse><pbr><metal><roughness>0.45</roughness><metalness>0.2</metalness></metal></pbr></material></visual>
       <visual name="day"><pose>0.025 0.021 0 0 1.5708 0</pose><geometry><cylinder><radius>0.016</radius><length>0.012</length></cylinder></geometry><material><ambient>0.01 0.01 0.02 1</ambient><diffuse>0.01 0.01 0.02 1</diffuse><pbr><metal><roughness>0.08</roughness><metalness>0.1</metalness></metal></pbr></material></visual>
