@@ -18,8 +18,9 @@ while [ $# -gt 0 ]; do
   esac; shift
 done
 [ "$(uname -m)" = x86_64 ] || fail "this package is for x86_64 processors, not $(uname -m)"
-. /etc/os-release
-[ "${ID:-} ${VERSION_ID:-}" = "ubuntu 24.04" ] || echo "install: warning: tried on Ubuntu 24.04 only, this is ${PRETTY_NAME:-unknown}. It needs glibc 2.39 or newer." >&2
+# In a shell of its own: that file sets NAME, too.
+SYSTEM="$(. /etc/os-release 2>/dev/null; echo "${ID:-} ${VERSION_ID:-}")"
+[ "$SYSTEM" = "ubuntu 24.04" ] || echo "install: warning: tried on Ubuntu 24.04 only, this is ${SYSTEM}. It needs glibc 2.39 or newer." >&2
 for p in tar zstd python3; do command -v $p >/dev/null || fail "$p is missing: sudo apt install $p"; done
 compgen -G '/usr/share/vulkan/icd.d/*.json' >/dev/null || compgen -G '/etc/vulkan/icd.d/*.json' >/dev/null ||
   echo "install: warning: no Vulkan driver found. Without one only --headless works. AMD and Intel: sudo apt install mesa-vulkan-drivers; NVIDIA: its own driver." >&2
