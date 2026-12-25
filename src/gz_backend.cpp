@@ -93,6 +93,8 @@
 #include "markers.hpp"
 #include "mesh.hpp"
 #include "ray_sensors.hpp"
+#include "routes.hpp"
+#include "warmth.hpp"
 #include "stale_contacts.hpp"
 #include "messages.hpp"
 #include "urdf.hpp"
@@ -363,14 +365,14 @@ constexpr ClimateKey kClimateKeys[] = {{"ground", &ClimateSettings::ground, -80,
                                        {"month", &ClimateSettings::month, 1, 12}};
 
 // The sounds that somebody gave to things.
-void KeepSounds(const EntityComponentManager &ecm, const std::vector<std::string> &sounds) {
+void KeepAll(const EntityComponentManager &ecm, const char *kind, const std::vector<std::string> &all_words) {
   const auto *world = ecm.Component<components::WorldSdf>(worldEntity(ecm));
   const auto all = world ? world->Data().Element() : nullptr;
   if (!all) return;
-  while (all->HasElement("robosim:sound")) all->RemoveChild(all->FindElement("robosim:sound"));
-  for (const auto &one : sounds) {
+  while (all->HasElement(kind)) all->RemoveChild(all->FindElement(kind));
+  for (const auto &one : all_words) {
     auto element = std::make_shared<sdf::Element>();
-    element->SetName("robosim:sound");
+    element->SetName(kind);
     for (const Word &w : Words(one)) {
       element->AddAttribute(w.key, "string", w.text, false);
       element->GetAttribute(w.key)->SetFromString(w.text);
@@ -433,6 +435,11 @@ class SceneSystem : public System,
   Edit edit;
   std::exception_ptr edit_error;
   Hands hands;
+  Routes routes{[this](Entity model, double forward, double turning) {
+                  const double linear[3] = {forward, 0, 0}, angular[3] = {0, 0, turning};
+                  hands.Drive(model, linear, angular);
+                },
+                [this](Entity model, const double from[3], const double way[3], double far, Entity &what) { return AheadOf(model, from, way, far, what); }};
   Control control;
   Insight insight;
   bool weather_changed = true;
@@ -442,6 +449,7 @@ class SceneSystem : public System,
   bool wind_changed = false;  // the world's SDF does not know it yet
   VideoHub video;  // outlives the cameras
   Batteries batteries;
+  Warmth warmth;
   MotorFaults motor_faults;
   Faults faults{[this](const Vec3 &from, const Vec3 &way) { return LookUp(from, way); }};
   Hearing hearing{[this](const Point &at, const Point &velocity) { return WeatherFor(at, velocity); }};
@@ -514,7 +522,8 @@ class SceneSystem : public System,
       wishes.swap(wishes_);
     }
     for (const auto &wish : wishes) wish(ecm);
-    if (std::vector<std::string> sounds; hearing.Changed(sounds)) KeepSounds(ecm, sounds);
+    if (std::vector<std::string> sounds; hearing.Changed(sounds)) KeepAll(ecm, "robosim:sound", sounds);
+    if (std::vector<std::string> ways; routes.Changed(ways)) KeepAll(ecm, "robosim:route", ways);
     MoveClimate(info, ecm);
     batteries.PreUpdate(info, ecm);
     motor_faults.PreUpdate(ecm);
@@ -526,6 +535,7 @@ class SceneSystem : public System,
       ReadScene(ecm);
     changed = false;
     hands.PostUpdate(info, ecm);
+    routes.PostUpdate(info, ecm);
     control.PostUpdate(ecm);
     insight.PostUpdate(ecm);
     PublishTf(info, ecm);
@@ -568,7 +578,12 @@ class SceneSystem : public System,
       auto &e = next->environment;
       if (l.any) e.lightning = static_cast<int32_t>(l.number), e.lightning_age = l.age, std::copy(l.at.begin(), l.at.end(), e.lightning_place);
     }
-    if (!info.paused) rays_.Update(next->sim_time_ns, next->poses, Outside(*next), [&] { return SmokeNow(); });
+    if (!info.paused) {
+      warmth.PostUpdate(info, ecm);
+      Air outside = Outside(*next);
+      outside.warm = warmth.Now();
+      rays_.Update(next->sim_time_ns, next->poses, outside, [&] { return SmokeNow(); });
+    }
 
     std::vector<rs_entity_pose> seeing;
     for (const auto &c : cameras_)
@@ -594,6 +609,30 @@ class SceneSystem : public System,
     if (looked_ != now->sim_time_ns) roofs_->Move(now->poses), looked_ = now->sim_time_ns;
     if (std::isfinite(roofs_->Cast(from, way, 0, 3000, nullptr, false))) return Sight::kBlocked;
     return roofs_->Blocked(from, way, 3000) ? Sight::kLeaves : Sight::kOpen;
+  }
+
+  // How far a vehicle can drive that way. What rises gently is ground.
+  double AheadOf(Entity model, const double from[3], const double way[3], double far, Entity &what) {
+    const auto now = Latest();
+    if (now->sim_time_ns <= 0) return far;
+    std::lock_guard lock(roofs_mutex_);
+    ReadyRoofs(now->scene);
+    if (looked_ != now->sim_time_ns) roofs_->Move(now->poses), looked_ = now->sim_time_ns;
+    const Vec3 o{from[0], from[1], from[2]}, d{way[0], way[1], way[2]};
+    double near = 0;
+    for (int i = 0; i < 24; ++i) {
+      rs_id hit = 0;
+      double facing = 1;
+      const double at = roofs_->Cast(o, d, near, far, &hit, false, &facing);
+      if (!std::isfinite(at)) break;
+      const auto top = tops_.find(hit);
+      if ((top == tops_.end() || top->second != model) && std::fabs(facing) > 0.35) {
+        what = top == tops_.end() ? hit : top->second;
+        return at;
+      }
+      near = at + 0.02;
+    }
+    return std::numeric_limits<double>::infinity();
   }
 
   // What rain and wind do at an ear.
@@ -755,7 +794,16 @@ class SceneSystem : public System,
   std::deque<std::pair<int64_t, std::vector<rs_entity_pose>>> seen_poses_;  // of cameras, under mutex_
   std::mutex roofs_mutex_;  // for those two
   void ReadyRoofs(const std::shared_ptr<const Scene> &scene) {
-    if (!roofs_ || roofs_scene_ != scene) roofs_ = std::make_unique<RayScene>(scene->visuals), roofs_scene_ = scene, looked_ = -1;
+    if (roofs_ && roofs_scene_ == scene) return;
+    roofs_ = std::make_unique<RayScene>(scene->visuals), roofs_scene_ = scene, looked_ = -1;
+    std::unordered_map<Entity, Entity> up;
+    for (const auto &e : scene->entities) up[e.id] = e.parent;
+    tops_.clear();
+    for (const auto &e : scene->entities) {
+      Entity top = e.id;
+      for (auto at = up.find(top); at != up.end() && at->second; at = up.find(top)) top = at->second;
+      tops_[e.id] = top;
+    }
   }
   struct RoofOver {
     Point place{};
@@ -763,6 +811,7 @@ class SceneSystem : public System,
     bool covered = false;
   };
   RoofOver roof_over_[2];
+  std::unordered_map<Entity, Entity> tops_;  // the model of each part
   int64_t looked_ = -1;
   std::unique_ptr<RayScene> roofs_;
   std::shared_ptr<const Scene> roofs_scene_;
@@ -1228,6 +1277,8 @@ class SceneSystem : public System,
         });
     ReadActors(ecm);
     ReadFrames();
+    routes.ReadScene(ecm);
+    warmth.ReadScene(ecm);
     hearing.ReadScene(ecm);  // before the cameras: their films may have sound
     ReadCameras(ecm);
     scene_ = std::make_shared<Scene>(Scene{entities_, visuals_, lights_, cameras_, grounds_, ReadRaySensors(ecm)});
@@ -1442,7 +1493,7 @@ class GzBackend : public Backend {
     Step(0);
     name_ = scene_->world_name;
     // For programs without our interface; see docs/services.md.
-    for (const char *what : {"wind", "weather", "temperature", "video", "camera", "sound", "battery", "sensor", "motor", "map"}) {
+    for (const char *what : {"wind", "weather", "temperature", "video", "camera", "sound", "battery", "sensor", "motor", "map", "route"}) {
       std::function<bool(const gz::msgs::StringMsg &, gz::msgs::StringMsg &)> answer = [this, what](const gz::msgs::StringMsg &ask, gz::msgs::StringMsg &reply) {
         try {
           reply.set_data(Tell(what, ask.data()));
@@ -1680,6 +1731,7 @@ class GzBackend : public Backend {
     if (what == "video") return scene_->video.Tell(text);
     if (what == "camera") return TellCamera(text);
     if (what == "map") return WriteMap(*Latest(), text);
+    if (what == "route") return scene_->routes.Tell(text);
     if (what == "motor") return scene_->motor_faults.Tell(text);
     if (what == "battery") return scene_->batteries.Tell(text);
     if (what == "sensor") return scene_->faults.Tell(text);

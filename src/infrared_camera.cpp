@@ -209,6 +209,8 @@ struct InfraredCamera : RayCamera {
       } else {
         kelvin = out.Surface(skin, hit.normal, at[2], sun, sky);
         if (view.air.cover > 0 && up * sky > 0) kelvin = Mix(kelvin, std::min(kelvin, 273.15), std::min(view.air.cover * up, 1.0));
+        if (view.air.warm)
+          if (const auto work = view.air.warm->find(hit.visual); work != view.air.warm->end()) kelvin += work->second;
       }
       light += (1 - skin.reflects) * GlowOf(band).Radiance(kelvin);
     } else {

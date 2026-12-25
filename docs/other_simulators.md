@@ -49,7 +49,7 @@ documentation and source in December 2026; [gazebo_parity.md](gazebo_parity.md) 
 
 | Feature | Reason |
 |---|---|
-| Traffic: cars and people that find their way in a city | large, and CARLA does it well; robosim is for drones and robots first |
+| Traffic: cars and people that find their own way in a city (vehicles that drive a given way are there: [routes.md](routes.md)) | large, and CARLA does it well; robosim is for drones and robots first |
 | Tactile skins, cloth, liquids, soft bodies | a matter of the physics engine; first our own ([roadmap.md](roadmap.md)) |
 | WebRTC | needs a server for meeting; browsers show the pictures over HTTP |
 | Stars and the moon at their true place | nobody has asked to navigate by them |

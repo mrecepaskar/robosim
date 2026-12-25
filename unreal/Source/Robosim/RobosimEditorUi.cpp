@@ -450,6 +450,12 @@ public:
 			Line({At, Tip}, Color, 2);
 			if (Contacts.Num() <= 16) Say(Tip, FString::Printf(TEXT("%.*f N"), Push.Size() < 10 ? 2 : 1, Push.Size()), Color);
 		}
+		if (TArray<FVector> Shown = Ed->Routing.IsEmpty() ? Ed->Route : Ed->Drawn; Shown.Num())
+		{
+			for (const FVector& P : Shown) Dot(P, 8, Accent);
+			if (Ed->Routing.IsEmpty() && Ed->bRouteCloses && Shown.Num() > 2) Shown.Add(FVector(Shown[0]));
+			for (int32 I = 1; I < Shown.Num(); ++I) Line({Shown[I - 1], Shown[I]}, Accent, 2);
+		}
 		for (const FVector& P : Ed->Measured) Dot(P, 9, Accent);
 		if (Ed->Measured.Num() == 2)
 		{
@@ -1108,6 +1114,13 @@ TSharedRef<SWidget> SRobosimEditor::Details()
 				+ SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 4, 0)[Button(LOCTEXT("Focus", "Focus"), LOCTEXT("FocusTip", "Bring it into view (F)"), [E] { E->Focus(); })]
 				+ SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 4, 0)[Button(LOCTEXT("Copy", "Copy"), LOCTEXT("CopyTip", "Put a copy next to it (Ctrl+D)"), [E] { E->Duplicate(); })]
 				+ SHorizontalBox::Slot().FillWidth(1)[Button(LOCTEXT("Delete", "Delete"), LOCTEXT("DeleteTip", "Remove it (Delete)"), [E] { E->Remove(); })]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
+			[
+				SNew(SHorizontalBox).Visibility_Lambda([E] { return E->CanDrive() ? EVisibility::Visible : EVisibility::Collapsed; })
+				+ SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 4, 0)[Button(LOCTEXT("Route", "Route"), LOCTEXT("RouteTip", "Click where it shall drive by itself (R)"),
+					[E] { E->DrawRoute(); }, true, TAttribute<bool>::CreateLambda([E] { return !E->Routing.IsEmpty(); }))]
+				+ SHorizontalBox::Slot().FillWidth(1)[Button(LOCTEXT("RouteStop", "Stop"), LOCTEXT("RouteStopTip", "It does not drive by itself any more"), [E] { E->StopRoute(); })]
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
 			[Button(LOCTEXT("Settings", "Settings"), LOCTEXT("SettingsTip", "Masses, friction, joints, sensors and plugins"),

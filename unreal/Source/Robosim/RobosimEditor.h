@@ -117,6 +117,16 @@ public:
 	/** While it measures, clicks set the two ends of a line. */
 	bool bMeasuring = false;
 	TArray<FVector> Measured;
+	/** While the way of a vehicle is drawn: its name, and the places clicked so far. */
+	FString Routing;
+	TArray<FVector> Drawn;
+	/** The way of the selected vehicle, read twice a second. */
+	TArray<FVector> Route;
+	bool bRouteCloses = false;
+	bool CanDrive() const { return Hands.Kind() == RS_DRIVE_GROUND; }
+	void DrawRoute(); // begins, or ends with what is drawn
+	void EndRoute(bool bLoop);
+	void StopRoute();
 	/** How fast the time goes: 0 as the world asks for, below 0 as fast as it can. */
 	double Pace = 0;
 	void NextPace();
@@ -146,6 +156,9 @@ public:
 
 	/** Driving, joints and pulling, while the world runs. */
 	FRobosimHands Hands;
+	FString RouteWords() const; // what brings the way of the selected vehicle back
+	void ReadRoute();
+	double RouteRead = 0;
 	FRobosimInsight Insight;
 	void Ray(const FVector2D& At, FVector& Origin, FVector& Direction) const;
 	bool Grab(const FVector2D& At);

@@ -1,0 +1,33 @@
+# A way drawn with the mouse: editor_test.sh tests/routes.txt tests/routes.sdf
+look 0 -34 16  0 -15 0
+expect running
+model cart
+expect selected cart
+expect route cart route=no
+key R
+point 5 -20 0
+point 5 -12 0
+point -4 -12 0
+key Enter
+wait 1
+expect route cart state=drives
+expect route cart loop=no
+shot OUT/drawn.png
+key ctrl+Z
+wait 0.3
+expect route cart route=no
+key R
+point 5 -20 0
+point 5 -12 0
+point -4 -12 0
+point 5 -20 0
+wait 0.5
+expect route cart loop=yes
+click Stop
+wait 0.5
+expect route cart route=no
+look 20 -45 45  25 5 0
+model robosim_van
+wait 1
+expect route robosim_van state=drives
+shot OUT/van_way.png

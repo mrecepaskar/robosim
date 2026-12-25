@@ -1097,6 +1097,25 @@ def set_motor(model=None, motor=None, good=False, **wanted):
     return told(sim, "motor", words(which))
 
 
+@tool("Lets a vehicle with wheels drive by itself along points, round and round or once. It slows down for corners and stops before what stands in its way. "
+      "`place` a robosim_van first for a car that is seen, heard and warm: a target to look for or to follow. Without points: how far it is.",
+      model=(string("its name"), False), points=({"type": "array", "minItems": 2, "maxItems": 500, "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 3}, "description": "[[x, y], ...] in metres of the world"}, False), speed=(number("m/s; usual 5", minimum=0.05, maximum=60), False),
+      loop=(flag("false: once to the last point"), False), heeds=(flag("false: drives on whatever is in the way"), False), stop=(flag("ends it"), False))
+def set_route(model=None, points=None, stop=False, **wanted):
+    sim = session()
+    if stop:
+        return told(sim, "route", words({"stop": model or "all"}))
+    if points:
+        wanted["points"] = " ".join(f"{p[0]:g},{p[1]:g}" for p in points)
+    answer = told(sim, "route", words({**({"model": model} if model else {}), **{k: ("yes" if v else "no") if isinstance(v, bool) else v for k, v in wanted.items()}}))
+    if wanted:
+        time.sleep(0.5)
+        answer = told(sim, "route", words({"model": model}))
+        if "error=" in answer:
+            raise Failed(answer.split("error=")[1].strip('"'))
+    return answer
+
+
 @tool("Writes the plan of the world for a driving robot: FILE.yaml and FILE.pgm, as the map server of ROS 2 and Nav2 read them. Walls and things that never move, "
       "between two heights above z=0; what a robot cannot get to stays unknown.",
       to=(string("a new file, such as ~/maps/hall.yaml"), True), size=(string("WIDTHxDEPTH in metres; without it: all that stands there"), False), centre=(string("x,y"), False),
@@ -1170,7 +1189,7 @@ INSTRUCTIONS = """robosim is a robot simulator with realistic pictures, PX4 insi
 Usual course: status (does the user already have one open?), list_library, start(world, vehicle), takeoff, picture(model="x500_0"), fly_to or fly_mission, land, stop.
 Metres and degrees; x east, y north, z up. A vehicle NAME from the library is called NAME_0 in the world.
 Settings while it runs: set_weather (sky="fog", "snow", "storm" ...), set_temperature, set_wind, set_sun, set_camera (lens, exposure, damage, infrared), stream_camera (video to a file
-or an address), set_sensor (errors and failures), set_battery, set_sound. Called without a value they tell how it is.
+or an address), set_sensor (errors and failures), set_battery, set_sound, set_route (a vehicle drives by itself). Called without a value they tell how it is.
 Nothing avoids obstacles by itself: check with picture and list_models, or fly higher than everything around.
 Aeroplanes (robosim_trainer) need the world airfield and room: points at least 100 m apart.
 Look at a picture before you tell the user that something looks right. Do not close a simulator that the user opened without asking."""

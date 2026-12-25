@@ -33,7 +33,10 @@ agents. A film or a stream shows the coloured picture: [video.md](video.md).
 - A `<plugin filename="gz-sim-thermal-system">` with a `<temperature>` on a visual counts first.
 - Otherwise the sun, the air, the sky and the material decide: at noon in summer dark ground gets hotter than white, a white roof stays near the
   temperature of the air, and at night with a clear sky the ground is colder than the air. The material is known from colour, metalness and name.
-- Motors, engines and brakes of robots warm up while they work, and cool down.
+- What works gets warm, and cools down afterwards: the motors of propellers by their power (in visuals with "motor" or "bell" in their name), the
+  tyres of whatever drives by its speed. For anything else a visual says it: `<robosim:warms by="engine" to="40" after="240" from="1"/>` is 40 K
+  above its surroundings at full work, reached within 240 s, and warm from the start. `by` is `engine` (a vehicle that drives, or did a minute
+  ago), `motor`, `tyre` or `always`.
 - What a pixel shows is Planck's radiation of the band, times how well the surface radiates, plus the sky that it mirrors, less what air, haze and fog
   take on the way. A polished metal box therefore looks cold, as in reality.
 

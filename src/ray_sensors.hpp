@@ -70,6 +70,7 @@ struct Air {
   double sun[3] = {0, 0, 0};     // along which way it shines; 0 0 0: there is none
   double clouds = 0, wet = 0, cover = 0, humidity = 0.5, wind = 0;
   double rate = 0;               // rain, millimetres an hour
+  std::shared_ptr<const std::unordered_map<rs_id, float>> warm;  // kelvin that things at work are above what sun and air make of them
 };
 
 struct RayView {

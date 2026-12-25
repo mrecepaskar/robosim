@@ -107,6 +107,8 @@ int main(int argc, char **argv) {
   // Bare metal shows the cold sky; a body of 360 K looks a little colder than it is, since its skin is not quite black.
   CHECK(metal < white - 15);
   CHECK(hot > 350 && hot < 360);
+  std::printf("what works: %.1f K above the ground beside it (20)\n", At("/lwir", -3, 3) - ground);
+  CHECK(At("/lwir", -3, 3) - ground > 17 && At("/lwir", -3, 3) - ground < 20.5);  // its skin is not quite black
   // The sun shines from the south at 53 degrees: the shadow of the roof at y = -2 lies at y = 1.
   CHECK(At("/lwir", 0, 1.9) < ground - 10);
   CHECK(At("/mwir", 3, -3) > 354 && At("/mwir", 3, -3) < 361);

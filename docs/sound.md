@@ -5,7 +5,7 @@ The window plays what one would hear at the place of the view: louder when near,
 | What | How it sounds |
 |---|---|
 | Propellers | tones of the blades and noise of the air, from the real speed of each motor: throttle up, and it gets higher and louder |
-| Vehicles with wheels or tracks | from 400 kg on a combustion engine whose speed follows the drive, below that electric motors; tyres |
+| Vehicles with wheels or tracks | from 400 kg on a combustion engine whose speed follows the drive, below that electric motors; tyres; `robosim_van` in the library is one ([routes.md](routes.md)) |
 | Crashes | from the force of the contact and the masses |
 | Weather | rain, wind, thunder, which comes later than its flash |
 | Everything else | what you give it |

@@ -128,7 +128,7 @@ void FRobosimEditor::FindAssets()
 			if (!FPaths::FileExists(Folder / Name / TEXT("model.config")) || Seen.Contains(Name)) continue;
 			Seen.Add(Name);
 			const bool bOwn = Folder.EndsWith(TEXT("assets/models"));
-			Assets.Add(MakeShared<FAsset>(FAsset{Name, bOwn ? TEXT("Scenery") : TEXT("Robots and parts"), TEXT("model://") + Name}));
+			Assets.Add(MakeShared<FAsset>(FAsset{Name, Name.StartsWith(TEXT("robosim_")) ? TEXT("Vehicles") : bOwn ? TEXT("Scenery") : TEXT("Robots and parts"), TEXT("model://") + Name}));
 		}
 	}
 }
@@ -501,6 +501,7 @@ namespace
 	const TCHAR* AboutLive(const FString& Key)
 	{
 		static const TMap<FString, const TCHAR*> All = {
+			{TEXT("points"), TEXT("Where it drives by itself: X,Y X,Y ... in metres. Or draw it: Route (R)")}, {TEXT("loop"), TEXT("Round and round, or once to the end")}, {TEXT("heeds"), TEXT("Stops before what stands in its way")},
 			{TEXT("fov"), TEXT("Angle of view from left to right, degrees")}, {TEXT("focal"), TEXT("Focal length, mm; goes with the angle and the sensor")}, {TEXT("k1"), TEXT("Radial distortion: below 0 a barrel, above 0 a cushion (Brown's model, as in OpenCV)")},
 			{TEXT("k2"), TEXT("Radial distortion, 4th order")}, {TEXT("k3"), TEXT("Radial distortion, 6th order")}, {TEXT("p1"), TEXT("Tangential distortion, of a lens that sits askew")}, {TEXT("p2"), TEXT("Tangential distortion")},
 			{TEXT("exposure"), TEXT("auto or manual; manual counts with aperture, shutter and ISO")}, {TEXT("f_number"), TEXT("Aperture; small is bright with a short depth of field")}, {TEXT("focus"), TEXT("Distance that is sharp, m; 0 is far away")},
@@ -584,6 +585,14 @@ void FRobosimEditor::AddLiveSettings(const FString& Model)
 				FParse::Value(*State, *(FString(Key) + TEXT("=")), Value);
 				Add(TEXT("motor"), TEXT("model=") + Model + TEXT(" motor=") + Which.Mid(5), TEXT("Now: ") + Which, Key, Value);
 			}
+	if (CanDrive())
+		for (const TCHAR* Key : {TEXT("speed"), TEXT("loop"), TEXT("heeds"), TEXT("points")})
+		{
+			FString Value;
+			for (const auto& [K, V] : Ask("route", TEXT("model=") + Model))
+				if (K == Key) Value = V == TEXT("yes") ? TEXT("true") : V == TEXT("no") ? TEXT("false") : V;
+			Add(TEXT("route"), TEXT("model=") + Model, TEXT("Now: way that it drives"), Key, Value);
+		}
 	FString Kind = TEXT("none"), Rest;
 	if (Sounds.Num()) Sounds[0].Split(TEXT(":"), &Rest, &Kind);
 	for (const TCHAR* Key : {TEXT("kind"), TEXT("level"), TEXT("pitch"), TEXT("file")})
@@ -1023,6 +1032,8 @@ bool FRobosimEditor::Key(const FKey& K, bool bCtrl, bool bShift)
 	else if (K == EKeys::G) Insight.bFrames = !Insight.bFrames;
 	else if (K == EKeys::V) ToggleFollow();
 	else if (K == EKeys::M) bMeasuring = !bMeasuring, Measured.Reset();
+	else if (K == EKeys::R) DrawRoute();
+	else if (K == EKeys::Enter && !Routing.IsEmpty()) EndRoute(false);
 	else if (K == EKeys::P) TakePicture();
 	else if (K == EKeys::One) LookFrom(ESide::Front);
 	else if (K == EKeys::Two) LookFrom(ESide::Side);
@@ -1030,10 +1041,72 @@ bool FRobosimEditor::Key(const FKey& K, bool bCtrl, bool bShift)
 	else if (K == EKeys::Delete) Remove();
 	else if (K == EKeys::SpaceBar) TogglePause();
 	else if (K == EKeys::Escape && !SettingsOf.IsEmpty()) CloseSettings();
+	else if (K == EKeys::Escape && !Routing.IsEmpty()) Routing.Reset(), Drawn.Reset();
 	else if (K == EKeys::Escape && bMeasuring) bMeasuring = false, Measured.Reset();
 	else if (K == EKeys::Escape) Dialog != EDialog::None ? void(Dialog = EDialog::None) : Select(FString());
 	else return false;
 	return true;
+}
+
+// Vehicles that drive by themselves
+
+void FRobosimEditor::DrawRoute()
+{
+	if (!Routing.IsEmpty()) return EndRoute(false);
+	if (Selected.IsEmpty() || !CanDrive()) return Say(TEXT("Select a vehicle with wheels first"), true);
+	bMeasuring = false;
+	Routing = Selected;
+	Drawn.Reset();
+	Say(TEXT("Click where it shall drive. The first place again closes a round, Enter ends the way, Esc leaves it"));
+}
+
+FString FRobosimEditor::RouteWords() const
+{
+	FString Answer, Model = Selected;
+	if (!Robots->Tell("route", TEXT("model=\"") + Model + TEXT("\""), Answer) || Answer.Contains(TEXT("route=no"))) return TEXT("stop=\"") + Model + TEXT("\"");
+	const int32 End = Answer.Find(TEXT(" length="));
+	return End > 0 ? Answer.Left(End) : Answer;
+}
+
+void FRobosimEditor::EndRoute(bool bLoop)
+{
+	const TArray<FVector> Points = Drawn;
+	const FString Model = Routing;
+	Routing.Reset(), Drawn.Reset();
+	if (Points.Num() < (bLoop ? 3 : 1)) return;
+	FString List;
+	// From one place alone a way leads there from where it stands.
+	if (FTransform At; Points.Num() == 1 && Pose(Model, At)) List = FString::Printf(TEXT("%.2f,%.2f "), At.GetLocation().X / 100, -At.GetLocation().Y / 100);
+	for (const FVector& P : Points) List += FString::Printf(TEXT("%.2f,%.2f "), P.X / 100, -P.Y / 100);
+	const FString Old = RouteWords(), After = FString::Printf(TEXT("model=\"%s\" points=\"%s\" loop=%s"), *Model, *List.TrimEnd(), bLoop ? TEXT("yes") : TEXT("no"));
+	if (Tell("route", After).IsEmpty()) return;
+	Told("route", Old, After, TEXT("Gave ") + Model + TEXT(" a way"));
+	RouteRead = 0;
+}
+
+void FRobosimEditor::StopRoute()
+{
+	const FString Old = RouteWords(), After = TEXT("stop=\"") + Selected + TEXT("\"");
+	if (Tell("route", After).IsEmpty()) return;
+	Told("route", Old, After, TEXT("Stopped ") + Selected);
+	RouteRead = 0;
+}
+
+void FRobosimEditor::ReadRoute()
+{
+	if (FPlatformTime::Seconds() < RouteRead + 0.5) return;
+	RouteRead = FPlatformTime::Seconds();
+	Route.Reset();
+	if (Selected.IsEmpty() || !CanDrive()) return;
+	const FString Words = RouteWords();
+	FString Rest, List;
+	FTransform At;
+	if (!Words.Split(TEXT("points=\""), nullptr, &Rest) || !Rest.Split(TEXT("\""), &List, nullptr) || !Pose(Selected, At)) return;
+	bRouteCloses = Words.Contains(TEXT("loop=yes"));
+	TArray<FString> Points;
+	List.ParseIntoArrayWS(Points);
+	for (const FString& P : Points)
+		if (FString X, Y; P.Split(TEXT(","), &X, &Y)) Route.Emplace(FCString::Atod(*X) * 100, -FCString::Atod(*Y) * 100, At.GetLocation().Z + 5);
 }
 
 // The picture
@@ -1062,6 +1135,8 @@ void FRobosimEditor::Tick(float DeltaSeconds)
 	}
 	if (FPlatformTime::Seconds() > MessageUntil) Message.Empty();
 	if (!SettingsOf.IsEmpty() && Selected != SettingsOf) CloseSettings();
+	if (!Routing.IsEmpty() && Selected != Routing) Routing.Reset(), Drawn.Reset();
+	ReadRoute();
 	if (bLooking && Player && Player->GetPawn())
 	{
 		FVector Go = FVector::ZeroVector;
@@ -1277,6 +1352,15 @@ FRobosimEditor::FPoses FRobosimEditor::Carried() const
 
 bool FRobosimEditor::Pressed(const FVector2D& At, const FVector2D& Size, bool bToggle)
 {
+	if (!Routing.IsEmpty())
+	{
+		FVector Point;
+		FVector2D First;
+		// The first place again closes the way.
+		if (Drawn.Num() > 2 && Project(Drawn[0], First) && FVector2D::Distance(First * Size, At * Size) < 14) EndRoute(true);
+		else if (PointUnder(At, Point)) Drawn.Add(Point);
+		return false;
+	}
 	if (bMeasuring)
 	{
 		FVector Point;

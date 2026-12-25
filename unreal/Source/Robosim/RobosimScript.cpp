@@ -366,6 +366,11 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 			if (V->Topic == Name) return V->Rate >= N(3) && V->Rate <= N(4);
 		return false;
 	}
+	if (What == TEXT("route")) // model, a part of what rs_tell says about its way
+	{
+		FString Answer;
+		return World.Tell("route", TEXT("model=") + Name, Answer) && Answer.Contains(W[3]);
+	}
 	if (What == TEXT("follows")) return Editor.Followed == Name;
 	if (What == TEXT("pace")) return Editor.Pace == N(2);
 	if (What == TEXT("measured")) // metres, tolerance
