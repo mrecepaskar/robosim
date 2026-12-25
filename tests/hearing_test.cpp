@@ -196,7 +196,8 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 40; ++i) {
       if (i == 20) Tell("model=box kind=siren level=120");
       CHECK(!rs_step(w, 25));
-      CHECK(!rs_publish_image(w, eye.id, RS_IMAGE_RGB8, rs_sim_time_ns(w), grey.data(), grey.size(), err, sizeof err));
+      if (i == 39) CHECK(!rs_step(w, 250));  // the last picture comes late; what is heard after it is not in the film
+      CHECK(!rs_publish_image(w, eye.id, RS_IMAGE_RGB8, rs_sim_time_ns(w) - (i == 39 ? 500'000'000 : 0), grey.data(), grey.size(), err, sizeof err));
     }
     CHECK(video("stop=all"));
     std::printf("the siren begins %.2f s after the first picture, 60 m away\n", 19 * 0.05);
@@ -209,7 +210,7 @@ int main(int argc, char **argv) {
       std::printf("%s: %s, %d Hz, %d pictures, %.2f s of sound, the siren from %.3f s on with %.0f dB\n", f.name, film.codec.c_str(), film.rate, film.pictures,
                   static_cast<double>(film.sound.size()) / film.rate, static_cast<double>(from) / film.rate, Level(loud));
       CHECK(film.codec == f.codec && film.rate == f.rate && film.pictures == 40);
-      CHECK(std::fabs(static_cast<double>(film.sound.size()) / film.rate - 1.95) < 0.1);
+      CHECK(std::fabs(static_cast<double>(film.sound.size()) / film.rate - 2.0) < 0.07);
       const double late = std::strcmp(f.sound, "far") ? 0.95 + 0.175 : 0.95 + 0.2;
       CHECK(std::fabs(static_cast<double>(from) / film.rate - late) < 0.04);
       CHECK(std::fabs(Level(loud) - (std::strcmp(f.sound, "far") ? 84 : 82.5)) < 3);

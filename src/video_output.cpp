@@ -258,7 +258,10 @@ void VideoOutput::EncodeSound(bool end) {
     voiced_ += static_cast<int64_t>(h.samples.size()) - skip;
   }
   const auto size = static_cast<size_t>(voice_->frame_size ? voice_->frame_size : 1024);
-  if (end) samples_.resize((samples_.size() + size - 1) / size * size, 0.f);
+  // Not beyond the last picture, which comes later than its sound.
+  const auto until = static_cast<int64_t>(((last_time_ + shift_ - first_) * 1e-9 + 1 / format_.rate) * rate) - voice_pts_;
+  auto due = static_cast<size_t>(std::clamp<int64_t>(until, 0, static_cast<int64_t>(samples_.size())));
+  if (end) samples_.resize(due), samples_.resize(due = (due + size - 1) / size * size, 0.f);
   const auto take = [&](const AVFrame *frame) {
     Check(avcodec_send_frame(voice_, frame), "encoding the sound");
     for (int got; (got = avcodec_receive_packet(voice_, packet_)) != AVERROR(EAGAIN) && got != AVERROR_EOF;) {
@@ -270,7 +273,7 @@ void VideoOutput::EncodeSound(bool end) {
     }
   };
   size_t done = 0;
-  for (; done + size <= samples_.size(); done += size) {
+  for (; done + size <= due; done += size) {
     Check(av_frame_make_writable(voice_frame_), "no memory");
     for (size_t i = 0; i < size; ++i) {
       if (voice_->sample_fmt == AV_SAMPLE_FMT_FLTP) reinterpret_cast<float *>(voice_frame_->data[0])[i] = samples_[done + i];
