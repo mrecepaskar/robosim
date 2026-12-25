@@ -203,11 +203,10 @@ std::string Faults::Tell(const std::string &text) {
   for (auto it = words.begin(); it != words.end();)
     if (it->key == "sensor") name = it->text, it = words.erase(it);
     else ++it;
-  Impl::One *found = nullptr;
-  for (auto &one : m.all) {
-    names += (names.empty() ? "" : " ") + one.name;
-    if (one.name == name) found = &one;
-  }
+  std::vector<std::string> list;
+  for (const auto &one : m.all) names += (names.empty() ? "" : " ") + one.name, list.push_back(one.name);
+  const int at = Meant(list, name);
+  Impl::One *found = at < 0 ? nullptr : &m.all[at];
   if (name.empty() && words.empty()) return "sensors=\"" + names + '"';
   if (!found) throw std::runtime_error("sensor: there is no " + name + (names.empty() ? "; this world has none that can fail" : "; there are: " + names));
   SensorErrors next = found->errors;

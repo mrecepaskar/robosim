@@ -98,13 +98,11 @@ std::shared_ptr<VideoTap> VideoHub::Find(const std::string &name) {
     std::lock_guard lock(mutex_);
     if (const auto at = taps_.find(name); at != taps_.end())
       if (auto tap = at->second.lock()) return tap;
-    // The name of the model or of the sensor will do when only one fits.
-    std::shared_ptr<VideoTap> one;
-    int fit = 0;
+    std::vector<std::string> all;
     for (const auto &[own, weak] : taps_)
-      if (auto tap = weak.lock(); tap && !name.empty() && (own.rfind(name + "/", 0) == 0 || (own.size() > name.size() && own.compare(own.size() - name.size() - 1, std::string::npos, "/" + name) == 0)))
-        one = tap, ++fit;
-    if (fit == 1) return one;
+      if (!weak.expired()) all.push_back(own);
+    if (const int one = Meant(all, name); one >= 0)
+      if (auto tap = taps_.at(all[one]).lock()) return tap;
   }
   const std::string names = Names();
   throw std::runtime_error("video: there is no camera " + name + (names.empty() ? "; this world has none" : "; there are: " + names));

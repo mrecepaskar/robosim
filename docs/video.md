@@ -17,6 +17,9 @@ ffplay -fflags nobuffer rtsp://127.0.0.1:8554/robosim_scout_0/day
 gst-launch-1.0 rtspsrc location=rtsp://127.0.0.1:8554/robosim_scout_0/thermal latency=50 ! decodebin ! autovideosink
 ```
 
+Tried with ffmpeg, GStreamer (also with the pipeline of QGroundControl) and VLC. The VLC of Ubuntu comes without RTSP; give it the
+`.mjpeg` address, or send MPEG-TS with `to=udp://127.0.0.1:5700` and open `udp://@127.0.0.1:5700`.
+
 `ROBOSIM_VIDEO_PORT` chooses another port, 0 none. Only this computer can reach it unless `ROBOSIM_VIDEO_ADDRESS=0.0.0.0` is set; there is no
 password. In the window, "Live" at a camera's picture gives its address and copies it.
 
@@ -31,7 +34,7 @@ password. In the window, "Live" at a camera's picture gives its address and copi
 
 | Key | |
 |---|---|
-| `camera` | `MODEL/SENSOR`, or a part of it that is clear |
+| `camera` | `MODEL/SENSOR`, the name of the model or the sensor alone, or any part that fits only one |
 | `to` | `rtp://HOST:PORT` (QGroundControl: "UDP h.264", port 5600), `udp://HOST:PORT` (MPEG-TS), or a file: `.mp4 .mkv .avi .ts .y4m .yuv .h264 .h265 .mjpeg`. `{time}` and `{camera}` are filled in |
 | `codec` | `h264`, `h265`, `mjpeg`, `raw` (YUV without compression), `ffv1` (without any loss, files only) |
 | `pixels` | of raw video: `yuv420p`, `nv12`, `yuyv422`, `uyvy422`, `rgb24`, `gray` |

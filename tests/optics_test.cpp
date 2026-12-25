@@ -79,6 +79,7 @@ int main(int argc, char **argv) {
 
   // The angle, live.
   const uint32_t before = cam.version;
+  CHECK(tell("camera=ad/ey").find("camera=head/eye ") == 0);  // a part that only one has
   CHECK(tell("camera=eye vignetting=0 fov=30").find("fov=30") != std::string::npos);
   CHECK(rs_get_camera(w, cam.id, &cam) == 0 && std::fabs(cam.horizontal_fov - M_PI / 6) < 1e-9 && cam.version != before);
   p = shoot(grey);

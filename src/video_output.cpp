@@ -128,7 +128,8 @@ void VideoOutput::Open(const std::string &file) {
     if (way_ == Way::kFile) av_dict_set(&options, "profile", "high", 0);
   }
   if (name == "h265") {
-    const std::string more = "enable-logging=0,preset=ultrafast,threads=4,owf=1,gop=0,period=" + std::to_string(keys);
+    // Without B pictures: players would hold each picture back for one more, and ffmpeg could not copy the stream.
+    const std::string more = "enable-logging=0,preset=ultrafast,threads=4,owf=1,gop=0,bipred=0,period=" + std::to_string(keys);
     av_dict_set(&options, "kvazaar-params", more.c_str(), 0);
   }
   if (name == "mjpeg") {

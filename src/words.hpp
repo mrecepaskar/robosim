@@ -58,4 +58,18 @@ inline std::vector<Word> Words(const std::string &said) {
 
 inline std::string Quoted(const std::string &text) { return text.find(' ') == std::string::npos && !text.empty() ? text : '"' + text + '"'; }
 
+/// Which of these "MODEL/SENSOR" is meant: the whole name, the model or the sensor alone, or any part, as long as only one fits. -1: none, or several.
+inline int Meant(const std::vector<std::string> &names, const std::string &name) {
+  if (name.empty()) return -1;
+  int best = -1, rank = 0, fit = 0;
+  for (size_t i = 0; i < names.size(); ++i) {
+    const std::string &own = names[i];
+    const bool side = own.rfind(name + "/", 0) == 0 || (own.size() > name.size() && own.compare(own.size() - name.size() - 1, std::string::npos, "/" + name) == 0);
+    const int how = own == name ? 3 : side ? 2 : own.find(name) != std::string::npos ? 1 : 0;
+    if (how > rank) best = static_cast<int>(i), rank = how, fit = 1;
+    else if (how && how == rank) ++fit;
+  }
+  return fit == 1 ? best : -1;
+}
+
 }  // namespace robosim

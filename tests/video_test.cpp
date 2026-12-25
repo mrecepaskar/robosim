@@ -46,7 +46,7 @@ std::vector<uint8_t> Painted(int number, int wide = kWide, int high = kHigh) {
 }
 
 struct Seen {
-  int frames = 0;
+  int frames = 0, waits = 0;  // pictures that a player holds back
   double worst = 1e9;  // decibels
   double seconds = 0;
   std::string codec, error;
@@ -64,6 +64,7 @@ Seen Watch(const std::string &url, const char *way, int most) {
   if (avformat_find_stream_info(in, nullptr) < 0 || !in->nb_streams) return seen.error = "nothing in it", seen;
   const auto *about = in->streams[0]->codecpar;
   seen.codec = avcodec_get_name(about->codec_id);
+  seen.waits = about->video_delay;
   AVCodecContext *codec = avcodec_alloc_context3(avcodec_find_decoder(about->codec_id));
   avcodec_parameters_to_context(codec, about);
   if (avcodec_open2(codec, nullptr, nullptr) < 0) return seen.error = "cannot decode", seen;
@@ -215,7 +216,7 @@ int main(int argc, char **argv) {
                 results[i].error.c_str());
   }
   for (size_t i = 0; i < std::size(streams); ++i) {
-    CHECK(results[i].frames == 25 && results[i].codec == streams[i].codec && results[i].worst > streams[i].least);
+    CHECK(results[i].frames == 25 && results[i].codec == streams[i].codec && results[i].worst > streams[i].least && results[i].waits == 0);
     CHECK(results[i].seconds > 0.6 && results[i].seconds < 2.5);  // the time of whoever watches
   }
 

@@ -1692,17 +1692,15 @@ class GzBackend : public Backend {
     for (const auto &c : scene_->AllTopics()) all.emplace_back(c->Name(), [c, &words] { return c->Tell(words); });
     for (const auto &c : scene_->InfraredCameras()) all.emplace_back(c->Name(), [c, &words] { return c->Tell(words); });
     std::string names;
-    const std::function<std::string()> *one = nullptr;
-    int fit = 0;
+    std::vector<std::string> list;
     for (const auto &[own, tell] : all) {
-      if (own.empty()) continue;
-      names += (names.empty() ? "" : " ") + own;
-      if (own == name) one = &tell, fit = -1000;
-      else if (!name.empty() && fit >= 0 && (own.rfind(name + "/", 0) == 0 || (own.size() > name.size() && own.compare(own.size() - name.size() - 1, std::string::npos, "/" + name) == 0))) one = &tell, ++fit;
+      list.push_back(own);
+      if (!own.empty()) names += (names.empty() ? "" : " ") + own;
     }
     if (name.empty() && words.empty()) return "cameras=\"" + names + "\"";
-    if (!one || fit > 1) throw std::runtime_error("there is no camera " + name + (names.empty() ? "; this world has none" : "; there are: " + names));
-    return (*one)();
+    const int one = Meant(list, name);
+    if (one < 0) throw std::runtime_error("there is no camera " + name + (names.empty() ? "; this world has none" : "; there are: " + names));
+    return all[one].second();
   }
 
   // "speed=6 direction=270 gust=4", "record=NAME" or "blow=8 for=3" (one gust now).

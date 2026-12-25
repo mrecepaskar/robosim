@@ -547,10 +547,14 @@ def status():
         return "no robosim is running"
     lines = [f"robosim, process {sim.pid}, vehicle {sim.vehicle or 'none'}, {'headless' if sim.headless else 'with pictures'}"]
     try:
-        stats = sim.message(f"/world/{sim.world()}/stats") or {}
-        when = stats.get("simTime", {})
-        lines.append(f"world {sim.world()}, time {int(when.get('sec', 0)) + when.get('nsec', 0) * 1e-9:.2f} s, "
-                     f"{'paused' if stats.get('paused') else 'running'}, {stats.get('realTimeFactor', 0):.2f} x real time")
+        def clocks():
+            m = sim.message(f"/world/{sim.world()}/stats") or {}
+            return [int(m.get(k, {}).get("sec", 0)) + m.get(k, {}).get("nsec", 0) * 1e-9 for k in ("simTime", "realTime")], bool(m.get("paused"))
+        begin, _ = clocks()
+        time.sleep(0.5)  # over a while, because single steps come in bursts
+        end, paused = clocks()
+        lines.append(f"world {sim.world()}, time {end[0]:.2f} s, "
+                     + ("paused" if paused else f"running, {(end[0] - begin[0]) / max(end[1] - begin[1], 1e-3):.2f} x real time"))
         if not sim.headless:
             now = sim.window_state()
             lines.append("sun: height {} deg, direction {} deg".format(*now["sun"]))
