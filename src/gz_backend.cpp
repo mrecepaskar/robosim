@@ -85,6 +85,7 @@
 #include "backend.hpp"
 #include "camera.hpp"
 #include "climate.hpp"
+#include "bare_meshes.hpp"
 #include "battery.hpp"
 #include "map.hpp"
 #include "motor_faults.hpp"
@@ -1487,7 +1488,8 @@ class GzBackend : public Backend {
     scene_ = std::make_shared<SceneSystem>();
     scene_->world_folder = std::filesystem::absolute(world_file).parent_path().string();
     if (plays) scene_->recorded_grounds = RecordedGrounds(recording.string());
-    if (!server_->AddSystem(scene_).value_or(false) || !server_->AddSystem(std::make_shared<StaleContacts>()).value_or(false))
+    if (!server_->AddSystem(scene_).value_or(false) || !server_->AddSystem(std::make_shared<StaleContacts>()).value_or(false) ||
+        !server_->AddSystem(std::make_shared<BareMeshes>()).value_or(false))
       throw std::runtime_error("gz-sim did not load the world: " + world_file);
 
     Step(0);

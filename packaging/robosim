@@ -95,6 +95,7 @@ gz_ip=$GZ_IP
 px4_bin=$(dirname "$PX4_BIN")
 ${ROBOSIM_LOG_FILE:+log=$ROBOSIM_LOG_FILE}
 END
+export ROBOSIM_CRASH_FILE="${ROBOSIM_CRASH_FILE-$STATE/crash.log}"  # what a crash writes
 mv "$SESSION/info.part" "$SESSION/info"
 
 [ -n "$HEADLESS" ] && [ -n "$DATASET" ] && fail "--dataset needs the pictures, so it does not go with --headless"

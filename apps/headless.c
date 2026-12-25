@@ -42,6 +42,7 @@ int main(int argc, char **argv) {
   signal(SIGINT, on_signal);
   signal(SIGTERM, on_signal);
 
+  rs_tell_crashes(getenv("ROBOSIM_CRASH_FILE"));
   char err[512] = "";
   rs_config c = {RS_ABI_VERSION, world, config, record};
   rs_world *w = rs_open(&c, err, sizeof err);

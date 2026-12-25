@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!-- A block to stand on, 2 x 4 x 6 m, from a file without normals. -->
+<sdf version="1.9">
+  <world name="bare_mesh">
+    <physics name="p" type="dart"><max_step_size>0.002</max_step_size><real_time_factor>1.0</real_time_factor></physics>
+    <model name="block"><static>true</static><link name="l">
+      <collision name="c"><geometry><mesh><uri>cube.obj</uri></mesh></geometry></collision>
+    </link></model>
+    <model name="box"><pose>0 0 4 0 0 0</pose><link name="l">
+      <inertial><mass>1</mass><inertia><ixx>0.04</ixx><iyy>0.04</iyy><izz>0.04</izz></inertia></inertial>
+      <collision name="c"><geometry><box><size>0.5 0.5 0.5</size></box></geometry></collision>
+    </link></model>
+  </world>
+</sdf>

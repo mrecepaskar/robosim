@@ -1,14 +1,13 @@
 # robosim — DURUM
 
-Son güncelleme: 2026-12-24
+Son güncelleme: 2026-12-25
 
 ## Şu an
-- Beş aşamanın hepsinin çalışan sürümü var: Unreal'dan bağımsız C++ çekirdek (arayüz sürümü 21), Unreal 5.9 ile görüntü ve pencere, editör, ROS 2 / PX4, tak-çalıştır paket (`dist/robosim`, 1,8 GB, git'te değil).
-- 23'ünü 24'üne bağlayan gece 36 iş bitti; liste `GECE_PLANI.md`, sıradakiler `docs/roadmap.md`.
-- Beş dünya: endüstriyel saha, havaalanı, dağ vadisi, şehir, fabrika içi. Kendi uçağımız `robosim_trainer`.
-- Sensörler: `docs/sensors.md`. Gazebo'da olmayanlar: radar, eğitim verisi, kar/yağmur/sis etkisi, camdaki damlalar.
-- Python'dan kullanım (`import robosim`): `docs/python.md`.
-- Testler: `ctest` 30 test; yedi editör testi (`scripts/editor_test.sh`); paketin tümü için konteyner testleri (`scripts/package_test.sh`, `scripts/python_check.sh`).
+- Beş aşamanın hepsinin çalışan sürümü var: Unreal'dan bağımsız C++ çekirdek (arayüz sürümü 26), Unreal 5.9 ile görüntü ve pencere, editör, ROS 2 / PX4, MCP, tak-çalıştır paket (`dist/robosim`, 1,5 GB, git'te değil).
+- 24'ünü 25'ine bağlayan gece: sıcaklık, gökyüzü durumları, ses, kamera yayını/kaydı, lens ve arızalar, NIR/SWIR/MWIR/LWIR, sensör hataları, pil, motor arızası, olay ve akış kamerası, sonar, Nav2 haritası, kendi kendine giden araçlar. Tur: `SABAH_TURU.md`; plan `GECE_PLANI_2.md`.
+- Gazebo ile karşılaştırma `docs/gazebo_parity.md`, öteki simülatörler `docs/other_simulators.md`, sıradakiler `docs/roadmap.md`.
+- Beş dünya: endüstriyel saha, havaalanı, dağ vadisi, şehir (kamyonet dolaşıyor), fabrika içi. Kendi araçlarımız `robosim_scout`, `robosim_trainer`, `robosim_van`.
+- Testler: `ctest` 45 test; editör testleri (`scripts/editor_test.sh`); paketin tümü için `scripts/package_test.sh`, `scripts/mcp_test.py`, `scripts/python_check.sh`.
 
 ## Açık işler
 - [ ] Dağıtmadan önce: ad, kod lisansı, kullanıcı lisansı taslağını avukatın okuması (`docs/licensing.md`; `scripts/release_check.sh` eksikleri söyler)
@@ -24,6 +23,8 @@ Son güncelleme: 2026-12-24
 - `YOL_HARITASI.md`: yol haritası önerisi ve altı karar (ad, kod lisansı, önce kime, avukat, NVIDIA'lı bilgisayar, gerçek uçuş kaydı); kullanıcı okuyup ekleme yapacak
 
 ## Bulgular
+- Gazebo'nun fiziği hiç kıpırdamayan çarpışma parçalarını da her adımda baştan diziyor: şehirde 2.475 parça adımı 1,76 ms yapıyordu. Tek ağa toplanınca (`scripts/assets/solid.py`) 0,18 ms. Ağın yüzey normali olmalı, yoksa fizik kitaplığı programı kapatıyor.
+- Paket 25 Aralık gecesi iki kez çöktü (04:50 açılışta, 06:30 kapanışta), nedeni bulunamadı. Artık çökünce çağrı zinciri `~/.local/state/robosim/crash.log` dosyasına yazılıyor (`src/crash.cpp`).
 - Turdaki 1,3 m'lik sapma: PX4'e yalnız konum ve hız gönderilince virajları kesiyor. İvme de gönderilince en büyük sapma 1,26 m'den 0,76 m'ye indi (birer uçuş); kalanın çoğu GNSS gürültüsü.
 - Unreal'ın eklentileri varsayılan olarak kapalı. Açılan her eklenti pakete geliştirici/editör modülü getirebilir (Cascade → NamingTokens); `scripts/unreal_parts.py` paketlemeyi durduruyor. Cascade yalnız editörde açık, yoksa içerik hazırlama hata sayıyor.
 - Shipping derlemesinde Unreal'ın günlüğü yok; bizim satırlar `ROBOSIM_LOG` ile terminale yazılıyor.

@@ -207,12 +207,12 @@ void rs_get_wind(const rs_world *w, rs_wind *out) { *out = w->backend->Wind(); }
 int rs_gust(rs_world *w, double speed, double duration, char *err, size_t size) {
   return Try(err, size, [&] { w->backend->Gust(speed, duration); }) ? 0 : -1;
 }
-void rs_wind_at(const rs_world *w, const double place[3], double out[3]) { w->backend->WindAt(place, out); }
+void rs_wind_at(const rs_world *w, const double place[3], double out[3]) { robosim::PrepareThread(); w->backend->WindAt(place, out); }
 void rs_wind_graph(const rs_world *w, uint32_t points, float *speed, float *direction, double *span, double *now) {
   w->backend->WindGraph(points, speed, direction, span, now);
 }
-void rs_air_at(const rs_world *w, const double place[3], rs_air *out) { w->backend->AirAt(place, out); }
-void rs_listen(rs_world *w, const rs_pose *head, float *stereo, size_t frames) { w->backend->Listen(*head, stereo, frames); }
+void rs_air_at(const rs_world *w, const double place[3], rs_air *out) { robosim::PrepareThread(); w->backend->AirAt(place, out); }
+void rs_listen(rs_world *w, const rs_pose *head, float *stereo, size_t frames) { robosim::PrepareThread(); w->backend->Listen(*head, stereo, frames); }
 int rs_tell(rs_world *w, const char *what, const char *words, char *answer, size_t size) {
   std::string told;
   if (!Try(answer, size, [&] {
@@ -406,7 +406,7 @@ int rs_drive(rs_world *w, rs_id model, const double linear[3], const double angu
 int rs_pull(rs_world *w, rs_id entity, const double point[3], const double target[3]) {
   return Try(nullptr, 0, [&] { w->backend->ByHand().Pull(entity, point, target); }) ? 0 : -1;
 }
-void rs_let_go(rs_world *w) { w->backend->ByHand().LetGo(); }
+void rs_let_go(rs_world *w) { robosim::PrepareThread(); w->backend->ByHand().LetGo(); }
 void rs_watch_contacts(rs_world *w, int on) { w->backend->Inside().WatchContacts(on != 0); }
 size_t rs_contacts(const rs_world *w, rs_contact *out, size_t capacity) {
   size_t count = 0;
@@ -465,7 +465,7 @@ rs_view *rs_view_open(const rs_world *w, const char *topic, char *err, size_t si
   });
   return view;
 }
-const rs_view_data *rs_view_read(rs_view *view) { return &view->view.Read(); }
+const rs_view_data *rs_view_read(rs_view *view) { robosim::PrepareThread(); return &view->view.Read(); }
 void rs_view_keep(rs_view *view, const char *number, int keep) {
   Try(nullptr, 0, [&] { view->view.Keep(number, keep != 0); });
 }

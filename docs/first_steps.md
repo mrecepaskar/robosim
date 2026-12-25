@@ -60,6 +60,11 @@ with robosim.World("/path/to/robosim/api/examples/cart_pole.sdf") as world:
 
 `python3 api/examples/cart_pole.py` learns to balance that pole in half a minute.
 
+## When something goes wrong
+
+The messages of the simulator and of PX4 are in `~/.local/state/robosim`: `simulator.log`, and `crash.log`, which says where the
+program was when it crashed. Please send both with a report.
+
 ## Where to go on
 
 [Sensors](sensors.md) · [training data](dataset.md) · [Python](python.md) · [aeroplanes](aircraft.md) ·

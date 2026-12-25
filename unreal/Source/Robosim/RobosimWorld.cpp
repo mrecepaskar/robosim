@@ -86,6 +86,7 @@ void ARobosimWorld::BeginPlay()
 		ROBOSIM_LOG(Error, TEXT("Cannot load %s: %s"), *Core, *Error);
 		return;
 	}
+	Api.rs_tell_crashes(getenv("ROBOSIM_CRASH_FILE")); // Unreal's own words follow
 	StartWorld();
 }
 

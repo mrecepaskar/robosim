@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 25
+#define RS_ABI_VERSION 26
 
 #ifdef __cplusplus
 extern "C" {
@@ -242,6 +242,8 @@ typedef struct {
   const char *record_folder; /* a new folder to record the run in, or NULL */
 } rs_config;
 
+/* From now on a crash says where it happened, on stderr and at the end of this file (or NULL), before it ends the program as it would have. */
+RS_API void rs_tell_crashes(const char *file);
 RS_API uint32_t rs_abi_version(void);
 
 /* Returns NULL on failure; the reason is written to err. */
