@@ -5,6 +5,8 @@ okuyor. Hepsi indirip açtığınız tek bir pakette. English: [README.md](READM
 
 ![Şehirde bir çok rotorlu ve dağ vadisinde bir uçak, ikisini de PX4 uçuruyor](docs/images/flights.jpg)
 
+[**Filmi izleyin**](https://github.com/mrecepaskar/robosim/releases/latest/download/robosim-film.mp4) (iki dakikadan kısa; bütün görüntüler robosim'de çekildi) · [English](https://github.com/mrecepaskar/robosim/releases/latest/download/robosim-film-en.mp4)
+
 > Tek kişinin yeni bir çalışması ve tek bilgisayarda denendi (Ubuntu 24.04, AMD ekran kartı). Deneyip
 > [eksiğini, bozuğunu yazarsanız](https://github.com/mrecepaskar/robosim/issues) sevinirim. En çok NVIDIA kartlı denemelere ihtiyaç var.
 
