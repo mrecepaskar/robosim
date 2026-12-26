@@ -1,6 +1,6 @@
 // What the glass and the sensor of a real camera do to a picture, beyond the bending of its lens (camera.hpp): dim
 // corners, colour fringes, a soft image, rows read one after the other, noise, and faults: dirt, scratches, a crack, mist
-// on the glass, dead pixels. A host draws the rest: depth of field, exposure, the blur of motion, flares.
+// or ice on the glass, dead pixels. A host draws the rest: depth of field, exposure, the blur of motion, flares.
 #pragma once
 
 #include <array>
@@ -26,7 +26,7 @@ struct Optics {
   double aberration = 0;     // pixels between red and blue in the corners
   double blur = 0;           // sigma in pixels
   double rolling = 0;        // seconds from the first row to the last
-  double dirt = 0, scratches = 0, crack = 0, mist = 0;  // 0 to 1
+  double dirt = 0, scratches = 0, crack = 0, mist = 0, ice = 0;  // 0 to 1
   double dead = 0;           // share of the pixels
   bool Changes() const;      // the picture, here
 
@@ -53,6 +53,8 @@ class GlassAndSensor {
   void Fringe(std::vector<uint8_t> &rgb) const;
   void Soil(std::vector<uint8_t> &rgb) const;
   void Sense(std::vector<uint8_t> &rgb);
+  void Freeze();                        // draws how ice will grow
+  void Ice(std::vector<uint8_t> &rgb) const;
 
   Optics optics_;
   const uint32_t seed_;
@@ -61,6 +63,9 @@ class GlassAndSensor {
   std::vector<float> clear_, shine_;    // per pixel: what gets through, and what comes from elsewhere instead
   std::vector<int16_t> shift_;          // a crack moves the picture beside it: x, y
   std::vector<uint32_t> dead_;          // pixels
+  uint32_t ice_wide_ = 0, ice_high_ = 0;     // a coarser grid: ice lies before the glass, out of focus
+  std::vector<float> ice_when_, ice_thick_;  // at which `ice` it reaches a place, and how much light it spreads there
+  std::vector<float> ice_now_;               // the same as of now, 0 to 1
   std::vector<float> normal_;
 };
 

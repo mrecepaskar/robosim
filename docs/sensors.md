@@ -61,6 +61,9 @@ As many come as the rain, the wind and the motion bring: many when the camera fl
 hovers and looks ahead, none below a roof. Their sizes are those of rain. They lie out of focus, run down, join, and dry within about
 20 s. They are in the topic and in the [training data](dataset.md). Nothing wipes the glass.
 
+Below 0 degrees the drops that hang there turn to ice, white and without a picture in them, and stay until it thaws: 2 mm of water take about 20 s
+at -20 degrees in the wind of a flight, two minutes at -3. Ice that creeps in from the rim is a setting of the camera, `ice` ([camera.md](camera.md)); it does not grow by itself.
+
 ## Falling rain
 
 Drops are drawn as a camera with 1/100 s sees them: a few centimetres long, faint, and hardly visible before a bright sky. How many there are of each size

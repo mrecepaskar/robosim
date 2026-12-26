@@ -65,7 +65,8 @@ ros2 service call /step_simulation simulation_interfaces/srv/StepSimulation "{st
 
 `-RobosimRecord=FOLDER` in Unreal, `--record FOLDER` with `robosim-headless` and in the package, or `RECORD=1` for the
 flight test keep every movement in a new folder, about 1 MB per second. Opened in the place of a world, such a folder plays without PX4 and
-without physics, so a flight can be filmed again from another place, or its cameras and LiDARs computed anew:
+without physics, so a flight can be filmed again from another place, or its cameras and LiDARs computed anew, also in another weather (`weather`, `temperature`
+and `camera` in [services.md](services.md)):
 
 ```bash
 RECORD=1 scripts/px4_flight_test.sh robosim 0

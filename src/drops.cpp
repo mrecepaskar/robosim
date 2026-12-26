@@ -8,6 +8,9 @@ namespace {
 constexpr double kPi = 3.14159265358979;
 constexpr double kLeast = 0.5;      // mm, smaller drops go around the camera with the air
 constexpr double kEddies = 2;       // m/s, how the air whirls before a vehicle in the rain
+// A drop of water is about half as high as wide. Its heat of melting (334 kJ/kg) goes with 400 W/(m2 K) in the wind of a
+// flight: a drop 2 mm wide is ice after 20 s at 20 degrees below, and after two minutes at 3 below.
+constexpr double kFreezing = 400;   // kelvin times seconds, for a drop 2 mm wide
 constexpr double kPupil = 0.0007;   // metres, half the opening of a small lens: a drop on the glass is that blurred
 
 double Fall(double mm) { return 9.65 - 10.3 * std::exp(-0.6 * mm); }  // m/s, Atlas 1973
@@ -28,8 +31,14 @@ void LensDrops::Step(int64_t time, const Wetting &wetting) {
   if (last_ < 0 || time < last_) drops_.clear(), last_ = time;
   const double now = time * 1e-9, passed = std::min((time - last_) * 1e-9, 60.0);
   last_ = time;
-  for (auto &d : drops_) d.x += wetting.down[0] * d.speed * passed, d.y += wetting.down[1] * d.speed * passed;
-  const double glass = glass_ * 1e-3, mean = wetting.hits * kPi / 4 * glass * glass * passed;
+  const double glass = glass_ * 1e-3;
+  for (auto &d : drops_) {
+    d.ice = std::clamp(d.ice + passed * wetting.cold / kFreezing * 0.001 / std::max(d.radius * glass, 1e-4), 0.0, 1.0);
+    const double runs = d.speed * passed * std::max(1 - 3 * d.ice, 0.0);  // a skin of ice holds it
+    d.x += wetting.down[0] * runs, d.y += wetting.down[1] * runs;
+    if (wetting.cold > 0 || d.ice > 0) d.end += passed;  // ice does not dry
+  }
+  const double mean = wetting.hits * kPi / 4 * glass * glass * passed;
   for (int n = mean > 0 ? std::min(std::poisson_distribution<int>(mean)(random_), 200) : 0; n > 0; --n) {
     Drop d{};
     const double r = std::sqrt(Random()), a = 2 * kPi * Random();
@@ -48,7 +57,7 @@ void LensDrops::Step(int64_t time, const Wetting &wetting) {
       if (std::hypot(old.x - d.x, old.y - d.y) < 0.6 * (old.radius + d.radius)) {
         old.radius = std::min(std::cbrt(std::pow(old.radius, 3) + std::pow(d.radius, 3)), 0.0035 / glass);
         if (old.radius * glass > 0.0019) old.speed = std::max(old.speed, 0.004 / glass * Random());
-        old.end = std::max(old.end, d.end);
+        old.end = std::max(old.end, d.end), old.ice *= 0.7;
         d.radius = 0;
         break;
       }
@@ -81,6 +90,9 @@ void LensDrops::Paint(uint8_t *rgb, uint32_t width, uint32_t height) {
           small_[3 * (size_t(y) * w + x) + k] = pass % 2 ? (at(x, y - 1) + 2 * at(x, y) + at(x, y + 1)) / 4 : (at(x - 1, y) + 2 * at(x, y) + at(x + 1, y)) / 4;
         }
   }
+  float all[3] = {};
+  for (size_t i = 0; i < small_.size(); ++i) all[i % 3] += small_[i] * 3 / static_cast<float>(small_.size());
+  const float white = (all[0] + all[1] + all[2]) / 3;
   const auto sample = [&](double u, double v, int k) {
     u = std::clamp(u, 0.0, w - 1.001), v = std::clamp(v, 0.0, h - 1.001);
     const int x = static_cast<int>(u), y = static_cast<int>(v);
@@ -104,8 +116,14 @@ void LensDrops::Paint(uint8_t *rgb, uint32_t width, uint32_t height) {
         if (cover <= 0) continue;
         const double u = w * (0.5 - 0.48 * qx), v = h * (0.5 - 0.48 * qy), in = std::min(l, 1.0), light = 1.04 - 0.3 * in * in * in * in;
         uint8_t *p = rgb + 3 * (size_t(y) * width + x);
-        for (int k = 0; k < 3; ++k)
-          p[k] = static_cast<uint8_t>(std::clamp(p[k] * (1 - cover) + sample(u, v, k) * light * cover + 0.5, 0.0, 255.0));
+        // Ice is full of cracks and bubbles: it shows no picture but spreads the light of all of it, most where it is thick.
+        const double cloudy = (std::sin(5.1 * qx + 2.3 * qy + 9 * d.turn[0]) + std::sin(6.9 * qy - 3.7 * qx + 7 * d.turn[1]) + std::sin(8.3 * qx - 1.9 * qy + 5 * d.turn[0])) / 3;
+        const double rays = 1 + (0.1 * (s3 * cos0 + c3 * sin0) + 0.13 * cloudy) * in;
+        for (int k = 0; k < 3; ++k) {
+          double now = sample(u, v, k) * light;
+          if (d.ice > 0) now += d.ice * ((0.35 * all[k] + 0.65 * white) * (1.4 - 0.35 * in * in) * rays + 14 - now);
+          p[k] = static_cast<uint8_t>(std::clamp(p[k] * (1 - cover) + now * cover + 0.5, 0.0, 255.0));
+        }
       }
   }
 }

@@ -158,7 +158,7 @@ int main(int argc, char **argv) {
 
   // Faults. All leave the most of the picture alone; mist takes the contrast.
   const auto changed = [&](const char *words, const char *name) {
-    tell("camera=eye iso=100 dirt=0 scratches=0 crack=0 mist=0 dead=0");
+    tell("camera=eye iso=100 dirt=0 scratches=0 crack=0 mist=0 ice=0 dead=0");
     const auto scene = [](int x, int y, int k) { return ((x / 25 + y / 25) % 2 ? 190.0 : 60.0) + 12 * k; };
     const Image clean = shoot(scene);
     CHECK(tell(std::string("camera=eye ") + words).find("error") != 0);
@@ -174,6 +174,32 @@ int main(int argc, char **argv) {
   CHECK(dirt > 0.02 && dirt < 0.6 && scratches > 0.003 && scratches < 0.3 && crack > 0.01 && crack < 0.4 && dead > 0.008 && dead < 0.011);
   changed("mist=0.8", "mist");
   CHECK(at(p, 210, 160) > 60 && std::fabs(at(p, 187, 162) - at(p, 212, 162)) < 0.3 * 130);
+
+  // Ice grows from the rim inwards, and what is frozen stays so.
+  double iced = 0;
+  Image less;
+  for (const char *much : {"0.2", "0.45", "0.7", "1"}) {
+    const double now = changed((std::string("ice=") + much).c_str(), (std::string("ice_") + much).c_str());
+    std::printf("ice %s covers %.2f\n", much, now);
+    CHECK(now > iced + (iced > 0 ? 0.08 : 0.02));
+    iced = now;
+    if (much[2] == '2') {
+      int rim = 0, middle_ = 0;
+      const Image iced_scene = shoot(grey);
+      tell("camera=eye ice=0");
+      const Image bare = shoot(grey);
+      for (int y = 0; y < kHigh; ++y)
+        for (int x = 0; x < kWide; ++x) {
+          const bool other = std::fabs(at(iced_scene, x, y) - at(bare, x, y)) > 2;
+          if (std::hypot(x - 200, y - 150) < 80) middle_ += other;
+          if (std::hypot(x - 200, y - 150) > 200) rim += other;
+        }
+      std::printf("ice at the rim %d pixels, in the middle %d\n", rim, middle_);
+      CHECK(rim > 500 && middle_ == 0);
+    }
+  }
+  CHECK(iced > 0.8);
+  tell("camera=eye ice=0");
 
   // For the host.
   CHECK(tell("camera=eye exposure=manual shutter=1/125 f_number=16 iso=100").find("exposure=manual") != std::string::npos);

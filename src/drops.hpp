@@ -2,7 +2,7 @@
 //
 // Each lies out of focus, so it is soft, and works as a tiny lens itself: in it the whole scene
 // stands on its head. Drops come as the rain and the motion of the camera bring them, run down
-// when they are heavy, and dry. The smaller the glass, the more a drop hides, and the softer it is.
+// when they are heavy, and dry. In frost they turn to ice: white, and there to stay until it thaws. The smaller the glass, the more a drop hides, and the softer it is.
 #pragma once
 
 #include <array>
@@ -17,6 +17,7 @@ struct Wetting {
   double hits = 0;                    // drops per square metre and second
   double slope = 2.5;                 // of their sizes: exp(-slope * mm)
   std::array<double, 2> down{0, 1};  // where a drop runs in the picture (right, down), up to length 1
+  double cold = 0;                    // degrees that the air is below freezing; less than 0: warmer
 };
 
 class LensDrops {
@@ -34,6 +35,7 @@ class LensDrops {
     double speed;    // per second, down
     double end;      // seconds
     double turn[2];  // its shape
+    double ice;      // the frozen part, 0 to 1
   };
   double Random() { return std::uniform_real_distribution<double>(0, 1)(random_); }
   double glass_;

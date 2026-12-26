@@ -56,6 +56,24 @@ Run Watch(const char *world_file, const char *config_file, const char *record) {
 }
 }  // namespace
 
+// The sky of the recorded world, and another one while it plays.
+void Sky(const char *recording, const char *config_file) {
+  rs_config config{RS_ABI_VERSION, recording, config_file, nullptr};
+  rs_world *w = rs_open(&config, err, sizeof err);
+  if (!w) return std::printf("%s\n", err), void(++failures);
+  char told[4096] = "";
+  rs_environment e{};
+  rs_step(w, 5), rs_get_environment(w, &e);
+  True("the sky of the recorded world", std::fabs(e.weather.clouds - 0.25) < 1e-9 && e.weather.rain == 0);
+  True("rain can be asked for", !rs_tell(w, "weather", "sky=heavy_rain", told, sizeof told));
+  rs_step(w, 5), rs_get_environment(w, &e);
+  True("it rains while the recording plays", e.weather.rain == 20 && e.weather.clouds == 1);
+  True("frost can be asked for", !rs_tell(w, "temperature", "ground=-20", told, sizeof told));
+  rs_step(w, 5), rs_get_environment(w, &e);
+  True("and the rain is snow", e.weather.rain == 0 && e.weather.snow == 20);
+  rs_close(w);
+}
+
 int main(int argc, char **argv) {
   if (argc < 4) return 2;
   std::filesystem::remove_all(argv[3]);
@@ -73,6 +91,7 @@ int main(int argc, char **argv) {
   for (size_t i = 0; i < live.layers.size() && i < played.layers.size(); ++i)
     True("  layer", live.layers[i].size == played.layers[i].size && live.layers[i].slope == played.layers[i].slope &&
                         live.layers[i].min_height == played.layers[i].min_height && std::string(live.layers[i].diffuse) == played.layers[i].diffuse);
+  Sky(argv[3], argv[2]);
   rs_config again{RS_ABI_VERSION, argv[1], argv[2], argv[3]};
   True("an old recording is not overwritten", !rs_open(&again, err, sizeof err));
   std::filesystem::remove_all(argv[3]);

@@ -210,7 +210,8 @@ Ground ToGround(const sdf::Heightmap &h) {
 
 // The states of a recording hold no elements of our own, but its first message is the whole
 // world as text. This gives the heightmaps in it and the length of its steps.
-std::vector<sdf::Heightmap> RecordedGrounds(const std::string &recording, double &step) {
+// `as_written` gets the world with all that is ours in it (sky, wind, temperature, sounds), which the states do not hold.
+std::vector<sdf::Heightmap> RecordedGrounds(const std::string &recording, double &step, std::optional<sdf::World> &as_written) {
   std::vector<sdf::Heightmap> grounds;
   gz::transport::log::Log log;
   if (!log.Open(recording, std::ios_base::in)) throw std::runtime_error("cannot read the recording: " + recording);
@@ -230,6 +231,11 @@ std::vector<sdf::Heightmap> RecordedGrounds(const std::string &recording, double
     const auto *world = root.WorldByIndex(0);
     for (uint64_t i = 0; world && i < world->ModelCount(); ++i) look(*world->ModelByIndex(i));
     if (const auto *physics = world ? world->PhysicsDefault() : nullptr) step = physics->MaxStepSize();
+    if (world && world->Element() && !as_written) {
+      as_written = *world;
+      // Nothing but the recording moves things.
+      while (as_written->Element()->HasElement("robosim:route")) as_written->Element()->RemoveChild(as_written->Element()->FindElement("robosim:route"));
+    }
   }
   return grounds;
 }
@@ -466,6 +472,7 @@ class SceneSystem : public System,
   std::string world_name;  // these two from the start on
   double step = 0.001;
   std::vector<sdf::Heightmap> recorded_grounds;  // when a recording plays
+  std::optional<sdf::World> recorded_world;      // the same
 
   void Configure(const Entity &world, const std::shared_ptr<const sdf::Element> &,
                  EntityComponentManager &ecm, EventManager &events) override {
@@ -507,6 +514,11 @@ class SceneSystem : public System,
   }
 
   void PreUpdate(const UpdateInfo &info, EntityComponentManager &ecm) override {
+    if (recorded_world) {
+      const Entity world = worldEntity(ecm);
+      const auto *has = ecm.Component<components::WorldSdf>(world);
+      if (world != kNullEntity && (!has || !has->Data().Element())) ecm.SetComponentData<components::WorldSdf>(world, *recorded_world);
+    }
     BlowWind(info, ecm);
     hands.PreUpdate(info, ecm);
     control.PreUpdate(info, ecm);
@@ -740,6 +752,7 @@ class SceneSystem : public System,
     Turning turning{};
     bool turned = false;
     double rain = 0;
+    Wetting wetting;
     std::shared_ptr<const Scene> scene;
     {
       std::lock_guard lock(mutex_);
@@ -764,9 +777,10 @@ class SceneSystem : public System,
     if (!topics.Glass()) return;
     {
       std::lock_guard lock(climate_mutex);
-      rain = climate.At(now_at >= 0 ? now.p[2] : 0, Latest()->asked).rain;  // flakes do not wet the glass
+      const double z = now_at >= 0 ? now.p[2] : 0;
+      rain = climate.At(z, Latest()->asked).rain;  // flakes do not wet the glass
+      wetting.cold = kZeroCelsius - climate.Now().Kelvin(z);
     }
-    Wetting wetting;
     if (now_at >= 0) {
       const auto turn = RotationOf(now.q);
       const Vec3 way = Rotate(turn, {1, 0, 0}), left = Rotate(turn, {0, 1, 0}), up = Rotate(turn, {0, 0, 1});
@@ -1512,7 +1526,7 @@ class GzBackend : public Backend {
     scene_ = std::make_shared<SceneSystem>();
     scene_->world_folder = std::filesystem::absolute(world_file).parent_path().string();
     double recorded_step = 0.001;
-    if (plays) scene_->recorded_grounds = RecordedGrounds(recording.string(), recorded_step);
+    if (plays) scene_->recorded_grounds = RecordedGrounds(recording.string(), recorded_step, scene_->recorded_world);
     if (!server_->AddSystem(scene_).value_or(false) || !server_->AddSystem(std::make_shared<StaleContacts>()).value_or(false) ||
         !server_->AddSystem(std::make_shared<BareMeshes>()).value_or(false))
       throw std::runtime_error("gz-sim did not load the world: " + world_file);

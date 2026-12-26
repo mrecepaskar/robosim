@@ -422,7 +422,9 @@ void ARobosimWorld::ShootCameras(const FVector& Eye)
 		// The first poses at or after each due time are drawn, and stamped as such.
 		const double Period = Camera.Spec.update_rate > 0 ? 1e9 / Camera.Spec.update_rate : 1;
 		const bool bRewound = SimTime < Camera.LastShot;
-		if (!bRewound && Camera.LastShot >= 0 && FMath::FloorToInt64(SimTime / Period) <= FMath::FloorToInt64(Camera.LastShot / Period))
+		// The moments of a film are cut to whole nanoseconds: 60 a second and a camera with 60 Hz are to meet each time.
+		const auto Due = [Period](int64 Time) { return FMath::FloorToInt64((Time + 1000) / Period); };
+		if (!bRewound && Camera.LastShot >= 0 && Due(SimTime) <= Due(Camera.LastShot))
 			continue;
 		if (!Api.rs_camera_wanted(W, Id)) continue;
 		if (Camera.Captures.Num())

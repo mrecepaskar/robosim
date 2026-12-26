@@ -29,6 +29,39 @@ int main(int argc, char **argv) {
   CHECK(std::fabs(hits({1, 0, 0}, {11, 0, 0}) - 11 * 533) < 180);
   CHECK(hits({0, 0, -1}, {0, 0, 0}) < 200);
 
+  // Frost: what hangs on the glass stays, turns white and runs no more; when it thaws it dries.
+  {
+    robosim::LensDrops lens(30, 4);
+    robosim::Wetting wet;
+    wet.hits = 4000, wet.slope = 2.5, wet.cold = -10;
+    int64_t t = 0;
+    const auto pass = [&](double seconds) { for (int i = 0; i < seconds * 10; ++i) lens.Step(t += 100'000'000, wet); };
+    pass(10);
+    wet.hits = 0, wet.cold = 20;
+    const size_t there = lens.Count();
+    const auto picture = [&] {
+      std::vector<uint8_t> image(320 * 240 * 3);
+      for (size_t i = 0; i < image.size(); ++i) image[i] = i < image.size() / 2 ? 200 : 30;
+      lens.Paint(image.data(), 320, 240);
+      return image;
+    };
+    const auto water = picture();
+    pass(90);
+    const auto frozen = picture();
+    CHECK(there > 5 && lens.Count() >= there * 9 / 10);
+    pass(300);
+    CHECK(lens.Count() >= there * 9 / 10 && picture() == frozen);
+    // A drop of water shows the bright sky below, and the dark ground above; ice is as bright everywhere.
+    double upper[2] = {}, n = 0;
+    for (size_t i = 0; i < 320 * 100 * 3; ++i)
+      if (std::abs(water[i] - 200) > 40) upper[0] += water[i], upper[1] += frozen[i], ++n;
+    std::printf("drops before the bright half: water %.0f, ice %.0f\n", upper[0] / n, upper[1] / n);
+    CHECK(n > 30 && upper[1] / n > upper[0] / n + 25);
+    wet.cold = -10;
+    pass(200);
+    CHECK(lens.Count() == 0);
+  }
+
   const rs_config c{RS_ABI_VERSION, argv[1], argv[2], nullptr};
   rs_world *w = rs_open(&c, err, sizeof err);
   CHECK(w);
