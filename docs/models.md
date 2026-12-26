@@ -27,6 +27,7 @@ These models can be dragged into any world in the editor, or put there with `add
 | `car_saloon` `car_suv` `car_hatchback` `car_coupe` `car_compact` `car_luxury` | cars of today, with an interior behind the glass |
 | `car_saloon_80s` `car_estate_80s` | cars of the eighties |
 | `car_pickup` `car_box_truck` `car_ambulance` | vehicles for work |
+| `robosim_car` | the SUV with wheels that turn: [it drives](routes.md) |
 | `tree_linden` `tree_maple` `tree_hornbeam` `tree_oak` | broadleaf trees, 8 to 15 m high |
 | `tree_fir_large` `tree_fir_slim` `tree_spruce` | conifers |
 

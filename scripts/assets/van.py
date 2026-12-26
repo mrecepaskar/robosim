@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from build import block, lathe
+from chassis import box, write
 from gltf import ModelWriter, Part
 from shapes import loft, smooth
 
@@ -120,7 +121,7 @@ w.add("stripe", [on_side(s, a, b, 0.62, 0.74, 0.0035, 24) for s in (-1, 1) for a
 plate = [back(-0.26, 0.26, 0.60, 0.71, -2.512)]
 plate.append(sheet([[(2.49, y, z) for y in (-0.26, 0.26)] for z in (0.33, 0.44)], (1, 0, 0)))
 w.add("plates", plate, diffuse=(0.8, 0.8, 0.78), roughness=0.4)
-body = "\n      ".join(w.visuals)
+w_body = w.visuals
 
 
 def visual(name, parts, **look):
@@ -144,42 +145,6 @@ for s in (-1, 1):
 wheels = [visual("tyre", [to_y(q) for q in tyre], diffuse=(0.02, 0.02, 0.021), roughness=0.9), visual("rim", [to_y(q) for q in rim], diffuse=(0.55, 0.56, 0.58), roughness=0.35, metalness=0.8),
           visual("holes", [to_y(q) for q in holes], diffuse=(0.01, 0.01, 0.01), roughness=0.9)]
 
-
-def link(name, at, mass, inertia, inside):
-    return (f'    <link name="{name}"><pose>{at[0]:g} {at[1]:g} {at[2]:g} 0 0 0</pose>\n      <inertial><mass>{mass}</mass><inertia><ixx>{inertia[0]}</ixx><iyy>{inertia[1]}</iyy><izz>{inertia[2]}</izz></inertia></inertial>\n      '
-            + inside + "\n    </link>\n")
-
-
-def joint(name, parent, child, axis, limits, more=""):
-    return (f'    <joint name="{name}" type="revolute"><parent>{parent}</parent><child>{child}</child><axis><xyz>{axis}</xyz><limit><lower>{-limits}</lower><upper>{limits}</upper>{more}</limit>'
-            "<dynamics><damping>1.0</damping></dynamics></axis></joint>\n")
-
-
-rolling = ('<collision name="tyre"><pose>0 0 0 1.5707963 0 0</pose><geometry><cylinder><radius>0.345</radius><length>0.21</length></cylinder></geometry><surface><friction><ode><mu>0.9</mu><mu2>0.9</mu2></ode></friction></surface></collision>')
-box = lambda name, lo, hi: (f'<collision name="{name}"><pose>{(lo[0] + hi[0]) / 2:g} 0 {(lo[2] + hi[2]) / 2:g} 0 0 0</pose><geometry><box><size>{hi[0] - lo[0]:g} {hi[1] - lo[1]:g} {hi[2] - lo[2]:g}</size></box></geometry></collision>')
-text = (f'    <link name="body">\n      <inertial><pose>0.1 0 0.72 0 0 0</pose><mass>1800</mass><inertia><ixx>1150</ixx><iyy>4200</iyy><izz>4300</izz></inertia></inertial>\n      {body}\n      '
-        + box("cabin", (-2.5, -0.96, 0.78), (1.2, 0.96, 2.1)) + "\n      " + box("nose", (1.2, -0.95, 0.78), (2.44, 0.95, 1.05)) + "\n    </link>\n")
-for end, axle in (("front", FRONT), ("rear", REAR)):
-    for hand, s in (("left", 1), ("right", -1)):
-        parent = "body"
-        if end == "front":
-            parent = f"{hand}_knuckle"
-            text += link(parent, (axle, s * TRACK, WHEEL), 15, (0.6, 0.6, 0.6), "") + joint(f"{hand}_steering", "body", parent, "0 0 1", 0.6, "<effort>4000</effort><velocity>1.2</velocity>")
-        text += link(f"{end}_{hand}_wheel", (axle, s * TRACK, WHEEL), 25, (0.85, 1.5, 0.85), "\n      ".join(wheels) + "\n      " + rolling)
-        text += joint(f"{end}_{hand}_axle", parent, f"{end}_{hand}_wheel", "0 1 0", 1e16)
-steer = f"<wheel_separation>{2 * TRACK}</wheel_separation><kingpin_width>{2 * TRACK}</kingpin_width><wheel_base>{FRONT - REAR}</wheel_base><steering_limit>0.55</steering_limit><steer_p_gain>8</steer_p_gain><wheel_radius>{WHEEL}</wheel_radius>"
-(w.folder / "model.sdf").write_text(f"""<?xml version="1.0"?>
-<!-- Written by scripts/assets/van.py. -->
-<sdf version="1.9" xmlns:robosim="https://robosim.dev">
-  <model name="{NAME}">
-{text}    <plugin filename="gz-sim-ackermann-steering-system" name="gz::sim::systems::AckermannSteering">
-      <left_joint>rear_left_axle</left_joint><right_joint>rear_right_axle</right_joint>
-      <left_steering_joint>left_steering</left_steering_joint><right_steering_joint>right_steering</right_steering_joint>
-      {steer}
-      <min_velocity>-6</min_velocity><max_velocity>25</max_velocity><min_acceleration>-5</min_acceleration><max_acceleration>2.5</max_acceleration>
-    </plugin>
-  </model>
-</sdf>
-""")
-(w.folder / "model.config").write_text(f'<?xml version="1.0"?>\n<model><name>{NAME}</name><version>1.0</version><sdf version="1.9">model.sdf</sdf>'
-                                       "<description>A delivery van that drives by itself along a route, or by the arrow keys</description></model>\n")
+write(w.folder, NAME, "van.py", "", "A delivery van that drives by itself along a route, or by the arrow keys",
+      w_body + [box("cabin", (-2.5, -0.96, 0.78), (1.2, 0.96, 2.1)), box("nose", (1.2, -0.95, 0.78), (2.44, 0.95, 1.05))],
+      {k: wheels for k in ("front_left", "front_right", "rear_left", "rear_right")}, FRONT, REAR, TRACK, WHEEL, 1800, (1150, 4200, 4300), "0.1 0 0.72")

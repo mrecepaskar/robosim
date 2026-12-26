@@ -387,8 +387,8 @@ for name in ("city_houses", "city_things", "city_trees"):
 world = World("city", "city.py", CREDIT, sun=(0.55, 0.62, -0.72))
 for name in ("city_streets", "city_houses", "city_facades", "city_things", "city_trees"):
     world.put(name, z=-0.15)  # robots start on the plaza, at height 0
-# A van drives around the park, on the right side of the street. It is heard, and cameras have something to follow.
+# A car drives around the park, on the right side of the street. It is heard, and cameras have something to follow.
 x, y = PX / 2 + 2.4, PY / 2 + 2.4
-world.put("robosim_van", -x + 12, -y, z=-0.13)
-world.text += f'    <robosim:route model="robosim_van_0" points="{x:g},{-y:g} {x:g},{y:g} {-x:g},{y:g} {-x:g},{-y:g}" speed="8" loop="yes"/>\n'
+world.put("robosim_car", -x + 12, -y, z=-0.13)
+world.text += f'    <robosim:route model="robosim_car_0" points="{x:g},{-y:g} {x:g},{y:g} {-x:g},{y:g} {-x:g},{-y:g}" speed="8" loop="yes"/>\n'
 world.save()

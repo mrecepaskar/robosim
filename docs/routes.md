@@ -20,10 +20,11 @@ far beside its way (`off`) and whether it `drives`, `waits` (`before=`: for what
 
 It works with every model that has a DiffDrive, AckermannSteering, MecanumDrive or TrackedVehicle system, headless, too.
 
-## The van
+## A car and a van
 
-`robosim_van` in the library is a delivery van, 5 m long and 2 t heavy. The motor sounds by its speed ([sound.md](sound.md)), infrared cameras see
-its bonnet and tyres get warm ([infrared.md](infrared.md)), and its boxes and labels are there for detectors ([dataset.md](dataset.md)). Good as
+`robosim_car` in the library is an SUV with an interior, 4.3 m long; it drives around the park of `city`. `robosim_van` is a delivery van, 5 m long and 2 t heavy.
+The motor sounds by the speed ([sound.md](sound.md)), infrared cameras see
+the bonnet and tyres get warm ([infrared.md](infrared.md)), and boxes and labels are there for detectors ([dataset.md](dataset.md)). Good as
 something to find and to follow from a drone.
 
 ## Limits

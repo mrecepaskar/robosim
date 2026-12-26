@@ -161,6 +161,14 @@ add_test(NAME routes COMMAND routes_test ${CMAKE_SOURCE_DIR}/tests/routes.sdf
   ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR})
 set_tests_properties(routes PROPERTIES TIMEOUT 90
   ENVIRONMENT "GZ_PARTITION=robosim_routes_test;GZ_IP=127.0.0.1;GZ_SIM_RESOURCE_PATH=${CMAKE_SOURCE_DIR}/assets/models")
+# The same way for the car of the library.
+file(READ ${CMAKE_SOURCE_DIR}/tests/routes.sdf routes)
+string(REPLACE robosim_van robosim_car routes "${routes}")
+file(WRITE ${CMAKE_BINARY_DIR}/routes_car.sdf "${routes}")
+add_test(NAME routes_car COMMAND routes_test ${CMAKE_BINARY_DIR}/routes_car.sdf
+  ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR} robosim_car)
+set_tests_properties(routes_car PROPERTIES TIMEOUT 90
+  ENVIRONMENT "GZ_PARTITION=robosim_routes_car_test;GZ_IP=127.0.0.1;GZ_SIM_RESOURCE_PATH=${CMAKE_SOURCE_DIR}/assets/models")
 # Compares worlds in robosim and in Gazebo as installed: scripts/parity.py.
 add_executable(parity tests/parity.cpp)
 target_link_libraries(parity robosim_core gz-sim8::core)

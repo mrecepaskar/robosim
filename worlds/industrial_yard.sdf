@@ -54,8 +54,8 @@
     <include><uri>model://concrete_road_barrier_02</uri><name>concrete_road_barrier_02_1</name><pose>11.5 -5.2 0 0 0 1.61</pose></include>
     <include><uri>model://concrete_road_barrier_02</uri><name>concrete_road_barrier_02_2</name><pose>11.5 -7.4 0 0 0 1.57</pose></include>
     <include><uri>model://concrete_road_barrier_02</uri><name>concrete_road_barrier_02_3</name><pose>11.5 -9.6 0 0 0 1.61</pose></include>
-    <include><uri>model://covered_car</uri><name>covered_car_0</name><pose>-8.5 14.5 0 0 0 1.35</pose></include>
-    <include><uri>model://covered_car</uri><name>covered_car_1</name><pose>27 4.5 0 0 0 0.1</pose></include>
+    <include><uri>model://car_estate_80s</uri><name>car_estate_80s_0</name><pose>-8.5 14.5 0 0 0 1.35</pose></include>
+    <include><uri>model://car_pickup</uri><name>car_pickup_0</name><pose>27 4.5 0 0 0 0.1</pose></include>
     <include><uri>model://barrel_01</uri><name>barrel_01_0</name><pose>5.2 13.2 0 0 0 15.6</pose></include>
     <include><uri>model://barrel_01</uri><name>barrel_01_1</name><pose>5.85 13.5 0 0 0 17.55</pose></include>
     <include><uri>model://barrel_02</uri><name>barrel_02_0</name><pose>5.4 13.95 0 0 0 16.2</pose></include>

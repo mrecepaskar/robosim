@@ -1098,7 +1098,7 @@ def set_motor(model=None, motor=None, good=False, **wanted):
 
 
 @tool("Lets a vehicle with wheels drive by itself along points, round and round or once. It slows down for corners and stops before what stands in its way. "
-      "`place` a robosim_van first for a car that is seen, heard and warm: a target to look for or to follow. Without points: how far it is.",
+      "`place` a robosim_car first for a car that is seen, heard and warm: a target to look for or to follow. Without points: how far it is.",
       model=(string("its name"), False), points=({"type": "array", "minItems": 2, "maxItems": 500, "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 3}, "description": "[[x, y], ...] in metres of the world"}, False), speed=(number("m/s; usual 5", minimum=0.05, maximum=60), False),
       loop=(flag("false: once to the last point"), False), heeds=(flag("false: drives on whatever is in the way"), False), stop=(flag("ends it"), False))
 def set_route(model=None, points=None, stop=False, **wanted):

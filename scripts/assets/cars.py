@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Makes the vehicles of the model library, assets/models/car_*, out of models that their authors gave away under CC BY 4.0
-(names and links in CARS, in NOTICE and in the models). usage: cars.py [NAME ...]
+(names and links in CARS, in NOTICE and in the models), and robosim_car, one of them that drives. usage: cars.py [NAME ...]
 
 Every car becomes at most four meshes: the paint, the glass, everything else on one sheet of images, and what needs images
 that repeat. x is forward, the wheels stand on z = 0, one metre is one metre."""
@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import chassis
 from gltf import CACHE, Gltf, ModelWriter, Part, get, matrix, merge, write_obj
 from simple import simplify
 
@@ -139,7 +140,9 @@ def atlas(g, parts, wheels=(), side=2048):
         if keep.any():
             t = (t - base[:, None])[keep].clip(0, 1) if not plain else np.full((keep.sum(), 3, 2), 0.5)
             i = q.index[keep]
-            rest.setdefault(q.material, []).append(Part(q.material, q.p[i].reshape(-1, 3), q.n[i].reshape(-1, 3), t.reshape(-1, 2), np.arange(i.size).reshape(-1, 3)))
+            one = Part(q.material, q.p[i].reshape(-1, 3), q.n[i].reshape(-1, 3), t.reshape(-1, 2), np.arange(i.size).reshape(-1, 3))
+            one.turns = q.node.startswith("wheel")
+            rest.setdefault(q.material, []).append(one)
     sizes = {}
     for m in rest:
         look = Look(g, m)
@@ -166,7 +169,11 @@ def atlas(g, parts, wheels=(), side=2048):
             edge = 1.5 / n  # the smaller copies of the sheet must not mix the neighbours too soon
             q.uv = (np.array([x, y]) + (edge + q.uv * (1 - 2 * edge)) * n) / side
             out.append(q)
-    return merge(out) if out else None, [Image.fromarray(s) for s in sheets], tiled
+    out.sort(key=lambda q: q.turns)  # the wheels last, for those who want them on their own
+    whole = merge(out) if out else None
+    if whole:
+        whole.still = sum(len(q.index) for q in out if not q.turns)
+    return whole, [Image.fromarray(s) for s in sheets], tiled
 
 
 def load(name):
@@ -345,6 +352,54 @@ def make(name):
     print(w.name, {m: len(q.index) for m, q, _ in meshes}, sum(f.stat().st_size for f in w.folder.rglob("*") if f.is_file()) // 1000, "kB", flush=True)
 
 
+def drive(name="robosim_car", car="suv", colour=(0.33, 0.012, 0.012)):
+    """A car of the library whose wheels turn: something that moves, is heard and is warm."""
+    author, title, mass = CARS[car][1], CARS[car][2], CARS[car][7]
+    uid = files()[CARS[car][0]][0]
+    w = ModelWriter(OUT, name)
+    meshes = {mesh: (part, look) for mesh, part, look in shape(car, w.folder / "textures")}
+    rest, look = meshes["rest"]
+    p = np.concatenate([q.p for q, _ in meshes.values()])
+    turning = some(rest, np.arange(len(rest.index)) >= rest.still)
+    meshes["rest"] = (some(rest, np.arange(len(rest.index)) < rest.still), look)
+    paint, shine = meshes["paint"]
+    shine["diffuse"] = colour
+    middle = paint.p[paint.index].mean(1)
+    front = turning.p[turning.index].mean(1)[:, 0] > 0
+    wheel = turning.p[:, 2].max() / 2
+    ends = [(turning.p[turning.index[k]][..., 0].max() + turning.p[turning.index[k]][..., 0].min()) / 2 for k in (front, ~front)]
+    # The bonnet lies over the engine: what looks up before the windscreen.
+    bonnet = (middle[:, 0] > ends[0] - 0.55) & (paint.n[paint.index].mean(1)[:, 2] > 0.5) & (middle[:, 2] > 0.7) & (middle[:, 2] < 1.15)
+    meshes["paint"], meshes["bonnet"] = (some(paint, ~bonnet), shine), (some(paint, bonnet), shine)
+    body, wheels = [], {}
+    for mesh, (part, look_) in meshes.items():
+        write(w.folder / "meshes", mesh, part, look_)
+        body.append(visual(name, mesh, look_, name))
+        if mesh == "bonnet":
+            body[-1] = body[-1].replace("</visual>", '<robosim:warms by="engine" to="24" after="300" from="1"/></visual>')
+    at = turning.p[turning.index].mean(1)
+    wide = np.ptp(turning.p[turning.p[:, 1] > 0][:, 1])
+    track = np.abs(turning.p[:, 1]).max() - wide / 2
+    for end, x in zip(("front", "rear"), ends):
+        for hand, s in (("left", 1), ("right", -1)):
+            one = some(turning, (front if end == "front" else ~front) & (at[:, 1] * s > 0))
+            one.p = one.p - [x, s * track, wheel]
+            write(w.folder / "meshes", f"{end}_{hand}", one, look)
+            wheels[f"{end}_{hand}"] = [visual(name, f"{end}_{hand}", look, name)]
+    lo, hi = p.min(0), p.max(0)
+    long, high = hi[0] - lo[0], hi[2]
+    kg = mass - 130
+    inertia = [round(kg / 12 * v) for v in ((1.7 ** 2 + 1.0), (long ** 2 + 1.0), (long ** 2 + 1.7 ** 2))]
+    y = 0.96 * np.abs(paint.p[:, 1]).max()
+    # The boxes begin above the wheels, so that these can steer.
+    low = 2 * wheel + 0.05
+    body += [chassis.box("cabin", (lo[0], -y, low), (ends[0] - 0.5, y, high)), chassis.box("nose", (ends[0] - 0.5, -y, low), (hi[0], y, 1.0))]
+    chassis.write(w.folder, name, "cars.py", f'"{title}" by {author}, https://sketchfab.com/3d-models/{uid}, CC BY 4.0; changed: size, colour, images on one sheet, wheels that turn',
+                  "A car that drives by itself along a route, or by the arrow keys", body, wheels, round(ends[0], 3), round(ends[1], 3), round(track, 3), round(wheel, 3),
+                  kg, inertia, "0.1 0 0.62", round(wide, 3))
+    print(name, {m: len(q.index) for m, (q, _) in meshes.items()}, "wheels", len(turning.index), "axles", np.round(ends, 2), "radius", round(wheel, 3), flush=True)
+
+
 if __name__ == "__main__":
-    for car in sys.argv[1:] or CARS:
-        make(car)
+    for car in sys.argv[1:] or [*CARS, "robosim_car"]:
+        drive() if car == "robosim_car" else make(car)

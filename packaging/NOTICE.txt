@@ -22,4 +22,4 @@ simpler meshes for the distance. The city holds copies of them, also in other co
 - car_pickup: "Generic Japan pickup" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/ca1962844c344c048d5dd90d5750a610
 - car_saloon: "Generic sedan 2010" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/7fd6e15785fa4aa9bfd6e31eb7c97ba6
 - car_saloon_80s: "Japanese sedan '86" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/5c17c582ef9549798f694b660feea42a
-- car_suv: "Generic SUV" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/2866efdfa943484391ef8313768e074d
+- car_suv, robosim_car: "Generic SUV" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/2866efdfa943484391ef8313768e074d
