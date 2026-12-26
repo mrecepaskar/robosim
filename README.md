@@ -34,6 +34,7 @@ when you fly with QGroundControl.
 | Try | Command |
 |---|---|
 | An aeroplane on a runway | `robosim airfield --px4 robosim_trainer --no-gcs` |
+| A real one, the X-UAV Talon ([its numbers](docs/talon.md)) | `robosim airfield --px4 robosim_talon --no-gcs` |
 | The mountains | `robosim alpine_valley --px4 x500 --no-gcs` |
 | A drone with a depth camera, in a hall | `robosim factory_hall --px4 x500_depth --no-gcs` |
 | All worlds and vehicles | `robosim --list` |

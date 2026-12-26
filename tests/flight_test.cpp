@@ -40,6 +40,37 @@ int main() {
   std::printf("motor: %.0f rpm, %.1f A, %.1f N\n", m.speed * 60 / (2 * kPi), m.current, p.Load(m.speed, 0, 1.2).thrust);
   CHECK(std::fabs(m.torque - p.Load(m.speed, 0, 1.2).torque) < 1e-3 && m.speed * 60 / (2 * kPi) < 900 * 14.8);
 
+  // The drive of the Talon: SunnySky X2820 KV920 with an APC 11x7 at 14.8 V, thrust (gf) and current (A) after the
+  // table of the maker. Only the resistance, which stands for all losses, was chosen so that full throttle is right.
+  const double table[][2] = {{500, 4.7}, {750, 8.2}, {1000, 12.3}, {1250, 16.8}, {1500, 21.7}, {1750, 26.5}, {2000, 33.1}, {2250, 39.4}};
+  Propeller eleven{0.2794, 0.1778};
+  const auto run = [&](double throttle) {
+    Motor drive{920, 0.073, 1.1, 14.8, 1.7e-4};
+    for (int i = 0; i < 250; ++i) drive.Step(throttle, eleven.Load(drive.speed, 0, 1.2).torque, 0.02);
+    return drive;
+  };
+  for (const auto &row : table) {
+    double low = 0, high = 1.1;
+    for (int i = 0; i < 14; ++i) (eleven.Load(run((low + high) / 2).speed, 0, 1.2).thrust / 9.80665e-3 < row[0] ? low : high) = (low + high) / 2;
+    const Motor drive = run(low);
+    std::printf("talon: %.0f gf at throttle %.2f, %.0f rpm, %.1f A measured %.1f\n", row[0], low, drive.speed * 30 / kPi, drive.current * low, row[1]);
+    CHECK(std::fabs(drive.current * low - row[1]) < 0.10 * row[1] + 0.8);
+  }
+  const Motor drive = run(1);
+  const double full = eleven.Load(drive.speed, 0, 1.2).thrust / 9.80665e-3;
+  std::printf("talon: full throttle %.0f gf measured 2540, %.1f A measured 45\n", full, drive.current);
+  CHECK(std::fabs(full - 2540) < 80 && std::fabs(drive.current - 45) < 2);
+
+  // A body moving to its left through the air is turned to the right, away from the air; nose up it is turned further up.
+  struct Vector {
+    double x, y, z;
+    double X() const { return x; }
+    double Y() const { return y; }
+    double Z() const { return z; }
+  };
+  const Vector slip = BodyMoment(0.016, Vector{15, 1, 0}, 1.2), nose_up = BodyMoment(0.016, Vector{15, 0, -1}, 1.2);
+  CHECK(slip.z < -0.2 && slip.y == 0 && nose_up.y < -0.2 && nose_up.z == 0 && BodyMoment(0.016, Vector{0, 5, 5}, 1.2).z == 0);
+
   Section s;
   CHECK(std::fabs(s.At(s.zero_lift).lift) < 0.01);
   CHECK(std::fabs((s.At(0.05).lift - s.At(0).lift) / 0.05 - s.Slope()) < 0.1);

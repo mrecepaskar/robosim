@@ -459,7 +459,7 @@ def list_library():
 @tool("Opens the simulator with a world and, if wanted, PX4 with a vehicle. Returns when it is ready, or after 100 s with what it is doing. "
       "Only one simulator runs at a time; one that the user has opened is used as it is.",
       world=(string("a name from list_library or the path of an .sdf file; default industrial_yard. airfield has the runway for aeroplanes"), False),
-      vehicle=(string("a PX4 vehicle, such as x500 (multicopter), x500_depth (with cameras), robosim_scout (multicopter with a day and a thermal camera and a battery), robosim_trainer (aeroplane); none: no PX4"), False),
+      vehicle=(string("a PX4 vehicle, such as x500 (multicopter), x500_depth (with cameras), robosim_scout (multicopter with a day and a thermal camera and a battery), robosim_trainer (aeroplane), robosim_talon (X-UAV Talon, V-tail aeroplane with a camera); none: no PX4"), False),
       view=({"type": "string", "enum": ["window", "offscreen", "headless"],
              "description": "window: the user sees it, too (default when there is a screen); offscreen: pictures without a window; headless: no pictures at all, "
                             "needs no graphics card"}, False),
@@ -1191,7 +1191,7 @@ Metres and degrees; x east, y north, z up. A vehicle NAME from the library is ca
 Settings while it runs: set_weather (sky="fog", "snow", "storm" ...), set_temperature, set_wind, set_sun, set_camera (lens, exposure, damage, infrared), stream_camera (video to a file
 or an address), set_sensor (errors and failures), set_battery, set_sound, set_route (a vehicle drives by itself). Called without a value they tell how it is.
 Nothing avoids obstacles by itself: check with picture and list_models, or fly higher than everything around.
-Aeroplanes (robosim_trainer) need the world airfield and room: points at least 100 m apart.
+Aeroplanes (robosim_trainer, robosim_talon) need the world airfield and room: points at least 100 m apart.
 Look at a picture before you tell the user that something looks right. Do not close a simulator that the user opened without asking."""
 
 

@@ -82,6 +82,9 @@ propeller are computed from their shape by the system in `src/flight`, which any
 VEHICLE=robosim_trainer WORLD=$PWD/worlds/airfield.sdf scripts/px4_flight_test.sh robosim 0
 ```
 
+`robosim_talon` is a real one, the X-UAV Talon: [talon.md](talon.md). Both are written by scripts in `scripts/assets`; what the next aeroplane can share
+(weighing the parts, the pieces of the SDF) is in `aeroplane.py`.
+
 A folder in `vehicles/` holds a model and `px4.params`: the PX4 airframe to start from and the parameters
 that differ. PX4 itself stays as it is.
 

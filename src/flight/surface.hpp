@@ -51,6 +51,15 @@ struct Section {
   }
 };
 
+/// A long body in slanting air turns further away from it (M. M. Munk, NACA report 184, 1924). What is left of
+/// it in real air, at the length of such bodies: nine tenths, and nothing once the air comes from the side.
+/// Any vector with X(), Y(), Z(): x forwards, y left, z up; `through`: how the body moves through the air.
+template <class Vector>
+Vector BodyMoment(double volume, const Vector &through, double density) {
+  const double k = 0.9 * density * volume * std::max(through.X(), 0.0);
+  return Vector{0.0, k * through.Z(), -k * through.Y()};
+}
+
 /// Density of the standard atmosphere at a height above the sea, in kg/m3.
 inline double AirDensity(double height) { return 1.225 * std::pow(std::max(1 - 2.25577e-5 * height, 0.1), 4.2559); }
 

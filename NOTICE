@@ -5,6 +5,9 @@ Made with Gazebo (Apache-2.0), PX4 (BSD-3-Clause) and Unreal® Engine (Epic Game
 Textures, plants and objects: polyhaven.com (CC0). Leaves: ambientcg.com (CC0). Alpine valley: Source: Federal Office of Topography swisstopo.
 Systems and parts of Gazebo (gz-sim 8 and 10) are used in changed form: Copyright Open Source Robotics Foundation, Apache-2.0.
 
+vehicles/robosim_talon: made for robosim after photographs and published data of the X-UAV Talon. "X-UAV" and "Talon" are names of their owners, who
+have no part in robosim; the markings are drawn anew.
+
 Vehicles assets/models/car_*, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), changed: size, images on one sheet,
 simpler meshes for the distance. The city holds copies of them, also in other colours.
 - car_ambulance: "Old Ambulance van" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/2856dd3c61f940909dced9a5c0379484

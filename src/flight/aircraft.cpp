@@ -123,6 +123,7 @@ class Aircraft : public sim::System, public sim::ISystemConfigure, public sim::I
     }
     body_drag_ = config->Get<Vector3d>("body_drag", Vector3d::Zero).first;
     body_centre_ = config->Get<Vector3d>("body_centre", Vector3d::Zero).first;
+    body_volume_ = std::max(config->Get<double>("body_volume", 0).first, 0.0);
     turbulence_ = config->Get<double>("turbulence", 0).first;
     random_.seed(config->Get<int>("seed", 1).first);
     node_.Subscribe("/" + name_ + "/command/motor_speed", &Aircraft::OnCommand, this);
@@ -229,6 +230,8 @@ class Aircraft : public sim::System, public sim::ISystemConfigure, public sim::I
                                                       body_drag_.Z() * std::fabs(hull.Z()) * hull.Z());
     force += resist, torque += body_centre_.Cross(resist), drag -= resist.X();
 
+    torque += flight::BodyMoment(body_volume_, through, density);
+
     if (!force.IsFinite() || !torque.IsFinite()) return;
     link_.AddWorldWrench(ecm, q.RotateVector(force), q.RotateVector(torque));
 
@@ -281,7 +284,7 @@ class Aircraft : public sim::System, public sim::ISystemConfigure, public sim::I
   std::vector<Engine> engines_;
   AirAround air_;
   Vector3d body_drag_, body_centre_, gust_;
-  double turbulence_ = 0;
+  double turbulence_ = 0, body_volume_ = 0;
   std::mt19937 random_;
   std::mutex mutex_;
   std::map<int, double> commands_;

@@ -33,6 +33,7 @@ tutup bakın, `WASD` ile gezin. `T` sensörleri listeler; birine tıklayınca ne
 | Deneyin | Komut |
 |---|---|
 | Pistte uçak | `robosim airfield --px4 robosim_trainer --no-gcs` |
+| Gerçek bir uçak, X-UAV Talon ([sayıları](docs/talon.md)) | `robosim airfield --px4 robosim_talon --no-gcs` |
 | Dağlar | `robosim alpine_valley --px4 x500 --no-gcs` |
 | Fabrikada derinlik kameralı dron | `robosim factory_hall --px4 x500_depth --no-gcs` |
 | Bütün dünyalar ve araçlar | `robosim --list` |
