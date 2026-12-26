@@ -17,6 +17,7 @@ Without words it only answers. A mistake comes back as `error: ` and what is wro
 | `map` | [below](#a-map-for-nav2) |
 | `motor` | [aircraft.md](aircraft.md#motors-that-fail) |
 | `route` | [routes.md](routes.md) |
+| `radio` | [radio.md](radio.md) |
 
 ```bash
 export GZ_IP=127.0.0.1

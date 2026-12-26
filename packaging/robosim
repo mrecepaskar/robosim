@@ -12,6 +12,8 @@ usage: robosim [WORLD] [options] [-- Unreal arguments]
   --px4-dir FOLDER  use your own PX4 source tree instead of the bundled PX4: its build, airframes and models.
                     Build it first with: make px4_sitl_default. After a change: build, then start again
   --at X,Y,Z,R,P,Y  where the vehicle starts (metres, radians)
+  --datalink MODULE PX4 and the ground station talk through a radio with range, walls and jammers, such as sik_433 or
+                    esp32c5_6m; docs/radio.md. The ground's antenna stands where the vehicle starts
   --no-gcs          let PX4 fly without QGroundControl or a radio (it refuses to arm otherwise)
   --headless        physics and sensors other than cameras, without a window
   --record FOLDER   record the run in a new folder. Give that folder in the place of WORLD to play it again
@@ -43,7 +45,7 @@ use_px4_tree() {  # everything from the user's PX4, so that changed models and a
 # --px4-dir counts for --list and for the vehicle names wherever it stands.
 for ((i = 1; i < $#; i++)); do [ "${!i}" = -- ] && break; [ "${!i}" = --px4-dir ] && { j=$((i + 1)); use_px4_tree "${!j}"; }; done
 
-WORLD=industrial_yard; VEHICLE=; POSE=; HEADLESS=; NO_GCS=; RECORD=; DATASET=; EVERY=0.5; EXTRA=()
+WORLD=industrial_yard; VEHICLE=; POSE=; HEADLESS=; NO_GCS=; DATALINK=; RECORD=; DATASET=; EVERY=0.5; EXTRA=()
 while [ $# -gt 0 ]; do
   case "$1" in
     # Not grep -q: it stops reading at the first vehicle, and pipefail then takes the broken pipe for "not found".
@@ -53,6 +55,7 @@ while [ $# -gt 0 ]; do
     --record) [ $# -gt 1 ] || fail "--record needs a folder"; [ -e "$2" ] && fail "$2 exists already"; RECORD="$(realpath -m "$2")"; shift ;;
     --dataset) [ $# -gt 1 ] || fail "--dataset needs a folder"; [ -e "$2" ] && fail "$2 exists already"; DATASET="$(realpath -m "$2")"; shift ;;
     --every) [ $# -gt 1 ] || fail "--every needs a number"; EVERY="$2"; shift ;;
+    --datalink) [ $# -gt 1 ] || fail "--datalink needs a module, such as sik_433"; DATALINK="$2"; shift ;;
     --no-gcs) NO_GCS=1 ;;
     --headless) HEADLESS=1 ;;
     --list) echo "worlds:"; for w in "$HERE"/worlds/*.sdf "$PX4_WORLDS"/*.sdf; do echo "  $(basename "$w" .sdf)"; done
@@ -98,6 +101,7 @@ END
 export ROBOSIM_CRASH_FILE="${ROBOSIM_CRASH_FILE-$STATE/crash.log}"  # what a crash writes
 mv "$SESSION/info.part" "$SESSION/info"
 
+[ -n "$DATALINK" ] && [ -z "$VEHICLE" ] && fail "--datalink goes with --px4"
 [ -n "$HEADLESS" ] && [ -n "$DATASET" ] && fail "--dataset needs the pictures, so it does not go with --headless"
 if [ -n "$HEADLESS" ]; then
   SIM=(env PYTHONHOME="$HERE/python" "$HERE/bin/robosim-headless" "$WORLD" --config "$HERE/config/server.config" ${RECORD:+--record "$RECORD"} "${EXTRA[@]}")
@@ -134,6 +138,24 @@ export PX4_GZ_STANDALONE=1 PX4_GZ_WORLD="$NAME" PX4_GZ_MODELS="$PX4_MODELS" PX4_
 [ -n "$NO_GCS" ] && export PX4_PARAM_NAV_DLL_ACT=0 PX4_PARAM_COM_RC_IN_MODE=4
 # An aeroplane without a distance sensor would give up every landing.
 grep -q 'type=.*\(lidar\|ray\)' "$PX4_MODELS/$VEHICLE/model.sdf" 2>/dev/null || export PX4_PARAM_FW_LND_USETER="${PX4_PARAM_FW_LND_USETER:-0}"
+radio() { timeout 5 gz service -s "/world/$NAME/radio/set" --reqtype gz.msgs.StringMsg --reptype gz.msgs.StringMsg --timeout 2000 --req "data: \"$1\"" 2>/dev/null; }
+datalink() {  # PX4 <-> 14650 [radio of the vehicle] ... [radio on the ground] <-> 14550 QGroundControl
+  local answer x y z rate
+  for _ in $(seq 90); do
+    kill -0 $SIM_PID 2>/dev/null || return
+    answer="$(radio "model=${VEHICLE}_0 profile=$DATALINK listen=14650 to=127.0.0.1:18570")"
+    case "$answer" in *"unknown radio"*) break ;; *radio=*) "$(dirname "$PX4_BIN")/px4-mavlink" status >/dev/null 2>&1 && break ;; esac
+    sleep 1
+  done
+  case "$answer" in *radio=*) ;; *) echo "robosim: no datalink: $answer" >&2; return ;; esac
+  IFS=, read -r x y z _ <<<"${POSE:-0,0,0}"
+  radio "radio=ground place=$(awk "BEGIN{print ${x:-0}-3 \",\" ${y:-0} \",\" ${z:-0}+2}") profile=$DATALINK to=127.0.0.1:14550" >/dev/null
+  case "$DATALINK" in sik*|rfd*) rate=3000 ;; sx*) rate=100 ;; elrs*) rate=200 ;; *) rate=40000 ;; esac  # bytes a second, as one sets it for a real module
+  "$(dirname "$PX4_BIN")/px4-mavlink" stop -u 18570 >/dev/null 2>&1
+  "$(dirname "$PX4_BIN")/px4-mavlink" start -x -u 18570 -o 14650 -t 127.0.0.1 -r $rate >/dev/null 2>&1
+  echo "robosim: MAVLink goes through $DATALINK, ground station on UDP port 14550"
+}
+[ -n "$DATALINK" ] && datalink &
 # Without a terminal PX4 runs without its console.
 ( while kill -0 $SIM_PID 2>/dev/null; do sleep 1; done; kill $$ 2>/dev/null ) &
 WATCH=$!

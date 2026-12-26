@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<!-- Two masts 100 m apart in the open, a third one behind a wall, and a place on the ground. -->
+<sdf version="1.9" xmlns:robosim="https://robosim.dev">
+  <world name="radio">
+    <physics name="p" type="ignored"><max_step_size>0.004</max_step_size><real_time_factor>0</real_time_factor></physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <robosim:radio_air shadow="0" rice="60" exponent="2" ground="no"/>
+    <robosim:radio name="ground" place="0,-100,10" profile="esp32c5_6m" antenna="all" gain="0"/>
+    <model name="floor"><static>true</static><link name="l"><visual name="v"><geometry><plane><normal>0 0 1</normal><size>10 10</size></plane></geometry></visual></link></model>
+    <model name="a"><static>true</static><pose>0 0 10 0 0 0</pose>
+      <robosim:radio profile="esp32c5_6m" antenna="all" gain="0" airframe="no" at="0,0,0"/>
+      <link name="l"><visual name="v"><geometry><box><size>1 1 1</size></box></geometry></visual></link></model>
+    <model name="b"><static>true</static><pose>100 0 10 0 0 0</pose>
+      <robosim:radio profile="esp32c5_6m" antenna="all" gain="0" airframe="no" at="0,0,0" listen="29651"/>
+      <link name="l"><visual name="v"><geometry><box><size>1 1 1</size></box></geometry></visual></link></model>
+    <model name="c"><static>true</static><pose>0 100 10 0 0 0</pose>
+      <robosim:radio profile="esp32c5_6m" antenna="all" gain="0" airframe="no" at="0,0,0"/>
+      <link name="l"><visual name="v"><geometry><box><size>1 1 1</size></box></geometry></visual></link></model>
+    <model name="wall"><static>true</static><pose>0 50 10 0 0 0</pose>
+      <link name="l"><visual name="v"><geometry><box><size>200 1 60</size></box></geometry></visual></link></model>
+  </world>
+</sdf>

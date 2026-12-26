@@ -88,6 +88,7 @@
 #include "climate.hpp"
 #include "bare_meshes.hpp"
 #include "battery.hpp"
+#include "radios.hpp"
 #include "map.hpp"
 #include "model_check.hpp"
 #include "motor_faults.hpp"
@@ -459,6 +460,7 @@ class SceneSystem : public System,
   bool wind_changed = false;  // the world's SDF does not know it yet
   VideoHub video;  // outlives the cameras
   Batteries batteries;
+  Radios radios{[this](const double from[3], const double way[3], double near, double far, bool leaves, const std::set<Entity> &without) { return RadioWay(from, way, near, far, leaves, without); }};
   Warmth warmth;
   MotorFaults motor_faults;
   Faults faults{[this](const Vec3 &from, const Vec3 &way) { return LookUp(from, way); }};
@@ -540,6 +542,11 @@ class SceneSystem : public System,
     for (const auto &wish : wishes) wish(ecm);
     if (std::vector<std::string> sounds; hearing.Changed(sounds)) KeepAll(ecm, "robosim:sound", sounds);
     if (std::vector<std::string> ways; routes.Changed(ways)) KeepAll(ecm, "robosim:route", ways);
+    if (std::vector<std::string> own, air, jammers; radios.Changed(own, air, jammers)) {
+      KeepAll(ecm, "robosim:radio", own);
+      KeepAll(ecm, "robosim:radio_air", air);
+      KeepAll(ecm, "robosim:jammer", jammers);
+    }
     MoveClimate(info, ecm);
     batteries.PreUpdate(info, ecm);
     motor_faults.PreUpdate(ecm);
@@ -613,6 +620,27 @@ class SceneSystem : public System,
       latest_ = std::move(next);
     }
     hearing.Update(info, ecm);
+    radios.PostUpdate(info, ecm);
+  }
+
+  // What stands between two antennas.
+  Radios::Hit RadioWay(const double from[3], const double way[3], double near, double far, bool leaves, const std::set<Entity> &without) {
+    Radios::Hit out{std::numeric_limits<double>::infinity(), false};
+    const auto now = Latest();
+    if (now->sim_time_ns <= 0) return out;
+    std::lock_guard lock(roofs_mutex_);
+    ReadyRoofs(now->scene);
+    if (looked_ != now->sim_time_ns) roofs_->Move(now->poses), looked_ = now->sim_time_ns;
+    const Vec3 o{from[0], from[1], from[2]}, d{way[0], way[1], way[2]};
+    for (int i = 0; i < 64; ++i) {
+      rs_id hit = 0;
+      const double at = roofs_->Cast(o, d, near, far, &hit, leaves);
+      if (!std::isfinite(at) || at >= far) return out;
+      const auto top = tops_.find(hit);
+      if (top == tops_.end() || !without.count(top->second)) return {at, earth_.count(hit) > 0};
+      near = at + 0.02;
+    }
+    return out;
   }
 
   static bool Thunders(const rs_weather &w) { return w.rain >= 25 && w.clouds > 0.9; }
@@ -842,7 +870,9 @@ class SceneSystem : public System,
     roofs_ = std::make_unique<RayScene>(scene->visuals), roofs_scene_ = scene, looked_ = -1;
     std::unordered_map<Entity, Entity> up;
     for (const auto &e : scene->entities) up[e.id] = e.parent;
-    tops_.clear();
+    tops_.clear(), earth_.clear();
+    for (const auto &v : scene->visuals)
+      if (v.shape == RS_SHAPE_PLANE || v.shape == RS_SHAPE_HEIGHTMAP) earth_.insert(v.id);
     for (const auto &e : scene->entities) {
       Entity top = e.id;
       for (auto at = up.find(top); at != up.end() && at->second; at = up.find(top)) top = at->second;
@@ -857,6 +887,7 @@ class SceneSystem : public System,
   RoofOver roof_over_[2];
   std::unordered_map<Entity, double> looks_below_;  // when again
   std::unordered_map<Entity, Entity> tops_;  // the model of each part
+  std::set<rs_id> earth_;                    // planes and heightmaps
   int64_t looked_ = -1;
   std::unique_ptr<RayScene> roofs_;
   std::shared_ptr<const Scene> roofs_scene_;
@@ -1326,6 +1357,7 @@ class SceneSystem : public System,
     ReadFrames();
     routes.ReadScene(ecm);
     warmth.ReadScene(ecm);
+    radios.ReadScene(ecm);
     hearing.ReadScene(ecm);  // before the cameras: their films may have sound
     ReadCameras(ecm);
     scene_ = std::make_shared<Scene>(Scene{entities_, visuals_, lights_, cameras_, grounds_, ReadRaySensors(ecm)});
@@ -1542,7 +1574,7 @@ class GzBackend : public Backend {
     Step(0);
     name_ = scene_->world_name;
     // For programs without our interface; see docs/services.md.
-    for (const char *what : {"wind", "weather", "temperature", "video", "camera", "sound", "battery", "sensor", "motor", "map", "route"}) {
+    for (const char *what : {"wind", "weather", "temperature", "video", "camera", "sound", "battery", "sensor", "motor", "map", "route", "radio"}) {
       std::function<bool(const gz::msgs::StringMsg &, gz::msgs::StringMsg &)> answer = [this, what](const gz::msgs::StringMsg &ask, gz::msgs::StringMsg &reply) {
         try {
           reply.set_data(Tell(what, ask.data()));
@@ -1797,6 +1829,7 @@ class GzBackend : public Backend {
     if (what == "motor") return scene_->motor_faults.Tell(text);
     if (what == "battery") return scene_->batteries.Tell(text);
     if (what == "sensor") return scene_->faults.Tell(text);
+    if (what == "radio") return scene_->radios.Tell(text);
     if (what == "sound") return scene_->hearing.Tell(text);
     throw std::runtime_error("there is nothing called " + what);
   }

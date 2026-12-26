@@ -1079,6 +1079,26 @@ def set_battery(model=None, **wanted):
     return told(sim, "battery", words(which))
 
 
+@tool("Radio links (datalinks) between vehicles and the ground, with distance, walls, hills, antennas, collisions and jammers. Without a value it lists the radios and the kinds of modules. "
+      "`model` with `profile` gives a model a radio; `sender` and `receiver` tell the budget of a link (dBm, margin, share of packets lost). All settings: docs/radio.md.",
+      model=(string("its name"), False), radio=(string("name of one radio, such as x500_0/radio, or of one on the ground"), False), place=(string("x,y,z of a radio on the ground"), False),
+      profile=(string("the module, such as esp32c5_6m, sik_433, rfd900x, sx1262_lora_sf7"), False), settings=({"type": "object", "description": "such as {\"power\": 10, \"antenna\": \"all\"}"}, False),
+      sender=(string("a radio or model"), False), receiver=(string("a radio or model"), False), air=({"type": "object", "description": "for all links, such as {\"noise\": 10, \"wall_loss\": 12}"}, False),
+      jammer=(string("name of a jammer, with settings such as {\"at\": \"50,0,2\", \"power\": 30}"), False), links=(boolean("all links, short"), False))
+def set_radio(model=None, radio=None, place=None, profile=None, settings=None, sender=None, receiver=None, air=None, jammer=None, links=False):
+    sim = session()
+    if links:
+        return told(sim, "radio", "links")
+    if sender or receiver:
+        return told(sim, "radio", words({"from": sender or "", "to": receiver or ""}))
+    if air is not None:
+        return told(sim, "radio", ("air " + words(air)).strip())
+    if jammer:
+        return told(sim, "radio", words({"jammer": jammer, **(settings or {})}))
+    which = {k: v for k, v in (("model", model), ("radio", radio), ("place", place), ("profile", profile)) if v}
+    return told(sim, "radio", words({**which, **(settings or {})}) if which else "")
+
+
 @tool("Motors and propellers of a flying vehicle that fail or lose a piece, while it flies. Without a value: how each turns now. PX4 is not told; see how it copes.",
       model=(string("its name; may be left out when only one flies"), False), motor=(number("0, 1, 2 ... as in the model; without it: all"), False),
       speed=(number("share of the speed it is told to turn with; 0 stands still", minimum=0, maximum=1.5), False),
@@ -1189,7 +1209,7 @@ INSTRUCTIONS = """robosim is a robot simulator with realistic pictures, PX4 insi
 Usual course: status (does the user already have one open?), list_library, start(world, vehicle), takeoff, picture(model="x500_0"), fly_to or fly_mission, land, stop.
 Metres and degrees; x east, y north, z up. A vehicle NAME from the library is called NAME_0 in the world.
 Settings while it runs: set_weather (sky="fog", "snow", "storm" ...), set_temperature, set_wind, set_sun, set_camera (lens, exposure, damage, infrared), stream_camera (video to a file
-or an address), set_sensor (errors and failures), set_battery, set_sound, set_route (a vehicle drives by itself). Called without a value they tell how it is.
+or an address), set_sensor (errors and failures), set_battery, set_radio (datalinks and jammers), set_sound, set_route (a vehicle drives by itself). Called without a value they tell how it is.
 Nothing avoids obstacles by itself: check with picture and list_models, or fly higher than everything around.
 Aeroplanes (robosim_trainer, robosim_talon) need the world airfield and room: points at least 100 m apart.
 Look at a picture before you tell the user that something looks right. Do not close a simulator that the user opened without asking."""
