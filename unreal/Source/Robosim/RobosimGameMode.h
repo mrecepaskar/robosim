@@ -58,7 +58,7 @@ private:
 	FQuat Turn = FQuat::Identity;
 
 	/** Where the camera is and looks at a time of the simulation. Points without a time in between belong to one take, a new take is a cut. */
-	struct FKey { double Time; FVector Eye, At; double Fov; FString Model; };
+	struct FKey { double Time; FVector Eye, At; double Fov; FString Model; double Stop; };
 	void ReadPath();
 	/** True when a take holds at this time. */
 	bool AlongPath(const class ARobosimWorld& Robots);

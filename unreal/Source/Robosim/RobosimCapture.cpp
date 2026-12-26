@@ -170,12 +170,18 @@ void URobosimCapture::Follow(const rs_camera& Spec, float Bias)
 		To.MotionBlurMax = 20;
 		To.MotionBlurTargetFPS = 0; // from the image before to this one
 	}
-	const bool bDepthOfField = Spec.f_number > 0;
+	SetLens(Spec.f_number, Spec.focus, Spec.sensor_width);
+}
+
+void URobosimCapture::SetLens(double FNumber, double Focus, double SensorWidth)
+{
+	FPostProcessSettings& To = PostProcessSettings;
+	const bool bDepthOfField = FNumber > 0;
 	To.bOverride_DepthOfFieldFstop = To.bOverride_DepthOfFieldFocalDistance = To.bOverride_DepthOfFieldSensorWidth = To.bOverride_DepthOfFieldMinFstop = bDepthOfField;
-	To.DepthOfFieldFstop = Spec.f_number;
+	To.DepthOfFieldFstop = FNumber;
 	To.DepthOfFieldMinFstop = 0;
-	To.DepthOfFieldFocalDistance = Spec.focus > 0 ? Spec.focus * 100 : 1e7;
-	To.DepthOfFieldSensorWidth = Spec.sensor_width > 0 ? Spec.sensor_width : 24;
+	To.DepthOfFieldFocalDistance = Focus > 0 ? Focus * 100 : 1e7;
+	To.DepthOfFieldSensorWidth = SensorWidth > 0 ? SensorWidth : 24;
 	ShowFlags.SetDepthOfField(bDepthOfField);
 }
 

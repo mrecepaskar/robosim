@@ -297,18 +297,19 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	ShootCameras(Eye);
 }
 
-void ARobosimWorld::StartFilm(int32 InSamples)
+void ARobosimWorld::StartFilm(int32 InSamples, int32 Slow)
 {
 	bFilm = true;
 	Samples = InSamples;
+	FilmRate = int64(kFilmRate) * Slow;
 	URobosimCapture::bPatient = true;
 	FApp::SetUseFixedTimeStep(true);
-	FApp::SetFixedDeltaTime(1.0 / (kFilmRate * Samples));
+	FApp::SetFixedDeltaTime(1.0 / (FilmRate * Samples));
 }
 
 void ARobosimWorld::SkipFilmTo(double Seconds)
 {
-	const int64 Next = FMath::Max(FilmTick / Samples + 1, FMath::CeilToInt64(Seconds * kFilmRate)) * Samples;
+	const int64 Next = FMath::Max(FilmTick / Samples + 1, FMath::CeilToInt64(Seconds * FilmRate)) * Samples;
 	if (!bSkips) PaceBefore = Runner->Pace;
 	bSkips = true;
 	Runner->Pace = -1;
@@ -325,7 +326,7 @@ bool ARobosimWorld::NextFilmPoses(rs_world* W)
 {
 	if (FilmTick < 0) // the world has just opened
 	{
-		FilmTick = Api.rs_sim_time_ns(W) / 1'000'000'000 * kFilmRate * Samples + Samples - 1;
+		FilmTick = Api.rs_sim_time_ns(W) / 1'000'000'000 * FilmRate * Samples + Samples - 1;
 		Runner->HoldAt = FilmTime(FilmTick + 1);
 	}
 	const int64 Time = FilmTime(FilmTick + 1);

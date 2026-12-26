@@ -35,6 +35,8 @@ public:
 	void SetupImage(uint32 Width, uint32 Height, double HorizontalFov, double Near, double Far, bool bInDepth, FOnImage OnImage);
 	/** The lens, the exposure and the shutter as they are set now. `Bias` is what the weather adds to the automatic brightness. */
 	void Follow(const rs_camera& Spec, float Bias);
+	/** Sharp only near one distance in metres; f-number 0: everywhere. The width of the sensor is in millimetres. */
+	void SetLens(double FNumber, double Focus, double SensorWidth);
 	/** Call after SetupImage, for images that become one. */
 	void ShareExposure(TSharedPtr<FRobosimExposure, ESPMode::ThreadSafe> With);
 	/**

@@ -78,15 +78,16 @@ public:
 	/**
 	 * For a video the simulation waits for the pictures: each one shows its own exact moment, however long it takes to draw.
 	 * With more than one sample a frame is the mean of so many pictures, spread over the half of its time in which the shutter is open.
+	 * `Slow` times as many frames to a second make a slow motion.
 	 */
 	static constexpr int32 kFilmRate = 60, kFilmSamples = 4;
-	void StartFilm(int32 InSamples);
+	void StartFilm(int32 InSamples, int32 Slow);
 	bool IsFilm() const { return bFilm; }
 	int32 FilmSamples() const { return Samples; }
 	/** The frame and the picture of it that this tick shows. The picture is -1 while the time stands. */
 	int64 FilmFrame() const { return FilmTick / Samples; }
 	int32 FilmSample() const { return bFilmNew ? int32(FilmTick % Samples) : -1; }
-	int64 FilmTime(int64 Tick) const { return (Tick / Samples * 2 * Samples + Tick % Samples) * 1000000000 / (2 * Samples * kFilmRate); }
+	int64 FilmTime(int64 Tick) const { return (Tick / Samples * 2 * Samples + Tick % Samples) * 1000000000 / (2 * Samples * FilmRate); }
 	/** The next picture is the first one at or after this time of the simulation, which hurries there. */
 	void SkipFilmTo(double Seconds);
 	/** When the shutter opened for this frame. */
@@ -164,6 +165,7 @@ private:
 	bool bFilm = false, bFilmNew = false;
 	int64 FilmTick = -1;
 	int32 Samples = 1;
+	int64 FilmRate = kFilmRate; // frames to a second of the simulation
 	bool bSkips = false;
 	double PaceBefore = 0;
 	double LastTick = 0; // in real time

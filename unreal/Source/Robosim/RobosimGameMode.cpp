@@ -120,7 +120,9 @@ void ARobosimPawn::BeginPlay()
 		// Every video has a picture for every sixtieth of a second of the simulation. A film has motion blur as well.
 		int32 Samples = FParse::Param(FCommandLine::Get(), TEXT("RobosimFilm")) ? ARobosimWorld::kFilmSamples : 1;
 		if (FParse::Value(FCommandLine::Get(), TEXT("RobosimFilm="), Samples)) Samples = FMath::Clamp(Samples, 1, 32);
-		if (Mode && Mode->Robots) Mode->Robots->StartFilm(Samples);
+		int32 Slow = 1;
+		FParse::Value(FCommandLine::Get(), TEXT("RobosimSlow="), Slow);
+		if (Mode && Mode->Robots) Mode->Robots->StartFilm(Samples, FMath::Clamp(Slow, 1, 16));
 		Video = MakeShared<FRobosimVideo, ESPMode::ThreadSafe>(File, Columns, Lines, VideoRate, Samples);
 		Ear.Reset(IFileManager::Get().CreateFileWriter(*FPaths::ChangeExtension(File, TEXT("wav"))));
 		Recorder = NewObject<URobosimCapture>(this);
@@ -227,7 +229,8 @@ void ARobosimPawn::ReadPath()
 		for (int32 I = 0; I < 8; ++I) N[I] = FCString::Atod(*Words[I]);
 		if (bNew) Takes.AddDefaulted();
 		bNew = false;
-		Takes.Last().Add({N[0], FVector(N[1], -N[2], N[3]) * 100, FVector(N[4], -N[5], N[6]) * 100, FMath::Clamp(N[7], 5.0, 150.0), Words.IsValidIndex(8) ? Words[8] : FString()});
+		Takes.Last().Add({N[0], FVector(N[1], -N[2], N[3]) * 100, FVector(N[4], -N[5], N[6]) * 100, FMath::Clamp(N[7], 5.0, 150.0), Words.IsValidIndex(8) && Words[8] != TEXT("-") ? Words[8] : FString(),
+			Words.IsValidIndex(9) ? FMath::Max(FCString::Atod(*Words[9]), 0.0) : 0});
 	}
 }
 
@@ -284,6 +287,7 @@ bool ARobosimPawn::AlongPath(const ARobosimWorld& Robots)
 	SetActorLocation(Eye);
 	if (Controller) Controller->SetControlRotation((At - Eye).Rotation());
 	Camera->SetFieldOfView(float(Curve([](const FKey& Key) { return Key.Fov; })));
+	if (Recorder) Recorder->SetLens(A.Stop, FVector::Dist(At, Eye) / 100, 36);
 	if (bCut && Recorder) Recorder->bCameraCutThisFrame = true;
 	return true;
 }

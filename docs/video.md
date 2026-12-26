@@ -79,10 +79,12 @@ What it gives to the simulator, after `--`:
 | `-RobosimVideoLines=1080` | its height |
 | `-RobosimPath=FILE` | the takes; read again while it runs, so they can be written during the flight |
 | `-RobosimFilm` | a picture is the mean of four moments of its sixtieth of a second (motion blur); `-RobosimFilm=8` of eight, for fast pans |
+| `-RobosimSlow=4` | slow motion: four times as many pictures of each second of the simulation, 1 to 16 |
 | `-RobosimTakes` | only the takes: the time between them is hurried through, and the program ends after the last one. For films of recordings; the log tells which second of the video is which of the simulation |
 
-A line of the path file is `TIME EX EY EZ TX TY TZ FOV [MODEL|@MODEL]`: second of the simulation, eye, target (metres), degrees from left to right.
-With `MODEL`, eye and target count from that model; with `@MODEL` the eye stands in the world and looks at it. Between the lines the
+A line of the path file is `TIME EX EY EZ TX TY TZ FOV [MODEL|@MODEL|- [F]]`: second of the simulation, eye, target (metres), degrees from left to right.
+With `MODEL`, eye and target count from that model; with `@MODEL` the eye stands in the world and looks at it. `-` is no model. With an f-number `F` only the
+target is sharp, as with a lens in front of a sensor 36 mm wide. Between the lines the
 camera glides; an empty line is a cut. Before the first take and between two takes nothing is filmed.
 
 The simulation waits for every picture of a video: each shows its own exact moment, none is left out and none comes twice, however slow the computer is. A
