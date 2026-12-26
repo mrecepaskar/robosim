@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<sdf version="1.11">
+  <world name="moments">
+    <physics name="fast" type="ode">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1</real_time_factor>
+    </physics>
+    <gravity>0 0 -9.8</gravity>
+    <model name="ball">
+      <pose>0 0 100 0 0 0</pose>
+      <link name="link">
+        <inertial><mass>1</mass></inertial>
+        <visual name="visual"><geometry><sphere><radius>0.1</radius></sphere></geometry></visual>
+      </link>
+    </model>
+  </world>
+</sdf>

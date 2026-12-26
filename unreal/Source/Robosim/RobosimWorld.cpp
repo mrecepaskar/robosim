@@ -255,12 +255,12 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 
 	if (Api.rs_scene_version(W) != SceneVersion) Rebuild();
 
-	if (!bFilm || !(bFilmNew = NextFilmPoses(W)))
-	{
-		int64_t Latest = 0;
-		if (!bFilm || Poses.IsEmpty()) Poses = Fetch<rs_entity_pose>([&](rs_entity_pose* Out, size_t N) { return Api.rs_poses(W, Out, N, &Latest); });
-		if (!bFilm) SimTime = Latest;
-	}
+	// Never the last step itself: now four and now five of them fall between two pictures, and all that moves would jump.
+	const double Real = FPlatformTime::Seconds(), Passed = LastTick > 0 ? Real - LastTick : 0;
+	LastTick = Real;
+	if (bFilm) bFilmNew = NextFilmPoses(W);
+	else PosesAt(W, Api.rs_next_moment(W, Passed));
+	if (Poses.IsEmpty()) Poses = Fetch<rs_entity_pose>([&](rs_entity_pose* Out, size_t N) { return Api.rs_poses(W, Out, N, nullptr); });
 	PoseOf.Reset();
 	for (const rs_entity_pose& P : Poses)
 	{
@@ -297,19 +297,35 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	ShootCameras(Eye);
 }
 
-void ARobosimWorld::StartFilm()
+void ARobosimWorld::StartFilm(int32 InSamples)
 {
 	bFilm = true;
+	Samples = InSamples;
 	URobosimCapture::bPatient = true;
 	FApp::SetUseFixedTimeStep(true);
-	FApp::SetFixedDeltaTime(1.0 / (kFilmRate * kFilmSamples));
+	FApp::SetFixedDeltaTime(1.0 / (kFilmRate * Samples));
+}
+
+void ARobosimWorld::SkipFilmTo(double Seconds)
+{
+	const int64 Next = FMath::Max(FilmTick / Samples + 1, FMath::CeilToInt64(Seconds * kFilmRate)) * Samples;
+	if (!bSkips) PaceBefore = Runner->Pace;
+	bSkips = true;
+	Runner->Pace = -1;
+	FilmTick = Next - 1;
+	Runner->HoldAt = FilmTime(Next);
+}
+
+void ARobosimWorld::PosesAt(rs_world* W, int64 Moment)
+{
+	Poses = Fetch<rs_entity_pose>([&](rs_entity_pose* Out, size_t N) { return Api.rs_poses_at(W, Moment, Out, N, &SimTime); });
 }
 
 bool ARobosimWorld::NextFilmPoses(rs_world* W)
 {
 	if (FilmTick < 0) // the world has just opened
 	{
-		FilmTick = Api.rs_sim_time_ns(W) / 1'000'000'000 * kFilmRate * kFilmSamples + kFilmSamples - 1;
+		FilmTick = Api.rs_sim_time_ns(W) / 1'000'000'000 * kFilmRate * Samples + Samples - 1;
 		Runner->HoldAt = FilmTime(FilmTick + 1);
 	}
 	const int64 Time = FilmTime(FilmTick + 1);
@@ -320,25 +336,8 @@ bool ARobosimWorld::NextFilmPoses(rs_world* W)
 		if (FPlatformTime::Seconds() > GiveUp) return false;
 		FPlatformProcess::SleepNoStats(0.0001f);
 	}
-	TArray<rs_entity_pose> Before;
-	const int64 From = Runner->Before(Before);
-	int64_t To = 0;
-	Poses = Fetch<rs_entity_pose>([&](rs_entity_pose* Out, size_t N) { return Api.rs_poses(W, Out, N, &To); });
-	if (To > From && Time < To)
-	{
-		TMap<rs_id, const rs_entity_pose*> Old;
-		for (const rs_entity_pose& P : Before) Old.Add(P.id, &P);
-		const double Part = FMath::Clamp(double(Time - From) / double(To - From), 0.0, 1.0);
-		for (rs_entity_pose& P : Poses)
-		{
-			const rs_entity_pose* const* Was = Old.Find(P.id);
-			if (!Was) continue;
-			const FTransform A = RobosimFrames::Pose((*Was)->pose), B = RobosimFrames::Pose(P.pose);
-			// What was put somewhere else did not fly there.
-			if (FVector::DistSquared(A.GetLocation(), B.GetLocation()) > FMath::Square(200.0)) continue;
-			P.pose = RobosimFrames::Pose(FTransform(FQuat::Slerp(A.GetRotation(), B.GetRotation(), Part), FMath::Lerp(A.GetLocation(), B.GetLocation(), Part)));
-		}
-	}
+	if (bSkips) bSkips = false, Runner->Pace = PaceBefore;
+	PosesAt(W, Time);
 	SimTime = Time;
 	++FilmTick;
 	const int64 Next = FilmTime(FilmTick + 1);

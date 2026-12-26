@@ -76,16 +76,21 @@ public:
 	int64 SimNanoseconds() const { return SimTime; }
 
 	/**
-	 * For a film the simulation waits for the pictures: each one shows its own exact moment, however long it takes to draw.
-	 * A frame is the mean of kFilmSamples pictures, spread over the half of its time in which the shutter is open.
+	 * For a video the simulation waits for the pictures: each one shows its own exact moment, however long it takes to draw.
+	 * With more than one sample a frame is the mean of so many pictures, spread over the half of its time in which the shutter is open.
 	 */
 	static constexpr int32 kFilmRate = 60, kFilmSamples = 4;
-	void StartFilm();
+	void StartFilm(int32 InSamples);
 	bool IsFilm() const { return bFilm; }
+	int32 FilmSamples() const { return Samples; }
 	/** The frame and the picture of it that this tick shows. The picture is -1 while the time stands. */
-	int64 FilmFrame() const { return FilmTick / kFilmSamples; }
-	int32 FilmSample() const { return bFilmNew ? int32(FilmTick % kFilmSamples) : -1; }
-	static int64 FilmTime(int64 Tick) { return (Tick / kFilmSamples * 2 * kFilmSamples + Tick % kFilmSamples) * 1000000000 / (2 * kFilmSamples * kFilmRate); }
+	int64 FilmFrame() const { return FilmTick / Samples; }
+	int32 FilmSample() const { return bFilmNew ? int32(FilmTick % Samples) : -1; }
+	int64 FilmTime(int64 Tick) const { return (Tick / Samples * 2 * Samples + Tick % Samples) * 1000000000 / (2 * Samples * kFilmRate); }
+	/** The next picture is the first one at or after this time of the simulation, which hurries there. */
+	void SkipFilmTo(double Seconds);
+	/** When the shutter opened for this frame. */
+	double FilmOpened() const { return FilmTime(FilmFrame() * Samples) * 1e-9; }
 
 	// The one sun of the level. Takes its direction from the world's directional light.
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
@@ -152,10 +157,16 @@ private:
 	TUniquePtr<FRobosimParticles> Particles;
 	uint64 SceneVersion = 0;
 	int64_t SimTime = 0;
-	/** The poses of the next picture of the film, between two steps of the physics; false when there is none yet. */
+	/** Gets the poses of a moment, between two steps of the physics, and sets SimTime. */
+	void PosesAt(rs_world* W, int64 Moment);
+	/** The poses of the next picture of the film; false when there is none yet. */
 	bool NextFilmPoses(rs_world* W);
 	bool bFilm = false, bFilmNew = false;
 	int64 FilmTick = -1;
+	int32 Samples = 1;
+	bool bSkips = false;
+	double PaceBefore = 0;
+	double LastTick = 0; // in real time
 	int32 LogFrames = 0;
 	float LogSeconds = 0, WorstFrame = 0;
 	TArray<rs_entity_pose> Poses;

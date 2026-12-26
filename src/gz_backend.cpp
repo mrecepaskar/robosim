@@ -208,8 +208,8 @@ Ground ToGround(const sdf::Heightmap &h) {
 }
 
 // The states of a recording hold no elements of our own, but its first message is the whole
-// world as text. This gives the heightmaps in it.
-std::vector<sdf::Heightmap> RecordedGrounds(const std::string &recording) {
+// world as text. This gives the heightmaps in it and the length of its steps.
+std::vector<sdf::Heightmap> RecordedGrounds(const std::string &recording, double &step) {
   std::vector<sdf::Heightmap> grounds;
   gz::transport::log::Log log;
   if (!log.Open(recording, std::ios_base::in)) throw std::runtime_error("cannot read the recording: " + recording);
@@ -228,6 +228,7 @@ std::vector<sdf::Heightmap> RecordedGrounds(const std::string &recording) {
     };
     const auto *world = root.WorldByIndex(0);
     for (uint64_t i = 0; world && i < world->ModelCount(); ++i) look(*world->ModelByIndex(i));
+    if (const auto *physics = world ? world->PhysicsDefault() : nullptr) step = physics->MaxStepSize();
   }
   return grounds;
 }
@@ -530,6 +531,7 @@ class SceneSystem : public System,
     batteries.PreUpdate(info, ecm);
     motor_faults.PreUpdate(ecm);
     faults.PreUpdate(info, ecm);
+    LookBelow(info, ecm);
   }
 
   void PostUpdate(const UpdateInfo &info, const EntityComponentManager &ecm) override {
@@ -635,6 +637,23 @@ class SceneSystem : public System,
       near = at + 0.02;
     }
     return std::numeric_limits<double>::infinity();
+  }
+
+  // For the cushion of air under wings: fifty times a second near the ground, twice a second far above it.
+  void LookBelow(const UpdateInfo &info, EntityComponentManager &ecm) {
+    if (info.paused) return;
+    const double now = std::chrono::duration<double>(info.simTime).count();
+    ecm.Each<GroundBelowComponent>([&](const Entity &id, GroundBelowComponent *below) {
+      auto &next = looks_below_[id];
+      if (now < next && next - now < 1) return true;
+      const auto at = worldPose(id, ecm).Pos();
+      const double from[3] = {at.X(), at.Y(), at.Z()}, way[3] = {0, 0, -1};
+      Entity what = kNullEntity;
+      const double height = AheadOf(id, from, way, 200, what);
+      below->Data().height = std::isfinite(height) ? height : 1e9;
+      next = now + (below->Data().height < 20 ? 0.02 : 0.5);
+      return true;
+    });
   }
 
   // What rain and wind do at an ear.
@@ -813,6 +832,7 @@ class SceneSystem : public System,
     bool covered = false;
   };
   RoofOver roof_over_[2];
+  std::unordered_map<Entity, double> looks_below_;  // when again
   std::unordered_map<Entity, Entity> tops_;  // the model of each part
   int64_t looked_ = -1;
   std::unique_ptr<RayScene> roofs_;
@@ -1488,7 +1508,8 @@ class GzBackend : public Backend {
     }
     scene_ = std::make_shared<SceneSystem>();
     scene_->world_folder = std::filesystem::absolute(world_file).parent_path().string();
-    if (plays) scene_->recorded_grounds = RecordedGrounds(recording.string());
+    double recorded_step = 0.001;
+    if (plays) scene_->recorded_grounds = RecordedGrounds(recording.string(), recorded_step);
     if (!server_->AddSystem(scene_).value_or(false) || !server_->AddSystem(std::make_shared<StaleContacts>()).value_or(false) ||
         !server_->AddSystem(std::make_shared<BareMeshes>()).value_or(false))
       throw std::runtime_error("gz-sim did not load the world: " + world_file);
@@ -1507,7 +1528,10 @@ class GzBackend : public Backend {
       };
       node_.Advertise("/world/" + name_ + "/" + what + "/set", answer);
     }
-    if (!plays) step_ns_ = std::llround(scene_->step * 1e9);  // a recording plays in steps of 1 ms
+    // Gazebo plays a recording in steps of 1 ms, but things move only where a step was recorded. One of our steps takes them
+    // together, or whatever moves would stand for three of them and jump in the fourth.
+    if (!plays) step_ns_ = std::llround(scene_->step * 1e9);
+    else played_together_ = std::clamp(static_cast<int>(std::llround(recorded_step * 1e3)), 1, 100), step_ns_ = played_together_ * int64_t{1'000'000};
   }
 
   void Step(uint32_t steps) override {
@@ -1521,8 +1545,11 @@ class GzBackend : public Backend {
     // One iteration per Run call: a pause request arriving over gz-transport in
     // the middle of a longer Run would block it until somebody unpauses.
     for (uint32_t i = 0; i < steps; ++i) {
-      RunOne(paused_);
-      if (paused_) return;
+      for (int part = 0; part < played_together_; ++part) {
+        RunOne(paused_);
+        if (paused_) return;
+        if (played_together_ > 1 && scene_->Latest()->sim_time_ns % step_ns_ == 0) break;
+      }
     }
   }
 
@@ -1933,6 +1960,7 @@ class GzBackend : public Backend {
   MarkerBoard markers_;
   std::string name_;
   int64_t step_ns_ = 1'000'000;
+  int played_together_ = 1;  // steps of Gazebo in one of ours
   std::atomic<bool> paused_{false};
 };
 

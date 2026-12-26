@@ -19,12 +19,14 @@ CAMBER, CAMBER_AT = 0.035, 0.40
 TAIL = np.array([(40, -31, -411, -643, .095), (61, -18, -430, -651, .095), (257, 105, -603, -728, .085), (274, 116, -622, -738, .08), (283, 121, -640, -744, .07), (290, 126, -672, -751, .05)], float)
 TAIL_HINGE = ((55, -590), (266, -700))  # y, x
 TAIL_ANGLE, TAIL_INCIDENCE = np.radians(32.6), np.radians(-1.9)  # nose up is positive; within a degree
-# The body: x, half width, top, height of the widest place, bottom, roundness above and below, how much narrower it is at the bottom.
+# The body without its keel: x, half width, top, height of the widest place, bottom, roundness above and below, how much narrower it is at the bottom.
 BODY = np.array([
-    (324, 55, 3, -51, -105, 2.05, 2.05, 0), (308, 59, 5, -51, -108, 2.1, 2.1, 0), (289, 62.5, 6.5, -50, -111, 2.2, 2.2, .03), (250, 67, 8.5, -48, -116, 2.4, 2.4, .1), (200, 72, 10, -46, -122, 2.7, 2.6, .18),
-    (160, 75, 10.5, -44, -127, 2.9, 2.8, .23), (60, 80, 10, -41, -138, 3.4, 3.0, .32), (0, 82, 8, -40, -145, 3.8, 3.0, .37), (-100, 83, 6, -40, -156, 4.6, 3.0, .43), (-200, 82, 0, -40, -167, 4.4, 2.8, .5),
-    (-300, 76, -8, -42, -178, 4.0, 2.6, .57), (-352, 71, -8, -43, -184, 3.6, 2.5, .61), (-366, 69, 14, -43, -186, 2.5, 2.4, .64), (-430, 60, 10, -43, -193, 2.2, 2.3, .72), (-500, 53, 5, -43, -200, 2.05, 2.1, .81),
-    (-560, 48, 2, -43, -206, 2.0, 2.0, .88), (-600, 46, 0, -43, -206, 2.0, 2.0, .88), (-630, 44, -1, -43, -167, 2.0, 2.0, .7), (-660, 43, -2, -44, -125, 2.0, 2.0, .3), (-690, 41, -3, -44, -86, 2.0, 2.0, 0), (-712, 41, -3, -44, -85, 2.0, 2.0, 0)], float)
+    (324, 55, 3, -51, -105, 2.05, 2.05, 0), (308, 59, 5, -51, -108, 2.1, 2.1, 0), (289, 62.5, 6.5, -50, -110, 2.2, 2.2, .02), (250, 67, 8.5, -48, -113, 2.4, 2.5, .06), (200, 72, 10, -46, -116, 2.7, 2.7, .1),
+    (160, 75, 10.5, -44, -117, 2.9, 2.8, .13), (60, 80, 10, -41, -119, 3.4, 2.9, .17), (0, 82, 8, -40, -123, 3.8, 2.8, .17), (-100, 83, 6, -40, -127, 4.6, 2.7, .15), (-200, 82, 0, -40, -130, 4.4, 2.6, .13),
+    (-300, 76, -8, -42, -132, 4.0, 2.4, .11), (-352, 71, -8, -43, -131, 3.6, 2.3, .1), (-366, 69, 14, -43, -130.5, 2.5, 2.3, .1), (-430, 60, 10, -43, -124, 2.2, 2.2, .08), (-500, 53, 5, -43, -111, 2.05, 2.1, .04),
+    (-560, 48, 2, -43, -100, 2.0, 2.0, .01), (-600, 46, 0, -43, -94, 2.0, 2.0, 0), (-630, 44, -1, -43, -89, 2.0, 2.0, 0), (-660, 43, -2, -44, -87, 2.0, 2.0, 0), (-690, 41, -3, -44, -85, 2.0, 2.0, 0), (-712, 41, -3, -44, -85, 2.0, 2.0, 0)], float)
+# The keel is a wedge of its own below the rear of the body: x, bottom, half width at the bottom and where it meets the body.
+KEEL = np.array([(-380, -124, 1, 2), (-405, -143, 4, 13), (-440, -166, 6, 20), (-480, -187, 7, 24), (-520, -198, 7.5, 26), (-560, -203, 7.5, 26), (-592, -203, 7, 25), (-606, -190, 6.5, 24), (-622, -165, 6, 21), (-638, -134, 5, 16), (-654, -102, 3, 9), (-664, -84, 1, 2)], float)
 RING, TAIL_END, NOSE_SEAM = 324.0, -712.0, 289.0
 AXIS, DOME = -51.0, 48.0  # height of the middle of the nose; how far the dome stands out
 
@@ -49,6 +51,21 @@ def body_ring(x, n=48, grow=0.0):
 def body(x0=RING, x1=TAIL_END, steps=None, n=48, grow=0.0):
     xs = steps if steps is not None else np.unique(np.concatenate([np.linspace(x0, x1, 60), BODY[(BODY[:, 0] < x0) & (BODY[:, 0] > x1), 0], [x0, x1]]))[::-1]
     return np.array([np.column_stack([np.full(n, x), body_ring(x, n, grow)]) for x in xs])
+
+
+def keel_ring(x, n=14):
+    """Around the keel at x, from inside the body on the left down and up to the right: its sides are hollow where they leave the body."""
+    low, narrow, wide = table(KEEL[::-1], x)
+    high = min(table(BODY[::-1], x)[3] + 16, -72)
+    q = np.linspace(0, 1, n)
+    half = narrow + (wide - narrow) * (1 - q) ** 1.7
+    round_end = np.sqrt(np.clip(1 - np.clip((q - .9) / .1, 0, 1) ** 2, 0, 1))
+    left = np.column_stack([np.full(n, x), half * np.maximum(round_end, .05), high + (low - high) * q])
+    return np.vstack([left, left[::-1] * [1, -1, 1]])
+
+
+def keel():
+    return loft([keel_ring(x) for x in np.unique(np.concatenate([np.linspace(KEEL[-1, 0], KEEL[0, 0], 33), KEEL[:, 0]]))])
 
 
 def airfoil(share=(0.0, 1.0), thick=.12, camber=CAMBER, n=26, blunt=.004):
@@ -137,4 +154,4 @@ def whole():
     tail = loft([tail_section(d) for d in np.concatenate([np.linspace(40, 257, 5), TAIL[3:, 0]])])
     a = np.linspace(0, np.pi / 2, 9)
     dome = loft([np.column_stack([np.full(32, RING + DOME * np.sin(t)), 51 * max(np.cos(t), .02) * np.cos(b), AXIS + 51 * max(np.cos(t), .02) * np.sin(b)]) for t in a for b in [np.linspace(0, 2 * np.pi, 32, endpoint=False)]])
-    return {"body": [loft(body())], "wing": [wing, mirrored(wing)], "tail": [tail, mirrored(tail)], "dome": [dome]}
+    return {"body": [loft(body())], "keel": [keel()], "wing": [wing, mirrored(wing)], "tail": [tail, mirrored(tail)], "dome": [dome]}

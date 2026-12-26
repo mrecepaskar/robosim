@@ -50,7 +50,9 @@ void Pack::Take(double watts, double seconds, double around) {
   sag_ += (current * ohms * 0.7 - sag_) * (1 - std::exp(-seconds / 25));
   charge = std::max(charge - current * seconds / 3600 / capacity, 0.0);
   // A cold pack stops early, since its voltage falls below what cells bear. It weighs 6 g for each Wh.
-  if (voltage < 2.9 * cells && watts > 0) empty_ = charge < 0.15 || voltage < 2.5 * cells;
+  // Only when it lasts: a motor that is started hard pulls the voltage down for a moment, and nothing comes of it.
+  low_ = watts > 0 && voltage < (charge < 0.15 ? 2.9 : 2.5) * cells ? low_ + seconds : 0;
+  if (low_ >= 1) empty_ = true;
   const double heat = 0.0065 * capacity * cells * 3.7 * 1000;  // J/K
   kelvin += (current * current * ohms * 1.7 - (kelvin - around) * 0.012 * std::pow(capacity * cells * 3.7, 0.67)) * seconds / heat;
   if (charge <= 0) empty_ = true;

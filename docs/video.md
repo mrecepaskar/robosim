@@ -78,12 +78,20 @@ What it gives to the simulator, after `--`:
 | `-RobosimVideo=FILE.mp4` | the film, 60 pictures a second of simulation (needs ffmpeg), and beside it `FILE.wav` with what is heard at the camera |
 | `-RobosimVideoLines=1080` | its height |
 | `-RobosimPath=FILE` | the takes; read again while it runs, so they can be written during the flight |
-| `-RobosimFilm` | the simulation waits for every picture, and a picture is the mean of four moments of its sixtieth of a second (motion blur) |
+| `-RobosimFilm` | a picture is the mean of four moments of its sixtieth of a second (motion blur); `-RobosimFilm=8` of eight, for fast pans |
+| `-RobosimTakes` | only the takes: the time between them is hurried through, and the program ends after the last one. For films of recordings; the log tells which second of the video is which of the simulation |
 
 A line of the path file is `TIME EX EY EZ TX TY TZ FOV [MODEL|@MODEL]`: second of the simulation, eye, target (metres), degrees from left to right.
 With `MODEL`, eye and target count from that model; with `@MODEL` the eye stands in the world and looks at it. Between the lines the
 camera glides; an empty line is a cut. Before the first take and between two takes nothing is filmed.
 
-With `-RobosimFilm`, which `film.py` sets, no picture is left out and none comes twice, however slow the computer is: a film with much in it takes
-three to four times as long as the flight. So count in the seconds of the simulation: `f.wait(3)` instead of `time.sleep(3)`. PX4 flies along with the
+The simulation waits for every picture of a video: each shows its own exact moment, none is left out and none comes twice, however slow the computer is. A
+film with much in it, with `-RobosimFilm`, which `film.py` sets, takes three to four times as long as the flight. So count in the seconds of the simulation: `f.wait(3)` instead of `time.sleep(3)`. PX4 flies along with the
 simulation's clock. `f.takes` tells where each take lies in the file.
+
+## Smooth motion
+
+The physics goes in steps, 250 a second in most worlds, and a picture falls anywhere between them. To draw the last step makes everything jump, since now
+four and now five steps lie between two pictures. So the core keeps the last steps, `rs_poses_at` finds the poses of any moment between two of them,
+and `rs_next_moment` is a clock for windows that goes evenly, about 10 ms behind the physics. The window, the cameras on robots, videos and
+the playing of recordings all use them. `tests/moments_test.cpp` measures it; `scripts/film/evenness.py FILM` measures a finished film by following points in the picture.

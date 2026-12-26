@@ -46,7 +46,10 @@ private:
 	UPROPERTY() TObjectPtr<URobosimCapture> Recorder;
 	int32 RecorderWaking = -1; // images that are still to be drawn for nobody; -1: not begun
 	TSharedPtr<FRobosimVideo, ESPMode::ThreadSafe> Video;
-	int64 LastVideoFrame = -1;
+	int64 LastVideoFrame = -1, VideoFrames = 0;
+	bool bTakesOnly = false;
+	/** With -RobosimTakes: over the time between two takes, and out after the last one. */
+	void GoToNextTake(class ARobosimWorld& Robots);
 	FString Follow, ShotFolder;
 	FVector Offset = FVector(-220, 160, 70); // cm, from the followed model
 	FVector Target = FVector::ZeroVector;

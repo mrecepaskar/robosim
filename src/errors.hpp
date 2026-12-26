@@ -90,6 +90,15 @@ inline std::istream &operator>>(std::istream &in, Drain &) { return in; }
 using DrainComponent = gz::sim::components::Component<Drain, class DrainTag>;
 GZ_SIM_REGISTER_COMPONENT("robosim.Drain", DrainComponent)
 
+/// How high an aeroplane is above what lies below it, on the model's entity. The aeroplane asks by hanging it there; the core looks.
+struct GroundBelow {
+  double height = 1e9;  // m, of the model's origin
+};
+inline std::ostream &operator<<(std::ostream &out, const GroundBelow &) { return out; }
+inline std::istream &operator>>(std::istream &in, GroundBelow &) { return in; }
+using GroundBelowComponent = gz::sim::components::Component<GroundBelow, class GroundBelowTag>;
+GZ_SIM_REGISTER_COMPONENT("robosim.GroundBelow", GroundBelowComponent)
+
 /// What is left of a motor and its propeller, on the joint that it turns: shares of a good one, and how many times as rough it runs.
 struct MotorState {
   double speed = 1, thrust = 1, vibration = 1;

@@ -121,13 +121,6 @@ uint32 FRobosimRunner::Run()
 		}
 		TFunction<void(rs_world*)> Edit;
 		while (Edits.Dequeue(Edit)) Edit(W);
-		if (HoldAt != MAX_int64)
-		{
-			int64_t Time = 0;
-			BeforePoses.SetNum(int32(Api.rs_poses(W, nullptr, 0, nullptr)));
-			BeforePoses.SetNum(FMath::Min(BeforePoses.Num(), int32(Api.rs_poses(W, BeforePoses.GetData(), size_t(BeforePoses.Num()), &Time))));
-			BeforeTime = Time;
-		}
 		const double Before = FPlatformTime::Seconds();
 		if (Api.rs_step(W, 1) != 0)
 		{

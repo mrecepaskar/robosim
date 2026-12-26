@@ -64,16 +64,16 @@ class FRobosimVideo
 {
 public:
 	/** With `InSamples`, each frame of the film is the mean of so many images. */
-	FRobosimVideo(const FString& File, uint32 Width, uint32 Height, uint32 InRate, int32 InSamples = 0);
+	FRobosimVideo(const FString& File, uint32 Width, uint32 Height, uint32 InRate, int32 InSamples);
 	~FRobosimVideo();
-	void Write(int64 SimTimeNs, const TArray<uint8>& Rgb);
+	void Write(const TArray<uint8>& Rgb);
 	/** Finishes the file. */
 	void Close();
 
 private:
 	FILE* Pipe = nullptr;
 	uint32 Rate;
-	int64 First = -1, Written = 0;
+	int64 Written = 0;
 	int32 Samples = 0, Taken = 0;
 	TArray<uint32> Light; // of the images of this frame so far, in linear light
 };

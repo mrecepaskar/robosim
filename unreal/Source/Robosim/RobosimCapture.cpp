@@ -318,47 +318,44 @@ void FRobosimVideo::Close()
 	ROBOSIM_LOG(Display, TEXT("Video closed: %lld frames, ffmpeg result %d"), Written, Result);
 }
 
-void FRobosimVideo::Write(int64 SimTimeNs, const TArray<uint8>& Rgb)
+void FRobosimVideo::Write(const TArray<uint8>& Rgb)
 {
 	if (!Pipe) return;
-	if (Samples > 0)
+	if (Samples == 1)
 	{
-		// Film sums light, not the numbers of a picture.
-		static const TArray<uint16> Linear = []
-		{
-			TArray<uint16> T;
-			for (int32 I = 0; I < 256; ++I) T.Add(uint16(FMath::RoundToInt(FLinearColor(FColor(I, I, I)).R * 65535.f)));
-			return T;
-		}();
-		static const TArray<uint8> Shown = []
-		{
-			TArray<uint8> T;
-			T.SetNumUninitialized(65536);
-			for (int32 I = 0; I < 65536; ++I) T[I] = FLinearColor(I / 65535.f, 0, 0).ToFColor(true).R;
-			return T;
-		}();
-		if (Light.Num() != Rgb.Num()) Light.SetNumZeroed(Rgb.Num()), Taken = 0;
-		const int32 Block = Rgb.Num() / 16 + 1;
-		const bool bLast = Taken + 1 == Samples;
-		TArray<uint8> Out;
-		if (bLast) Out.SetNumUninitialized(Rgb.Num());
-		ParallelFor(16, [&](int32 B)
-		{
-			const int32 End = FMath::Min((B + 1) * Block, Rgb.Num());
-			uint32* L = Light.GetData();
-			const uint8* From = Rgb.GetData();
-			for (int32 I = B * Block; I < End; ++I) L[I] = (Taken ? L[I] : 0) + Linear[From[I]];
-			if (bLast) for (int32 I = B * Block; I < End; ++I) Out[I] = Shown[L[I] / Samples];
-		});
-		if (++Taken < Samples) return;
-		Taken = 0;
 		++Written;
-		fwrite(Out.GetData(), 1, Out.Num(), Pipe);
+		fwrite(Rgb.GetData(), 1, Rgb.Num(), Pipe);
 		return;
 	}
-	if (First < 0) First = SimTimeNs;
-	// A skipped image is covered by showing this one longer.
-	const int64 Wanted = (SimTimeNs - First) * Rate / 1'000'000'000 + 1;
-	for (; Written < Wanted; ++Written)
-		if (fwrite(Rgb.GetData(), 1, Rgb.Num(), Pipe) != size_t(Rgb.Num())) return;
+	// Film sums light, not the numbers of a picture.
+	static const TArray<uint16> Linear = []
+	{
+		TArray<uint16> T;
+		for (int32 I = 0; I < 256; ++I) T.Add(uint16(FMath::RoundToInt(FLinearColor(FColor(I, I, I)).R * 65535.f)));
+		return T;
+	}();
+	static const TArray<uint8> Shown = []
+	{
+		TArray<uint8> T;
+		T.SetNumUninitialized(65536);
+		for (int32 I = 0; I < 65536; ++I) T[I] = FLinearColor(I / 65535.f, 0, 0).ToFColor(true).R;
+		return T;
+	}();
+	if (Light.Num() != Rgb.Num()) Light.SetNumZeroed(Rgb.Num()), Taken = 0;
+	const int32 Block = Rgb.Num() / 16 + 1;
+	const bool bLast = Taken + 1 == Samples;
+	TArray<uint8> Out;
+	if (bLast) Out.SetNumUninitialized(Rgb.Num());
+	ParallelFor(16, [&](int32 B)
+	{
+		const int32 End = FMath::Min((B + 1) * Block, Rgb.Num());
+		uint32* L = Light.GetData();
+		const uint8* From = Rgb.GetData();
+		for (int32 I = B * Block; I < End; ++I) L[I] = (Taken ? L[I] : 0) + Linear[From[I]];
+		if (bLast) for (int32 I = B * Block; I < End; ++I) Out[I] = Shown[L[I] / Samples];
+	});
+	if (++Taken < Samples) return;
+	Taken = 0;
+	++Written;
+	fwrite(Out.GetData(), 1, Out.Num(), Pipe);
 }

@@ -74,6 +74,12 @@ int main(int argc, char **argv) {
   Near("minutes with 370 W", minutes, 11.7, 0.7);
   Near("energy (Wh; 4 x 3.7 V x 5 Ah = 74)", energy, 72, 4);
   True("the cells got warm", pack.kelvin > 302 && pack.kelvin < 335);
+  // A motor that is started hard takes far too much for a moment; the pack gives what it has and goes on. For two seconds it does not.
+  Pack hit;
+  for (int i = 0; i < 20; ++i) hit.Take(9000, 0.01, 298.15);
+  True("a short blow does not empty a pack", !hit.Empty() && hit.voltage < 11);
+  for (int i = 0; i < 200; ++i) hit.Take(30000, 0.01, 298.15);
+  True("a long one does", hit.Empty());
   Pack warm, cold;
   cold.kelvin = 263.15;
   warm.Take(370, 0.1, 298.15), cold.Take(370, 0.1, 263.15);

@@ -6,7 +6,8 @@ Textures, plants and objects: polyhaven.com (CC0). Leaves: ambientcg.com (CC0). 
 Systems and parts of Gazebo (gz-sim 8 and 10) are used in changed form: Copyright Open Source Robotics Foundation, Apache-2.0.
 
 vehicles/robosim_talon: made for robosim after photographs and published data of the X-UAV Talon. "X-UAV" and "Talon" are names of their owners, who
-have no part in robosim; the markings are drawn anew.
+have no part in robosim; the markings are drawn anew. The name and sign of ANATEK on it (scripts/assets/stickers/anatek_*.png and the textures made of
+them) belong to the ANATEK team and are not under the licence of robosim: take them off before you use the model for something else.
 
 Vehicles assets/models/car_*, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), changed: size, images on one sheet,
 simpler meshes for the distance. The city holds copies of them, also in other colours.

@@ -104,6 +104,7 @@ void ARobosimPawn::BeginPlay()
 	FParse::Value(FCommandLine::Get(), TEXT("RobosimPath="), PathFile);
 	FParse::Value(FCommandLine::Get(), TEXT("RobosimShots="), ShotFolder);
 	FParse::Value(FCommandLine::Get(), TEXT("RobosimShotEvery="), ShotEvery);
+	bTakesOnly = FParse::Param(FCommandLine::Get(), TEXT("RobosimTakes"));
 	FString Text;
 	if (FParse::Value(FCommandLine::Get(), TEXT("RobosimCamera="), Text, false)) Offset.InitFromString(Text);
 	if (FParse::Value(FCommandLine::Get(), TEXT("RobosimTarget="), Text, false)) Target.InitFromString(Text);
@@ -116,13 +117,15 @@ void ARobosimPawn::BeginPlay()
 		const int32 Columns = Lines / 9 * 16;
 		static_assert(ARobosimWorld::kFilmRate == VideoRate);
 		const ARobosimGameMode* Mode = GetWorld()->GetAuthGameMode<ARobosimGameMode>();
-		const bool bFilm = FParse::Param(FCommandLine::Get(), TEXT("RobosimFilm")) && Mode && Mode->Robots;
-		if (bFilm) Mode->Robots->StartFilm();
-		Video = MakeShared<FRobosimVideo, ESPMode::ThreadSafe>(File, Columns, Lines, VideoRate, bFilm ? ARobosimWorld::kFilmSamples : 0);
+		// Every video has a picture for every sixtieth of a second of the simulation. A film has motion blur as well.
+		int32 Samples = FParse::Param(FCommandLine::Get(), TEXT("RobosimFilm")) ? ARobosimWorld::kFilmSamples : 1;
+		if (FParse::Value(FCommandLine::Get(), TEXT("RobosimFilm="), Samples)) Samples = FMath::Clamp(Samples, 1, 32);
+		if (Mode && Mode->Robots) Mode->Robots->StartFilm(Samples);
+		Video = MakeShared<FRobosimVideo, ESPMode::ThreadSafe>(File, Columns, Lines, VideoRate, Samples);
 		Ear.Reset(IFileManager::Get().CreateFileWriter(*FPaths::ChangeExtension(File, TEXT("wav"))));
 		Recorder = NewObject<URobosimCapture>(this);
 		Recorder->SetupImage(Columns, Lines, FMath::DegreesToRadians(double(Camera->FieldOfView)), 0.05, 1e6, false,
-			[Out = Video](int64 Time, TArray<uint8>&& Rgb) { Out->Write(Time, Rgb); });
+			[Out = Video](int64, TArray<uint8>&& Rgb) { Out->Write(Rgb); });
 		Recorder->SetupAttachment(RootComponent);
 		Recorder->SetUsingAbsoluteRotation(true);
 		Recorder->RegisterComponent();
@@ -161,16 +164,22 @@ void ARobosimPawn::Tick(float DeltaSeconds)
 	if (Recorder && Robots->SimSeconds() > 0)
 	{
 		Recorder->Collect();
-		const bool bFilm = Robots->IsFilm();
-		const int64 Frame = bFilm ? Robots->FilmFrame() : Robots->SimNanoseconds() * VideoRate / 1'000'000'000;
-		if (bFilm ? Robots->FilmSample() >= 0 : Frame != LastVideoFrame)
+		const int64 Frame = Robots->FilmFrame();
+		if (Robots->FilmSample() >= 0)
 		{
 			// A film begins with the first picture of a frame.
-			if (RecorderWaking) RecorderWaking = RecorderWaking < 0 ? URobosimCapture::kWaking : RecorderWaking > 1 || !bFilm || Robots->FilmSample() == 0 ? RecorderWaking - 1 : 1;
-			if (RecorderWaking == 0 && Frame != LastVideoFrame) LastVideoFrame = Frame, Hear(*Robots, Frame);
+			if (RecorderWaking) RecorderWaking = RecorderWaking < 0 ? URobosimCapture::kWaking : RecorderWaking > 1 || Robots->FilmSample() == 0 ? RecorderWaking - 1 : 1;
+			if (RecorderWaking == 0 && Frame != LastVideoFrame)
+			{
+				if (Frame != LastVideoFrame + 1)
+					ROBOSIM_LOG(Display, TEXT("Video: second %.3f is %.3f of the simulation"), double(VideoFrames) / VideoRate, Robots->SimSeconds());
+				LastVideoFrame = Frame;
+				Hear(*Robots, VideoFrames++);
+			}
 			Recorder->FOVAngle = Camera->FieldOfView;
 			Recorder->SetWorldLocationAndRotation(GetActorLocation(), GetControlRotation());
 			Recorder->Shoot(Robots->SimNanoseconds(), RecorderWaking);
+			if (bTakesOnly && Robots->FilmSample() == Robots->FilmSamples() - 1) GoToNextTake(*Mode->Robots);
 		}
 	}
 
@@ -185,6 +194,19 @@ void ARobosimPawn::Tick(float DeltaSeconds)
 		NextShot = Now + ShotEvery;
 		FScreenshotRequest::RequestScreenshot(ShotFolder / FString::Printf(TEXT("%05d.png"), Shots++), true, false);
 	}
+}
+
+void ARobosimPawn::GoToNextTake(ARobosimWorld& Robots)
+{
+	// A film of a long run needs no pictures of what nobody will see.
+	const double Time = Robots.SimSeconds();
+	double Next = MAX_dbl;
+	for (const TArray<FKey>& Keys : Takes)
+		if (Keys[0].Time <= Time && Time < Keys.Last().Time) return;
+		else if (Keys[0].Time > Time) Next = FMath::Min(Next, Keys[0].Time);
+	if (Takes.IsEmpty() || Next - Time < 0.1) return;
+	if (Next == MAX_dbl) FPlatformMisc::RequestExit(false);
+	else Robots.SkipFilmTo(Next), RecorderWaking = -1;
 }
 
 void ARobosimPawn::ReadPath()
@@ -215,7 +237,7 @@ bool ARobosimPawn::AlongPath(const ARobosimWorld& Robots)
 	if (const double Now = FPlatformTime::Seconds(); Now > NextLook) NextLook = Now + 0.25, ReadPath(); // it may be written while the film runs
 	const double Time = Robots.SimSeconds();
 	// No cut while the shutter is open.
-	const double Began = Robots.IsFilm() ? ARobosimWorld::FilmTime(Robots.FilmFrame() * ARobosimWorld::kFilmSamples) * 1e-9 : Time;
+	const double Began = Robots.IsFilm() ? Robots.FilmOpened() : Time;
 	int32 Now = -1;
 	for (int32 I = 0; I < Takes.Num(); ++I)
 		if (Takes[I][0].Time <= Began) Now = I; // the last that has begun; it holds its end until the next one

@@ -30,6 +30,7 @@ class Pack {
 
  private:
   double sag_ = 0;                    // V that come slowly and go slowly
+  double low_ = 0;                    // s for which the voltage has been too low
   bool empty_ = false;
 };
 

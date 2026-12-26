@@ -9,6 +9,7 @@
 #include "backend.hpp"
 #include "change.hpp"
 #include "dataset.hpp"
+#include "moments.hpp"
 #include "rays.hpp"
 #include "settings.hpp"
 #include "terrain.hpp"
@@ -17,6 +18,8 @@
 
 struct rs_world {
   std::unique_ptr<robosim::Backend> backend;
+  robosim::Steps steps;  // the last ones, for rs_poses_at
+  robosim::WindowClock window;
   // For rs_raycast; rebuilt when the scene changes.
   mutable std::mutex rays_mutex;
   mutable std::shared_ptr<const robosim::Scene> rays_scene;
@@ -119,7 +122,12 @@ void rs_close(rs_world *world) {
 int rs_step(rs_world *world, uint32_t steps) {
   robosim::PrepareThread();
   try {
-    world->backend->Step(steps);
+    const auto keep = [&] { world->steps.Add(world->backend->Latest()); };
+    if (steps == 0) world->backend->Step(0), keep();
+    for (uint32_t i = 0; i < steps; ++i) {
+      world->backend->Step(1), keep();
+      if (world->backend->Paused()) break;
+    }
     *world->clock = world->backend->Latest()->sim_time_ns;
     return 0;
   } catch (const std::exception &e) {
@@ -449,6 +457,18 @@ size_t rs_poses(const rs_world *w, rs_entity_pose *out, size_t capacity, int64_t
   if (time) *time = s->sim_time_ns;
   if (const auto collector = out ? w->Collecting() : nullptr) collector->Saw(s);
   return Copy(s->poses, out, capacity);
+}
+
+size_t rs_poses_at(const rs_world *w, int64_t moment, rs_entity_pose *out, size_t capacity, int64_t *time) {
+  const auto latest = w->backend->Latest();
+  if (!out) return latest->poses.size();
+  const auto s = w->steps.At(moment, latest);
+  if (time) *time = s->sim_time_ns;
+  if (const auto collector = w->Collecting()) collector->Saw(s);
+  return Copy(s->poses, out, capacity);
+}
+int64_t rs_next_moment(rs_world *w, double passed) {
+  return w->window.Next(passed, w->backend->Latest()->sim_time_ns, w->backend->StepSizeNs());
 }
 
 size_t rs_topics(const rs_world *, rs_topic *out, size_t capacity) {

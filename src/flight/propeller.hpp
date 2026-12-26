@@ -20,6 +20,9 @@ struct PropellerLoad {
   double thrust = 0;   // N, forwards
   double torque = 0;   // Nm that the shaft must give
   double induced = 0;  // m/s, speed that the disk adds to the air
+  // Air from the side, or a hub that pitches and yaws, loads one half of the disk more than the other:
+  // forces and moments on the hub along y (left) and z (up), with x forwards.
+  double side[2] = {0, 0}, bend[2] = {0, 0};
 };
 
 struct Propeller {
@@ -28,15 +31,21 @@ struct Propeller {
   double chord = 1;  // times the chord of a common model propeller
 
   /// speed: rad/s; axial: m/s of the air into the disk from the front.
-  PropellerLoad Load(double speed, double axial, double density) const {
+  PropellerLoad Load(double speed, double axial, double density) const { return Load(speed, axial, 0, 0, 0, 0, 1, density); }
+
+  /// The hub moves through the air with `axial` forwards, `left` and `up` (m/s) and turns with `pitch_rate` about y and
+  /// `yaw_rate` about z (rad/s); turn: 1 clockwise seen from behind, -1 against it.
+  PropellerLoad Load(double speed, double axial, double left, double up, double pitch_rate, double yaw_rate, double turn, double density) const {
     // The profile below is fitted to the measured 10x5 and 10x7 of that series (tests/flight_test.cpp).
     // Chord by radius from r/R 0.15 to 1, steps of 0.05: APC "thin electric" 10x5, measured by UIUC.
     static constexpr std::array<double, 18> kChord = {.130, .149, .173, .189, .197, .201, .200, .194, .186,
                                                       .174, .160, .145, .128, .112, .096, .081, .061, .041};
     const double radius = diameter / 2;
     PropellerLoad out;
-    if (speed < 1 || radius <= 0) return out;
-    constexpr int kParts = 14;
+    if (radius <= 0 || (speed < 1 && std::fabs(axial) < 1)) return out;
+    constexpr int kParts = 14, kAround = 8;
+    const double aside = std::hypot(left, up), rates = std::hypot(pitch_rate, yaw_rate);
+    const bool slanting = aside > 0.02 * speed * radius || aside > 0.5 || rates > 0.05;
     double flow = 0, area = 0;
     for (int i = 0; i < kParts; ++i) {
       const double x = 0.15 + 0.85 * (i + 0.5) / kParts, r = x * radius, dr = 0.85 * radius / kParts;
@@ -45,10 +54,8 @@ struct Propeller {
       const double c = chord * radius * (kChord[k] + (at - k) * (kChord[k + 1] - kChord[k]));
       const double twist = std::atan(pitch / (2 * kPi * r)) + 0.02;
       const double ring = 2 * kPi * r * dr;
-      // The induced speed at which the lift of the blades equals the push of the air.
       double lift = 0, drag = 0, phi = 0;
-      const auto rest = [&](double v) {
-        const double through = axial + v, around = speed * r;
+      const auto blade = [&](double through, double around) {
         const double w2 = through * through + around * around;
         phi = std::atan2(through, around);
         const double alpha = twist - phi, stalled = Stalled(alpha, 0.24, 0.03);
@@ -56,17 +63,34 @@ struct Propeller {
         const double cd = 0.035 + 0.2 * (1 - stalled) * std::pow(alpha - 0.03, 2) + stalled * 2 * std::pow(std::sin(alpha), 2);
         const double q = 0.5 * density * w2 * blades * c * dr;
         lift = q * cl, drag = q * cd;
+      };
+      // The induced speed at which the lift of the blades equals the push of the air.
+      const auto rest = [&](double v) {
+        const double through = axial + v;
+        blade(through, speed * r);
         const double f = blades / 2.0 * (1 - x) / std::max(x * std::fabs(std::sin(phi)), 1e-4);
         const double loss = std::max(2 / kPi * std::acos(std::exp(-f)), 0.05);
-        return lift * std::cos(phi) - drag * std::sin(phi) - 2 * density * ring * loss * std::fabs(through) * v;
+        return lift * std::cos(phi) - drag * std::sin(phi) - 2 * density * ring * loss * std::hypot(through, aside) * v;
       };
       double low = -0.5 * std::fabs(axial) - 5, high = speed * radius * 0.5 + 5;
       for (int n = 0; n < 24; ++n) (rest((low + high) / 2) > 0 ? low : high) = (low + high) / 2;
       const double v = (low + high) / 2;
       rest(v);
-      out.thrust += lift * std::cos(phi) - drag * std::sin(phi);
-      out.torque += (lift * std::sin(phi) + drag * std::cos(phi)) * r;
       flow += v * ring, area += ring;
+      if (!slanting) {
+        out.thrust += lift * std::cos(phi) - drag * std::sin(phi);
+        out.torque += (lift * std::sin(phi) + drag * std::cos(phi)) * r;
+        continue;
+      }
+      // Around the circle: the blade at y = r cos a, z = r sin a moves along turn * (-sin a, cos a).
+      for (int j = 0; j < kAround; ++j) {
+        const double a = 2 * kPi * (j + 0.5) / kAround, y = std::cos(a), z = std::sin(a);
+        blade(axial + v + pitch_rate * r * z - yaw_rate * r * y, speed * r + turn * (-left * z + up * y));
+        const double push = (lift * std::cos(phi) - drag * std::sin(phi)) / kAround, hold = (lift * std::sin(phi) + drag * std::cos(phi)) / kAround;
+        out.thrust += push, out.torque += hold * r;
+        out.side[0] += turn * hold * z, out.side[1] -= turn * hold * y;
+        out.bend[0] += r * z * push, out.bend[1] -= r * y * push;
+      }
     }
     out.induced = flow / area;
     return out;
@@ -80,16 +104,21 @@ struct Motor {
   double idle_current = 0.8;
   double battery = 14.8;     // volt
   double inertia = 6e-5;     // kg m2 of motor and propeller
-  double speed = 0, current = 0, torque = 0;
+  double ramp = 0.1;         // s that the speed controller takes from nothing to full
+  double most_current = 1e9; // A that it lets through
+  double speed = 0, current = 0, torque = 0, share = 0;  // share: of the voltage that reaches the motor
 
   /// throttle from 0 to 1; load: the torque of the propeller.
   void Step(double throttle, double load, double dt) {
     const double constant = 60 / (2 * kPi * kv);  // Nm per ampere = volt per rad/s
-    current = std::max((std::clamp(throttle, 0.0, 1.0) * battery - speed * constant) / resistance, 0.0);
+    throttle = std::clamp(throttle, 0.0, 1.0);
+    share = throttle > share && ramp > 0 ? std::min(throttle, std::max(share, battery > 0 ? std::min(speed * constant / battery, 1.0) : 0) + dt / ramp) : throttle;
+    const double wanted = (share * battery - speed * constant) / resistance;
+    current = std::clamp(wanted, 0.0, most_current);
     torque = std::max(current - idle_current, 0.0) * constant;
     // The current falls with the speed: solved for the end of the step, so that any step is stable.
-    const double slope = current > idle_current ? constant * constant / resistance : 0;
-    const double drag = speed > 0 ? idle_current * constant * (current > 0 ? 0 : 1) : 0;
+    const double slope = current > idle_current && wanted < most_current ? constant * constant / resistance : 0;
+    const double drag = current > 0 ? 0 : idle_current * constant;  // wind has to turn it against this
     speed = std::max(speed + (torque - load - drag) * dt / (inertia + slope * dt), 0.0);
   }
 };

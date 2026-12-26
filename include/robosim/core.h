@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 28
+#define RS_ABI_VERSION 29
 
 #ifdef __cplusplus
 extern "C" {
@@ -373,6 +373,13 @@ RS_API void rs_get_environment(const rs_world *world, rs_environment *out);
 /* All poses in one call come from the same step; its time goes to sim_time_ns. */
 RS_API size_t rs_poses(const rs_world *world, rs_entity_pose *out, size_t capacity,
                        int64_t *sim_time_ns);
+/* The poses at any moment of the last 128 steps, found between the two steps around it, so that pictures move evenly
+ * however their times fall among the steps. A moment outside gives the nearest one; its time goes to sim_time_ns. */
+RS_API size_t rs_poses_at(const rs_world *world, int64_t moment_ns, rs_entity_pose *out, size_t capacity,
+                          int64_t *sim_time_ns);
+/* For a window: the moment that its next picture has to show, `passed` seconds after the last one. It goes evenly, a few
+ * milliseconds behind the last step. From one thread. */
+RS_API int64_t rs_next_moment(rs_world *world, double passed);
 
 /* Heights of the highest drawn surface over a grid of columns * rows points, in rows along x
  * from (x, y) on, -1e30 where there is none. For whoever needs to know where rain falls.

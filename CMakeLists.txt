@@ -250,6 +250,12 @@ set_tests_properties(drops PROPERTIES TIMEOUT 90 ENVIRONMENT "GZ_PARTITION=robos
 
 add_executable(flight_test tests/flight_test.cpp)
 add_test(NAME flight COMMAND flight_test)
+add_executable(airframe_test tests/airframe_test.cpp)
+target_link_libraries(airframe_test gz-sim8::core)
+add_executable(airframe_table tests/airframe_table.cpp)
+target_link_libraries(airframe_table gz-sim8::core)
+add_test(NAME airframe COMMAND airframe_test ${CMAKE_SOURCE_DIR}/vehicles/robosim_talon/model.sdf)
+set_tests_properties(airframe PROPERTIES TIMEOUT 120)
 
 add_executable(wide_test tests/wide_test.cpp)
 target_link_libraries(wide_test robosim_core gz-transport13::core)
@@ -306,6 +312,20 @@ add_test(NAME record COMMAND record_test ${CMAKE_SOURCE_DIR}/tests/ground.sdf
   ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR}/recording)
 set_tests_properties(record PROPERTIES TIMEOUT 60
   ENVIRONMENT "GZ_PARTITION=robosim_record_test;GZ_IP=127.0.0.1")
+
+# The Talon in the simulator, by servos and motor alone. Needs Gazebo's Python bindings.
+execute_process(COMMAND python3 -c "import numpy, gz.transport13, gz.msgs10.param_pb2" RESULT_VARIABLE NO_GZ_PYTHON OUTPUT_QUIET ERROR_QUIET)
+if(NOT NO_GZ_PYTHON)
+  add_test(NAME aerobatics COMMAND python3 ${CMAKE_SOURCE_DIR}/scripts/fly_aerobatics.py)
+  set_tests_properties(aerobatics PROPERTIES TIMEOUT 150 ENVIRONMENT "GZ_PARTITION=robosim_aerobatics_test;GZ_IP=127.0.0.1")
+endif()
+
+add_executable(moments_test tests/moments_test.cpp)
+target_link_libraries(moments_test robosim_core gz-sim8::gz-sim8)
+add_test(NAME moments COMMAND moments_test ${CMAKE_SOURCE_DIR}/tests/moments.sdf
+  ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR}/moments_recording)
+set_tests_properties(moments PROPERTIES TIMEOUT 60
+  ENVIRONMENT "GZ_PARTITION=robosim_moments_test;GZ_IP=127.0.0.1")
 
 add_executable(view_test tests/view_test.cpp)
 target_link_libraries(view_test robosim_core gz-sim8::core)
