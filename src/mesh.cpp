@@ -3,6 +3,7 @@
 #include <fstream>
 #include <memory>
 #include <mutex>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -161,8 +162,12 @@ size_t rs_mesh_instances(const char *file, rs_instance *out, size_t capacity) {
   try {
     if (!file || !*file) return 0;
     std::ifstream in(std::string(file) + ".instances");
-    rs_instance i;
-    while (in >> i.x >> i.y >> i.z >> i.yaw >> i.scale) {
+    std::string line;
+    while (std::getline(in, line)) {
+      std::istringstream words(line);
+      rs_instance i{};
+      if (!(words >> i.x >> i.y >> i.z >> i.yaw >> i.scale)) continue;
+      if (!(words >> i.color[0] >> i.color[1] >> i.color[2])) i.color[0] = i.color[1] = i.color[2] = 1;
       if (out && count < capacity) out[count] = i;
       ++count;
     }
@@ -206,6 +211,24 @@ int rs_mesh_glow(const char *file, rs_glow *out) {
   } catch (...) {
   }
   return 0;
+}
+
+rs_finish rs_mesh_finish(const char *file, float *hidden) {
+  robosim::PrepareThread();
+  try {
+    if (!file || !*file) return RS_FINISH_PLAIN;
+    std::ifstream in(std::string(file) + ".finish");
+    std::string kind;
+    if (!(in >> kind)) return RS_FINISH_PLAIN;
+    if (kind == "paint") return RS_FINISH_PAINT;
+    if (kind != "glass") return RS_FINISH_PLAIN;
+    float share = 0.3f;
+    if (!(in >> share) || !(share >= 0 && share <= 1)) share = 0.3f;
+    if (hidden) *hidden = share;
+    return RS_FINISH_GLASS;
+  } catch (...) {
+  }
+  return RS_FINISH_PLAIN;
 }
 
 void rs_mesh_free(const rs_mesh *mesh) {

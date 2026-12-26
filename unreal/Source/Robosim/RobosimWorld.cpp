@@ -64,6 +64,8 @@ ARobosimWorld::ARobosimWorld()
 void ARobosimWorld::BeginPlay()
 {
 	Super::BeginPlay();
+	PaintMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Paint.M_Paint"));
+	GlassMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Glass.M_Glass"));
 	SurfaceMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Surface.M_Surface"));
 	FoliageMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Foliage.M_Foliage"));
 	TerrainMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Terrain.M_Terrain"));
@@ -670,6 +672,8 @@ void ARobosimWorld::BuildLights()
 UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 {
 	bStill = V.still != 0;
+	Hidden = 0;
+	Finish = V.shape == RS_SHAPE_MESH ? Api.rs_mesh_finish(V.mesh, &Hidden) : RS_FINISH_PLAIN;
 	UStaticMesh* Mesh = nullptr;
 	FVector Scale = FVector::OneVector;
 	switch (V.shape)
@@ -711,12 +715,14 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 	}
 	if (Many)
 	{
-		Many->NumCustomDataFloats = 0;
+		Many->NumCustomDataFloats = Finish == RS_FINISH_PAINT ? 3 : 0;
 		TArray<FTransform> Where;
 		Where.Reserve(Copies.Num());
 		for (const rs_instance& I : Copies)
 			Where.Emplace(FRotator(0, -FMath::RadiansToDegrees(I.yaw), 0), FVector(I.x, -I.y, I.z) * 100 / Scale, FVector(I.scale));
 		Many->AddInstances(Where, false);
+		if (Finish == RS_FINISH_PAINT)
+			for (int32 I = 0; I < Copies.Num(); ++I) Many->SetCustomData(I, MakeArrayView(Copies[I].color, 3), I + 1 == Copies.Num());
 		// Grass and stones too small to be seen are left out in the distance.
 		const float Radius = Mesh->GetBounds().SphereRadius * Scale.GetMax();
 		if (Radius < 150) Many->SetCullDistances(Radius * 250, Radius * 350);
@@ -860,12 +866,14 @@ void ARobosimWorld::FillMesh(UStaticMesh& Mesh, FMeshDescription& Description, c
 UMaterialInterface* ARobosimWorld::MakeMaterial(const float* Diffuse, float Metallic, float Roughness, const char* ColorMap,
 	const char* NormalMap, const char* RoughnessMap, const char* MetalnessMap, bool bGround)
 {
-	const FString Key = FString::Printf(TEXT("%.4f %.4f %.4f %.4f %.4f %d %d|%s|%s|%s|%s"), Diffuse[0], Diffuse[1], Diffuse[2], Metallic, Roughness,
-		bGround, bStill, *Text(ColorMap), *Text(NormalMap), *Text(RoughnessMap), *Text(MetalnessMap));
+	const FString Key = FString::Printf(TEXT("%.4f %.4f %.4f %.4f %.4f %d %d %d %.3f|%s|%s|%s|%s"), Diffuse[0], Diffuse[1], Diffuse[2], Metallic, Roughness,
+		bGround, bStill, int32(Finish), Hidden, *Text(ColorMap), *Text(NormalMap), *Text(RoughnessMap), *Text(MetalnessMap));
 	if (const TObjectPtr<UMaterialInterface>* Known = Materials.Find(Key)) return *Known;
-	const bool bLeaves = !bGround && ColorMap && *ColorMap && Leaves.Contains(LoadTexture(Text(ColorMap), true));
-	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(bGround ? GroundMapMaterial : bLeaves ? FoliageMaterial : SurfaceMaterial, this);
+	const bool bLeaves = !bGround && Finish == RS_FINISH_PLAIN && ColorMap && *ColorMap && Leaves.Contains(LoadTexture(Text(ColorMap), true));
+	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(bGround ? GroundMapMaterial : bLeaves ? FoliageMaterial
+		: Finish == RS_FINISH_PAINT ? PaintMaterial : Finish == RS_FINISH_GLASS ? GlassMaterial : SurfaceMaterial, this);
 	Materials.Add(Key, Material);
+	if (Finish == RS_FINISH_GLASS) Material->SetScalarParameterValue(TEXT("Hidden"), Hidden);
 	auto Map = [&](const TCHAR* Name, const char* File, bool bColor)
 	{
 		UTexture2D* Texture = File && *File ? LoadTexture(Text(File), bColor) : nullptr;
@@ -896,8 +904,10 @@ UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
 	}
 	const EGammaSpace Gamma = bColor ? EGammaSpace::sRGB : EGammaSpace::Linear;
 	if (!bColor) Image.GammaSpace = EGammaSpace::Linear; // take the numbers as they are
-	Image.ChangeFormat(ERawImageFormat::BGRA8, Gamma);
-	UTexture2D* Texture = UTexture2D::CreateTransient(Image.SizeX, Image.SizeY, PF_B8G8R8A8, NAME_None,
+	// Roughness and metalness, when the file holds nothing but grey, take a quarter of the memory.
+	const ERawImageFormat::Type Format = !bColor && Image.Format == ERawImageFormat::G8 ? ERawImageFormat::G8 : ERawImageFormat::BGRA8;
+	Image.ChangeFormat(Format, Gamma);
+	UTexture2D* Texture = UTexture2D::CreateTransient(Image.SizeX, Image.SizeY, Format == ERawImageFormat::G8 ? PF_G8 : PF_B8G8R8A8, NAME_None,
 		TConstArrayView64<uint8>(Image.RawData.GetData(), Image.RawData.Num()));
 	Texture->SRGB = bColor;
 	// The smaller copies of a leaf image keep the mean of its holes; the material draws
@@ -914,7 +924,7 @@ UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
 	while (Image.SizeX > 1 || Image.SizeY > 1)
 	{
 		FImage Half;
-		Image.ResizeTo(Half, FMath::Max(Image.SizeX / 2, 1), FMath::Max(Image.SizeY / 2, 1), ERawImageFormat::BGRA8, Gamma);
+		Image.ResizeTo(Half, FMath::Max(Image.SizeX / 2, 1), FMath::Max(Image.SizeY / 2, 1), Format, Gamma);
 		FTexture2DMipMap* Mip = new FTexture2DMipMap(Half.SizeX, Half.SizeY, 1);
 		Texture->GetPlatformData()->Mips.Add(Mip);
 		Mip->BulkData.Lock(LOCK_READ_WRITE);

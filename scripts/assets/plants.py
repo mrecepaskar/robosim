@@ -1,24 +1,18 @@
 #!/usr/bin/env python3
-"""Plants for the worlds: baked trees and small plants, and models that hold thousands of copies.
-usage: plants.py [TREE ...]   bakes the trees into the cache; the world builders then use them"""
+"""Plants for the worlds: trees and small plants, and models that hold thousands of copies.
+usage: plants.py [TREE ...]   makes the models assets/models/tree_*; the world builders do so too and use their images"""
+import json
 import pickle
+import re
 import sys
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
 from scipy.ndimage import distance_transform_edt
 
-from gltf import CACHE, Gltf, ModelWriter, Part, write_obj
-from trees import cards, leaf_image, trunk
-
-# name: (asset, node, trunk material, bundled materials, tiles, pixels)
-TREES = {
-    "fir_large": ("fir_tree_01", "fir_tree_01_b_LOD0", "_trunk_b", ("_twig", "_bark", "_dead_branches"), 22, 4096),
-    "fir_slim": ("fir_tree_01", "fir_tree_01_c_LOD0", "_trunk_c", ("_twig", "_bark", "_dead_branches"), 16, 2048),
-    "spruce": ("fir_sapling_medium", "fir_sapling_medium_a_LOD0", "_branches", ("_twigs", "_branches", "_branches_dead"), 22, 4096),
-    "broadleaf": ("jacaranda_tree", "jacaranda_tree_LOD0", "_trunk", ("_leaves", "_branches"), 24, 4096),
-    "small_tree": ("tree_small_02", "tree_small_02_LOD0", "_trunk", ("_leaves", "_branches"), 16, 2048),
-}
+from gltf import CACHE, Gltf, ModelWriter, Part, fetch, get, write_obj
+from grow import SPECIES, grow
 
 
 def views(crown, leaves, stem, bark, high, wide):
@@ -28,67 +22,63 @@ def views(crown, leaves, stem, bark, high, wide):
     lo, hi = np.minimum(crown.p.min(0), stem.p.min(0)), np.maximum(crown.p.max(0), stem.p.max(0))
     lo[2] = 0
     reach = np.abs(np.concatenate([lo[:2], hi[:2]])).max()
-    points, colors = [], []
+    # From 190 m on a tree is not even 150 pixels high.
+    h, w = 768, round(768 * wide / high)
+    depth, color = np.full((2, h * w), -np.inf), np.zeros((2, h * w, 3), np.float32)
     for part, image, light in ((crown, images[0], 1.0), (stem, images[1], 0.3)):
         p, uv = part.p[part.index], part.uv[part.index]
         area = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) / 2
-        i = rng.choice(len(p), int(min(6e6, area.sum() / (hi[2] / (2 * high)) ** 2 * 2.5)), p=area / area.sum())
-        a, b = np.sqrt(rng.random(len(i))), rng.random(len(i))
-        w = np.stack([1 - a, a * (1 - b), a * b], 1)[:, :, None]
-        at, t = (p[i] * w).sum(1), (uv[i] * w).sum(1)
-        h, across = image.shape[:2]
-        rgba = image[(t[:, 1] % 1 * h).astype(int) % h, (t[:, 0] % 1 * across).astype(int) % across]
-        solid = rgba[:, 3] > 85
-        points.append(at[solid]), colors.append(rgba[solid, :3] * light)
-    at, color = np.concatenate(points), np.concatenate(colors)
+        # Bundles that look up are bright, those that look down lie in the shade, and no two are the same.
+        lit = np.clip(0.62 + 0.55 * part.n[part.index].mean(1)[:, 2], 0.3, 1.2) * np.repeat(rng.uniform(0.68, 1.2, len(p) // 4 + 1), 4)[:len(p)]
+        many = int(area.sum() / (hi[2] / h) ** 2 * 2.5)
+        for count in [2000000] * (many // 2000000) + [many % 2000000]:
+            i = rng.choice(len(p), count, p=area / area.sum())
+            a, b = np.sqrt(rng.random(count)), rng.random(count)
+            weight = np.stack([1 - a, a * (1 - b), a * b], 1)[:, :, None]
+            at, t = (p[i] * weight).sum(1), (uv[i] * weight).sum(1)
+            tall, across = image.shape[:2]
+            rgba = image[(t[:, 1] % 1 * tall).astype(int) % tall, (t[:, 0] % 1 * across).astype(int) % across]
+            solid = (rgba[:, 3] > 85) & (at[:, 2] >= 0)
+            at, rgb = at[solid], rgba[solid, :3] * light * lit[i[solid], None]
+            for k, (right, near) in enumerate(((at[:, 0], -at[:, 1]), (at[:, 1], at[:, 0]))):
+                cell = ((hi[2] - at[:, 2]) / hi[2] * (h - 1)).astype(int) * w + ((right + reach) / (2 * reach) * (w - 1)).astype(int)
+                front = near > depth[k][cell]
+                cell, near, some = cell[front], near[front], rgb[front]
+                order = np.argsort(near)  # the nearest one is written last
+                depth[k][cell[order]], color[k][cell[order]] = near[order], some[order]
     out = []
-    for right, depth in ((at[:, 0], -at[:, 1]), (at[:, 1], at[:, 0])):
-        order = np.argsort(depth)
-        x = ((right[order] + reach) / (2 * reach) * (2 * wide - 1)).astype(int)
-        y = ((hi[2] - at[order, 2]) / hi[2] * (2 * high - 1)).astype(int)
-        ok = (y >= 0) & (y < 2 * high)
-        tile = np.zeros((2 * high, 2 * wide, 4), np.float32)
+    for k in range(2):
+        a = np.isfinite(depth[k]).astype(float).reshape(h // 2, 2, w // 2, 2, 1)
         # Less light on what is far inside or behind.
-        shade = 0.6 + 0.4 * np.clip(depth[order] / reach + 0.6, 0, 1)
-        tile[y[ok], x[ok], :3] = (color[order] * shade[:, None])[ok]
-        tile[y[ok], x[ok], 3] = 1
-        a = tile[..., 3:].reshape(high, 2, wide, 2, 1).mean((1, 3))
-        rgb = (tile[..., :3] * tile[..., 3:]).reshape(high, 2, wide, 2, 3).mean((1, 3)) / np.maximum(a, 1e-3)
+        shade = 0.6 + 0.4 * np.clip(np.where(np.isfinite(depth[k]), depth[k], 0) / reach + 0.6, 0, 1)
+        rgb = (color[k] * shade[:, None]).reshape(h // 2, 2, w // 2, 2, 3) * a
+        a = a.mean((1, 3))
+        rgb = rgb.mean((1, 3)) / np.maximum(a, 1e-3)
+        # As bright on the whole as the leaves near by.
+        rgb *= 0.92 * images[0][images[0][..., 3] > 128][:, :3].mean() / rgb[a[..., 0] > 0.5].mean()
         rgb = rgb[tuple(distance_transform_edt(a[..., 0] == 0, return_distances=False, return_indices=True))]
         a[:, [0, -1]] = a[[0]] = 0
-        out.append(np.concatenate([rgb, a * 255], -1).astype(np.uint8))
+        picture = np.concatenate([rgb.clip(0, 255), a * 255], -1).astype(np.uint8)
+        out.append(np.asarray(Image.fromarray(picture, "RGBA").resize((wide, high), Image.BICUBIC)))
     return out, reach, hi[2]
 
 
-def tree(name):
+def bake(name, size=4096):
     """{part: (Part, maps)} standing on the origin, its height, the radius of its trunk, and
     simpler parts for the distance: {part: [(metres, Part or None)]}."""
     folder = CACHE / "baked"
     folder.mkdir(parents=True, exist_ok=True)
-    file, picture = folder / f"{name}.pickle", folder / f"{name}_leaves.png"
-    asset, node, wood, bundled, tiles, size = TREES[name]
-    g = Gltf(asset, "1k")
-    bark = g.maps(asset + ("_bark" if asset == "fir_tree_01" else wood))
-    if not (file.exists() and picture.exists()):
-        parts = g.parts(node)
-        crown, image = cards([([q for q in parts if q.material == asset + m], leaf_image(asset, asset + m)) for m in bundled], tiles, size, thin=0.55 if name == "broadleaf" else 1)
-        stem, rings = trunk([q for q in parts if q.material == asset + wood], share=12 if wood in bundled else 22 if name == "broadleaf" else 60)
-        shift = [-rings[0][0], -rings[0][1], 0]
-        image.save(picture)
-        file.write_bytes(pickle.dumps((stem.moved(shift), crown.moved(shift), float(rings[0][3]))))
-    stem, crown, radius = pickle.loads(file.read_bytes())
-    height = crown.p[:, 2].max()
-
-    # Every card is 6 points. For the middle distance half of them do, a little larger.
-    far, sheet = folder / f"{name}_far.pickle", folder / f"{name}_sheet.png"
-    if not far.exists() or far.stat().st_mtime < file.stat().st_mtime:
-        leaves = Image.open(picture)
+    file, sheet = folder / f"{name}.pickle", folder / f"{name}_sheet.png"
+    if not (file.exists() and sheet.exists()) or file.stat().st_mtime < (Path(__file__).parent / "grow.py").stat().st_mtime:
         s = size * 3 // 4
+        stem, thin, crown, leaves, bark, radius = grow(name, s)
+        # The image: the leaves, and beside them the whole tree from two sides.
         images, reach, top = views(crown, leaves, stem, bark["color"], s // 2, size // 4)
         whole = np.zeros((s, size, 4), np.uint8)
-        whole[:, :s] = np.asarray(leaves.resize((s, s), Image.LANCZOS))
+        whole[:, :s] = np.asarray(leaves)
         whole[:s // 2, s:], whole[s // 2:, s:] = images
         Image.fromarray(whole, "RGBA").save(sheet)
+        crown.uv = crown.uv * [0.75, 1]
         p, n, uv, f = [], [], [], []
         for k in range(4):  # both pictures twice, as a star
             angle = k * np.pi / 4
@@ -99,31 +89,46 @@ def tree(name):
                     p.append(along * x * reach + [0, 0, z * top])
                     out = along * x * 0.8 + [0, 0, 0.35 + 0.35 * z] + np.array([-along[1], along[0], 0]) * 0.1
                     n.append(out / np.linalg.norm(out))
-                    uv.append([0.75 + 0.25 * (x + 1) / 2, v + 0.5 * (1 - z)])
+                    uv.append([1.75 + 0.25 * (x + 1) / 2,  # one image further: M_Foliage shows only the card that faces the eye
+                                v + 0.5 * (1 - z)])
             b = 6 * k
             f += [[b, b + 2, b + 3], [b, b + 3, b + 1], [b + 2, b + 4, b + 5], [b + 2, b + 5, b + 3]]
-        far.write_bytes(pickle.dumps(Part("", np.array(p), np.array(n), np.array(uv), np.array(f))))
-    star = pickle.loads(far.read_bytes())
-    crown.uv = crown.uv * [0.75, 1]
-    c = len(crown.p) // 6
-    pick = np.sort(np.random.default_rng(2).choice(c, c * 3 // 5, replace=False))
-    p = crown.p.reshape(c, 6, 3)[pick]
-    middle = p.mean(1, keepdims=True)
-    some = Part("", (middle + (p - middle) * 1.2).reshape(-1, 3), crown.n.reshape(c, 6, 3)[pick].reshape(-1, 3),
-                crown.uv.reshape(c, 6, 2)[pick].reshape(-1, 2), (crown.index.reshape(c, 4, 3)[0][None] + 6 * np.arange(len(pick))[:, None, None]).reshape(-1, 3))
-    rows, k = len(stem.p) // 15, 15
-    r, s = np.arange(0, rows - 1, 2), np.arange(0, 14, 2)
-    corner = (r[:, None] * k + s).reshape(-1)
-    up = np.minimum(r + 2, rows - 1)[:, None] * k + s
-    up = up.reshape(-1)
-    thin = Part("", stem.p, stem.n, stem.uv, np.concatenate([np.stack([corner, corner + 2, up + 2], 1), np.stack([corner, up + 2, up], 1)]))
-    return ({"stem": (stem, bark), "crown": (crown, {"color": sheet})}, height, radius,
-            {"stem": [(45, thin), (190, None)], "crown": [(80, some), (190, star)]})
+        star = Part("", np.array(p), np.array(n), np.array(uv), np.array(f))
+        file.write_bytes(pickle.dumps((stem, thin, crown, star, bark, radius)))
+    stem, thin, crown, star, bark, radius = pickle.loads(file.read_bytes())
+    order = np.random.default_rng(2).permutation(len(crown.p) // 6)
+
+    def fewer(share, wider, side):
+        """Some of the sprays, 6 points each, and those larger. Each shows side x side sprays of the image, so that its leaves stay as large as they are."""
+        pick = np.sort(order[:int(len(order) * share)])
+        uv = crown.uv.reshape(-1, 6, 2)[pick] * [4, 3]
+        cell = np.floor(uv.mean(1, keepdims=True))
+        uv = (np.minimum(cell, 3 - side) + (uv - cell) * side) / [4, 3]
+        p = crown.p.reshape(-1, 6, 3)[pick]
+        middle = p.mean(1, keepdims=True)
+        return Part("", (middle + (p - middle) * wider).reshape(-1, 3), crown.n.reshape(-1, 6, 3)[pick].reshape(-1, 3), uv.reshape(-1, 2),
+                    (crown.index[:4] + 6 * np.arange(len(pick))[:, None, None]).reshape(-1, 3))
+
+    return ({"stem": (stem, bark), "crown": (crown, {"color": sheet})}, crown.p[:, 2].max(), radius,
+            {"stem": [(30, thin), (250, None)], "crown": [(45, fewer(0.30, 1.9, 2)), (120, fewer(0.14, 2.7, 3)), (250, star)]})
+
+
+def tree(name):
+    """The same, as a model of the library, assets/models/tree_NAME, whose images all worlds use."""
+    parts, height, radius, levels = bake(name)
+    out = Path(__file__).resolve().parents[2] / "assets/models"
+    scatter(out, f"tree_{name}", {name: (parts, [(0, 0, 0, 0, 1)], levels)},
+            "Made from bark and trees of polyhaven.com and leaves of ambientcg.com, which are CC0", [(0, 0, 0, radius, height * 0.6)])
+    text = (out / f"tree_{name}/model.sdf").read_text()
+    return ({part: (shape, re.search(rf'<visual name="{name}_{part}">.*?(<material>.*?</material>)', text)[1]) for part, (shape, _) in parts.items()},
+            height, radius, levels)
 
 
 def scatter(out, name, kinds, credit, trunks=(), boxes=()):
     """A model of many copies. kinds: {label: ({part: (Part, maps)}, rows of x y z yaw scale, levels)};
     trunks: rows of x, y, z, radius, height, which things can hit."""
+    for old in [*(Path(out) / name / "meshes").glob("*"), *(Path(out) / name / "textures").glob("*")]:
+        old.unlink()  # what an earlier run made
     w = ModelWriter(out, name)
     for label, (parts, rows, levels) in kinds.items():
         if not len(rows):
@@ -145,6 +150,22 @@ def scatter(out, name, kinds, credit, trunks=(), boxes=()):
     for lo, hi in boxes:
         w.box(lo, hi)
     w.save(credit)
+
+
+def leaf_image(name, material, size="1k"):
+    """The colour image of a leaf material with its holes, which glTF files of Poly Haven leave out."""
+    folder = fetch(name, size)
+    color = Image.open(Gltf(name, size).maps(material)["color"]).convert("RGB")
+    listing = json.loads((folder / "files.json").read_text())
+    kind = material.replace(name, "").strip("_")
+    keys = [k for k in listing if k.lower() == (kind + "_alpha").strip("_").lower()] or [k for k in listing if k.lower() == "alpha"]
+    if not keys:
+        return color
+    entry = listing[keys[0]][size]
+    entry = entry.get("png") or entry.get("jpg")
+    mask = Image.open(get(entry["url"], folder / "textures" / entry["url"].rsplit("/", 1)[1])).convert("L").resize(color.size)
+    color.putalpha(mask)
+    return color
 
 
 def small(asset, nodes):
@@ -169,6 +190,6 @@ def small(asset, nodes):
 
 
 if __name__ == "__main__":
-    for chosen in sys.argv[1:] or TREES:
+    for chosen in sys.argv[1:] or SPECIES:
         parts, height, radius, _ = tree(chosen)
         print(chosen, f"{height:.1f} m high, trunk {radius:.2f} m, {sum(len(q.index) for q, _ in parts.values())} triangles", flush=True)

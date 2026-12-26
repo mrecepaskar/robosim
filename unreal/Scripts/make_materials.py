@@ -35,7 +35,7 @@ def sample(material, name, x, y, normal=False):
     # At run time the maps other than the colour are given as linear images.
     kind = unreal.MaterialSamplerType
     return node(material, "TextureSampleParameter2D", x, y, parameter_name=name,
-                texture=unreal.load_asset("/Engine/EngineMaterials/DefaultNormal" if normal else WHITE),
+                texture=unreal.load_asset("/Engine/EngineMaterials/FlatNormal" if normal else WHITE),
                 sampler_type=kind.SAMPLERTYPE_NORMAL if normal else kind.SAMPLERTYPE_COLOR)
 
 
@@ -223,14 +223,18 @@ return G * tone * on * dim * (0.85 + 0.3 * frac(P.z / 300)); // the lamps hang f
 """
 
 
-def surface():
-    m = new_material("M_Surface")
+def surface(name="M_Surface", paint=False):
+    """paint: that of a car, clear varnish over the colour; each copy may have a colour of its own."""
+    m = new_material(name)
     color = node(m, "VectorParameter", -700, 0, parameter_name="BaseColor",
                  default_value=unreal.LinearColor(0.7, 0.7, 0.7, 1))
     image = sample(m, "BaseColorMap", -700, 250)
     both = node(m, "Multiply", -300, 100)
     lib.connect_material_expressions(color, "", both, "A")
     lib.connect_material_expressions(image, "RGB", both, "B")
+    if paint:
+        own = node(m, "PerInstanceCustomData3Vector", -700, -200, data_index=0, const_default_value=unreal.LinearColor(1, 1, 1, 1))
+        both = custom(m, "return C * O;", {"C": (both, ""), "O": (own, "")}, "FLOAT3", -100, 100)
     out = {"Color": (both, "")}
     for name, value, y in (("Metallic", 0.0, 500), ("Roughness", 0.5, 800)):
         p = node(m, "ScalarParameter", -700, y, parameter_name=name, default_value=value)
@@ -251,8 +255,35 @@ def surface():
                             "Night": (node(m, "ScalarParameter", -700, 3600, parameter_name="Night", default_value=0.0), ""),
                             "R": (node(m, "PerInstanceRandom", -700, 3700), ""), "P": (node(m, "WorldPosition", -700, 3800), "")}, "FLOAT3", -300, 3300)
     lib.connect_material_property(glow, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    if paint:
+        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
+        lib.connect_material_property(custom(m, "return 1 - S;", {"S": (snowed(m, 0, 4200, (puddles, "")), "")}, "FLOAT1", 500, 1200), "", unreal.MaterialProperty.MP_CUSTOM_DATA0)
+        lib.connect_material_property(node(m, "Constant", 500, 1300, r=0.04), "", unreal.MaterialProperty.MP_CUSTOM_DATA1)
     m.set_editor_property("two_sided", True)  # robot meshes are often open shells
     m.set_editor_property("used_with_instanced_static_meshes", True)
+    finish(m)
+
+
+def glass():
+    """What one looks through: it mirrors more and hides more the flatter one looks at it."""
+    m = new_material("M_Glass")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+    m.set_editor_property("screen_space_reflections", True)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    color = node(m, "VectorParameter", -700, 0, parameter_name="BaseColor", default_value=unreal.LinearColor(0.02, 0.025, 0.025, 1))
+    both = node(m, "Multiply", -300, 0)
+    image = sample(m, "BaseColorMap", -700, 200)
+    lib.connect_material_expressions(color, "", both, "A")
+    lib.connect_material_expressions(image, "RGB", both, "B")
+    lib.connect_material_property(both, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    rough = node(m, "ScalarParameter", -700, 500, parameter_name="Roughness", default_value=0.03)
+    lib.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    lib.connect_material_property(node(m, "Constant", -300, 600, r=0.6), "", unreal.MaterialProperty.MP_SPECULAR)
+    edge = node(m, "Fresnel", -700, 700, exponent=5.0, base_reflect_fraction=0.04)
+    hides = custom(m, "return lerp(H, 1, saturate(F));", {"H": (node(m, "ScalarParameter", -700, 600, parameter_name="Hidden", default_value=0.3), ""), "F": (edge, "")}, "FLOAT1", -300, 700)
+    lib.connect_material_property(hides, "", unreal.MaterialProperty.MP_OPACITY)
     finish(m)
 
 
@@ -272,11 +303,16 @@ def foliage():
                      "return lerp(green, float3(0.8, 0.83, 0.87), Snow.x * smoothstep(0.1, 0.7, normalize(V).z + 0.5 * (dot(C, 0.33) - 0.2) + 0.3 * R));",
                   {"C": (image, "RGB"), "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), "")}, "FLOAT3", -450, 100)
     lib.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    through = custom(m, "return C * float3(0.75, 0.85, 0.35);", {"C": (tint, "")}, "FLOAT3", -200, 300)
+    through = custom(m, "return C * float3(0.36, 0.42, 0.16);", {"C": (tint, "")}, "FLOAT3", -200, 300)
     lib.connect_material_property(through, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     # Where the image is half solid, half of the pixels are drawn, others in every frame.
-    holes = custom(m, "return A * 1.3 - InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8) + 0.333;",
-                   {"A": (image, "A")}, "FLOAT1", -200, 500)
+    # A spray seen from its edge would be a streak: it fades there.
+    holes = custom(m, "float3 face = cross(ddx(P), ddy(P));\n"
+                      "float turned = abs(dot(face / max(length(face), 1e-9), Eye));\n"
+                      # of the four pictures of a far tree only the one that faces the eye is there, see plants.py
+                      "float there = At.x > 1.7 ? smoothstep(0.86, 0.93, turned / max(length(Eye.xy), 0.2)) : smoothstep(0.18, 0.50, turned);\n"
+                      "return A * 1.3 * there - InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8) + 0.333;",
+                   {"A": (image, "A"), "At": (node(m, "TextureCoordinate", -900, 1950), ""), "P": (node(m, "WorldPosition", -900, 1750), ""), "Eye": (node(m, "CameraVectorWS", -900, 1850), "")}, "FLOAT1", -200, 500)
     lib.connect_material_property(holes, "", unreal.MaterialProperty.MP_OPACITY_MASK)
     # A crown takes the light as one body: its cards keep their normals seen from behind.
     m.set_editor_property("tangent_space_normal", False)
@@ -284,7 +320,7 @@ def foliage():
     rough = node(m, "ScalarParameter", -900, 700, parameter_name="Roughness", default_value=0.8)
     lib.connect_material_property(custom(m, "return lerp(R, 0.4, Now.x);", {"R": (rough, ""), "Now": weather_inputs(m, -900, 1400)["Now"]}, "FLOAT1", -200, 700),
                                   "", unreal.MaterialProperty.MP_ROUGHNESS)
-    shine = node(m, "Constant", -900, 800, r=0.08)
+    shine = node(m, "Constant", -900, 800, r=0.02)  # more, and leaves before a low sun turn white
     lib.connect_material_property(shine, "", unreal.MaterialProperty.MP_SPECULAR)
     finish(m)
 
@@ -698,6 +734,8 @@ marker("M_MarkerClear", True)
 rain()
 snow()
 surface()
+surface("M_Paint", paint=True)
+glass()
 foliage()
 terrain()
 ground()

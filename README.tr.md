@@ -42,6 +42,11 @@ tutup bakın, `WASD` ile gezin. `T` sensörleri listeler; birine tıklayınca ne
 ![Şehir, dağ vadisi, havaalanı, fabrika, sanayi sahası](docs/images/worlds.jpg)
 Dağ vadisi gerçek yükseklik verisinden kuruldu. Gazebo için yaptığınız SDF dünyaları ve modelleri de açılır.
 
+### Model kütüphanesi
+![Kütüphaneden on bir araç ve yedi ağaç türü](docs/images/library.jpg)
+Vernikli boyası, camı ve iç döşemesi olan on bir araç; dal dal büyütülmüş, yapraklıları gerçek yaprak taramalı yedi ağaç türü. Kendi dünyanıza tek
+satırla ya da editörden koyarsınız: [modeller](docs/models.md).
+
 ### Robotun hissettiği hava
 ![Aynı sokak: açık, sisli, yağmurlu, karlı, gece ve akşam](docs/images/weather.jpg)
 Sis ve yağmur kameranın ve LiDAR'ın menzilini kısaltır, [rüzgâr](docs/wind.md) aracı iter, soğuk pili zayıflatır. [Hava](docs/weather.md)

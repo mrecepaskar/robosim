@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 27
+#define RS_ABI_VERSION 28
 
 #ifdef __cplusplus
 extern "C" {
@@ -193,6 +193,7 @@ typedef struct {
   float x, y, z; /* metres, in the frame of the visual */
   float yaw;     /* radians */
   float scale;
+  float color[3]; /* times that of the material; only paint has it, see rs_mesh_finish */
 } rs_instance;
 
 /* A simpler mesh for the distance; see rs_mesh_levels. */
@@ -406,8 +407,8 @@ RS_API const rs_mesh *rs_mesh_load(const char *file, const char *submesh, int ce
 RS_API void rs_mesh_free(const rs_mesh *mesh);
 
 /* A forest is one mesh drawn many times: when a text file with the name of the mesh
- * plus ".instances" lies beside it, each line of it (x y z yaw scale) stands for one
- * copy, and the mesh is not drawn at the origin. Copies up to `capacity` items and
+ * plus ".instances" lies beside it, each line of it (x y z yaw scale, and r g b if it
+ * has a colour of its own) stands for one copy, and the mesh is not drawn at the origin. Copies up to `capacity` items and
  * returns the total; 0 means a usual mesh. LiDARs see the copies too. */
 RS_API size_t rs_mesh_instances(const char *mesh_file, rs_instance *out, size_t capacity);
 
@@ -419,6 +420,16 @@ RS_API size_t rs_mesh_levels(const char *mesh_file, rs_mesh_level *out, size_t c
 /* For pictures only: a text file with the name of the mesh plus ".glow" makes it shine after sunset. It holds
  * `r g b luminance share`, and `candela range x y z` when it lights what is around it. Returns 1 when there is one. */
 RS_API int rs_mesh_glow(const char *mesh_file, rs_glow *out);
+
+typedef enum {
+  RS_FINISH_PLAIN = 0,
+  RS_FINISH_PAINT = 1, /* the paint of a car: clear varnish over the colour */
+  RS_FINISH_GLASS = 2  /* one sees through it */
+} rs_finish;
+
+/* For pictures only: a text file with the name of the mesh plus ".finish" holds `paint`, or `glass` and how much of what lies
+ * behind it is hidden, 0 to 1 (written to `hidden`, 0.3 when nothing is said). */
+RS_API rs_finish rs_mesh_finish(const char *mesh_file, float *hidden);
 
 /* The ground of a visual with RS_SHAPE_HEIGHTMAP. Returns NULL on failure. */
 RS_API const rs_heightmap *rs_heightmap_load(const rs_world *world, rs_id visual, char *err,

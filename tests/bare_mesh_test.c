@@ -71,6 +71,26 @@ int main(int argc, char **argv) {
     if (i == 1 || i == 2) CHECK(g.luminance == 3.5f && g.share == 0.3f && g.candela == 0 && g.range == 0);
   }
 
+  /* car paint, glass, and copies in colours of their own */
+  float hidden = -1;
+  CHECK(rs_mesh_finish(argv[3], &hidden) == RS_FINISH_PLAIN && rs_mesh_finish(NULL, NULL) == RS_FINISH_PLAIN && hidden == -1);
+  snprintf(beside, sizeof beside, "%s.finish", shining);
+  const char *const finishes[5] = {"paint\n", "glass 0.6\n", "glass\n", "glass 7\n", "gold\n"};
+  const rs_finish kinds[5] = {RS_FINISH_PAINT, RS_FINISH_GLASS, RS_FINISH_GLASS, RS_FINISH_GLASS, RS_FINISH_PLAIN};
+  for (int i = 0; i < 5; i++) {
+    FILE *out = fopen(beside, "w");
+    CHECK(out && fputs(finishes[i], out) >= 0 && !fclose(out));
+    hidden = -1;
+    CHECK(rs_mesh_finish(shining, &hidden) == kinds[i]);
+    CHECK(hidden == (i == 0 || i == 4 ? -1 : i == 1 ? 0.6f : 0.3f));
+  }
+  snprintf(beside, sizeof beside, "%s.instances", shining);
+  FILE *many = fopen(beside, "w");
+  CHECK(many && fputs("1 2 3 0.5 1\n\n4 5 6 0 2 0.1 0.2 0.3\nnothing\n7 8 9 0 1\n", many) >= 0 && !fclose(many));
+  rs_instance copies[4];
+  CHECK(rs_mesh_instances(shining, copies, 4) == 3 && copies[0].yaw == 0.5f && copies[0].color[1] == 1);
+  CHECK(copies[1].scale == 2 && copies[1].color[2] == 0.3f && copies[2].x == 7 && copies[2].color[0] == 1);
+
   const char *good = "<mass>1</mass><inertia><ixx>0.1</ixx><iyy>0.1</iyy><izz>0.1</izz></inertia>", *box_shape = "<box><size>1 1 1</size></box>";
   char mesh[1200], empty[1024];
   CHECK(refused(w, "<box><size>1 0 1</size></box>", good, "size of the box"));

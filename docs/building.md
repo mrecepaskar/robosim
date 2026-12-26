@@ -112,6 +112,9 @@ python3 scripts/assets/build.py        # makes the models in assets/models; need
 TOUR=1 WORLD=$PWD/worlds/industrial_yard.sdf scripts/px4_flight_test.sh unreal 0 -RobosimChase
 ```
 
+The cars, the trees and the other worlds have builders of their own, to be run in this order from `scripts/assets`: `cars.py`, `plants.py`,
+`airfield.py`, `swiss.py`, `city.py`. `plants.py spruce` grows one tree anew; what it may look like is written in `grow.py`.
+
 The first command downloads models and textures of [Poly Haven](https://polyhaven.com) (CC0) and
 builds the factory, containers and tanks from them. The second flies a 100 m round between them
 under offboard control (needs pymavlink and SciPy) and compares the true path with the plan.

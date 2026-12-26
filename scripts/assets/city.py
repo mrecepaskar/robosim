@@ -7,6 +7,7 @@ from PIL import Image
 
 import copies
 from build import CREDIT, OUT, block, lathe, quad
+from cars import park as park_cars, size
 from gltf import Gltf, ModelWriter, Part, merge
 from ground import maps
 from plants import scatter, small, tree
@@ -190,8 +191,12 @@ for sx in (-1, 1):
         a, b = sorted((sx * 11, sx * gx))
         c, d = sorted((sy * 9, sy * gy))
         lawn += block((a, c, 0.1), (b, d, 0.27), 3)[:5]
-        for _ in range(9):
-            trees.append((rng.uniform(a + 1.5, b - 1.5), rng.uniform(c + 1.5, d - 1.5), 0.25, 0))
+        own = []
+        for _ in range(200):  # crowns may touch, trunks not
+            x, y = rng.uniform(a + 1.5, b - 1.5), rng.uniform(c + 1.5, d - 1.5)
+            if len(own) < 6 and all(np.hypot(x - u, y - v) > 4.8 for u, v, *_ in own):
+                own.append((x, y, 0.25, 0))
+        trees += own
         for k in range(2):
             benches.append((sx * (13 + 5 * k), sy * 8.3, 0.15, 0 if sy > 0 else np.pi, 1))
     benches.append((sx * 10.2, 5, 0.15, -sx * np.pi / 2, 1))
@@ -328,72 +333,15 @@ w.save(CREDIT)
 print(count + 3 * len(rows), "instances of", len(w.visuals), "meshes")
 
 
-def car():
-    """A saloon, looking to +x: {material: Part}."""
-    # Along the car: x, half width, sill, belt, roof, half width of the roof.
-    s = np.array([[-2.20, 0.66, 0.42, 0.78, 0.80, 0.50], [-2.14, 0.78, 0.30, 0.88, 0.95, 0.62], [-1.95, 0.85, 0.24, 0.93, 1.00, 0.70], [-1.60, 0.88, 0.22, 0.95, 1.04, 0.70],
-                  [-1.15, 0.89, 0.21, 0.95, 1.34, 0.62], [-0.75, 0.90, 0.20, 0.95, 1.43, 0.60], [-0.20, 0.90, 0.20, 0.94, 1.45, 0.60], [0.30, 0.90, 0.20, 0.93, 1.40, 0.60],
-                  [0.62, 0.90, 0.20, 0.92, 1.26, 0.63], [1.12, 0.89, 0.21, 0.90, 0.98, 0.72], [1.60, 0.87, 0.22, 0.84, 0.90, 0.70], [1.98, 0.82, 0.25, 0.74, 0.80, 0.64],
-                  [2.16, 0.74, 0.30, 0.64, 0.69, 0.55], [2.22, 0.60, 0.40, 0.56, 0.58, 0.45]])
-    rings = []
-    for x, wide, sill, belt, roof, top in s:
-        mid = (sill + belt) / 2
-        side = [(wide * 0.88, sill), (wide * 0.985, sill + 0.10), (wide, mid), (wide * 0.975, belt - 0.05), (wide * 0.94, belt), (top + 0.05, roof - 0.07), (top * 0.86, roof - 0.015), (top * 0.45, roof + 0.008), (0, roof + 0.012)]
-        ring = [(x, -a, z) for a, z in side] + [(x, a, z) for a, z in side[-2::-1]]
-        rings.append(ring)
-    p = np.array(rings)
-    rows, k = p.shape[:2]
-    paint, glass = [], []
-    for i in range(rows - 1):
-        for j in range(k - 1):
-            a, b, c, d = i * k + j, (i + 1) * k + j, (i + 1) * k + j + 1, i * k + j + 1
-            window = (3 <= i <= 8 and j in (4, k - 6)) or (i in (3, 8) and 4 <= j <= k - 6) or (i == 7 and 5 <= j <= k - 7)
-            (glass if window else paint).extend([[a, b, c], [a, c, d]])
-    for ring in (0, rows - 1):  # nose and tail
-        first = ring * k
-        for j in range(1, k - 1):
-            t = [first, first + j, first + j + 1]
-            paint.append(t if ring else t[::-1])
-    p = p.reshape(-1, 3)
-    n = np.zeros_like(p)
-    for t in np.array(paint + glass):
-        m = np.cross(p[t[1]] - p[t[0]], p[t[2]] - p[t[0]])
-        n[t] += m
-    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
-    if (n * (p - p.mean(0))).sum() < 0:
-        n, paint, glass = -n, [t[::-1] for t in paint], [t[::-1] for t in glass]
-    uv = np.zeros((len(p), 2))
-    tyres, rims, dark = [], [], block((-1.95, -0.80, 0.2), (1.95, 0.80, 0.42))
-    for x in (-1.32, 1.36):
-        for side in (-1, 1):
-            wheel = lathe([(0.02, 0.105), (0.19, 0.10), (0.205, 0.115)], 1, 20)
-            tyre = lathe([(0.205, 0.115), (0.29, 0.12), (0.325, 0.095), (0.33, -0.09)], 1, 20)
-            arch = lathe([(0.01, 0.004), (0.385, 0.004)], 1, 20)
-            for group, out, off in ((wheel, rims, 0.80), (tyre, tyres, 0.80), (arch, dark, 0.898)):
-                for q in group:
-                    r = np.array([[1, 0, 0], [0, 0, side], [0, -side, 0]])  # the axle along y
-                    out.append(Part("", q.p @ r.T + [x, side * off, 0.33], q.n @ r.T, q.uv, q.index if np.linalg.det(r) > 0 else q.index[:, ::-1]))
-    lights = [m for side in (-1, 1) for m in block((2.02, side * 0.60 - 0.15, 0.60), (2.165, side * 0.60 + 0.15, 0.70))]
-    tails = [m for side in (-1, 1) for m in block((-2.185, side * 0.60 - 0.14, 0.70), (-2.0, side * 0.60 + 0.14, 0.82))]
-    return {"paint": Part("", p, n, uv, np.array(paint)), "glass": Part("", p, n, uv, np.array(glass)), "tyres": merge(tyres), "rims": merge(rims), "dark": merge(dark),
-            "lights": merge(lights), "tails": merge(tails)}
-
-
 w = ModelWriter(OUT, "city_things")
-shape = car()
-colours = [(0.75, 0.75, 0.76), (0.04, 0.04, 0.045), (0.30, 0.32, 0.34), (0.42, 0.03, 0.03), (0.04, 0.09, 0.25), (0.85, 0.85, 0.83), (0.12, 0.2, 0.14)]
-c = np.array([(*r, 1.0) for r in cars])
-pick = rng.choice(len(colours), len(c), p=(0.22, 0.2, 0.2, 0.08, 0.1, 0.15, 0.05))
-for k, colour in enumerate(colours):
-    many(f"car_{k}", [shape["paint"]], c[pick == k], diffuse=colour, roughness=0.22, metalness=0.25)
-many("car_glass", [shape["glass"]], c, diffuse=(0.015, 0.018, 0.02), roughness=0.05)
-many("car_dark", [shape["dark"], shape["tyres"]], c, [(150, None)], diffuse=(0.02, 0.02, 0.02), roughness=0.85)
-many("car_rims", [shape["rims"]], c, [(80, None)], diffuse=(0.6, 0.6, 0.62), roughness=0.3, metalness=0.9)
-many("car_lights", [shape["lights"]], c, [(120, None)], diffuse=(0.9, 0.9, 0.9), roughness=0.1)
-many("car_tails", [shape["tails"]], c, [(120, None)], diffuse=(0.5, 0.01, 0.01), roughness=0.15)
-close = np.hypot(c[:, 0], c[:, 1]) < 220
-for x, y, z, t, _ in c[close]:
-    w.collisions.append(f'<collision name="c{len(w.collisions)}"><pose>{x:.2f} {y:.2f} 0.75 0 0 {t:.3f}</pose><geometry><box><size>4.3 1.75 1.3</size></box></geometry></collision>')
+for file in (w.folder / "meshes").glob("*"):  # what earlier versions wrote
+    file.unlink()
+kinds = park_cars(w, cars, rng)
+boxes = {k: size(k) for k in set(kinds)}
+for (x, y, z, t), kind in zip(cars, kinds):
+    if np.hypot(x, y) < 220:
+        long, wide, high = boxes[kind]
+        w.collisions.append(f'<collision name="c{len(w.collisions)}"><pose>{x:.2f} {y:.2f} {0.15 + high / 2:.2f} 0 0 {t:.3f}</pose><geometry><box><size>{long} {wide} {high}</size></box></geometry></collision>')
 lamp_rows = np.array([(x, y, z, t, 1.35) for x, y, z, t in lamps])
 
 
@@ -418,12 +366,15 @@ for material in sorted({q.material for q in parts}):
     lo, hi = q.p.min(0), q.p.max(0)
     q = simplify(q.moved([-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]]), 1500)
     many("unit_" + material, [q], units, [(30, simplify(q, 150)), (250, None)], maps=g.maps(material))
-w.save(CREDIT)
+w.save(CREDIT + ". The cars: see the models car_*, CC BY 4.0")
 
 forest, trunks = {}, []
 t = np.array(trees)
-which = rng.random(len(t)) < 0.8
-for name, m, tall in (("broadleaf", which, 8.5), ("small_tree", ~which, 6.5)):
+# A street has trees of one kind, as a city plants them; here and there one was replaced.
+block = np.round((t[:, :2] + 3) / 90).astype(int) + 50
+which = np.where(rng.random(len(t)) < 0.92, rng.random((100, 100))[block[:, 0], block[:, 1]], rng.random(len(t)))
+for name, m, tall in (("linden", which < 0.36, 9.0), ("maple", (which >= 0.36) & (which < 0.64), 8.5),
+                      ("hornbeam", (which >= 0.64) & (which < 0.92), 7.2), ("oak", which >= 0.92, 10.0)):
     parts, natural, radius, levels = tree(name)
     scale = rng.normal(tall, 1.0, m.sum()).clip(4.5, 11) / natural
     forest[name] = (parts, np.column_stack([t[m][:, :3], rng.uniform(0, 6.28, m.sum()), scale]), levels)

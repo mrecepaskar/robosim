@@ -139,7 +139,7 @@ void ARobosimPawn::Tick(float DeltaSeconds)
 	const ARobosimWorld* Robots = Mode ? Mode->Robots : nullptr;
 	if (!Robots) return;
 
-	const bool bOnPath = AlongPath(*Robots, DeltaSeconds);
+	const bool bOnPath = AlongPath(*Robots);
 	FTransform Model;
 	if (!bOnPath && !Follow.IsEmpty() && Robots->FindModel(Follow, Model))
 	{
@@ -209,7 +209,7 @@ void ARobosimPawn::ReadPath()
 	}
 }
 
-bool ARobosimPawn::AlongPath(const ARobosimWorld& Robots, float DeltaSeconds)
+bool ARobosimPawn::AlongPath(const ARobosimWorld& Robots)
 {
 	if (PathFile.IsEmpty()) return false;
 	if (const double Now = FPlatformTime::Seconds(); Now > NextLook) NextLook = Now + 0.25, ReadPath(); // it may be written while the film runs
@@ -241,13 +241,24 @@ bool ARobosimPawn::AlongPath(const ARobosimWorld& Robots, float DeltaSeconds)
 	const bool bStands = A.Model.StartsWith(TEXT("@")); // the eye stands in the world and only looks at the model
 	if (FTransform Model; !A.Model.IsEmpty() && Robots.FindModel(A.Model.RightChop(bStands), Model))
 	{
-		// Goes along with the model, a little softer than it moves.
-		Target = bHasTarget && !bCut ? FMath::VInterpTo(Target, Model.GetLocation(), DeltaSeconds, 40.f) : Model.GetLocation();
+		// Goes along with the model, a little softer than it moves: after 1/40 s of the simulation, and at steady speed always as far
+		// behind, however long the steps are. Otherwise the model itself would be blurred in a film.
+		constexpr double Rate = 40;
+		const FVector Goal = Model.GetLocation();
+		if (!bHasTarget || bCut || Time < PathTime) Lag = FVector::ZeroVector;
+		else if (const double Step = Time - PathTime; Step > 0)
+		{
+			const double Kept = FMath::Exp(-Rate * Step);
+			Lag = Lag * Kept + (Goal - PathGoal) * ((1 - Kept) / (Rate * Step));
+		}
+		PathGoal = Goal;
+		Target = Goal - Lag;
 		bHasTarget = true;
 		At += Target;
 		if (!bStands) Eye += Target;
 	}
 	else bHasTarget = false;
+	PathTime = Time;
 	SetActorLocation(Eye);
 	if (Controller) Controller->SetControlRotation((At - Eye).Rotation());
 	Camera->SetFieldOfView(float(Curve([](const FKey& Key) { return Key.Fov; })));

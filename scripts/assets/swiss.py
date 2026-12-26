@@ -117,8 +117,9 @@ spot, height, away = spot[keep], height[keep], away[keep]
 print(len(height), "trees of", len(r))
 firs = rng.random(len(height)) < np.clip(0.62 + (spot[:, 2] - 20) / 150, 0.62, 0.97)
 kind = np.where(~firs, 2, np.where(rng.random(len(height)) < np.clip(1.1 - height / 60, 0.6, 1), 1, 0))
+kind[(kind == 2) & (rng.random(len(kind)) < 0.35)] = 3
 kinds, trunks = {}, []
-for i, name in enumerate(("fir_large", "spruce", "broadleaf")):
+for i, name in enumerate(("fir_large", "spruce", "maple", "oak")):
     parts, natural, radius, levels = tree(name)
     m = kind == i
     scale = np.clip(height[m] / natural, 0.2, 3.2)

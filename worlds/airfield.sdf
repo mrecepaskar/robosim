@@ -38,9 +38,9 @@
     <include><uri>model://control_tower</uri><name>control_tower_0</name><pose>146 134 0 0 0 0</pose></include>
     <include><uri>model://wind_sock</uri><name>wind_sock_0</name><pose>20 34 0 0 0 0.35</pose></include>
     <include><uri>model://wind_sock</uri><name>wind_sock_1</name><pose>780 34 0 0 0 0.35</pose></include>
-    <include><uri>model://covered_car</uri><name>covered_car_0</name><pose>150 121 0 0 0 0.1</pose></include>
-    <include><uri>model://covered_car</uri><name>covered_car_1</name><pose>157 121 0 0 0 0.05</pose></include>
-    <include><uri>model://covered_car</uri><name>covered_car_2</name><pose>161 128 0 0 0 1.5</pose></include>
+    <include><uri>model://car_pickup</uri><name>car_pickup_0</name><pose>150 121 0 0 0 0.1</pose></include>
+    <include><uri>model://car_suv</uri><name>car_suv_0</name><pose>157 121 0 0 0 0.05</pose></include>
+    <include><uri>model://car_estate_80s</uri><name>car_estate_80s_0</name><pose>161 128 0 0 0 1.5</pose></include>
     <include><uri>model://barrel_03</uri><name>barrel_03_0</name><pose>128 129.4 0 0 0 128</pose></include>
     <include><uri>model://barrel_01</uri><name>barrel_01_0</name><pose>128.7 129.6 0 0 0 128.7</pose></include>
     <include><uri>model://barrel_02</uri><name>barrel_02_0</name><pose>128.3 130.2 0 0 0 128.3</pose></include>

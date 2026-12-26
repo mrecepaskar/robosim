@@ -77,12 +77,13 @@ spots = place(px[ok], py[ok])
 print(len(spots), "trees")
 sort = noise((POINTS, POINTS), 60, 60, 15)[r[ok], c[ok]]
 which = np.where(hedge[ok] | (sort < 0.55), 0, np.where(sort < 0.85, 1, 2))
+which[(which == 0) & (rng.random(len(which)) < 0.45)] = 3
 # Bushes and trees along the fence.
 forest, trunks = {}, []
-for i, name in enumerate(("broadleaf", "spruce", "fir_large")):
+for i, name in enumerate(("oak", "spruce", "fir_large", "maple")):
     parts, natural, radius, levels = tree(name)
     m = which == i
-    scale = rng.normal((13, 17, 19)[i], 2.6, m.sum()).clip(6, 28) / natural
+    scale = rng.normal((13, 17, 19, 12)[i], 2.6, m.sum()).clip(6, 28) / natural
     forest[name] = (parts, np.column_stack([spots[m], rng.uniform(0, 6.28, m.sum()), scale]), levels)
     close = (abs(spots[m][:, 1]) < 420) & (spots[m][:, 0] > -500) & (spots[m][:, 0] < 1400)
     trunks += [(a, b, z - 0.5, max(radius * k * 0.8, 0.06), natural * k * 0.7) for (a, b, z), k in zip(spots[m][close], scale[close])]
@@ -264,8 +265,8 @@ for i in range(3):
 world.put("control_tower", 146, 134, 0)
 world.put("wind_sock", 20, 34, 0.35)
 world.put("wind_sock", 780, 34, 0.35)
-for x, y, yaw in ((150, 121, 0.1), (157, 121, 0.05), (161, 128, 1.5)):
-    world.put("covered_car", x, y, yaw)
+for car, x, y, yaw in (("car_pickup", 150, 121, 0.1), ("car_suv", 157, 121, 0.05), ("car_estate_80s", 161, 128, 1.5)):
+    world.put(car, x, y, yaw)
 for x, y in ((128, 129.4), (128.7, 129.6), (128.3, 130.2)):
     world.put(f"barrel_0{1 + int(x * 7) % 3}", x, y, x)
 world.put("storage_tank", 185, 118)

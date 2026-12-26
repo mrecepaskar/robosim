@@ -159,9 +159,10 @@ class ModelWriter:
         return f"model://{self.name}/textures/{target.name}"
 
     def add(self, name, parts, maps=None, tint=None, diffuse=(1, 1, 1), roughness=0.5, metalness=0.0):
+        """maps: files, or the <material> of a model that has them already."""
         write_obj(self.folder / "meshes" / f"{name}.obj", parts)
         metal = [f"<roughness>{roughness}</roughness>", f"<metalness>{metalness}</metalness>"]
-        if maps:
+        if maps and not isinstance(maps, str):
             metal = [f"<albedo_map>{self.texture(maps['color'], tint[0] if tint else '', tint[1] if tint else None)}</albedo_map>"]
             if "normal" in maps:
                 metal.append(f"<normal_map>{self.texture(maps['normal'])}</normal_map>")
@@ -171,9 +172,9 @@ class ModelWriter:
             if "rough" in maps:
                 metal += [f"<roughness_map>{self.texture(maps['rough'])}</roughness_map>", f"<metalness>{metalness}</metalness>"]
         color = " ".join(f"{c:.3f}" for c in diffuse)
-        self.visuals.append(
-            f'<visual name="{name}"><geometry><mesh><uri>model://{self.name}/meshes/{name}.obj</uri></mesh></geometry>'
-            f"<material><ambient>{color} 1</ambient><diffuse>{color} 1</diffuse><pbr><metal>{''.join(metal)}</metal></pbr></material></visual>")
+        material = maps if isinstance(maps, str) else (f"<material><ambient>{color} 1</ambient><diffuse>{color} 1</diffuse>"
+                                                       f"<pbr><metal>{''.join(metal)}</metal></pbr></material>")
+        self.visuals.append(f'<visual name="{name}"><geometry><mesh><uri>model://{self.name}/meshes/{name}.obj</uri></mesh></geometry>{material}</visual>')
 
     def box(self, lo, hi):
         c, s = [(a + b) / 2 for a, b in zip(lo, hi)], [b - a for a, b in zip(lo, hi)]

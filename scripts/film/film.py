@@ -78,7 +78,13 @@ class Film:
 
     def where(self, model):
         """x, y, z of a model now."""
-        return sim.session().model(model)[0]
+        for again in range(5):  # one question without an answer must not end the film
+            try:
+                return sim.session().model(model)[0]
+            except Exception:
+                if again == 4:
+                    raise
+                time.sleep(0.5)
 
     def wait(self, seconds):
         """So many seconds of the simulation: while it films, it is slower than the clock on the wall."""

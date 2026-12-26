@@ -45,6 +45,11 @@ More in the [first steps](docs/first_steps.md).
 ![City, alpine valley, airfield, factory hall, industrial yard](docs/images/worlds.jpg)
 The valley is made from real height data. Your own SDF worlds and models from Gazebo open, too.
 
+### A library of models
+![Eleven cars and seven kinds of trees from the library](docs/images/library.jpg)
+Eleven vehicles with clear coat, glass and an interior, and seven kinds of trees grown branch by branch, the broadleaf ones
+with scans of real leaves. Put them into your own worlds with one line or from the editor: [models](docs/models.md).
+
 ### Weather that the robot feels
 ![The same street in clear weather, fog, rain, snow, at night and in the evening](docs/images/weather.jpg)
 Fog and rain shorten what cameras and LiDARs see, [wind](docs/wind.md) pushes the vehicle, and cold drains the battery. [Weather](docs/weather.md)

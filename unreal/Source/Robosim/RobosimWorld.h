@@ -124,6 +124,8 @@ private:
 	UMaterialInterface* MakeMaterial(const float* Diffuse, float Metallic, float Roughness, const char* ColorMap,
 		const char* NormalMap = "", const char* RoughnessMap = "", const char* MetalnessMap = "", bool bGround = false);
 	bool bStill = false; // the visual that is being built never moves; water can stand on it
+	rs_finish Finish = RS_FINISH_PLAIN; // of that visual, and how much its glass hides
+	float Hidden = 0;
 
 	FRobosimApi Api;
 	FString WorldFile, ConfigFile;
@@ -177,6 +179,8 @@ private:
 	UPROPERTY() TMap<FString, TObjectPtr<UMaterialInterface>> Materials;
 	UPROPERTY() TSet<TObjectPtr<UTexture2D>> Leaves; // colour images with holes
 	UPROPERTY() TObjectPtr<UMaterialInterface> SurfaceMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> PaintMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> GlassMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> FoliageMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> TerrainMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GroundMaterial;

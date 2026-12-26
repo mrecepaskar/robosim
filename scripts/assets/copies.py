@@ -31,7 +31,8 @@ def thing(w, asset, nodes, rows, triangles, far, scale=1.0, turn=0.0, shift=(0, 
         glass = material.endswith(("_glass", "_bulb"))
         look = {"diffuse": (0.9, 0.88, 0.8), "roughness": 0.2} if glass else {"maps": g.maps(material)}
         n = triangles // (4 if glass else 1)
-        if light and glass:  # the panes hide the bulb, so they shine, and the light sits just below them, out of the shadow of the lantern
+        if light and glass:  # the panes hide the bulb, so they shine, and the light sits below them and beside
+            # the post, on the side of the street (+x), or the lantern and the post would keep it for themselves
             color, luminance, candela, reach = light
-            look["glow"] = (*color, luminance, 1) + ((candela, reach, 0, 0, q.p[:, 2].min() - 0.25) if material.endswith("_bulb") else ())
+            look["glow"] = (*color, luminance, 1) + ((candela, reach, 0.25, 0.25, q.p[:, 2].min() - 0.25) if material.endswith("_bulb") else ())
         many(w, material, [simplify(q, n, hard=False)], rows, [(near, simplify(q, n // 5, hard=False)), (far, None)], **look)
