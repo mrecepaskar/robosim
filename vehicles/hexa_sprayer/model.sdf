@@ -1,0 +1,186 @@
+<?xml version="1.0"?>
+<!-- Written by scripts/assets/copters.py. -->
+<sdf version="1.9" xmlns:robosim="https://robosim.dev">
+  <model name="hexa_sprayer">
+    <pose>0 0 0.5492 0 0 0</pose>
+    <self_collide>false</self_collide>
+    <link name="base_link">
+      <pose>0 0 0 0 0 0</pose>
+      <inertial><mass>65.15</mass><inertia><ixx>12.33</ixx><iyy>12.2</iyy><izz>21.67</izz><ixy>0</ixy><ixz>0.501</ixz><iyz>0</iyz></inertia></inertial>
+      <visual name="carbon"><geometry><mesh><uri>model://hexa_sprayer/meshes/carbon.obj</uri></mesh></geometry><material><ambient>0.028 0.029 0.031 1</ambient><diffuse>0.028 0.029 0.031 1</diffuse><pbr><metal><roughness>0.32</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="dark_metal"><geometry><mesh><uri>model://hexa_sprayer/meshes/dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
+      <visual name="dark"><geometry><mesh><uri>model://hexa_sprayer/meshes/dark.obj</uri></mesh></geometry><material><ambient>0.045 0.047 0.050 1</ambient><diffuse>0.045 0.047 0.050 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="rubber"><geometry><mesh><uri>model://hexa_sprayer/meshes/rubber.obj</uri></mesh></geometry><material><ambient>0.020 0.020 0.020 1</ambient><diffuse>0.020 0.020 0.020 1</diffuse><pbr><metal><roughness>0.9</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="tank"><geometry><mesh><uri>model://hexa_sprayer/meshes/tank.obj</uri></mesh></geometry><material><ambient>0.720 0.740 0.720 1</ambient><diffuse>0.720 0.740 0.720 1</diffuse><pbr><metal><roughness>0.35</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="green"><geometry><mesh><uri>model://hexa_sprayer/meshes/green.obj</uri></mesh></geometry><material><ambient>0.050 0.280 0.090 1</ambient><diffuse>0.050 0.280 0.090 1</diffuse><pbr><metal><roughness>0.45</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="graphite"><geometry><mesh><uri>model://hexa_sprayer/meshes/graphite.obj</uri></mesh></geometry><material><ambient>0.085 0.090 0.095 1</ambient><diffuse>0.085 0.090 0.095 1</diffuse><pbr><metal><roughness>0.48</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="light_grey"><geometry><mesh><uri>model://hexa_sprayer/meshes/light_grey.obj</uri></mesh></geometry><material><ambient>0.550 0.560 0.570 1</ambient><diffuse>0.550 0.560 0.570 1</diffuse><pbr><metal><roughness>0.42</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="green_light"><geometry><mesh><uri>model://hexa_sprayer/meshes/green_light.obj</uri></mesh></geometry><material><ambient>0.010 0.800 0.050 1</ambient><diffuse>0.010 0.800 0.050 1</diffuse><pbr><metal><roughness>0.3</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="white_light"><geometry><mesh><uri>model://hexa_sprayer/meshes/white_light.obj</uri></mesh></geometry><material><ambient>0.950 0.950 0.900 1</ambient><diffuse>0.950 0.950 0.900 1</diffuse><pbr><metal><roughness>0.3</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="glass"><geometry><mesh><uri>model://hexa_sprayer/meshes/glass.obj</uri></mesh></geometry><material><ambient>0.010 0.012 0.016 1</ambient><diffuse>0.010 0.012 0.016 1</diffuse><pbr><metal><roughness>0.04</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="orange"><geometry><mesh><uri>model://hexa_sprayer/meshes/orange.obj</uri></mesh></geometry><material><ambient>0.850 0.230 0.020 1</ambient><diffuse>0.850 0.230 0.020 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="black"><geometry><mesh><uri>model://hexa_sprayer/meshes/black.obj</uri></mesh></geometry><material><ambient>0.012 0.012 0.013 1</ambient><diffuse>0.012 0.012 0.013 1</diffuse><pbr><metal><roughness>0.45</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="copper"><geometry><mesh><uri>model://hexa_sprayer/meshes/copper.obj</uri></mesh></geometry><material><ambient>0.720 0.330 0.150 1</ambient><diffuse>0.720 0.330 0.150 1</diffuse><pbr><metal><roughness>0.35</roughness><metalness>1</metalness></metal></pbr></material></visual>
+      <visual name="red_light"><geometry><mesh><uri>model://hexa_sprayer/meshes/red_light.obj</uri></mesh></geometry><material><ambient>0.900 0.020 0.010 1</ambient><diffuse>0.900 0.020 0.010 1</diffuse><pbr><metal><roughness>0.3</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="white"><geometry><mesh><uri>model://hexa_sprayer/meshes/white.obj</uri></mesh></geometry><material><ambient>0.820 0.820 0.800 1</ambient><diffuse>0.820 0.820 0.800 1</diffuse><pbr><metal><roughness>0.28</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <collision name="body"><pose>-0.002686 0 -0.06924 0 0 0</pose><geometry><box><size>0.9 0.38 0.48</size></box></geometry></collision>
+      <collision name="left_skid"><pose>-0.002686 0.334 -0.4092 0 0 0</pose><geometry><box><size>0.98 0.05 0.27</size></box></geometry></collision>
+      <collision name="right_skid"><pose>-0.002686 -0.334 -0.4092 0 0 0</pose><geometry><box><size>0.98 0.05 0.27</size></box></geometry></collision>
+      <sensor name="imu_sensor" type="imu">
+        <gz_frame_id>base_link</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>250</update_rate>
+        <imu>
+          <angular_velocity>
+            <x>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.0003394</stddev>
+                <dynamic_bias_stddev>3.8785e-05</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>1000</dynamic_bias_correlation_time>
+              </noise>
+            </x>
+            <y>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.0003394</stddev>
+                <dynamic_bias_stddev>3.8785e-05</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>1000</dynamic_bias_correlation_time>
+              </noise>
+            </y>
+            <z>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.0003394</stddev>
+                <dynamic_bias_stddev>3.8785e-05</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>1000</dynamic_bias_correlation_time>
+              </noise>
+            </z>
+          </angular_velocity>
+          <linear_acceleration>
+            <x>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.004</stddev>
+                <dynamic_bias_stddev>0.006</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>300</dynamic_bias_correlation_time>
+              </noise>
+            </x>
+            <y>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.004</stddev>
+                <dynamic_bias_stddev>0.006</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>300</dynamic_bias_correlation_time>
+              </noise>
+            </y>
+            <z>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.004</stddev>
+                <dynamic_bias_stddev>0.006</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>300</dynamic_bias_correlation_time>
+              </noise>
+            </z>
+          </linear_acceleration>
+        </imu>
+      </sensor>
+      <sensor name="navsat_sensor" type="navsat">
+        <gz_frame_id>base_link</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>30</update_rate>
+      </sensor>
+      <sensor name="air_pressure_sensor" type="air_pressure">
+        <gz_frame_id>base_link</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>50</update_rate>
+        <air_pressure>
+          <pressure>
+            <noise type="gaussian">
+              <mean>0</mean>
+              <stddev>0.01</stddev>
+            </noise>
+          </pressure>
+        </air_pressure>
+      </sensor>
+      <sensor name="magnetometer_sensor" type="magnetometer">
+        <gz_frame_id>base_link</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>100</update_rate>
+        <magnetometer>
+          <!-- 3mgauss RMS = 3e-7 tesla, noise modeled after IIS2MDC -->
+          <!-- Noise is in the units of the field: tesla with use_units_gauss=false (PX4 gz_bridge server.config),
+               gauss with the gz-sim default -->
+          <x>
+            <noise type="gaussian">
+              <stddev>3e-7</stddev>
+            </noise>
+          </x>
+          <y>
+            <noise type="gaussian">
+              <stddev>3e-7</stddev>
+            </noise>
+          </y>
+          <z>
+            <noise type="gaussian">
+              <stddev>3e-7</stddev>
+            </noise>
+          </z>
+        </magnetometer>
+      </sensor>
+    </link>
+    <link name="rotor_0">
+      <pose>-0.0026861 -1.075 0.19076 0 0 0</pose>
+      <inertial><mass>0.225</mass><inertia><ixx>0.008905</ixx><iyy>0.008905</iyy><izz>0.01746</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <visual name="cw_prop"><geometry><mesh><uri>model://hexa_sprayer/meshes/cw_prop.obj</uri></mesh></geometry><material><ambient>0.050 0.052 0.055 1</ambient><diffuse>0.050 0.052 0.055 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="cw_dark_metal"><geometry><mesh><uri>model://hexa_sprayer/meshes/cw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
+    </link>
+    <joint name="rotor_0_joint" type="revolute"><parent>base_link</parent><child>rotor_0</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
+    <link name="rotor_1">
+      <pose>-0.0026861 1.075 0.19076 0 0 0</pose>
+      <inertial><mass>0.225</mass><inertia><ixx>0.008905</ixx><iyy>0.008905</iyy><izz>0.01746</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <visual name="ccw_prop"><geometry><mesh><uri>model://hexa_sprayer/meshes/ccw_prop.obj</uri></mesh></geometry><material><ambient>0.050 0.052 0.055 1</ambient><diffuse>0.050 0.052 0.055 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="ccw_dark_metal"><geometry><mesh><uri>model://hexa_sprayer/meshes/ccw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
+    </link>
+    <joint name="rotor_1_joint" type="revolute"><parent>base_link</parent><child>rotor_1</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
+    <link name="rotor_2">
+      <pose>0.92829 0.5375 0.19076 0 0 0</pose>
+      <inertial><mass>0.225</mass><inertia><ixx>0.008905</ixx><iyy>0.008905</iyy><izz>0.01746</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <visual name="cw_prop"><geometry><mesh><uri>model://hexa_sprayer/meshes/cw_prop.obj</uri></mesh></geometry><material><ambient>0.050 0.052 0.055 1</ambient><diffuse>0.050 0.052 0.055 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="cw_dark_metal"><geometry><mesh><uri>model://hexa_sprayer/meshes/cw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
+    </link>
+    <joint name="rotor_2_joint" type="revolute"><parent>base_link</parent><child>rotor_2</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
+    <link name="rotor_3">
+      <pose>-0.93366 -0.5375 0.19076 0 0 0</pose>
+      <inertial><mass>0.225</mass><inertia><ixx>0.008905</ixx><iyy>0.008905</iyy><izz>0.01746</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <visual name="ccw_prop"><geometry><mesh><uri>model://hexa_sprayer/meshes/ccw_prop.obj</uri></mesh></geometry><material><ambient>0.050 0.052 0.055 1</ambient><diffuse>0.050 0.052 0.055 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="ccw_dark_metal"><geometry><mesh><uri>model://hexa_sprayer/meshes/ccw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
+    </link>
+    <joint name="rotor_3_joint" type="revolute"><parent>base_link</parent><child>rotor_3</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
+    <link name="rotor_4">
+      <pose>0.92829 -0.5375 0.19076 0 0 0</pose>
+      <inertial><mass>0.225</mass><inertia><ixx>0.008905</ixx><iyy>0.008905</iyy><izz>0.01746</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <visual name="ccw_prop"><geometry><mesh><uri>model://hexa_sprayer/meshes/ccw_prop.obj</uri></mesh></geometry><material><ambient>0.050 0.052 0.055 1</ambient><diffuse>0.050 0.052 0.055 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="ccw_dark_metal"><geometry><mesh><uri>model://hexa_sprayer/meshes/ccw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
+    </link>
+    <joint name="rotor_4_joint" type="revolute"><parent>base_link</parent><child>rotor_4</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
+    <link name="rotor_5">
+      <pose>-0.93366 0.5375 0.19076 0 0 0</pose>
+      <inertial><mass>0.225</mass><inertia><ixx>0.008905</ixx><iyy>0.008905</iyy><izz>0.01746</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <visual name="cw_prop"><geometry><mesh><uri>model://hexa_sprayer/meshes/cw_prop.obj</uri></mesh></geometry><material><ambient>0.050 0.052 0.055 1</ambient><diffuse>0.050 0.052 0.055 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="cw_dark_metal"><geometry><mesh><uri>model://hexa_sprayer/meshes/cw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
+    </link>
+    <joint name="rotor_5_joint" type="revolute"><parent>base_link</parent><child>rotor_5</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
+    <link name="camera_link"><pose>0.54231 0 0.05076 0 0.2618 0</pose><inertial><mass>0.0665</mass><inertia><ixx>6.66e-05</ixx><iyy>6.66e-05</iyy><izz>6.66e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <sensor name="camera" type="camera"><update_rate>30</update_rate><camera><horizontal_fov>1.7104</horizontal_fov><image><width>1280</width><height>720</height></image><clip><near>0.0386</near><far>5000</far></clip><robosim:optics vignetting="0.2"/></camera></sensor>
+    </link>
+    <joint name="camera_joint" type="fixed"><parent>base_link</parent><child>camera_link</child></joint>
+    <robosim:battery name="battery" cells="14" capacity="29.0" charge="1" idle="40" efficiency="0.707" push="no"/>
+    <plugin filename="gz-sim-multicopter-motor-model-system" name="gz::sim::systems::MulticopterMotorModel"><jointName>rotor_0_joint</jointName><linkName>rotor_0</linkName><turningDirection>cw</turningDirection><timeConstantUp>0.055425</timeConstantUp><timeConstantDown>0.083138</timeConstantDown><maxRotVelocity>246.19</maxRotVelocity><motorConstant>0.0029599</motorConstant><momentConstant>0.05983</momentConstant><commandSubTopic>command/motor_speed</commandSubTopic><motorNumber>0</motorNumber><rotorDragCoefficient>0.0044199</rotorDragCoefficient><rollingMomentCoefficient>0.00020834</rollingMomentCoefficient><rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim><motorType>velocity</motorType><robosim:diameter>0.965</robosim:diameter><robosim:zero_thrust_advance>0.57073</robosim:zero_thrust_advance><robosim:body_drag_area>2.6308</robosim:body_drag_area></plugin>
+    <plugin filename="gz-sim-multicopter-motor-model-system" name="gz::sim::systems::MulticopterMotorModel"><jointName>rotor_1_joint</jointName><linkName>rotor_1</linkName><turningDirection>ccw</turningDirection><timeConstantUp>0.055425</timeConstantUp><timeConstantDown>0.083138</timeConstantDown><maxRotVelocity>246.19</maxRotVelocity><motorConstant>0.0029599</motorConstant><momentConstant>0.05983</momentConstant><commandSubTopic>command/motor_speed</commandSubTopic><motorNumber>1</motorNumber><rotorDragCoefficient>0.0044199</rotorDragCoefficient><rollingMomentCoefficient>0.00020834</rollingMomentCoefficient><rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim><motorType>velocity</motorType><robosim:diameter>0.965</robosim:diameter><robosim:zero_thrust_advance>0.57073</robosim:zero_thrust_advance></plugin>
+    <plugin filename="gz-sim-multicopter-motor-model-system" name="gz::sim::systems::MulticopterMotorModel"><jointName>rotor_2_joint</jointName><linkName>rotor_2</linkName><turningDirection>cw</turningDirection><timeConstantUp>0.055425</timeConstantUp><timeConstantDown>0.083138</timeConstantDown><maxRotVelocity>246.19</maxRotVelocity><motorConstant>0.0029599</motorConstant><momentConstant>0.05983</momentConstant><commandSubTopic>command/motor_speed</commandSubTopic><motorNumber>2</motorNumber><rotorDragCoefficient>0.0044199</rotorDragCoefficient><rollingMomentCoefficient>0.00020834</rollingMomentCoefficient><rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim><motorType>velocity</motorType><robosim:diameter>0.965</robosim:diameter><robosim:zero_thrust_advance>0.57073</robosim:zero_thrust_advance></plugin>
+    <plugin filename="gz-sim-multicopter-motor-model-system" name="gz::sim::systems::MulticopterMotorModel"><jointName>rotor_3_joint</jointName><linkName>rotor_3</linkName><turningDirection>ccw</turningDirection><timeConstantUp>0.055425</timeConstantUp><timeConstantDown>0.083138</timeConstantDown><maxRotVelocity>246.19</maxRotVelocity><motorConstant>0.0029599</motorConstant><momentConstant>0.05983</momentConstant><commandSubTopic>command/motor_speed</commandSubTopic><motorNumber>3</motorNumber><rotorDragCoefficient>0.0044199</rotorDragCoefficient><rollingMomentCoefficient>0.00020834</rollingMomentCoefficient><rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim><motorType>velocity</motorType><robosim:diameter>0.965</robosim:diameter><robosim:zero_thrust_advance>0.57073</robosim:zero_thrust_advance></plugin>
+    <plugin filename="gz-sim-multicopter-motor-model-system" name="gz::sim::systems::MulticopterMotorModel"><jointName>rotor_4_joint</jointName><linkName>rotor_4</linkName><turningDirection>ccw</turningDirection><timeConstantUp>0.055425</timeConstantUp><timeConstantDown>0.083138</timeConstantDown><maxRotVelocity>246.19</maxRotVelocity><motorConstant>0.0029599</motorConstant><momentConstant>0.05983</momentConstant><commandSubTopic>command/motor_speed</commandSubTopic><motorNumber>4</motorNumber><rotorDragCoefficient>0.0044199</rotorDragCoefficient><rollingMomentCoefficient>0.00020834</rollingMomentCoefficient><rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim><motorType>velocity</motorType><robosim:diameter>0.965</robosim:diameter><robosim:zero_thrust_advance>0.57073</robosim:zero_thrust_advance></plugin>
+    <plugin filename="gz-sim-multicopter-motor-model-system" name="gz::sim::systems::MulticopterMotorModel"><jointName>rotor_5_joint</jointName><linkName>rotor_5</linkName><turningDirection>cw</turningDirection><timeConstantUp>0.055425</timeConstantUp><timeConstantDown>0.083138</timeConstantDown><maxRotVelocity>246.19</maxRotVelocity><motorConstant>0.0029599</motorConstant><momentConstant>0.05983</momentConstant><commandSubTopic>command/motor_speed</commandSubTopic><motorNumber>5</motorNumber><rotorDragCoefficient>0.0044199</rotorDragCoefficient><rollingMomentCoefficient>0.00020834</rollingMomentCoefficient><rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim><motorType>velocity</motorType><robosim:diameter>0.965</robosim:diameter><robosim:zero_thrust_advance>0.57073</robosim:zero_thrust_advance></plugin>
+  </model>
+</sdf>

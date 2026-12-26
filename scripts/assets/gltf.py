@@ -1,6 +1,7 @@
 """Downloads CC0 assets from Poly Haven and reads their glTF geometry."""
 import json
 import os
+import re
 import urllib.request
 from pathlib import Path
 
@@ -131,14 +132,24 @@ def merge(parts):
 
 
 def write_obj(file, parts):
-    lines, base = [f"o {file.stem}"], 1
-    for q in parts:
-        lines += [f"v {a:.5f} {b:.5f} {c:.5f}" for a, b, c in q.p]
-        lines += [f"vt {u:.6f} {1 - v:.6f}" for u, v in q.uv]
-        lines += [f"vn {a:.4f} {b:.4f} {c:.4f}" for a, b, c in q.n]
-        lines += ["f " + " ".join(f"{i}/{i}/{i}" for i in t) for t in q.index + base]
-        base += len(q.p)
-    file.write_text("\n".join(lines) + "\n")
+    """Points that several triangles share are written once."""
+    q = merge(parts)
+    corner = np.column_stack([np.round(q.p, 5), np.round(q.n, 3), np.round(q.uv, 5)]) + 0.0
+    index = q.index.reshape(-1)
+    place, back = np.unique(corner[index], axis=0, return_inverse=True)
+    faces = back.reshape(-1, 3)
+    faces = faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])] + 1
+    columns = []
+    for data, form in ((place[:, :3], "v {:.5f} {:.5f} {:.5f}"), (np.column_stack([place[:, 6], 1 - place[:, 7]]), "vt {:.5f} {:.5f}"), (place[:, 3:6], "vn {:.3f} {:.3f} {:.3f}")):
+        rows, at = np.unique(data, axis=0, return_inverse=True)
+        columns.append(at.reshape(-1) + 1)
+        text_rows = [form.format(*r) for r in rows]
+        columns.append(text_rows)
+    v, vt, vn = columns[0][faces - 1], columns[2][faces - 1], columns[4][faces - 1]
+    lines = [f"o {file.stem}"] + columns[1] + columns[3] + columns[5]
+    lines += ["f %d/%d/%d %d/%d/%d %d/%d/%d" % t for t in zip(v[:, 0], vt[:, 0], vn[:, 0], v[:, 1], vt[:, 1], vn[:, 1], v[:, 2], vt[:, 2], vn[:, 2])]
+    text = "\n".join(lines) + "\n"
+    file.write_text(re.sub(r"(\.\d*?)0+(?=[ \n])", r"\1", text).replace(". ", " ").replace(".\n", "\n"))
 
 
 class ModelWriter:
