@@ -1,6 +1,6 @@
 # robosim_talon
 
-![The model in the air, from the front and from behind](images/talon.jpg)
+![The model in the air, and its motor and keel](images/talon.jpg)
 
 The X-UAV Talon of 1718 mm span, a V-tail pusher made of EPO foam, for PX4. It is the first of a library of real aircraft.
 

@@ -177,27 +177,32 @@ for t in np.linspace(0, 2 * np.pi, 7)[:-1]:
 stator = round_part([(21, m0 + 40), (21, m0 + 47), (17, m1), (0, m1)], (0, 0, zm), "x", 40) + round_part([(0, m0 + 8), (17.6, m0 + 8), (17.6, m0 + 40)], (0, 0, zm), "x", 36)
 winding = [rod((m0 + 6.5, 9 * np.cos(t), zm + 9 * np.sin(t)), (m0 + 6.5, 16.5 * np.cos(t), zm + 16.5 * np.sin(t)), 2.0, 8) for t in np.linspace(0, 2 * np.pi, 13)[:-1]]
 bands = round_part([(21.25, m0 + 31), (21.4, m0 + 31), (21.4, m0 + 34), (21.25, m0 + 34)], (0, 0, zm), "x", 48)
-shaft = [rod((m0, 0, zm), (HUB[0] - 17, 0, zm), 2.5, 16)] + round_part([(11, -9.5), (11, -7.5), (7, -7)], HUB, "x", 24) + round_part([(7, 6.5), (11, 7.5), (11, 12), (6, 14.5)], HUB, "x", 24)
-nut = round_part([(0, -23), (3, -22), (6.5, -16), (7, -9.5)], HUB, "x", 6)
+shaft = [rod((m0, 0, zm), (HUB[0] - 17, 0, zm), 2.5, 16)] + round_part([(6, -7.5), (8.5, -7.5), (8.5, -5.4)], HUB, "x", 32) + round_part([(8.5, 5.4), (8.5, 10), (6, 13), (2, 13)], HUB, "x", 32)
+nut = round_part([(0, -21), (3, -20), (6.5, -14), (7, -7.4)], HUB, "x", 6)
 cables = [rod((m1 - 6, 14 * np.cos(t), zm + 14 * np.sin(t)), (-660, 22 * np.cos(t), zm + 22 * np.sin(t)), 2.0) for t in (1.2, 1.57, 1.94)]
 
 # The propeller turns against the clock seen from behind, and pushes forwards.
 def section(share, chord, thick):
     o = s.airfoil((0, 1), thick, .045, n=9, blunt=.02)
     return (o - [share, 0]) * chord
-blade = []
-for turn in (0, np.pi):
-    rows = []
-    for r in np.r_[np.linspace(.085, .96, 17), .985, 1.0]:
-        chord = np.interp(r, [.085, .15, .25, .40, .55, .70, .85, .95, .985, 1], [.105, .125, .170, .200, .192, .166, .125, .088, .06, .02]) * DIAMETER / 2
-        beta = np.arctan(PITCH / (np.pi * r * DIAMETER)) if r > .2 else np.arctan(PITCH / (np.pi * .2 * DIAMETER)) * (r / .2)
-        o = section(.35, chord, np.interp(r, [.085, .2, .5, 1], [.42, .22, .12, .09]))
-        y = np.cos(beta) * -o[:, 0] - np.sin(beta) * o[:, 1]  # the nose goes towards +y
-        x = np.sin(beta) * -o[:, 0] + np.cos(beta) * o[:, 1]
-        p = np.column_stack([x, y, np.full(len(o), r * DIAMETER / 2)])
-        rows.append(p if turn == 0 else p * [1, -1, -1])
-    blade.append(loft(rows))
-blade += round_part([(0, -5.5), (9.5, -5.5), (10.5, -4), (10.5, 4), (9.5, 5.5), (0, 5.5)], (0, 0, 0), "x", 24)
+def root(k):
+    """k points round the middle of the propeller, so that the same ring turned by half a turn has its points at the same places."""
+    t = np.pi / 2 + np.pi * round(k / 2) / k - 2 * np.pi * np.arange(k) / k
+    c, d = np.cos(t), np.sin(t)
+    return np.column_stack([5.4 * np.sign(d) * np.abs(d) ** .7, 9.6 * np.sign(c) * np.abs(c) ** .8])  # x, y
+half = []
+for r in np.r_[0, np.linspace(3, 30, 13) / (DIAMETER / 2), np.linspace(.22, .96, 14), .985, 1.0]:  # one piece from tip to tip: the blades grow out of the hub
+    chord = np.interp(r, [.085, .15, .25, .40, .55, .70, .85, .95, .985, 1], [.105, .125, .170, .200, .192, .166, .125, .088, .06, .02]) * DIAMETER / 2
+    beta = np.arctan(PITCH / (np.pi * r * DIAMETER)) if r > .2 else np.arctan(PITCH / (np.pi * .2 * DIAMETER)) * (r / .2)
+    o = section(.35, chord, np.interp(r, [.085, .2, .5, 1], [.46, .24, .12, .09]))
+    y = np.cos(beta) * -o[:, 0] - np.sin(beta) * o[:, 1]  # the nose goes towards +y
+    x = np.sin(beta) * -o[:, 0] + np.cos(beta) * o[:, 1]
+    w = np.clip((r * DIAMETER / 2 - 7) / 21, 0, 1)
+    w = w * w * (3 - 2 * w)
+    half.append(np.column_stack([w * np.column_stack([x, y]) + (1 - w) * root(len(o)), np.full(len(o), r * DIAMETER / 2)]))
+same = [int(np.argmin(np.linalg.norm(half[0] * [1, -1, -1] - q, axis=1))) for q in half[0]]
+blade = [loft([(q * [1, -1, -1])[same] for q in half[:0:-1]] + half)]
+blade += round_part([(0, -5.5), (9.5, -5.5), (10.5, -4.5), (10.5, 4.5), (9.5, 5.5), (0, 5.5)], (0, 0, 0), "x", 48)
 
 # An industrial camera with a global shutter behind the dome: Basler ace 2, a2A1920-160ucBAS. A box of 29 x 29 x 36.3 mm, a C-mount and a lens of 6 mm.
 c = CAMERA
@@ -422,7 +427,7 @@ visuals = [foam("body", hull + edge_of_hatch), F.visual("arrow", arrow, diffuse=
            F.visual("mount", mount + bracket, diffuse=(.62, .63, .65), roughness=.28, metalness=.95), F.visual("barrel", barrel, diffuse=(.018, .018, .02), roughness=.42, metalness=.4), F.visual("steel", wires + both(wing_wire + tail_wire) + shaft + pitot, diffuse=STEEL, roughness=.3, metalness=.9), F.visual("collars", collars + arms, diffuse=(.75, .74, .70), roughness=.5),
            F.visual("winding", winding, diffuse=(.55, .24, .09), roughness=.35, metalness=.9), F.visual("stator", stator + cables, diffuse=(.05, .05, .05), roughness=.5, metalness=.4), F.visual("dome", dome, diffuse=(.9, .92, .94), roughness=.04, finish="glass 0.15")]
 visuals += [F.visual(f"ink_{k}", v, diffuse=INK[k], roughness=.65) for k, v in marks.items()]
-visuals += [F.visual(f"sticker_{k}", v, diffuse=(1, 1, 1), roughness=.42, maps=f"<albedo_map>model://{NAME}/textures/sticker_{k}.png</albedo_map>") for k, v in stuck.items()]
+visuals += [F.visual(f"sticker_{k}", v, diffuse=(1, 1, 1), roughness=.42, maps=f"<albedo_map>model://{NAME}/textures/sticker_{k}.png</albedo_map>", shadows=False) for k, v in stuck.items()]
 mid = F.at
 boxes = [collision("body", mid((-10, 0, -70)), (.64, .14, .13)), collision("rear", mid((-520, 0, -45)), (.38, .09, .08)), collision("keel", mid((-555, 0, -187)), (.10, .02, .05)), collision("pod", mid((222, 0, -130)), (.1, .07, .03)),
          collision("left_wing", mid((-155, 430, -5)), (.30, .84, .03)), collision("right_wing", mid((-155, -430, -5)), (.30, .84, .03)), collision("left_tail", mid((-640, 170, 50)), (.13, .22, .10)), collision("right_tail", mid((-640, -170, 50)), (.13, .22, .10))]
@@ -454,7 +459,7 @@ surface_link("left_ruddervator", 2, ruddervator, tail_horn, tail_hinge, 1)
 surface_link("right_ruddervator", 3, ruddervator, tail_horn, tail_hinge, -1)
 
 p = Scales()
-p.shell("propeller", blade[:2], 1, grams=24), p.cylinder("hub", 13, (0, 0, 0), (1, 0, 0), 8, 25)
+p.shell("propeller", blade[:1], 1, grams=24), p.cylinder("hub", 13, (0, 0, 0), (1, 0, 0), 8, 25)
 _, _, spin = p.total()
 bell = 130 * 19.5 ** 2  # of the motor, what turns: 130 g near the rim
 sdf += link("propeller", mid(HUB), inertial(SPIN / 1000, np.diag(spin) * 1e-9), [F.visual("blades", blade, (0, 0, 0), (.20, .205, .21), .42), F.visual("nut", nut, HUB, (.05, .05, .055), .3, .8),

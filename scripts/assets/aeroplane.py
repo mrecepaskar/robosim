@@ -151,14 +151,14 @@ class Frame:
     def at(self, p):
         return (np.array(p, float) - self.origin) / 1000
 
-    def visual(self, mesh, parts, about=None, diffuse=(1, 1, 1), roughness=0.5, metalness=0.0, finish=None, maps=""):
+    def visual(self, mesh, parts, about=None, diffuse=(1, 1, 1), roughness=0.5, metalness=0.0, finish=None, maps="", shadows=True):
         """Writes a mesh and returns its SDF. about: the origin of its link in the drawing, when that is not the one of the body."""
         o = self.origin if about is None else np.array(about, float)
         write_obj(self.folder / "meshes" / f"{mesh}.obj", [Part("", (q.p - o) / 1000, q.n, q.uv, q.index) for q in parts])
         if finish:
             (self.folder / "meshes" / f"{mesh}.obj.finish").write_text(finish + "\n")
         c = " ".join(f"{v:.3f}" for v in diffuse)
-        return (f'<visual name="{mesh}"><geometry><mesh><uri>model://{self.name}/meshes/{mesh}.obj</uri></mesh></geometry><material><ambient>{c} 1</ambient><diffuse>{c} 1</diffuse>'
+        return (f'<visual name="{mesh}">{"" if shadows else "<cast_shadows>false</cast_shadows>"}<geometry><mesh><uri>model://{self.name}/meshes/{mesh}.obj</uri></mesh></geometry><material><ambient>{c} 1</ambient><diffuse>{c} 1</diffuse>'
                 f"<pbr><metal><roughness>{roughness}</roughness><metalness>{metalness}</metalness>{maps}</metal></pbr></material></visual>")
 
 

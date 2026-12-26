@@ -41,6 +41,7 @@
 #include <gz/sim/components/Actor.hh>
 #include <gz/sim/components/Atmosphere.hh>
 #include <gz/sim/components/BoundingBoxCamera.hh>
+#include <gz/sim/components/CastShadows.hh>
 #include <gz/sim/components/Camera.hh>
 #include <gz/sim/components/CustomSensor.hh>
 #include <gz/sim/components/DepthCamera.hh>
@@ -1274,6 +1275,8 @@ class SceneSystem : public System,
             visuals_.push_back(ToVisual(id, g->Data(), m ? &m->Data() : nullptr));
             const auto *still = ecm.Component<components::Static>(topLevelModel(id, ecm));
             visuals_.back().still = still && still->Data();
+            const auto *shadows = ecm.Component<components::CastShadows>(id);
+            visuals_.back().cast_shadows = !shadows || shadows->Data();
             if (const auto *h = g->Data().HeightmapShape()) grounds_[id] = ToGround(*h, recorded_grounds);
           }
           return true;

@@ -5,7 +5,7 @@
     <gravity>0 0 -9.8</gravity>
     <model name="ground"><static>true</static><link name="l">
       <collision name="c"><geometry><plane><normal>0 0 1</normal></plane></geometry></collision>
-      <visual name="v"><geometry><plane><normal>0 0 1</normal><size>10 10</size></plane></geometry></visual>
+      <visual name="v"><cast_shadows>false</cast_shadows><geometry><plane><normal>0 0 1</normal><size>10 10</size></plane></geometry></visual>
     </link></model>
     <model name="box"><pose>1 2 5 0 0 0</pose><link name="l">
       <inertial><mass>1</mass></inertial>

@@ -57,6 +57,7 @@ typedef struct {
    * on. rs_entity_pose tells which one is seen. 0 for all that keeps its shape. */
   uint32_t frames;
   int32_t still; /* belongs to a model that never moves */
+  int32_t cast_shadows;
   double size[3];
   /* When has_material is 0, a mesh keeps the materials of its file. */
   int32_t has_material;

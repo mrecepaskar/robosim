@@ -42,6 +42,7 @@ int main(int argc, char **argv) {
   CHECK(rs_visuals(w, v, 8) == 2);
   int box = v[0].shape == RS_SHAPE_BOX ? 0 : 1;
   CHECK(v[box].shape == RS_SHAPE_BOX && v[box].size[2] == 0.5 && v[box].diffuse[0] == 1.0f);
+  CHECK(v[box].cast_shadows && !v[1 - box].cast_shadows);
 
   CHECK(rs_step(w, 0) == 0 && rs_sim_time_ns(w) == 0);
 

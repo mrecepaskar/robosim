@@ -696,6 +696,7 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 	Part->SetupAttachment(RootComponent);
 	Part->SetStaticMesh(Mesh);
 	Part->SetWorldScale3D(Scale);
+	Part->SetCastShadow(V.cast_shadows != 0);
 	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	if (V.shape == RS_SHAPE_PLANE && FMath::Min(V.size[0], V.size[1]) >= LargePlane)
 	{
