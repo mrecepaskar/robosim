@@ -6,7 +6,6 @@
   "Modules": [ { "Name": "Robosim", "Type": "Runtime", "LoadingPhase": "Default" } ],
   "DisableEnginePluginsByDefault": true,
   "Plugins": [
-    { "Name": "Cascade", "Enabled": true, "TargetAllowList": [ "Editor" ] },
     { "Name": "TextureFormatOodle", "Enabled": true, "TargetAllowList": [ "Editor" ] },
     { "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] },
     { "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": [ "Editor" ] }
