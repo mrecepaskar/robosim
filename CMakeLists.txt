@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(robosim VERSION 0.1.0 LANGUAGES C CXX)
+project(robosim VERSION 0.1.1 LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
