@@ -158,6 +158,9 @@ int main(int argc, char **argv) {
   Check("who asks for snow gets the cold", Now().temperature <= 0 && Now().weather.snow > 1.9, told);
   Tell("temperature", "ground=-8 lapse=9.8 humidity=0.3"), Tell("weather", "sky=rain");
   Check("rain at -8 degrees is snow", Now().weather.rain == 0 && Now().weather.snow > 3.9 && Said("falls") == "snow", told);
+  Tell("temperature", "ground=-6 lapse=-6");
+  Check("with warm air above it is freezing rain", Now().weather.snow == 0 && Now().weather.rain > 3.9 && (Tell("weather", ""), Said("falls") == "rain"), told);
+  Tell("temperature", "ground=-8 lapse=9.8"), Now();
   Check("an unknown sky is refused and the known ones named", !Tell("weather", "sky=nice") && std::strstr(told, "partly_cloudy"));
 
   gz::msgs::StringMsg ask, reply;

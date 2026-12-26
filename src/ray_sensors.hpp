@@ -14,6 +14,7 @@
 
 #include <sdf/Sensor.hh>
 
+#include "parallel.hpp"
 #include "particles.hpp"
 #include "rays.hpp"
 #include "robosim/core.h"
@@ -137,9 +138,6 @@ using MakeCustom = std::shared_ptr<RaySensor> (*)(const RaySensorSpec &spec);
 MakeCustom CustomKind(const sdf::Sensor &sensor);
 // Whether it has the type "custom" and this one in gz:type, such as "optical_flow" or "dvl".
 bool IsCustom(const sdf::Sensor &sensor, const char *type);
-
-// Splits `count` pieces of work over a few threads when there are many.
-void InParts(size_t count, const std::function<void(size_t from, size_t to)> &work, size_t threads = 4);
 
 class RaySensorSystem {
  public:

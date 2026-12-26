@@ -1,6 +1,7 @@
 // The temperature over time as the user sets it, what falls and lies at it, and the states of the sky. The air itself is in air.hpp.
 #pragma once
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -11,6 +12,10 @@ namespace robosim {
 
 /// How much of what falls is snow at this temperature.
 inline double SnowShare(double celsius) { return celsius <= 0 ? 1 : celsius >= 2 ? 0 : 1 - celsius / 2; }
+/// The same at a height. What melts in warm air above, up to 1500 m, comes down as rain through the frost below: freezing rain.
+inline double SnowShare(const ClimateNow &air, double z) {
+  return std::min(SnowShare(air.Kelvin(z) - kZeroCelsius), SnowShare(air.Kelvin(z + 1500) - kZeroCelsius));
+}
 
 struct ClimateSettings {
   bool given = false;

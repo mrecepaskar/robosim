@@ -50,19 +50,30 @@ Cameras have settings of their own: [camera.md](camera.md); films and streams: [
 ## Rain on the lens
 
 Before every colour camera of a robot is a small glass, and when it rains drops land on it. In the window of robosim there are none: that is
-the naked eye. `<robosim:glass>` tells how wide the glass is in millimetres. The smaller it is, the larger the drops look; 0 is a camera
-that stays dry.
+the naked eye. `<robosim:glass>` tells how many millimetres of the glass the picture shows, from the left to the right. The smaller it is, the
+larger the drops look; 0 is a camera that stays dry.
 
 ```xml
 <camera xmlns:robosim="https://github.com/mrecepaskar/robosim"> <robosim:glass>30</robosim:glass> ... </camera>   <!-- unless given: 12 -->
 ```
 
-As many come as the rain, the wind and the motion bring: many when the camera flies fast, looks up or into the [wind](wind.md), few when it
-hovers and looks ahead, none below a roof. Their sizes are those of rain. They lie out of focus, run down, join, and dry within about
-20 s. They are in the topic and in the [training data](dataset.md). Nothing wipes the glass.
+A lens close behind its glass sees little of it: about 2 · d · tan(fov / 2), where d is the distance from the glass to the lens opening. While it
+runs, the setting `glass` of the camera changes it and wipes the glass ([camera.md](camera.md)).
 
-Below 0 degrees the drops that hang there turn to ice, white and without a picture in them, and stay until it thaws: 2 mm of water take about 20 s
-at -20 degrees in the wind of a flight, two minutes at -3. Ice that creeps in from the rim is a setting of the camera, `ice` ([camera.md](camera.md)); it does not grow by itself.
+As many come as the rain, the wind and the motion bring: many when the camera flies fast, looks up or into the [wind](wind.md), few when it
+hovers and looks ahead, none below a roof. Their sizes are those of rain. Large ones splash, and more so in fast flight. The camera looks
+far away, so a drop on its glass is out of focus: a soft place with the world upside down in it, dark above and bright below, never a sharp bead. An
+open aperture (`f_number`) makes it softer. Drops join, the wind pushes them from the middle to the sides, the heavy ones run down and leave a trail. They
+dry slowly: a drop 2 mm wide takes about two minutes in fast flight, ten in light wind.
+
+Below 0 degrees water on the glass freezes: a drop 2 mm wide in about 7 s at -20 degrees, 50 s at -3. Ice grows by itself where water comes in the cold:
+
+- in [freezing rain](weather.md#temperature) it becomes a bumpy clear sheet; a minute of heavy rain in fast flight blinds the camera,
+- in fog below 0 degrees the droplets of the cloud freeze where they hit and make milky rime, a few tenths of a millimetre a minute,
+- snow does not stick. Above 0 degrees the ice thaws and the water runs off.
+
+The setting `ice` ([camera.md](camera.md)) puts ice there at once. All of it is in the topic and in the [training data](dataset.md). Nothing wipes the glass.
+Not there: a heated glass, ice on wings.
 
 ## Falling rain
 

@@ -339,7 +339,8 @@ typedef struct {
   double pressure;    /* Pa */
   double density;     /* kg/m3 */
   double humidity;    /* 0 to 1 */
-  double rain, snow;  /* millimetres of water an hour: below 0 degrees only snow falls, above 2 only rain */
+  double rain, snow;  /* millimetres of water an hour: below 0 degrees only snow falls, above 2 only rain;
+                         warm air above cold air makes freezing rain */
   double wind[3];     /* m/s, world frame */
 } rs_air;
 /* May be called from any thread. */

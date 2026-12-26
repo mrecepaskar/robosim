@@ -101,7 +101,7 @@ const ClimateNow &ClimateClock::Step(double time, double passed, const rs_weathe
 rs_weather ClimateClock::At(double z, const rs_weather &asked) const {
   rs_weather out = asked;
   if (!settings_.given) return out;
-  const double all = asked.rain + asked.snow, share = SnowShare(now_.Kelvin(z) - kZeroCelsius);
+  const double all = asked.rain + asked.snow, share = SnowShare(now_, z);
   out.rain = all * (1 - share), out.snow = all * share;
   out.wet = wet_, out.snow_cover = cover_;
   return out;

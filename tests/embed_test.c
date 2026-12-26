@@ -2,6 +2,7 @@
  * threads that the host's C library made. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <malloc.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,8 +35,35 @@ static void *read_mesh(void *unused) {
   return unused;
 }
 
+/* Rain on the glass of a camera, picture after picture. A thread that begins and ends in the core takes memory from the heap of
+ * the host and gives it back to the core's (src/parallel.hpp). Then the host's grows. */
+static void *film(void *unused) {
+  char err[512] = "";
+  rs_config config = {RS_ABI_VERSION, args[5], args[3], NULL};
+  rs_world *rain = FN(rs_open)(&config, err, sizeof err);
+  if (!rain) fprintf(stderr, "%s\n", err);
+  CHECK(rain);
+  rs_camera camera;
+  CHECK(FN(rs_cameras)(rain, &camera, 1) >= 1 && camera.color);
+  const size_t size = (size_t)3 * camera.width * camera.height;
+  unsigned char *pixels = calloc(1, size);
+  for (size_t i = 0; i < size / 2; i++) pixels[i] = 200;
+  size_t before = 0;
+  for (int i = 0; i < 600; i++) {
+    if (i == 100) before = mallinfo2().uordblks;
+    CHECK(FN(rs_step)(rain, 1) == 0);
+    if (FN(rs_publish_image)(rain, camera.id, RS_IMAGE_RGB8, FN(rs_sim_time_ns)(rain), pixels, size, err, sizeof err)) fprintf(stderr, "%s\n", err), exit(1);
+  }
+  const long more = (long)(mallinfo2().uordblks - before);
+  printf("the heap of the host has %ld bytes more after 500 pictures\n", more);
+  CHECK(more < 10000);
+  free(pixels);
+  FN(rs_close)(rain);
+  return unused;
+}
+
 int main(int argc, char **argv) {
-  CHECK(argc == 5);
+  CHECK(argc == 6);
   args = argv;
   core = dlmopen(LM_ID_NEWLM, argv[1], RTLD_NOW | RTLD_LOCAL);
   if (!core) fprintf(stderr, "%s\n", dlerror());
@@ -45,6 +73,7 @@ int main(int argc, char **argv) {
   CHECK(!pthread_create(&t, NULL, simulate, NULL) && !pthread_join(t, NULL));
   CHECK(FN(rs_sim_time_ns)(world) == 200000000);
   FN(rs_close)(world);
+  CHECK(!pthread_create(&t, NULL, film, NULL) && !pthread_join(t, NULL));
   puts("embed: ok");
   return 0;
 }

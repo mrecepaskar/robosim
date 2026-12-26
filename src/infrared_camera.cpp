@@ -1,6 +1,5 @@
 // The cameras for infrared light; the physics is in infrared.cpp.
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -9,7 +8,6 @@
 #include <random>
 #include <sstream>
 #include <stdexcept>
-#include <thread>
 #include <tuple>
 
 #include <gz/msgs/pointcloud_packed.pb.h>
@@ -285,21 +283,15 @@ struct InfraredCamera : RayCamera {
     const auto rotation = RotationOf(pose.q);
     std::vector<float> light(size_t{width} * height);
     // Rows are taken one after the other, since some cost much more than others.
-    std::atomic<uint32_t> next{0};
-    const auto rows = [&] {
-      for (uint32_t j; (j = next++) < height;)
-        for (uint32_t i = 0; i < width; ++i) {
-          const double y = (width / 2.0 - (i + 0.5)) / focal, z = (height / 2.0 - (j + 0.5)) / focal, length = std::sqrt(1 + y * y + z * z);
-          uint64_t x = (static_cast<uint64_t>(view.time) * 31 + (uint64_t{j} << 32 | i) + 1) * 0x9e3779b97f4a7c15u;
-          x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9u, x ^= x >> 31;
-          light[size_t{j} * width + i] = static_cast<float>(See(view, out, lamps, origin, Rotate(rotation, {1 / length, y / length, z / length}), near * length, far * length, x));
-        }
+    const auto row = [&](size_t j) {
+      for (uint32_t i = 0; i < width; ++i) {
+        const double y = (width / 2.0 - (i + 0.5)) / focal, z = (height / 2.0 - (static_cast<double>(j) + 0.5)) / focal, length = std::sqrt(1 + y * y + z * z);
+        uint64_t x = (static_cast<uint64_t>(view.time) * 31 + (uint64_t{j} << 32 | i) + 1) * 0x9e3779b97f4a7c15u;
+        x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9u, x ^= x >> 31;
+        light[j * width + i] = static_cast<float>(See(view, out, lamps, origin, Rotate(rotation, {1 / length, y / length, z / length}), near * length, far * length, x));
+      }
     };
-    std::vector<std::thread> others;
-    if (light.size() > 10000)
-      for (unsigned t = 1; t < std::clamp(std::thread::hardware_concurrency() * 2 / 3, 1u, 16u); ++t) others.emplace_back(rows);
-    rows();
-    for (auto &t : others) t.join();
+    Crew::Get().Do(height, row);
     Soften(light, width, height, blur);
     ++count;
     Show(light, view.time);

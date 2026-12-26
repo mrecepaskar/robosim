@@ -49,6 +49,7 @@ A world that says nothing has 15 degrees at the level of the sea and the standar
 What follows from it:
 
 - **Rain is snow below 0 degrees.** Between 0 and 2 both fall. It counts where the camera is: a drone can climb out of the rain into the snow.
+- **Freezing rain** falls when the air above is warm: a negative `lapse`, such as `ground=-6 lapse=-6`. It freezes on the glass of cameras.
   Snow gathers on the ground when it is cold and melts when it is warm; the ground gets wet in the rain and dries.
 - The air gets thinner when it is warm or high. Propellers and wings feel that, and so do the barometer and the pitot tube.
 - Batteries give less in the cold, sensors drift, pitot tubes freeze: [sensors.md](sensors.md).

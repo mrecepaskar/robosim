@@ -36,7 +36,7 @@ uint8_t Byte(float v) { return static_cast<uint8_t>(std::clamp(v + 0.5f, 0.0f, 2
 }  // namespace
 
 bool Optics::Changes() const {
-  return vignetting > 0 || aberration != 0 || blur > 0 || rolling > 0 || dirt > 0 || scratches > 0 || crack > 0 || mist > 0 || ice > 0 || dead > 0 || iso > 100;
+  return vignetting > 0 || aberration != 0 || blur > 0 || rolling > 0 || dirt > 0 || scratches > 0 || crack > 0 || mist > 0 || dead > 0 || iso > 100;
 }
 
 bool Optics::Set(const std::string &key, const std::string &text) {
@@ -146,11 +146,6 @@ void GlassAndSensor::Prepare(uint32_t width, uint32_t height) {
       clear_[i] *= 1 - static_cast<float>(optics_.vignetting) * fall;
     }
   }
-  if (optics_.ice > 0) {
-    Freeze();
-    ice_now_.resize(ice_when_.size());
-    for (size_t i = 0; i < ice_now_.size(); ++i) ice_now_[i] = ice_thick_[i] * std::clamp((static_cast<float>(optics_.ice) - ice_when_[i]) / 0.05f, 0.0f, 1.0f);
-  }
   for (size_t n = static_cast<size_t>(std::llround(optics_.dead * static_cast<double>(count))); n > 0; --n) dead_.push_back(static_cast<uint32_t>(any(dice) * static_cast<float>(count - 1)));
 }
 
@@ -161,7 +156,6 @@ void GlassAndSensor::Work(std::vector<uint8_t> &rgb, uint32_t width, uint32_t he
   if (optics_.blur > 0) Soften(rgb);
   if (optics_.aberration != 0) Fringe(rgb);
   if (!clear_.empty() || optics_.mist > 0) Soil(rgb);
-  if (optics_.ice > 0) Ice(rgb);
   if (optics_.iso > 100 || !dead_.empty()) Sense(rgb);
 }
 
@@ -280,117 +274,6 @@ void GlassAndSensor::Soil(std::vector<uint8_t> &rgb) const {
           now = now * (1 - mist) + mist * (0.55f * glow + 0.45f * mean[k]);
           if (!clear_.empty()) now = now * clear_[i] + shine_[i] * glow;
           rgb[3 * i + k] = Byte(now);
-        }
-      }
-  });
-}
-
-// Ice creeps in from the rim: needles with branches at 60 degrees, as water freezes, and a fine rime between them.
-void GlassAndSensor::Freeze() {
-  const uint32_t wide = std::min(width_, 640u), high = std::max(2u, wide * height_ / width_);
-  if (wide == ice_wide_ && high == ice_high_) return;
-  ice_wide_ = wide, ice_high_ = high;
-  std::mt19937 dice(seed_ * 104729u + 7u);  // whatever else is broken
-  std::uniform_real_distribution<float> any(0, 1);
-  const float w = static_cast<float>(wide), h = static_cast<float>(high), far = std::hypot(w, h) / 2;
-  const auto from_rim = [&](float x, float y) {  // 0 in the corners, 1 in the middle
-    return 1 - std::hypot(x - w / 2, y - h / 2) / far;
-  };
-  // Slow waves, so that the front is ragged.
-  float wave[8][4];
-  for (int n = 0; n < 8; ++n) {
-    const float a = 6.283f * any(dice), often = 6.283f * (1.2f + 1.1f * static_cast<float>(n)) / w;
-    wave[n][0] = often * std::cos(a), wave[n][1] = often * std::sin(a), wave[n][2] = 6.283f * any(dice), wave[n][3] = 0.07f / (1 + 0.45f * static_cast<float>(n));
-  }
-  const auto ragged = [&](float x, float y) {
-    float sum = 0;
-    for (const auto &one : wave) sum += one[3] * std::sin(one[0] * x + one[1] * y + one[2]);
-    return sum;
-  };
-  std::vector<float> grain(size_t{wide} * high);
-  for (float &g : grain) g = any(dice);
-  ice_when_.resize(grain.size()), ice_thick_.resize(grain.size());
-  for (uint32_t y = 0; y < high; ++y)
-    for (uint32_t x = 0; x < wide; ++x) {
-      const size_t i = size_t{y} * wide + x;
-      const float in = from_rim(static_cast<float>(x), static_cast<float>(y));
-      ice_when_[i] = std::max(0.02f, 0.12f + 0.95f * in + ragged(static_cast<float>(x), static_cast<float>(y)));
-      ice_thick_[i] = 0.42f + 0.3f * grain[i];
-    }
-  const auto needle = [&](float x, float y, float to_x, float to_y, float half, float begins, float ends, float thick) {
-    const float length = std::max(std::hypot(to_x - x, to_y - y), 0.1f), ux = (to_x - x) / length, uy = (to_y - y) / length, reach = 2 * half + 1;
-    const int x0 = std::max(0, static_cast<int>(std::min(x, to_x) - reach)), x1 = std::min<int>(wide - 1, static_cast<int>(std::max(x, to_x) + reach)),
-              y0 = std::max(0, static_cast<int>(std::min(y, to_y) - reach)), y1 = std::min<int>(high - 1, static_cast<int>(std::max(y, to_y) + reach));
-    for (int j = y0; j <= y1; ++j)
-      for (int i = x0; i <= x1; ++i) {
-        const float dx = static_cast<float>(i) - x, dy = static_cast<float>(j) - y, along = std::clamp(dx * ux + dy * uy, 0.0f, length), off = std::hypot(dx - along * ux, dy - along * uy) / half;
-        const float near = thick * std::exp(-off * off);
-        if (near < 0.2f) continue;
-        const size_t at = size_t(j) * wide + i;
-        ice_when_[at] = std::min(ice_when_[at], begins + (ends - begins) * along / length);
-        ice_thick_[at] = std::max(ice_thick_[at], near);
-      }
-  };
-  // Each needle starts somewhere, runs towards the middle or astray, and carries shorter ones.
-  for (int n = 0; n < 230; ++n) {
-    float x = any(dice) * w, y = any(dice) * h, in = from_rim(x, y);
-    if (in > 0.75f * any(dice) + 0.1f) continue;
-    float a = std::atan2(h / 2 - y, w / 2 - x) + 1.6f * (any(dice) - 0.5f), when = std::max(0.0f, 0.02f + 0.9f * in + ragged(x, y));
-    const float length = w * (0.06f + 0.2f * any(dice)), bow = 0.05f * (any(dice) - 0.5f), size = 0.7f + 0.9f * any(dice);
-    const int steps = std::max(4, static_cast<int>(length / 5));
-    for (int k = 0; k < steps; ++k) {
-      const float part = static_cast<float>(k) / static_cast<float>(steps), step = length / static_cast<float>(steps), later = when + 0.75f * step / far;
-      a += bow + 0.05f * (any(dice) - 0.5f);
-      const float qx = x + std::cos(a) * step, qy = y + std::sin(a) * step;
-      needle(x, y, qx, qy, size * (1.5f - part), when, later, 1.0f);
-      for (const float side : {-1.0f, 1.0f}) {
-        const float out = length * 0.32f * (1 - part) * (0.4f + 0.6f * any(dice)), b = a + side * 1.047f;
-        needle(qx, qy, qx + std::cos(b) * out, qy + std::sin(b) * out, 0.75f * size, later, later + 0.9f * out / far, 0.85f);
-      }
-      x = qx, y = qy, when = later;
-    }
-  }
-}
-
-// Ice spreads the light and bends what is left of it.
-void GlassAndSensor::Ice(std::vector<uint8_t> &rgb) const {
-  const std::vector<uint8_t> in = rgb;
-  const float to_x = static_cast<float>(ice_wide_) / static_cast<float>(width_), to_y = static_cast<float>(ice_high_) / static_cast<float>(height_);
-  const uint32_t step = std::max(4u, width_ / 24), wide = (width_ + step - 1) / step, high = (height_ + step - 1) / step;
-  std::vector<float> spread(3 * size_t{wide} * high), sum(size_t{wide} * high);
-  float mean[3] = {};
-  for (uint32_t y = 0; y < height_; y += 3)
-    for (uint32_t x = 0; x < width_; x += 3) {
-      const size_t to = size_t{y / step} * wide + x / step, at = size_t{y} * width_ + x;
-      for (int k = 0; k < 3; ++k) spread[3 * to + k] += in[3 * at + k];
-      sum[to] += 1;
-    }
-  float all = 0;
-  for (size_t i = 0; i < sum.size(); ++i) {
-    for (int k = 0; k < 3; ++k) mean[k] += spread[3 * i + k], spread[3 * i + k] /= std::max(sum[i], 1.0f);
-    all += sum[i];
-  }
-  for (float &m : mean) m /= std::max(all, 1.0f);
-  const float white = (mean[0] + mean[1] + mean[2]) / 3, bends = static_cast<float>(width_) * 0.008f;
-  const auto grid = [](const std::vector<float> &of, uint32_t w, uint32_t h, int parts, int k, float x, float y) {
-    x = std::clamp(x, 0.0f, static_cast<float>(w) - 1.001f), y = std::clamp(y, 0.0f, static_cast<float>(h) - 1.001f);
-    const auto i = static_cast<uint32_t>(x), j = static_cast<uint32_t>(y);
-    const float a = x - static_cast<float>(i), b = y - static_cast<float>(j);
-    const float *p = &of[parts * (size_t{j} * w + i) + k], *q = p + size_t(parts) * w;
-    return (p[0] * (1 - a) + p[parts] * a) * (1 - b) + (q[0] * (1 - a) + q[parts] * a) * b;
-  };
-  InParts(height_, [&](size_t from, size_t to) {
-    for (size_t row = from; row < to; ++row)
-      for (uint32_t col = 0; col < width_; ++col) {
-        const float u = (static_cast<float>(col) + 0.5f) * to_x - 0.5f, v = (static_cast<float>(row) + 0.5f) * to_y - 0.5f;
-        const auto ice = [&](float x, float y) { return grid(ice_now_, ice_wide_, ice_high_, 1, 0, x, y); };
-        const float here = (2 * ice(u, v) + ice(u - 1, v) + ice(u + 1, v) + ice(u, v - 1) + ice(u, v + 1)) / 6;
-        if (here < 0.004f) continue;
-        const float px = static_cast<float>(col) + bends * (ice(u + 1, v) - ice(u - 1, v)), py = static_cast<float>(row) + bends * (ice(u, v + 1) - ice(u, v - 1));
-        const float s = (static_cast<float>(col) + 0.5f) / static_cast<float>(step) - 0.5f, t = (static_cast<float>(row) + 0.5f) / static_cast<float>(step) - 0.5f;
-        for (int k = 0; k < 3; ++k) {
-          const float glow = 0.45f * grid(spread, wide, high, 3, k, s, t) + 0.2f * mean[k] + 0.35f * white;
-          rgb[3 * (row * width_ + col) + k] = Byte(Mix(in, width_, height_, px, py, k) * (1 - 0.9f * here) + here * (1.02f * glow + 14));
         }
       }
   });

@@ -97,7 +97,7 @@ class CameraTopics {
   void PublishSide(uint32_t side, int64_t time, const void *rgb, size_t size, std::vector<uint8_t> *taken = nullptr);
   std::shared_ptr<const CameraLook> Look();
   // Whether rain leaves drops on its glass, and what meets that until the next colour picture.
-  bool Glass() const { return drops_ != nullptr; }
+  bool Glass() const { return gets_wet_; }
   void Wet(const Wetting &now);
   // Whether its rows are read one after the other, and how it turns meanwhile.
   bool Rolls() const { return rolls_; }
@@ -110,6 +110,7 @@ class CameraTopics {
 
  private:
   void Blur(const Haze &haze, int64_t time, const CameraLook &look, std::vector<float> &depth) const;
+  void PutGlass(double mm);
   void Finish(bool is_color, int64_t time, std::vector<uint8_t> &&color, std::vector<float> &&depth, std::vector<uint8_t> *taken);
   void PublishPoints(int64_t time);
   gz::msgs::CameraInfo Info(int64_t time) const;
@@ -136,7 +137,9 @@ class CameraTopics {
   int32_t format_;  // of the colour image, gz::msgs::PixelFormatType
   double noise_mean_ = 0, noise_deviation_ = 0;
   mutable std::mutex mutex_;  // for all below, the lens and the settings
-  std::unique_ptr<LensDrops> drops_;  // set once
+  std::unique_ptr<LensDrops> drops_;  // on the glass, or the ice that somebody asked for
+  double glass_mm_ = 0, own_glass_mm_ = 0;
+  std::atomic<bool> gets_wet_{false};
   Wetting wetting_;
   std::shared_ptr<const CameraLook> look_;  // made when somebody asks
   // Images of sides that wait for the others of their time.

@@ -778,30 +778,38 @@ class SceneSystem : public System,
     {
       std::lock_guard lock(climate_mutex);
       const double z = now_at >= 0 ? now.p[2] : 0;
-      rain = climate.At(z, Latest()->asked).rain;  // flakes do not wet the glass
+      const rs_weather falls = climate.At(z, Latest()->asked);
+      rain = falls.rain;  // flakes do not wet the glass
+      // Fog is a cloud on the ground: the shorter the sight, the more water is in it (Kunkel 1984).
+      if (falls.visibility > 0 && falls.visibility < 1000 && falls.snow <= 0) wetting.cloud = std::pow(3912 / falls.visibility / 144.7, 1 / 0.88);
       wetting.cold = kZeroCelsius - climate.Now().Kelvin(z);
     }
     if (now_at >= 0) {
       const auto turn = RotationOf(now.q);
       const Vec3 way = Rotate(turn, {1, 0, 0}), left = Rotate(turn, {0, 1, 0}), up = Rotate(turn, {0, 0, 1});
       wetting.down = {left[2], up[2]};  // gravity, right and down in the picture
-      if (rain > 0) {
-        std::array<double, 3> speed{};
-        if (before_at >= 0)
-          for (int k = 0; k < 3; ++k) speed[k] = (now.p[k] - before.p[k]) / ((now_at - before_at) * 1e-9);
+      std::array<double, 3> speed{};  // through the air
+      if (before_at >= 0)
+        for (int k = 0; k < 3; ++k) speed[k] = (now.p[k] - before.p[k]) / ((now_at - before_at) * 1e-9);
+      bool covered = false;
+      if (rain > 0 || wetting.cloud > 0) {
         std::lock_guard lock(roofs_mutex_);
         ReadyRoofs(scene);
         roofs_->Move(Latest()->poses);
         // None below a roof; the drone or car that carries the camera is none.
-        const bool covered = std::isfinite(roofs_->Cast({now.p[0], now.p[1], now.p[2] + 0.5}, {0, 0, 1}, 0, 1000, nullptr, false));
-        if (!covered) {
-          // The drops come along with the wind.
-          std::lock_guard wind_lock(wind_mutex);
-          const auto blows = wind.At({now.p[0], now.p[1], now.p[2]});
-          for (int k = 0; k < 2; ++k) speed[k] -= blows[k];
-          RainHits(rain, {way[0], way[1], way[2]}, speed, wetting);
-        }
+        covered = std::isfinite(roofs_->Cast({now.p[0], now.p[1], now.p[2] + 0.5}, {0, 0, 1}, 0, 1000, nullptr, false));
       }
+      if (!covered) {
+        // The drops come along with the wind.
+        std::lock_guard lock(wind_mutex);
+        const auto blows = wind.At({now.p[0], now.p[1], now.p[2]});
+        for (int k = 0; k < 2; ++k) speed[k] -= blows[k];
+      } else {
+        wetting.cloud = 0;
+      }
+      const auto along = [&](const Vec3 &axis) { return speed[0] * axis[0] + speed[1] * axis[1] + speed[2] * axis[2]; };
+      wetting.air = {along(left), along(up), -along(way)};
+      if (rain > 0 && !covered) RainHits(rain, {way[0], way[1], way[2]}, speed, wetting);
     }
     topics.Wet(wetting);
   }
@@ -1887,7 +1895,7 @@ class GzBackend : public Backend {
     std::ostringstream out;
     out << "sky=" << (sky ? sky->name : NameOfSky(w)) << ' ';
     for (const auto &[name, value] : kWeatherKeys) out << name << '=' << std::round(w.*value * 1000) / 1000 << ' ';
-    const double all = w.rain + w.snow, share = now->climate.given ? SnowShare(now->environment.temperature) : all > 0 ? w.snow / all : 0;
+    const double all = w.rain + w.snow, share = now->climate.given ? SnowShare(now->climate, 0) : all > 0 ? w.snow / all : 0;
     out << "falls=" << (all <= 0 ? "nothing" : share >= 1 ? "snow" : share <= 0 ? "rain" : "both") << " skies=\"";
     for (const Sky &s : Skies()) out << (&s == &Skies().front() ? "" : " ") << s.name;
     out << '"';

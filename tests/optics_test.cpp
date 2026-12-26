@@ -175,28 +175,13 @@ int main(int argc, char **argv) {
   changed("mist=0.8", "mist");
   CHECK(at(p, 210, 160) > 60 && std::fabs(at(p, 187, 162) - at(p, 212, 162)) < 0.3 * 130);
 
-  // Ice grows from the rim inwards, and what is frozen stays so.
+  // The more ice, the less is left of the picture; what is frozen stays so.
   double iced = 0;
-  Image less;
-  for (const char *much : {"0.2", "0.45", "0.7", "1"}) {
+  for (const char *much : {"0.1", "0.3", "0.6", "1"}) {
     const double now = changed((std::string("ice=") + much).c_str(), (std::string("ice_") + much).c_str());
     std::printf("ice %s covers %.2f\n", much, now);
-    CHECK(now > iced + (iced > 0 ? 0.08 : 0.02));
+    CHECK(now > iced + 0.03 || now > 0.97);
     iced = now;
-    if (much[2] == '2') {
-      int rim = 0, middle_ = 0;
-      const Image iced_scene = shoot(grey);
-      tell("camera=eye ice=0");
-      const Image bare = shoot(grey);
-      for (int y = 0; y < kHigh; ++y)
-        for (int x = 0; x < kWide; ++x) {
-          const bool other = std::fabs(at(iced_scene, x, y) - at(bare, x, y)) > 2;
-          if (std::hypot(x - 200, y - 150) < 80) middle_ += other;
-          if (std::hypot(x - 200, y - 150) > 200) rim += other;
-        }
-      std::printf("ice at the rim %d pixels, in the middle %d\n", rim, middle_);
-      CHECK(rim > 500 && middle_ == 0);
-    }
   }
   CHECK(iced > 0.8);
   tell("camera=eye ice=0");

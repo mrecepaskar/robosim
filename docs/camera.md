@@ -24,9 +24,10 @@ A camera of a robot can be set like a real one, in the SDF, in the window ("Lens
 | `rolling` | seconds from the first row to the last; a turning camera then sees slanting walls |
 | `vignetting`, `aberration`, `blur` | dim corners, 0 to 1; coloured fringes, pixels; a soft lens, pixels |
 | `bloom`, `flare` | times the usual light around lamps; the reflections of the sun in the lens |
-| `dirt`, `scratches`, `crack`, `mist`, `ice`, `dead` | faults, 0 to 1; `ice` creeps in from the rim, 1 covers the glass; `dead` is the share of pixels |
+| `dirt`, `scratches`, `crack`, `mist`, `ice`, `dead` | faults, 0 to 1; `ice` is how much of the glass is iced, 1 covers it all; `dead` is the share of pixels |
+| `glass` | how many mm of the glass before the lens the picture shows, 0 to 500: drops and ice look larger on a small one, 0 stays dry; changing it wipes the glass |
 
-`reset` brings back what the model says. While a picture is open in the window, blue lines in the world show what its camera sees. Rain on the lens has its own setting, `<robosim:glass>`: [sensors.md](sensors.md#rain-on-the-lens). Infrared cameras have others:
+`reset` brings back what the model says. While a picture is open in the window, blue lines in the world show what its camera sees. In the SDF `glass` is `<robosim:glass>`; what rain and frost do there: [sensors.md](sensors.md#rain-on-the-lens). Infrared cameras have others:
 [infrared.md](infrared.md).
 
 ```bash

@@ -432,7 +432,8 @@ mid = F.at
 boxes = [collision("body", mid((-10, 0, -70)), (.64, .14, .13)), collision("rear", mid((-520, 0, -45)), (.38, .09, .08)), collision("keel", mid((-555, 0, -187)), (.10, .02, .05)), collision("pod", mid((222, 0, -130)), (.1, .07, .03)),
          collision("left_wing", mid((-155, 430, -5)), (.30, .84, .03)), collision("right_wing", mid((-155, -430, -5)), (.30, .84, .03)), collision("left_tail", mid((-640, 170, 50)), (.13, .22, .10)), collision("right_tail", mid((-640, -170, 50)), (.13, .22, .10))]
 # The sensor is 6.62 mm wide behind a lens of 6 mm; the camera adds up 2 x 2 of its 1920 x 1200 pixels. All pixels are exposed at once, as every camera here does unless told otherwise. It looks out from just before the dome.
-eye = f'<sensor name="camera" type="camera"><pose>{" ".join(f"{v:.4f}" for v in mid((s.RING + s.DOME + 1, 0, c[2])))} 0 0 0</pose><update_rate>30</update_rate><camera><horizontal_fov>1.009</horizontal_fov><image><width>960</width><height>600</height></image><clip><near>0.02</near><far>5000</far></clip></camera></sensor>'
+# The opening of the lens lies some 20 mm behind the tip of the dome, so the picture shows 2 x 20 x tan(fov / 2) = 22 mm of it.
+eye = f'<sensor name="camera" type="camera"><pose>{" ".join(f"{v:.4f}" for v in mid((s.RING + s.DOME + 1, 0, c[2])))} 0 0 0</pose><update_rate>30</update_rate><camera><robosim:glass>22</robosim:glass><horizontal_fov>1.009</horizontal_fov><image><width>960</width><height>600</height></image><clip><near>0.02</near><far>5000</far></clip></camera></sensor>'
 sdf = '    <robosim:battery name="battery" cells="5" capacity="13.4" resistance="13" charge="1" idle="11"/>\n'
 sdf += link("base_link", (0, 0, 0), inertial(m / 1000, inertia * 1e-9, mid(cg)), visuals + boxes + [eye, autopilot_sensors()])
 

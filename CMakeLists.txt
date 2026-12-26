@@ -97,9 +97,15 @@ add_executable(embed_test tests/embed_test.c)
 target_include_directories(embed_test PRIVATE include)
 target_link_libraries(embed_test ${CMAKE_DL_LIBS} pthread)
 add_test(NAME embed COMMAND embed_test $<TARGET_FILE:robosim_core> ${CMAKE_SOURCE_DIR}/tests/drop.sdf
-  ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_SOURCE_DIR}/tests/cube.obj)
-set_tests_properties(embed PROPERTIES TIMEOUT 40
+  ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_SOURCE_DIR}/tests/cube.obj ${CMAKE_SOURCE_DIR}/tests/drops.sdf)
+set_tests_properties(embed PROPERTIES TIMEOUT 60
   ENVIRONMENT "GZ_PARTITION=robosim_embed_test;GZ_IP=127.0.0.1")
+
+add_executable(parallel_test tests/parallel_test.cpp)
+target_include_directories(parallel_test PRIVATE src)
+target_link_libraries(parallel_test pthread)
+add_test(NAME parallel COMMAND parallel_test)
+set_tests_properties(parallel PROPERTIES TIMEOUT 30)
 
 add_executable(video_test tests/video_test.cpp)
 target_include_directories(video_test PRIVATE ${VIDEO}/include)
