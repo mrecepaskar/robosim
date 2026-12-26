@@ -98,6 +98,18 @@ uint32 FRobosimRunner::Run()
 	int32 WindowSteps = 0;
 	while (!bStop)
 	{
+		if (HoldAt != MAX_int64 && Api.rs_sim_time_ns(W) >= HoldAt)
+		{
+			bHeld = true;
+			while (!bStop && Api.rs_sim_time_ns(W) >= HoldAt)
+			{
+				TFunction<void(rs_world*)> Meanwhile;
+				while (Edits.Dequeue(Meanwhile)) Meanwhile(W);
+				FPlatformProcess::SleepNoStats(0.0001f);
+			}
+			bHeld = false;
+			Deadline = FMath::Max(Deadline, FPlatformTime::Seconds()); // steps keep their distance: an autopilot has to keep up
+		}
 		const double Rate = Pace == 0 ? Api.rs_requested_rtf(W) : FMath::Max(Pace.load(), 0.0);
 		const bool bPaused = Api.rs_paused(W) != 0;
 		if (Rate > 0 || bPaused)
@@ -109,6 +121,13 @@ uint32 FRobosimRunner::Run()
 		}
 		TFunction<void(rs_world*)> Edit;
 		while (Edits.Dequeue(Edit)) Edit(W);
+		if (HoldAt != MAX_int64)
+		{
+			int64_t Time = 0;
+			BeforePoses.SetNum(int32(Api.rs_poses(W, nullptr, 0, nullptr)));
+			BeforePoses.SetNum(FMath::Min(BeforePoses.Num(), int32(Api.rs_poses(W, BeforePoses.GetData(), size_t(BeforePoses.Num()), &Time))));
+			BeforeTime = Time;
+		}
 		const double Before = FPlatformTime::Seconds();
 		if (Api.rs_step(W, 1) != 0)
 		{

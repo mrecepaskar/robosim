@@ -285,7 +285,7 @@ for (kit, tint, material, node), (q, hole, rows) in kinds.items():
     look = {"diffuse": TINTS[kit].get(tint, (1, 1, 1))}
     name = f"{kit}_{tint}_{material}_{node}".replace("__", "_")
     if material == "glass":
-        look = {"diffuse": (0.03, 0.04, 0.05), "roughness": 0.05}
+        look = {"diffuse": (0.03, 0.04, 0.05), "roughness": 0.05, "glow": (1, 1, 1, 3.5, 0.3)}
         lo, hi = q.p.min(0), q.p.max(0)
         far = [(35, merge([panel(lo[0], hi[0], lo[2], hi[2], q.p[:, 1].mean(), np.zeros((3, 2)))]))]
     else:
@@ -319,7 +319,7 @@ for t, tone in enumerate(((0.035, 0.06, 0.08), (0.05, 0.05, 0.055), (0.03, 0.075
     mine = rows[(rows[:, 4] * 4).astype(int) == t].copy()
     mine[:, 4] = 1
     if len(mine):
-        many(f"tower_glass_{t}", [quad((0, 0, 0.7), (3, 0, 0), (0, 0, 2.9), 1)], mine, diffuse=tone, roughness=0.04, metalness=0.35)
+        many(f"tower_glass_{t}", [quad((0, 0, 0.7), (3, 0, 0), (0, 0, 2.9), 1)], mine, diffuse=tone, roughness=0.04, metalness=0.35, glow=(0.9, 1, 1.05, 3, 0.3))
 rows[:, 4] = 1
 frame = block((-0.04, -0.09, 0), (0.04, 0.02, 3.6)) + block((1.47, -0.06, 0.7), (1.53, 0.02, 3.6)) + block((0, -0.05, 2.75), (3, 0.02, 2.81)) + block((0, -0.07, 3.54), (3, 0.02, 3.6))
 many("tower_frame", frame, rows, [(120, merge([quad((-0.05, -0.05, 0), (0.1, 0, 0), (0, 0, 3.6), 1)])), (600, None)], diffuse=(0.45, 0.47, 0.5), roughness=0.35, metalness=0.8)
@@ -397,7 +397,7 @@ for x, y, z, t, _ in c[close]:
 lamp_rows = np.array([(x, y, z, t, 1.35) for x, y, z, t in lamps])
 
 
-thing("street_lamp_01", ["street_lamp_01"], lamp_rows, 5000, 260)
+thing("street_lamp_01", ["street_lamp_01"], lamp_rows, 5000, 260, light=((1, 0.66, 0.33), 60, 500, 28))  # warm white, 2700 K
 for x, y, z, t, _ in lamp_rows[np.hypot(lamp_rows[:, 0], lamp_rows[:, 1]) < 220]:
     w.collisions.append(f'<collision name="c{len(w.collisions)}"><pose>{x:.2f} {y:.2f} {z + 2.6:.2f} 0 0 0</pose><geometry><cylinder><radius>0.09</radius><length>5.2</length></cylinder></geometry></collision>')
 thing("fire_hydrant", ["fire_hydrant"], hydrants, 3000, 70)

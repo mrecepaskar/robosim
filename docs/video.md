@@ -78,7 +78,12 @@ What it gives to the simulator, after `--`:
 | `-RobosimVideo=FILE.mp4` | the film, 60 pictures a second of simulation (needs ffmpeg), and beside it `FILE.wav` with what is heard at the camera |
 | `-RobosimVideoLines=1080` | its height |
 | `-RobosimPath=FILE` | the takes; read again while it runs, so they can be written during the flight |
+| `-RobosimFilm` | the simulation waits for every picture, and a picture is the mean of four moments of its sixtieth of a second (motion blur) |
 
 A line of the path file is `TIME EX EY EZ TX TY TZ FOV [MODEL|@MODEL]`: second of the simulation, eye, target (metres), degrees from left to right.
 With `MODEL`, eye and target count from that model; with `@MODEL` the eye stands in the world and looks at it. Between the lines the
 camera glides; an empty line is a cut. Before the first take and between two takes nothing is filmed.
+
+With `-RobosimFilm`, which `film.py` sets, no picture is left out and none comes twice, however slow the computer is: a film with much in it takes
+three to four times as long as the flight. So count in the seconds of the simulation: `f.wait(3)` instead of `time.sleep(3)`. PX4 flies along with the
+simulation's clock. `f.takes` tells where each take lies in the file.

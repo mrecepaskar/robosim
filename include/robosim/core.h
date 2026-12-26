@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 26
+#define RS_ABI_VERSION 27
 
 #ifdef __cplusplus
 extern "C" {
@@ -200,6 +200,16 @@ typedef struct {
   double distance; /* metres, for a copy with scale 1 */
   char mesh[1024]; /* empty: nothing is drawn from there on */
 } rs_mesh_level;
+
+/* A mesh that shines after sunset, such as the bulb of a street lamp or the windows of a house; see rs_mesh_glow. */
+typedef struct {
+  float color[3];
+  float luminance; /* candela per square metre */
+  float share;     /* of the copies that shine, 0 to 1: not every window is lit */
+  float candela;   /* what each copy throws around it like a small lamp; 0: it only looks bright */
+  float range;     /* metres that this light reaches */
+  float at[3];     /* where the light sits, metres in the frame of a copy */
+} rs_glow;
 
 /* A ground texture. Each layer covers the ones before it where it applies: above
  * min_height (metres in the frame of the visual; the first applies everywhere), or,
@@ -405,6 +415,10 @@ RS_API size_t rs_mesh_instances(const char *mesh_file, rs_instance *out, size_t 
  * meshes for the distance. Each line holds the distance in metres and a file beside the
  * mesh, or "-" for nothing at all. */
 RS_API size_t rs_mesh_levels(const char *mesh_file, rs_mesh_level *out, size_t capacity);
+
+/* For pictures only: a text file with the name of the mesh plus ".glow" makes it shine after sunset. It holds
+ * `r g b luminance share`, and `candela range x y z` when it lights what is around it. Returns 1 when there is one. */
+RS_API int rs_mesh_glow(const char *mesh_file, rs_glow *out);
 
 /* The ground of a visual with RS_SHAPE_HEIGHTMAP. Returns NULL on failure. */
 RS_API const rs_heightmap *rs_heightmap_load(const rs_world *world, rs_id visual, char *err,

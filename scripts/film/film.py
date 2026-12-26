@@ -18,6 +18,20 @@ sys.path.insert(0, PACKAGE + "/api")
 import robosim_mcp as sim  # noqa: E402
 
 
+def follow(session, link, done, wait):
+    """The one of robosim_mcp counts seconds on the wall; a flight that is filmed goes by those of the simulation."""
+    now = lambda: float(session.window_state()["time"][0])
+    stop = now() + wait
+    while now() < stop:
+        link.refresh(0.4)
+        if done():
+            return True
+    return False
+
+
+sim.follow = follow
+
+
 class Film:
     def __init__(self, world, vehicle, out, at=None, lines=1080, extra=()):
         self.out, self.sim, self.takes = os.path.abspath(out), sim, []
@@ -26,12 +40,12 @@ class Film:
         open(self.path, "w").close()
         command = [PACKAGE + "/robosim", world] + (["--px4", vehicle, "--no-gcs"] if vehicle else [])
         command += ["--at", ",".join(map(str, at))] if at else []
-        command += ["--", "-RenderOffscreen", "-ResX=640", "-ResY=360", "-nosound", "-RobosimEditor", "-RobosimPath=" + self.path, "-RobosimVideo=" + self.out,
+        command += ["--", "-RenderOffscreen", "-ResX=640", "-ResY=360", "-nosound", "-RobosimEditor", "-RobosimFilm", "-RobosimPath=" + self.path, "-RobosimVideo=" + self.out,
                     f"-RobosimVideoLines={lines}", *extra]
         self.log = os.path.splitext(self.out)[0] + ".log"
         self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=open(self.log, "w"), stderr=subprocess.STDOUT, start_new_session=True,
                                         env=dict(os.environ, ROBOSIM_LOG_FILE=self.log))
-        stop = time.monotonic() + 45
+        stop = time.monotonic() + 150
         while time.monotonic() < stop:
             time.sleep(0.5)
             if self.process.poll() is not None:
@@ -66,6 +80,10 @@ class Film:
         """x, y, z of a model now."""
         return sim.session().model(model)[0]
 
+    def wait(self, seconds):
+        """So many seconds of the simulation: while it films, it is slower than the clock on the wall."""
+        self.until(lambda: False, seconds)
+
     def until(self, true, seconds=60):
         """Waits until true() or so many seconds of the simulation."""
         stop = self.now() + seconds
@@ -73,11 +91,21 @@ class Film:
             time.sleep(0.05)
 
     def close(self):
+        """Writes, beside the film, what is where in it: {"takes": [{name, start, end}]} in seconds of the file."""
+        end = 0.0
         if self.process.poll() is None:
+            try:
+                end = self.now()
+            except Exception:
+                pass
             self.process.terminate()
-            self.process.wait(30)
+            self.process.wait(60)
+        probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", self.out], capture_output=True, text=True).stdout
+        begin = end - float(probe) if end and probe.strip() else 0.0
+        for t in self.takes:
+            t["start"], t["end"] = round(t["start"] - begin, 3), round(t["end"] - begin, 3)
         with open(os.path.splitext(self.out)[0] + ".json", "w") as f:
-            json.dump(self.takes, f, indent=1)
+            json.dump({"begins": round(begin, 3), "takes": self.takes}, f, indent=1)
 
     def __enter__(self):
         return self

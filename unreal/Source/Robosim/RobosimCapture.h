@@ -43,6 +43,8 @@ public:
 	 */
 	void Shoot(int64 SimTimeNs, int32 Waking = 0);
 	static constexpr int32 kWaking = 8;
+	/** For films: waits until there is room instead of skipping an image. */
+	static inline bool bPatient = false;
 	/** Collects finished images; call every frame. */
 	void Collect();
 	/** Blocks until every image has been handed over. */
@@ -61,7 +63,8 @@ private:
 class FRobosimVideo
 {
 public:
-	FRobosimVideo(const FString& File, uint32 Width, uint32 Height, uint32 InRate);
+	/** With `InSamples`, each frame of the film is the mean of so many images. */
+	FRobosimVideo(const FString& File, uint32 Width, uint32 Height, uint32 InRate, int32 InSamples = 0);
 	~FRobosimVideo();
 	void Write(int64 SimTimeNs, const TArray<uint8>& Rgb);
 	/** Finishes the file. */
@@ -71,4 +74,6 @@ private:
 	FILE* Pipe = nullptr;
 	uint32 Rate;
 	int64 First = -1, Written = 0;
+	int32 Samples = 0, Taken = 0;
+	TArray<uint32> Light; // of the images of this frame so far, in linear light
 };

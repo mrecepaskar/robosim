@@ -212,6 +212,17 @@ def finish_wet(m, color, roughness, normal, metallic, puddles):
         lib.connect_material_property(value[0], "", to)
 
 
+GLOW = """
+if (Night <= 0 || G.r + G.g + G.b <= 0) return 0;
+if (Share >= 1) return G * Night;
+// Each window goes on at a moment of its own.
+float on = smoothstep(0, 0.05, Share * saturate(Night * 1.3 - 0.3 * frac(R * 57.3)) - frac(R * 13.7));
+float dim = 0.25 + 0.75 * frac(R * 91.7);
+float3 tone = lerp(float3(1.0, 0.60, 0.28), float3(0.80, 0.88, 1.0), step(0.85, frac(R * 37.1)));
+return G * tone * on * dim * (0.85 + 0.3 * frac(P.z / 300)); // the lamps hang from the ceiling
+"""
+
+
 def surface():
     m = new_material("M_Surface")
     color = node(m, "VectorParameter", -700, 0, parameter_name="BaseColor",
@@ -234,6 +245,12 @@ def surface():
     # Water stands only on what does not move.
     puddles = node(m, "ScalarParameter", -700, 1500, parameter_name="Puddles", default_value=0.0)
     finish_wet(m, out["Color"], out["Roughness"], (normal, ""), out["Metallic"], (puddles, ""))
+    # Lamps and windows at night, some of the copies only; behind a window the light is stronger here, weaker there.
+    glow = custom(m, GLOW, {"G": (node(m, "VectorParameter", -700, 3300, parameter_name="Glow", default_value=unreal.LinearColor(0, 0, 0, 0)), ""),
+                            "Share": (node(m, "ScalarParameter", -700, 3500, parameter_name="GlowShare", default_value=1.0), ""),
+                            "Night": (node(m, "ScalarParameter", -700, 3600, parameter_name="Night", default_value=0.0), ""),
+                            "R": (node(m, "PerInstanceRandom", -700, 3700), ""), "P": (node(m, "WorldPosition", -700, 3800), "")}, "FLOAT3", -300, 3300)
+    lib.connect_material_property(glow, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     m.set_editor_property("two_sided", True)  # robot meshes are often open shells
     m.set_editor_property("used_with_instanced_static_meshes", True)
     finish(m)

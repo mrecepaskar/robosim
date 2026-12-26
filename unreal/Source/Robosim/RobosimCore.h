@@ -25,7 +25,7 @@ struct FRobosimApi
 	X(rs_requested_rtf) X(rs_world_name) X(rs_sim_time_ns) X(rs_step_size_ns) X(rs_scene_version) \
 	X(rs_entities) X(rs_visuals) X(rs_lights) X(rs_get_environment) X(rs_poses) \
 	X(rs_mesh_load) X(rs_mesh_free) X(rs_cameras) X(rs_get_camera) X(rs_camera_wanted) X(rs_publish_image) X(rs_publish_side) X(rs_spawn) X(rs_remove) X(rs_set_pose) X(rs_save) X(rs_model_sdf) X(rs_change_sdf) X(rs_settings) X(rs_set_setting) X(rs_set_sun) X(rs_set_weather) X(rs_set_wind) X(rs_get_wind) X(rs_gust) X(rs_wind_at) X(rs_air_at) X(rs_tell) X(rs_listen) X(rs_wind_graph) X(rs_top) X(rs_markers) X(rs_markers_free) X(rs_particles) X(rs_particles_free) X(rs_joints) X(rs_move_joint) X(rs_drives) X(rs_drive) X(rs_pull) X(rs_let_go) X(rs_raycast) \
-	X(rs_mesh_instances) X(rs_mesh_levels) X(rs_heightmap_load) X(rs_heightmap_free) \
+	X(rs_mesh_instances) X(rs_mesh_levels) X(rs_mesh_glow) X(rs_heightmap_load) X(rs_heightmap_free) \
 	X(rs_topics) X(rs_view_open) X(rs_view_read) X(rs_view_close) X(rs_view_keep) X(rs_view_samples) X(rs_watch_contacts) X(rs_contacts) X(rs_frames) X(rs_collect) X(rs_collected) X(rs_tell_crashes)
 #define X(Name) decltype(&::Name) Name = nullptr;
 	ROBOSIM_FUNCTIONS(X)
@@ -50,6 +50,13 @@ public:
 	std::atomic<double> Pace{0};
 	double StepMilliseconds() const { return StepMs; }
 
+	/** For films: the time stops at this nanosecond of the simulation until it is moved on, however long a picture takes. */
+	std::atomic<int64> HoldAt{MAX_int64};
+	/** While the time is held: the poses before the last step and when that was. */
+	int64 Before(TArray<rs_entity_pose>& Out) const { Out = BeforePoses; return BeforeTime; }
+	/** Whether the time has come to HoldAt and stands. */
+	bool IsHeld() const { return bHeld; }
+
 	/** Runs `Edit` on the physics thread between two steps, in the order of the calls. */
 	void Do(TFunction<void(rs_world*)> Edit) { Edits.Enqueue(MoveTemp(Edit)); }
 
@@ -62,6 +69,9 @@ private:
 	std::atomic<rs_world*> Opened{nullptr};
 	std::atomic<bool> bStop{false}, bFailed{false};
 	std::atomic<double> Rtf{0}, StepMs{0};
+	std::atomic<bool> bHeld{false};
+	TArray<rs_entity_pose> BeforePoses; // written only while bHeld is false
+	int64 BeforeTime = 0;
 	TQueue<TFunction<void(rs_world*)>, EQueueMode::Mpsc> Edits;
 	FRunnableThread* Thread = nullptr;
 };

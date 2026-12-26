@@ -55,6 +55,22 @@ int main(int argc, char **argv) {
   printf("the box at %.3f m, the late one at %.3f m\n", height(w, box), height(w, late));
   CHECK(fabs(height(w, late) - 3.3) < 0.02);
 
+  /* what shines after sunset: a lamp with its light, windows that only look bright, and files that say too little */
+  char shining[1024], beside[1100];
+  rs_glow g;
+  CHECK(!rs_mesh_glow(argv[3], &g) && !rs_mesh_glow(NULL, &g) && !rs_mesh_glow("", &g) && !rs_mesh_glow(argv[3], NULL));
+  snprintf(shining, sizeof shining, "%s.shining.obj", argv[3]);
+  snprintf(beside, sizeof beside, "%s.glow", shining);
+  const char *const files[4] = {"1 0.6 0.3 60 1 500 28 0 0 -0.25\n", "1 0.8 0.5 3.5 0.3\n", "1 0.8 0.5 3.5 0.3 500 28\n", "1 0.8\n"};
+  for (int i = 0; i < 4; i++) {
+    FILE *out = fopen(beside, "w");
+    CHECK(out && fputs(files[i], out) >= 0 && !fclose(out));
+    memset(&g, 0, sizeof g);
+    CHECK(rs_mesh_glow(shining, &g) == (i < 3));
+    if (i == 0) CHECK(g.luminance == 60 && g.share == 1 && g.candela == 500 && g.range == 28 && g.at[2] == -0.25f);
+    if (i == 1 || i == 2) CHECK(g.luminance == 3.5f && g.share == 0.3f && g.candela == 0 && g.range == 0);
+  }
+
   const char *good = "<mass>1</mass><inertia><ixx>0.1</ixx><iyy>0.1</iyy><izz>0.1</izz></inertia>", *box_shape = "<box><size>1 1 1</size></box>";
   char mesh[1200], empty[1024];
   CHECK(refused(w, "<box><size>1 0 1</size></box>", good, "size of the box"));

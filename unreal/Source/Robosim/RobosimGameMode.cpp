@@ -40,11 +40,11 @@ void ARobosimGameMode::StartPlay()
 	SunLight->SetLightSourceAngle(0.53f);
 	SunLight->SetForwardShadingPriority(1); // before the moon
 
-	// Shines only while the sun is down. Brighter than the real one, so that a night is not black.
+	// Shines only while the sun is down.
 	ADirectionalLight* Moon = W->SpawnActor<ADirectionalLight>(FVector::ZeroVector, FRotator(-50, -60, 0));
 	Moon->SetMobility(EComponentMobility::Movable);
 	UDirectionalLightComponent* MoonLight = Cast<UDirectionalLightComponent>(Moon->GetLightComponent());
-	MoonLight->SetIntensity(1.5f);
+	MoonLight->SetIntensity(0.3f); // lux, as the full moon
 	MoonLight->SetLightColor(FLinearColor(0.6f, 0.75f, 1.f));
 	MoonLight->SetAtmosphereSunLight(true);
 	MoonLight->SetAtmosphereSunLightIndex(1);
@@ -114,7 +114,11 @@ void ARobosimPawn::BeginPlay()
 		FParse::Value(FCommandLine::Get(), TEXT("RobosimVideoLines="), Lines);
 		Lines = FMath::Clamp(Lines, 180, 2160) / 18 * 18;
 		const int32 Columns = Lines / 9 * 16;
-		Video = MakeShared<FRobosimVideo, ESPMode::ThreadSafe>(File, Columns, Lines, VideoRate);
+		static_assert(ARobosimWorld::kFilmRate == VideoRate);
+		const ARobosimGameMode* Mode = GetWorld()->GetAuthGameMode<ARobosimGameMode>();
+		const bool bFilm = FParse::Param(FCommandLine::Get(), TEXT("RobosimFilm")) && Mode && Mode->Robots;
+		if (bFilm) Mode->Robots->StartFilm();
+		Video = MakeShared<FRobosimVideo, ESPMode::ThreadSafe>(File, Columns, Lines, VideoRate, bFilm ? ARobosimWorld::kFilmSamples : 0);
 		Ear.Reset(IFileManager::Get().CreateFileWriter(*FPaths::ChangeExtension(File, TEXT("wav"))));
 		Recorder = NewObject<URobosimCapture>(this);
 		Recorder->SetupImage(Columns, Lines, FMath::DegreesToRadians(double(Camera->FieldOfView)), 0.05, 1e6, false,
@@ -157,11 +161,13 @@ void ARobosimPawn::Tick(float DeltaSeconds)
 	if (Recorder && Robots->SimSeconds() > 0)
 	{
 		Recorder->Collect();
-		const int64 Frame = Robots->SimNanoseconds() * VideoRate / 1'000'000'000;
-		if (Frame != LastVideoFrame)
+		const bool bFilm = Robots->IsFilm();
+		const int64 Frame = bFilm ? Robots->FilmFrame() : Robots->SimNanoseconds() * VideoRate / 1'000'000'000;
+		if (bFilm ? Robots->FilmSample() >= 0 : Frame != LastVideoFrame)
 		{
-			RecorderWaking = RecorderWaking < 0 ? URobosimCapture::kWaking : FMath::Max(RecorderWaking - 1, 0);
-			if (RecorderWaking == 0) LastVideoFrame = Frame, Hear(*Robots, Frame);
+			// A film begins with the first picture of a frame.
+			if (RecorderWaking) RecorderWaking = RecorderWaking < 0 ? URobosimCapture::kWaking : RecorderWaking > 1 || !bFilm || Robots->FilmSample() == 0 ? RecorderWaking - 1 : 1;
+			if (RecorderWaking == 0 && Frame != LastVideoFrame) LastVideoFrame = Frame, Hear(*Robots, Frame);
 			Recorder->FOVAngle = Camera->FieldOfView;
 			Recorder->SetWorldLocationAndRotation(GetActorLocation(), GetControlRotation());
 			Recorder->Shoot(Robots->SimNanoseconds(), RecorderWaking);
@@ -208,9 +214,11 @@ bool ARobosimPawn::AlongPath(const ARobosimWorld& Robots, float DeltaSeconds)
 	if (PathFile.IsEmpty()) return false;
 	if (const double Now = FPlatformTime::Seconds(); Now > NextLook) NextLook = Now + 0.25, ReadPath(); // it may be written while the film runs
 	const double Time = Robots.SimSeconds();
+	// No cut while the shutter is open.
+	const double Began = Robots.IsFilm() ? ARobosimWorld::FilmTime(Robots.FilmFrame() * ARobosimWorld::kFilmSamples) * 1e-9 : Time;
 	int32 Now = -1;
 	for (int32 I = 0; I < Takes.Num(); ++I)
-		if (Takes[I][0].Time <= Time) Now = I; // the last that has begun; it holds its end until the next one
+		if (Takes[I][0].Time <= Began) Now = I; // the last that has begun; it holds its end until the next one
 	if (Now < 0) return false;
 	const TArray<FKey>& Keys = Takes[Now];
 	int32 K = 0;

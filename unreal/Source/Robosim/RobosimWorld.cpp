@@ -19,6 +19,7 @@
 #include "MeshDescription.h"
 #include "DynamicRHI.h"
 #include "RHIStats.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -123,6 +124,8 @@ void ARobosimWorld::OpenWorld(const FString& File)
 	ModelOf.Reset();
 	Grounds.Reset();
 	Walkers.Reset();
+	Glows.Reset();
+	GlowMaterials.Reset();
 	Markers.Reset();
 	Particles.Reset();
 	SceneVersion = 0;
@@ -250,7 +253,12 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 
 	if (Api.rs_scene_version(W) != SceneVersion) Rebuild();
 
-	Poses = Fetch<rs_entity_pose>([&](rs_entity_pose* Out, size_t N) { return Api.rs_poses(W, Out, N, &SimTime); });
+	if (!bFilm || !(bFilmNew = NextFilmPoses(W)))
+	{
+		int64_t Latest = 0;
+		if (!bFilm || Poses.IsEmpty()) Poses = Fetch<rs_entity_pose>([&](rs_entity_pose* Out, size_t N) { return Api.rs_poses(W, Out, N, &Latest); });
+		if (!bFilm) SimTime = Latest;
+	}
 	PoseOf.Reset();
 	for (const rs_entity_pose& P : Poses)
 	{
@@ -281,9 +289,125 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	if (!Lightning) Lightning = MakeUnique<FRobosimLightning>(*this);
 	Lightning->Tick(GetEnvironment(), Eye);
 	Weather->Flash(Lightning->Shine);
+	ShineAtNight(Eye);
 	if (!Sound) Sound = URobosimSound::Create(*this);
 	if (Sound) Sound->Hear(Api, W, Viewer && Viewer->PlayerCameraManager ? FTransform(Viewer->PlayerCameraManager->GetCameraRotation(), Viewer->PlayerCameraManager->GetCameraLocation()) : FTransform(Eye));
 	ShootCameras(Eye);
+}
+
+void ARobosimWorld::StartFilm()
+{
+	bFilm = true;
+	URobosimCapture::bPatient = true;
+	FApp::SetUseFixedTimeStep(true);
+	FApp::SetFixedDeltaTime(1.0 / (kFilmRate * kFilmSamples));
+}
+
+bool ARobosimWorld::NextFilmPoses(rs_world* W)
+{
+	if (FilmTick < 0) // the world has just opened
+	{
+		FilmTick = Api.rs_sim_time_ns(W) / 1'000'000'000 * kFilmRate * kFilmSamples + kFilmSamples - 1;
+		Runner->HoldAt = FilmTime(FilmTick + 1);
+	}
+	const int64 Time = FilmTime(FilmTick + 1);
+	// A paused world never comes there; the window has to live on.
+	const double GiveUp = FPlatformTime::Seconds() + 0.05;
+	while (!(Runner->IsHeld() && Api.rs_sim_time_ns(W) >= Time))
+	{
+		if (FPlatformTime::Seconds() > GiveUp) return false;
+		FPlatformProcess::SleepNoStats(0.0001f);
+	}
+	TArray<rs_entity_pose> Before;
+	const int64 From = Runner->Before(Before);
+	int64_t To = 0;
+	Poses = Fetch<rs_entity_pose>([&](rs_entity_pose* Out, size_t N) { return Api.rs_poses(W, Out, N, &To); });
+	if (To > From && Time < To)
+	{
+		TMap<rs_id, const rs_entity_pose*> Old;
+		for (const rs_entity_pose& P : Before) Old.Add(P.id, &P);
+		const double Part = FMath::Clamp(double(Time - From) / double(To - From), 0.0, 1.0);
+		for (rs_entity_pose& P : Poses)
+		{
+			const rs_entity_pose* const* Was = Old.Find(P.id);
+			if (!Was) continue;
+			const FTransform A = RobosimFrames::Pose((*Was)->pose), B = RobosimFrames::Pose(P.pose);
+			// What was put somewhere else did not fly there.
+			if (FVector::DistSquared(A.GetLocation(), B.GetLocation()) > FMath::Square(200.0)) continue;
+			P.pose = RobosimFrames::Pose(FTransform(FQuat::Slerp(A.GetRotation(), B.GetRotation(), Part), FMath::Lerp(A.GetLocation(), B.GetLocation(), Part)));
+		}
+	}
+	SimTime = Time;
+	++FilmTick;
+	const int64 Next = FilmTime(FilmTick + 1);
+	Runner->HoldAt = Next; // the physics goes on while this picture is drawn
+	FApp::SetFixedDeltaTime((Next - Time) * 1e-9);
+	return true;
+}
+
+void ARobosimWorld::ShineAtNight(const FVector& Eye)
+{
+	if (Glows.IsEmpty() || !bHasSun) return;
+	// Lamps go on when the sun is about to set, windows with them.
+	const double Now = FMath::SmoothStep(-0.05, 0.05, SunDirection.GetSafeNormal().Z);
+	const bool bChanged = !FMath::IsNearlyEqual(Now, Night, 0.002);
+	if (bChanged)
+	{
+		Night = Now;
+		for (auto& [Id, G] : Glows)
+			if (G.Material) G.Material->SetScalarParameterValue(TEXT("Night"), float(Night));
+	}
+	if (!bChanged && FVector::DistSquared(Eye, NightEye) < FMath::Square(300.0)) return;
+	NightEye = Eye;
+	// Only the nearest copies get a light of their own: a city has thousands. Cameras on robots see by them, too.
+	constexpr int32 kLights = 64, kShadows = 6;
+	constexpr double Reach = 25000; // cm
+	TArray<FVector, TInlineAllocator<8>> Eyes = {Eye};
+	for (const auto& [Id, Camera] : Cameras)
+		if (Camera.Captures.Num() && Eyes.Num() < 8) Eyes.Add(Camera.Captures[0]->GetComponentLocation());
+	struct FSpot { double Far; FVector At; const rs_glow* Look; };
+	TArray<FSpot> Spots;
+	if (Night > 0)
+		for (const auto& [Id, G] : Glows)
+		{
+			if (G.Look.candela <= 0) continue;
+			const TObjectPtr<USceneComponent>* Part = Parts.Find(Id);
+			if (!Part || !*Part) continue;
+			const FTransform Frame = (*Part)->GetComponentTransform();
+			const FVector In = FVector(G.Look.at[0], -G.Look.at[1], G.Look.at[2]) * 100;
+			for (const FTransform& Copy : G.Where)
+			{
+				const FVector At = Frame.TransformPosition(Copy.TransformPosition(In));
+				double Far = MAX_dbl;
+				for (const FVector& From : Eyes) Far = FMath::Min(Far, FVector::Dist(From, At));
+				if (Far < Reach) Spots.Add({Far, At, &G.Look});
+			}
+		}
+	Spots.Sort([](const FSpot& A, const FSpot& B) { return A.Far < B.Far; });
+	for (int32 I = 0; I < FMath::Max(NightLights.Num(), FMath::Min(Spots.Num(), kLights)); ++I)
+	{
+		if (!NightLights.IsValidIndex(I))
+		{
+			UPointLightComponent* New = NewObject<UPointLightComponent>(this);
+			New->SetMobility(EComponentMobility::Movable);
+			New->SetupAttachment(RootComponent);
+			New->RegisterComponent();
+			New->SetIntensityUnits(ELightUnits::Candelas);
+			New->SetSourceRadius(12);
+			NightLights.Add(New);
+		}
+		UPointLightComponent* Light = NightLights[I];
+		const bool bOn = I < FMath::Min(Spots.Num(), kLights);
+		Light->SetVisibility(bOn);
+		if (!bOn) continue;
+		const FSpot& S = Spots[I];
+		Light->SetWorldLocation(S.At);
+		Light->SetLightColor(FLinearColor(S.Look->color[0], S.Look->color[1], S.Look->color[2]));
+		Light->SetAttenuationRadius(S.Look->range * 100);
+		Light->SetCastShadows(I < kShadows);
+		// The last ones fade, so that none goes on or off in sight.
+		Light->SetIntensity(float(S.Look->candela * Night * FMath::Clamp((Reach - S.Far) / 5000, 0.0, 1.0)));
+	}
 }
 
 void ARobosimWorld::ShootCameras(const FVector& Eye)
@@ -479,6 +603,7 @@ void ARobosimWorld::Rebuild()
 		if (Alive.Contains(It.Key())) continue;
 		if (It.Value()) RemovePart(It.Value());
 		Walkers.Remove(It.Key());
+		Glows.Remove(It.Key());
 		It.RemoveCurrent();
 	}
 	// The first ray after a change reads meshes; not on this thread.
@@ -597,6 +722,24 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 		if (Radius < 150) Many->SetCullDistances(Radius * 250, Radius * 350);
 		for (const rs_mesh_level& L : Fetch<rs_mesh_level>([&](rs_mesh_level* Out, size_t N) { return Api.rs_mesh_levels(V.mesh, Out, N); }))
 			if (!*L.mesh) Many->SetCullDistances(L.distance * 90, L.distance * 100);
+	}
+	if (rs_glow Look; V.shape == RS_SHAPE_MESH && Api.rs_mesh_glow(V.mesh, &Look))
+	{
+		// A material of its own: the usual ones are shared by all that look the same by day.
+		FGlow& G = Glows.Add(V.id);
+		G.Look = Look;
+		if (Many) for (const rs_instance& I : Copies) G.Where.Emplace(FRotator(0, -FMath::RadiansToDegrees(I.yaw), 0), FVector(I.x, -I.y, I.z) * 100 / Scale, FVector(I.scale));
+		else G.Where.Add(FTransform::Identity);
+		if (UMaterialInstanceDynamic* Own = UMaterialInstanceDynamic::Create(SurfaceMaterial, this))
+		{
+			if (UMaterialInstanceDynamic* Day = Cast<UMaterialInstanceDynamic>(Part->GetMaterial(0))) Own->CopyParameterOverrides(Day);
+			Own->SetVectorParameterValue(TEXT("Glow"), FLinearColor(Look.color[0], Look.color[1], Look.color[2]) * Look.luminance);
+			Own->SetScalarParameterValue(TEXT("GlowShare"), Many ? Look.share : 1.f);
+			for (int32 I = 0; I < Part->GetNumMaterials(); ++I) Part->SetMaterial(I, Own);
+			G.Material = Own;
+			GlowMaterials.Add(Own);
+		}
+		Night = -1;
 	}
 	Part->RegisterComponent();
 	return Part;

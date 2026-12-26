@@ -1,6 +1,8 @@
 #include "RobosimCapture.h"
 
 #include "Engine/TextureRenderTarget2D.h"
+#include "Async/ParallelFor.h"
+#include "HAL/PlatformProcess.h"
 #include "RHICommandList.h"
 #include "RHIGPUReadback.h"
 #include "RenderingThread.h"
@@ -219,6 +221,12 @@ void URobosimCapture::ShareExposure(TSharedPtr<FRobosimExposure, ESPMode::Thread
 void URobosimCapture::Shoot(int64 SimTimeNs, int32 Waking)
 {
 	if (Exposure) PostProcessSettings.AutoExposureBias = Exposure->Stops;
+	while (bPatient && State->InFlight >= 6)
+	{
+		Collect();
+		FlushRenderingCommands();
+		FPlatformProcess::SleepNoStats(0.0005f);
+	}
 	if (State->InFlight >= 6)
 	{
 		++Skipped;
@@ -288,7 +296,7 @@ void URobosimCapture::Finish()
 	State->Pipe.WaitUntilEmpty();
 }
 
-FRobosimVideo::FRobosimVideo(const FString& File, uint32 Width, uint32 Height, uint32 InRate) : Rate(InRate)
+FRobosimVideo::FRobosimVideo(const FString& File, uint32 Width, uint32 Height, uint32 InRate, int32 InSamples) : Rate(InRate), Samples(InSamples)
 {
 	signal(SIGPIPE, SIG_IGN); // a missing ffmpeg must not end the program
 	const FString Quoted = TEXT("'") + File.Replace(TEXT("'"), TEXT("'\\''")) + TEXT("'");
@@ -313,6 +321,41 @@ void FRobosimVideo::Close()
 void FRobosimVideo::Write(int64 SimTimeNs, const TArray<uint8>& Rgb)
 {
 	if (!Pipe) return;
+	if (Samples > 0)
+	{
+		// Film sums light, not the numbers of a picture.
+		static const TArray<uint16> Linear = []
+		{
+			TArray<uint16> T;
+			for (int32 I = 0; I < 256; ++I) T.Add(uint16(FMath::RoundToInt(FLinearColor(FColor(I, I, I)).R * 65535.f)));
+			return T;
+		}();
+		static const TArray<uint8> Shown = []
+		{
+			TArray<uint8> T;
+			T.SetNumUninitialized(65536);
+			for (int32 I = 0; I < 65536; ++I) T[I] = FLinearColor(I / 65535.f, 0, 0).ToFColor(true).R;
+			return T;
+		}();
+		if (Light.Num() != Rgb.Num()) Light.SetNumZeroed(Rgb.Num()), Taken = 0;
+		const int32 Block = Rgb.Num() / 16 + 1;
+		const bool bLast = Taken + 1 == Samples;
+		TArray<uint8> Out;
+		if (bLast) Out.SetNumUninitialized(Rgb.Num());
+		ParallelFor(16, [&](int32 B)
+		{
+			const int32 End = FMath::Min((B + 1) * Block, Rgb.Num());
+			uint32* L = Light.GetData();
+			const uint8* From = Rgb.GetData();
+			for (int32 I = B * Block; I < End; ++I) L[I] = (Taken ? L[I] : 0) + Linear[From[I]];
+			if (bLast) for (int32 I = B * Block; I < End; ++I) Out[I] = Shown[L[I] / Samples];
+		});
+		if (++Taken < Samples) return;
+		Taken = 0;
+		++Written;
+		fwrite(Out.GetData(), 1, Out.Num(), Pipe);
+		return;
+	}
 	if (First < 0) First = SimTimeNs;
 	// A skipped image is covered by showing this one longer.
 	const int64 Wanted = (SimTimeNs - First) * Rate / 1'000'000'000 + 1;

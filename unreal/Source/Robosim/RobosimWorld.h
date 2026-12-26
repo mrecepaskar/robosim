@@ -10,6 +10,7 @@
 #include "RobosimWeather.h"
 #include "RobosimWorld.generated.h"
 
+class UPointLightComponent;
 class UMaterialInterface;
 class UDirectionalLightComponent;
 class URobosimCapture;
@@ -74,6 +75,18 @@ public:
 	double SimSeconds() const { return SimTime * 1e-9; }
 	int64 SimNanoseconds() const { return SimTime; }
 
+	/**
+	 * For a film the simulation waits for the pictures: each one shows its own exact moment, however long it takes to draw.
+	 * A frame is the mean of kFilmSamples pictures, spread over the half of its time in which the shutter is open.
+	 */
+	static constexpr int32 kFilmRate = 60, kFilmSamples = 4;
+	void StartFilm();
+	bool IsFilm() const { return bFilm; }
+	/** The frame and the picture of it that this tick shows. The picture is -1 while the time stands. */
+	int64 FilmFrame() const { return FilmTick / kFilmSamples; }
+	int32 FilmSample() const { return bFilmNew ? int32(FilmTick % kFilmSamples) : -1; }
+	static int64 FilmTime(int64 Tick) { return (Tick / kFilmSamples * 2 * kFilmSamples + Tick % kFilmSamples) * 1000000000 / (2 * kFilmSamples * kFilmRate); }
+
 	// The one sun of the level. Takes its direction from the world's directional light.
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Moon;
@@ -94,6 +107,8 @@ private:
 	void Rebuild();
 	void BuildLights();
 	void MoveSun(const FVector& Way); // of its light, in SDF's frame
+	/** Street lamps and windows: how bright the materials shine, and real lights at the copies next to whoever looks. */
+	void ShineAtNight(const FVector& Eye);
 	void BuildCameras();
 	void AddCaptures(FCamera& Camera, USceneComponent* Mount);
 	void RemoveCaptures(FCamera& Camera);
@@ -120,6 +135,12 @@ private:
 	TMap<uint64, FQuat> Aims; // of spotlights, in their own frame
 	FVector SunDirection = FVector::ZeroVector;
 	bool bHasSun = false;
+	struct FGlow { rs_glow Look; TArray<FTransform> Where; UMaterialInstanceDynamic* Material = nullptr; };
+	TMap<uint64, FGlow> Glows; // by visual; the materials are kept alive by GlowMaterials
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> GlowMaterials;
+	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> NightLights;
+	FVector NightEye = FVector(1e12);
+	double Night = -1;
 	TSet<uint64> Grounds;        // visuals that are planes; a click on one selects nothing
 	TUniquePtr<FRobosimRunner> Runner;
 	TUniquePtr<FRobosimWeather> Weather;
@@ -129,6 +150,10 @@ private:
 	TUniquePtr<FRobosimParticles> Particles;
 	uint64 SceneVersion = 0;
 	int64_t SimTime = 0;
+	/** The poses of the next picture of the film, between two steps of the physics; false when there is none yet. */
+	bool NextFilmPoses(rs_world* W);
+	bool bFilm = false, bFilmNew = false;
+	int64 FilmTick = -1;
 	int32 LogFrames = 0;
 	float LogSeconds = 0, WorstFrame = 0;
 	TArray<rs_entity_pose> Poses;

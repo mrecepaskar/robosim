@@ -192,6 +192,22 @@ size_t rs_mesh_levels(const char *file, rs_mesh_level *out, size_t capacity) {
   return count;
 }
 
+int rs_mesh_glow(const char *file, rs_glow *out) {
+  robosim::PrepareThread();
+  try {
+    if (!file || !*file || !out) return 0;
+    std::ifstream in(std::string(file) + ".glow");
+    rs_glow g{};
+    if (!(in >> g.color[0] >> g.color[1] >> g.color[2] >> g.luminance >> g.share)) return 0;
+    rs_glow with = g;
+    if (in >> with.candela >> with.range >> with.at[0] >> with.at[1] >> with.at[2]) g = with;
+    *out = g;
+    return 1;
+  } catch (...) {
+  }
+  return 0;
+}
+
 void rs_mesh_free(const rs_mesh *mesh) {
   delete reinterpret_cast<const OwnedMesh *>(mesh);
 }
