@@ -131,8 +131,9 @@ float3 up = normalize(V);
 float2 m = P.xy / 100 + up.xy * 0.6;  // a wall is as wet as the ground before it
 """ + OPEN + """float film = Now.x * open * saturate(0.55 + up.z);
 float large = N.Octave(p + 3, 9, w) + 0.6 * N.Octave(p + 9, 3.3, w) + 0.35 * N.Octave(p + 5, 0.9, w) + 0.1 * N.Octave(p + 1, 0.2, w);
-float edge = lerp(0.7, 0.1, Now.x);
-float puddle = Puddles * open * smoothstep(edge, edge + 0.12, large) * smoothstep(0.96, 0.99, up.z);
+float edge = lerp(0.8, 0.25, Now.x);
+// It gets shallow towards its edge, where the grain of the ground still shows: no line around it.
+float puddle = Puddles * open * smoothstep(edge, edge + 0.6, large) * smoothstep(0.96, 0.99, up.z);
 float2 rings = 0;
 if (Now.y > 0 && puddle > 0 && w < 0.05)
 {
