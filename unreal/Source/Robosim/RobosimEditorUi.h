@@ -5,6 +5,7 @@
 #include "RobosimEditor.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/Views/SListView.h"
+#include "Widgets/Views/STileView.h"
 
 class SEditableTextBox;
 
@@ -25,6 +26,7 @@ public:
 private:
 	using FAsset = TSharedPtr<FRobosimEditor::FAsset>;
 	using FName_ = TSharedPtr<FString>;
+	using FSetting_ = TSharedPtr<FRobosimEditor::FSetting>;
 	TSharedRef<SWidget> Toolbar();
 	TSharedRef<SWidget> LibraryPanel();
 	TSharedRef<SWidget> TopicList();
@@ -33,7 +35,19 @@ private:
 	TSharedRef<SWidget> Details();
 	TSharedRef<SWidget> HandsCard();
 	TSharedRef<SWidget> SettingsBox();
-	void ListSettings(); // those that contain the wanted words
+	void ListSettings(); // those that contain the wanted words, of the chosen part
+	TSharedRef<SWidget> Field(FSetting_ Item); // what one setting is changed with
+	TSharedRef<SWidget> PartTree();
+	TSharedRef<SWidget> HomeBox();
+	void ListHome();
+	TSharedRef<SWidget> ViewMenu();
+	TSharedRef<SWidget> ContextMenu();
+	TSharedRef<SWidget> HelpBox();
+	TSharedRef<SWidget> PublishBox();
+	TSharedRef<SWidget> FlyCard();
+	TSharedRef<SWidget> AlignCard();
+	TSharedRef<SWidget> PushCard();
+	TSharedRef<SWidget> Tile(FAsset Item);
 	TSharedRef<SWidget> SunCard();
 	TSharedRef<SWidget> WeatherCard();
 	TSharedRef<SWidget> WindCard();
@@ -81,7 +95,30 @@ private:
 	TSharedPtr<class SVerticalBox> JointRows;
 	int32 Typed = -1; // the number that is being edited
 	double FrameMs = 0;
-	TSharedPtr<SListView<FAsset>> AssetList;
+	TSharedPtr<STileView<FAsset>> AssetTiles;
+	TSharedPtr<class SUniformGridPanel> GroupTiles;
+	FString Category, WantedAsset; // empty: the groups are shown
+	int32 NumAssets = -1;
+	/** The rows of the tree beside the settings: all, the model, its live groups, its parts. */
+	struct FBranch { FString Key, Name, Icon, Detail; int32 Depth = 0; };
+	using FBranch_ = TSharedPtr<FBranch>;
+	TArray<FBranch_> Branches;
+	TSharedPtr<SListView<FBranch_>> BranchRows;
+	FString LastPart = TEXT("\n");
+	TArray<FSetting_> LastForm;
+	bool bAdding = false; // the kinds of parts are shown
+	TSharedPtr<class SWrapBox> KindTiles;
+	TSharedPtr<SEditableTextBox> ModelNameBox;
+	// The start screen
+	TSharedPtr<class SWrapBox> WorldTiles, VehicleTiles;
+	FString HomeWorld, HomeVehicle, HomeLink, HomeSky;
+	bool bHomeListed = false;
+	// Pushes and messages
+	double PushValues[7] = {0, 0, 10, 0, 0, 0, 0.5}; // force, torque, seconds
+	bool bPushOwn = false;
+	TSharedPtr<SEditableTextBox> TopicBox, TypeBox;
+	TSharedPtr<class SMultiLineEditableTextBox> MessageBox;
+	double RepeatEvery = 0, NextRepeat = 0;
 	TArray<TSharedPtr<FRobosimViews::FTopic>> Topics;
 	TArray<TSharedPtr<FRobosimViews::FView>> Views;
 	TSharedPtr<SListView<TSharedPtr<FRobosimViews::FTopic>>> TopicRows;

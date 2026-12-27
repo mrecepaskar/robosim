@@ -1,0 +1,85 @@
+# The start screen, the library, the parts of a model, menus and messages: editor_test.sh tests/window.txt tests/insight.sdf -RobosimHome
+wait 2
+expect home
+shot OUT/1_home.png
+click @HomeClose
+expect nohome
+look 1.2 -2.6 1.5  1.2 0.6 0.45
+shot OUT/2_window.png
+
+# The library by its groups
+click @Group_Cars
+wait 1.5
+shot OUT/3_cars.png
+click @AllGroups
+
+# A model is taken apart: a camera comes in, goes, and comes back
+click arm
+expect selected arm
+click Settings
+expect part upper
+wait 0.5
+click @Part_upper
+wait 0.5
+shot OUT/4_parts.png
+click AddPart
+wait 0.3
+shot OUT/5_kinds.png
+click @Add_Camera
+expect part camera
+wait 0.5
+click @Part_camera
+wait 0.5
+shot OUT/6_camera.png
+click RemovePart
+expect nopart camera
+click Undo
+expect part camera
+
+# It is kept as a model of the user's own
+click @ModelName
+type my arm
+wait 0.2
+click SaveModel
+expect asset my_arm
+click CloseSettings
+
+# What is drawn over the picture
+click View
+click Collisions
+click Names
+click Grid
+click Wind arrows
+wait 0.5
+shot OUT/7_view.png
+click Names
+click Grid
+click Collisions
+click Wind arrows
+click View
+
+# The menu of a model, and of a place
+menu lower
+wait 0.3
+shot OUT/8_menu.png
+click @Menu_Parts_and_settings
+expect selected lower
+expect part l
+click CloseSettings
+
+# A message
+click Publish
+click @PublishTopic
+type /hello
+click @PublishType
+type gz.msgs.StringMsg
+click Fields
+wait 0.5
+shot OUT/9_publish.png
+click Send
+click ClosePublish
+
+key H
+wait 0.3
+shot OUT/10_keys.png
+key H

@@ -19,6 +19,8 @@ Without words it only answers. A mistake comes back as `error: ` and what is wro
 | `launch` | [aircraft.md](aircraft.md#planes-that-are-thrown) |
 | `route` | [routes.md](routes.md) |
 | `radio` | [radio.md](radio.md) |
+| `push` | [below](#pushing-and-sending) |
+| `publish` | [below](#pushing-and-sending) |
 
 ```bash
 export GZ_IP=127.0.0.1
@@ -45,3 +47,24 @@ world.tell("map", "to=~/maps/hall.yaml size=60x40 centre=0,0 resolution=0.05 low
 Occupied is what stands between the heights `low` and `high` above z = 0 and never moves (with `all=yes` also what can move); free is what can be
 reached from the place `from`; the rest is unknown. Without `size` it is as large as what stands there. It is made for flat ground: a slope
 higher than `low` counts as a wall. AI agents call it `write_map`. Checked in `tests/map_test.cpp`.
+
+## Pushing and sending
+
+`push` presses on a body, as a hand does:
+
+| Words | |
+|---|---|
+| `model=crate force=20,0,0` | newtons along the axes of the world, for a tenth of a second |
+| `torque=0,0,5 seconds=2` | newton metres, for two seconds; `seconds=0`: until `stop` |
+| `link=arm at=0,0,0.3 body=yes` | on that link, at this point of it, along the axes of the body |
+| `stop` | |
+
+`publish` sends a message on any topic, for programs that do not speak Gazebo's protocol:
+
+| Words | |
+|---|---|
+| (nothing) | the types it knows |
+| `type=gz.msgs.Twist` | all fields of that type, to fill in |
+| `topic=/model/rover/cmd_vel type=gz.msgs.Twist message="linear { x: 1 }"` | sends it; the answer says whether anybody listens (`heard=yes`). Use single quotes inside of the message |
+
+Checked in `tests/parts_test.cpp`.

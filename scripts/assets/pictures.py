@@ -81,15 +81,33 @@ def stl(file):
 
 
 def dae(file):
-    text = file.read_text(errors="replace")
-    unit = float((re.search(r'<unit[^>]*meter="([^"]+)"', text) or [0, "1"])[1])
-    rows = [np.array(m.split(), float).reshape(-1, 3) for m in re.findall(r'<float_array id="[^"]*[Pp]osition[^"]*"[^>]*>([^<]+)<', text)]
-    p = np.concatenate(rows) * unit
-    p = np.column_stack([p[:, 0], -p[:, 2], p[:, 1]]) if "Y_UP" in text else p
+    root = ET.fromstring(re.sub(r' xmlns="[^"]+"', "", file.read_text(errors="replace"), count=1))
+    unit = float(root.find("asset/unit").get("meter")) if root.find("asset/unit") is not None else 1
+    rows = {}
+    for g in root.iter("geometry"):
+        found = [a for a in g.iter("float_array") if "osition" in a.get("id", "")]
+        if found:
+            rows[g.get("id")] = np.array(found[0].text.split(), float).reshape(-1, 3)
+    points = []
+
+    def visit(node, frame):
+        for m in node.findall("matrix"):
+            frame = frame @ np.array(m.text.split(), float).reshape(4, 4)
+        for g in node.findall("instance_geometry"):
+            if (r := rows.get(g.get("url", "")[1:])) is not None:
+                points.append((np.column_stack([r, np.ones(len(r))]) @ frame.T)[:, :3])
+        for inner in node.findall("node"):
+            visit(inner, frame)
+
+    for scene in root.iter("visual_scene"):
+        for node in scene.findall("node"):
+            visit(node, np.eye(4))
+    p = np.concatenate(points or list(rows.values())) * unit
+    p = np.column_stack([p[:, 0], -p[:, 2], p[:, 1]]) if (root.findtext("asset/up_axis") or "").strip() == "Y_UP" else p
     return np.column_stack([p, np.ones(len(p))])
 
 
-SHELVES = [ROOT / "vehicles", ROOT / "assets/models"]
+SHELVES = [ROOT / "vehicles", ROOT / "assets/models", ROOT / "dist/robosim/px4/models"]
 
 
 def bounds(folder):

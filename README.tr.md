@@ -23,6 +23,12 @@ Terminal `robosim` komutunu bulamazsa yeni bir terminal açın ya da `~/.local/b
 
 ## Bir dakikada uçuş
 
+**robosim**'i masaüstünün programlar listesinden açın ya da terminale `robosim` yazın. Bir dünya ve bir araç seçip Start'a basın; PX4 hazır olunca "Take off" deyin.
+
+![Giriş ekranı: dünyalar, araçlar, gökyüzü ve telsiz](docs/images/home.jpg)
+
+Aynısı terminalden:
+
 ```bash
 robosim city --px4 robosim_scout --no-gcs          # gündüz ve termal kameralı dron
 ```
@@ -41,14 +47,20 @@ tutup bakın, `WASD` ile gezin. `T` sensörleri listeler; birine tıklayınca ne
 
 ## İçinde ne var?
 
-### Beş dünya
-![Şehir, dağ vadisi, havaalanı, fabrika, sanayi sahası](docs/images/worlds.jpg)
-Dağ vadisi gerçek yükseklik verisinden kuruldu. Gazebo için yaptığınız SDF dünyaları ve modelleri de açılır.
+### PX4'ün uçurduğu 27 araç
+![On üç çok rotorlu, on üç uçak ve bir dikine kalkan](docs/images/vehicles.jpg)
+27 gramlık nano drondan 12 m kanat açıklıklı gözlem uçağına: on üç çok rotorlu, on üç uçak ve bir dikine kalkan. Her birinin ağırlığı, aerodinamiği ve kontrol
+kazançları kendine ait; hepsi burada kalkıştan inişe uçuruldu. [Sayıları](docs/vehicles.md)
 
-### Model kütüphanesi
-![Kütüphaneden on bir araç ve yedi ağaç türü](docs/images/library.jpg)
-Vernikli boyası, camı ve iç döşemesi olan on bir araç; dal dal büyütülmüş, yapraklıları gerçek yaprak taramalı yedi ağaç türü. Kendi dünyanıza tek
-satırla ya da editörden koyarsınız: [modeller](docs/models.md).
+### Altı dünya
+![Köy](docs/images/village.jpg)
+Evleri, çiftliği ve parkıyla bir köy; ayrıca [şehir, gerçek yükseklik verisinden bir dağ vadisi, havaalanı, fabrika ve sanayi sahası](docs/images/worlds.jpg).
+Gazebo için yaptığınız SDF dünyaları ve modelleri de açılır.
+
+### Kurmak için 220 model
+![Kütüphanedeki bütün modeller](docs/images/library_all.jpg)
+Vernikli boyası, camı ve iç döşemesi olan arabalar, dal dal büyütülmüş ağaçlar, evler, yollar, trafik levhaları, gece yanan sokak lambaları, çitler, kayalar, rüzgâr
+türbinleri, yarış kapıları. Dünyaya sürükleyin ya da tek satırla yazın: [modeller](docs/models.md).
 
 ### Robotun hissettiği hava
 ![Aynı sokak: açık, sisli, yağmurlu, karlı, gece ve akşam](docs/images/weather.jpg)
@@ -65,9 +77,14 @@ hesaba katar. Her kamera [yayınlanabilir ve kaydedilebilir](docs/video.md).
 ![Şehirde sekiz noktadan alınmış LiDAR ölçümlerinin birleşimi](docs/images/lidar.jpg)
 LiDAR, derinlik, radar, sonar, olay kamerası, GNSS, IMU ve [dahası](docs/sensors.md). GNSS'i karıştırın, IMU'yu kaydırın, uçuşta motor durdurun, pili bitirin.
 
-### Görüntünün içinde editör
-![Kamera, derinlik, etiket ve LiDAR noktalarıyla editör](docs/images/editor.jpg)
-Modelleri dünyaya sürükleyin, taşıyın, her ayarı değiştirin, konuların grafiğini çizin. [Editör](docs/editor.md)
+### Her şey tek pencerede
+![Parçalarına ayrılmış bir model ve ona eklenen kamera](docs/images/parts.jpg)
+Dünyayı fareyle kurun, modeli parçalarına ayırın, ona sensör, eklem, lamba ya da telsiz ekleyin, her değeri değiştirin ve kendi modeliniz olarak saklayın. Konuların grafiğini çizin,
+mesaj gönderin, cisimleri itin; temasları, çarpışma şekillerini, rüzgârı ve telsiz bağlantılarını görün. [Pencere](docs/editor.md)
+
+### Kopabilen telsiz bağlantısı
+Gerçek modülün gücü, frekansı, anteni ve yayın süresiyle telemetri telsizi: mesafe, duvar, tepe, başka vericiler ve karıştırıcılar paket kaybettirir, PX4 yer istasyonunu dışarıda olduğu gibi
+kaybeder. ESP32'den RFD900x'e on modül hazır. [Telsiz](docs/radio.md)
 
 ### Eğitim verisi
 Maskeli, derinlikli, YOLO ve COCO kutulu görüntüleri kendisi üretir. [Eğitim verisi](docs/dataset.md)
@@ -86,9 +103,9 @@ arızalar, kalabalık yerler. Bir de başka hiçbir şey istemeyen bir paket.
 ## Bilmeniz gerekenler
 
 - Ubuntu 22.04'te çalışmaz (glibc 2.39 gerekiyor). Windows ve macOS'ta da çalışmaz.
-- Fizik Gazebo'nun (DART). Aynı anda birden çok PX4 aracı henüz denenmedi.
+- Fizik Gazebo'nun (DART). Bir dünyada on PX4 aracına kadar uçabilir; ikisi birlikte denendi.
 - Nedeni bulunamayan iki çökme yaşandı. Çökerse `~/.local/state/robosim` içindeki `simulator.log` ve `crash.log` dosyalarını gönderin.
-- Kaldırmak için `~/.local/share/robosim` klasörünü ve `~/.local/bin/robosim` dosyasını silin.
+- Kaldırmak için `~/.local/share/robosim` klasörünü, `~/.local/bin/robosim` ve `~/.local/share/applications/robosim.desktop` dosyalarını silin.
 
 Kodumuz [Apache 2.0](LICENSE) lisanslı. Pakette Unreal Engine'in ve kendi lisansları olan kitaplıkların parçaları da var: [docs/licensing.md](docs/licensing.md).
 Belgelerin geri kalanı İngilizce: [ilk adımlar](docs/first_steps.md), [Python](docs/python.md), [derleme](docs/building.md).

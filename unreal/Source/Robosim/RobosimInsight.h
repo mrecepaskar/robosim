@@ -10,7 +10,7 @@ class FRobosimInsight
 {
 public:
 	/** Call every frame. */
-	void Tick(ARobosimWorld& World, const FString& Selected);
+	void Tick(ARobosimWorld& World, const FString& Selected, bool bShapes = false);
 	void Forget() { bAsked = false; Touching.Reset(), Skeleton.Reset(); }
 
 	bool bContacts = false, bFrames = false;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Works `robosim mcp` as an AI agent would: opens a world, looks, builds, flies and closes.
-usage: mcp_test.py PACKAGE_FOLDER OUTPUT_FOLDER [copter|headless|plane|plane_headless|thrown_headless]"""
+usage: mcp_test.py PACKAGE_FOLDER OUTPUT_FOLDER [copter|headless|plane|plane_headless|thrown_headless|fleet_headless]"""
 import base64
 import json
 import os
@@ -62,6 +62,29 @@ if "thrown" in what:  # one without wheels, which the simulator throws
         if "landed" in call("land", "landed|coming down|ground", wait=100):
             break
     call("status", r"on the ground.*x=-?\d+\.\d+ y=-?[0-9]{1,2}\.")
+elif "fleet" in what:  # several, each with its own PX4
+    call("start", "^ready", world="industrial_yard", vehicle="mini_249g", view=view)
+    call("add_vehicle", r"^ready\. It is called quad_phantom_1", vehicle="quad_phantom", at=[4, 3, 0.1])
+    call("takeoff", "^up", height=5, wait=30)
+    call("list_models", r"quad_phantom_1: x=-?\d+\.\d+ y=-?\d+\.\d+ z=[4-6]\.", filter="quad_phantom_1")
+    call("choose_vehicle", "PX4 number 0; there are: mini_249g_0, quad_phantom_1", name="mini_249g_0")
+    call("choose_vehicle", "", wrong=True, name="nobody")
+    call("list_models", r"mini_249g_0: x=-?\d+\.\d+ y=-?\d+\.\d+ z=-?0\.", filter="mini_249g_0")
+    call("takeoff", "^up", height=3, wait=30)
+    call("fly_to", "^there", to=[-3, 0, 4], wait=30)
+    call("add_model", "added", shape="box", size=[1, 1, 1], position=[8, 0, 0.5], name="crate")
+    call("push", "", model="crate", force=[3000, 0, 0], seconds=0.5)
+    time.sleep(2)
+    call("list_models", r"crate: x=(8\.[1-9]|9|1\d)", filter="crate")
+    call("flight_mode", "hold", mode="hold")
+    # The same tools by the program, as the window uses them.
+    done = subprocess.run([package + "/robosim", "do", "flight_mode", "mode=return"], capture_output=True, text=True, timeout=60, env=dict(os.environ, ROBOSIM_VEHICLE="quad_phantom_1"))
+    failures += done.returncode != 0
+    print("ok  " if done.returncode == 0 else "FAIL", "robosim do flight_mode:", (done.stdout + done.stderr)[-300:].strip(), flush=True)
+    call("land", "^landed", wait=60)
+    call("choose_vehicle", "PX4 number 1", name="quad_phantom_1")
+    time.sleep(8)
+    call("status", "quad_phantom_1.*on the ground|on the ground")
 elif "plane" in what:
     call("start", "^ready", world="airfield", vehicle="robosim_trainer", view=view)
     call("fly_mission", "on its way", points=[[260, 120, 45], [260, 260, 50], [0, 260, 50]], wait=60)

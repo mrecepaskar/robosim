@@ -40,6 +40,7 @@ wait 1
 expect lens robot/eye k1=0
 
 # Heat
+click CloseSettings
 click /eye
 click /heat/colored
 wait 2
@@ -55,6 +56,7 @@ click Apply 1
 wait 2
 expect lens robot/heat palette=green
 shot OUT/5_heat.png
+click CloseSettings
 click /heat/colored
 
 # A sensor that fails, a battery that gets empty, another sound
@@ -72,6 +74,7 @@ wait 0.5
 expect fault robot/imu gyro_bias=0,0,5
 click Undo
 wait 0.5
+click CloseSettings
 click Settings
 wait 1
 click @FindSetting
@@ -89,6 +92,7 @@ click Sound
 expect told sound on=yes
 
 # A propeller that lost a piece
+click CloseSettings
 model fan
 click Settings
 wait 1

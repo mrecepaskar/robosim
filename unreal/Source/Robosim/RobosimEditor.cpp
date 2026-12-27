@@ -15,17 +15,16 @@
 #include "RobosimEditorUi.h"
 #include "RobosimRemote.h"
 #include "RobosimScript.h"
+#include "RobosimStyle.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "SceneView.h"
+
+using RobosimUi::ResourceFolders;
+using RobosimUi::ParseWords;
 
 namespace
 {
-	TArray<FString> ResourceFolders()
-	{
-		TArray<FString> Folders;
-		FPlatformMisc::GetEnvironmentVariable(TEXT("GZ_SIM_RESOURCE_PATH")).ParseIntoArray(Folders, TEXT(":"));
-		return Folders;
-	}
-
 	FString UserWorlds() { return FPlatformMisc::GetEnvironmentVariable(TEXT("HOME")) / TEXT("robosim/worlds"); }
 
 	// Stands on the point where it is put.
@@ -68,6 +67,10 @@ TSharedPtr<FRobosimEditor> FRobosimEditor::Create(ARobosimWorld& Robots)
 	if (!Viewport || !Player) return nullptr;
 	TSharedPtr<FRobosimEditor> Editor = MakeShared<FRobosimEditor>();
 	Editor->Robots = &Robots;
+	Editor->Launcher = FPlatformMisc::GetEnvironmentVariable(TEXT("ROBOSIM_HOME"));
+	if (!Editor->Launcher.IsEmpty()) Editor->Launcher /= TEXT("robosim");
+	if (!FPaths::FileExists(Editor->Launcher)) Editor->Launcher.Reset();
+	Editor->bHome = FParse::Param(FCommandLine::Get(), TEXT("RobosimHome"));
 	Editor->FindAssets();
 	Editor->Topics = MakeUnique<FRobosimViews>(Robots);
 	Editor->Widget = SNew(SRobosimEditor, Editor.ToSharedRef());
@@ -84,14 +87,18 @@ TSharedPtr<FRobosimEditor> FRobosimEditor::Create(ARobosimWorld& Robots)
 	return Editor;
 }
 
-FRobosimEditor::~FRobosimEditor() = default;
 
 void FRobosimEditor::FindAssets()
 {
-	auto Basic = [this](const TCHAR* Name, const FString& Source) { Assets.Add(MakeShared<FAsset>(FAsset{Name, TEXT("Shapes"), Source})); };
+	auto Basic = [this](const TCHAR* Name, const FString& Source) { Assets.Add(MakeShared<FAsset>(FAsset{Name, TEXT("Shapes"), Source, Name})); };
 	Basic(TEXT("Box"), Shape(TEXT("box"), TEXT("<box><size>1 1 1</size></box>"), 1, 0.1667));
 	Basic(TEXT("Sphere"), Shape(TEXT("sphere"), TEXT("<sphere><radius>0.5</radius></sphere>"), 1, 0.1));
-	auto Light = [this](const TCHAR* Name, const TCHAR* Source) { Assets.Add(MakeShared<FAsset>(FAsset{Name, TEXT("Lights"), Source})); };
+	auto Light = [this](const TCHAR* Name, const TCHAR* Source) { Assets.Add(MakeShared<FAsset>(FAsset{Name, TEXT("Lights"), Source, Name})); };
+	Basic(TEXT("Capsule"), Shape(TEXT("capsule"), TEXT("<capsule><radius>0.25</radius><length>0.5</length></capsule>"), 1, 0.08));
+	Basic(TEXT("Cone"), Shape(TEXT("cone"), TEXT("<cone><radius>0.5</radius><length>1</length></cone>"), 1, 0.1));
+	Basic(TEXT("Ellipsoid"), Shape(TEXT("ellipsoid"), TEXT("<ellipsoid><radii>0.5 0.35 0.25</radii></ellipsoid>"), 0.5, 0.08));
+	Basic(TEXT("Plane"), TEXT("<sdf version='1.9'><model name='plane'><static>true</static><link name='link'><collision name='collision'><geometry><plane><size>10 10</size></plane></geometry></collision>"
+		"<visual name='visual'><geometry><plane><size>10 10</size></plane></geometry><material><diffuse>0.6 0.6 0.6 1</diffuse></material></visual></link></model></sdf>"));
 	Basic(TEXT("Cylinder"), Shape(TEXT("cylinder"), TEXT("<cylinder><radius>0.5</radius><length>1</length></cylinder>"), 1, 0.1458));
 	// The light stands free of the parts, which would keep it in otherwise.
 	Light(TEXT("Lamp"), TEXT("<sdf version='1.9'><model name='lamp'><static>true</static><link name='link'>"
@@ -111,13 +118,29 @@ void FRobosimEditor::FindAssets()
 		"<light name='light' type='spot'><pose>1 0 5.9 0 0 0</pose><cast_shadows>true</cast_shadows><intensity>10</intensity>"
 		"<diffuse>1 0.85 0.65 1</diffuse><direction>0 0 -1</direction><attenuation><range>25</range></attenuation>"
 		"<spot><inner_angle>1</inner_angle><outer_angle>2.2</outer_angle><falloff>1</falloff></spot></light></link></model></sdf>"));
+	Light(TEXT("Spot light"), TEXT("<sdf version='1.9'><model name='spot_light'><static>true</static><link name='link'>"
+		"<visual name='case'><pose>0 0 3 0 0 0</pose><geometry><cylinder><radius>0.09</radius><length>0.2</length></cylinder></geometry><material><diffuse>0.1 0.1 0.1 1</diffuse></material></visual>"
+		"<light name='light' type='spot'><pose>0 0 2.88 0 0 0</pose><cast_shadows>true</cast_shadows><intensity>6</intensity><diffuse>1 1 1 1</diffuse><direction>0 0 -1</direction>"
+		"<attenuation><range>20</range></attenuation><spot><inner_angle>0.6</inner_angle><outer_angle>1.0</outer_angle><falloff>1</falloff></spot></light></link></model></sdf>"));
+	// What PX4 can fly: our vehicles, and those that its airframes name.
+	TSet<FString> Flying;
+	const FString Program = FPlatformMisc::GetEnvironmentVariable(TEXT("ROBOSIM_HOME"));
+	{
+		TArray<FString> Frames;
+		IFileManager::Get().FindFiles(Frames, *(Program / TEXT("px4/etc/init.d-posix/airframes/*")), true, false);
+		for (const FString& F : Frames)
+			if (int32 At = F.Find(TEXT("_gz_")); At > 0 && !F.EndsWith(TEXT(".post"))) Flying.Add(F.Mid(At + 4));
+	}
 	TArray<FString> Mine;
 	const FString Own = FPaths::GetPath(UserWorlds()) / TEXT("robots");
 	for (const TCHAR* Kind : {TEXT("*.urdf"), TEXT("*.urdf.xacro")}) IFileManager::Get().FindFilesRecursive(Mine, *Own, Kind, true, false, false);
 	Mine.Sort();
-	for (const FString& File : Mine) Assets.Add(MakeShared<FAsset>(FAsset{FPaths::GetCleanFilename(File), TEXT("My robots"), File}));
+	for (const FString& File : Mine) Assets.Add(MakeShared<FAsset>(FAsset{FPaths::GetCleanFilename(File), TEXT("My models"), File, FPaths::GetBaseFilename(File)}));
+	const FString OwnModels = RobosimUi::UserFolder() / TEXT("models");
+	TArray<FString> Folders = ResourceFolders();
+	if (!Folders.Contains(OwnModels)) Folders.Insert(OwnModels, 0);
 	TSet<FString> Seen;
-	for (const FString& Folder : ResourceFolders())
+	for (const FString& Folder : Folders)
 	{
 		TArray<FString> Names;
 		IFileManager::Get().FindFiles(Names, *(Folder / TEXT("*")), false, true);
@@ -125,18 +148,53 @@ void FRobosimEditor::FindAssets()
 		for (const FString& Name : Names)
 		{
 			// The first folder on the path wins, as it does in Gazebo.
-			if (!FPaths::FileExists(Folder / Name / TEXT("model.config")) || Seen.Contains(Name)) continue;
+			const FString Here = Folder / Name;
+			if (!FPaths::FileExists(Here / TEXT("model.config")) || Seen.Contains(Name)) continue;
 			Seen.Add(Name);
-			const bool bOwn = Folder.EndsWith(TEXT("assets/models"));
-			Assets.Add(MakeShared<FAsset>(FAsset{Name, Name.StartsWith(TEXT("robosim_")) ? TEXT("Vehicles") : bOwn ? TEXT("Scenery") : TEXT("Robots and parts"), TEXT("model://") + Name}));
+			TSharedRef<FAsset> A = MakeShared<FAsset>(FAsset{Name, Folder == OwnModels ? TEXT("My models") : TEXT("Robots and parts"), Folder == OwnModels ? Here / TEXT("model.sdf") : TEXT("model://") + Name});
+			A->Title = Name.Replace(TEXT("_"), TEXT(" "));
+			if (const FString Small = Here / TEXT("thumbnails/1.jpg"); FPaths::FileExists(Small)) A->Picture = Small;
+			else if (const FString First = Here / TEXT("thumbnails/1.png"); FPaths::FileExists(First)) A->Picture = First;
+			A->bFlies = FPaths::FileExists(Here / TEXT("px4.params")) || Flying.Contains(Name);
+			FString Read;
+			TSharedPtr<FJsonObject> About;
+			if (FFileHelper::LoadFileToString(Read, *(Here / TEXT("library.json"))) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Read), About) && About)
+			{
+				About->TryGetStringField(TEXT("title"), A->Title);
+				if (Folder != OwnModels) About->TryGetStringField(TEXT("group"), A->Group);
+				const TArray<TSharedPtr<FJsonValue>>* Size = nullptr;
+				double Triangles = 0;
+				About->TryGetNumberField(TEXT("place"), A->Place);
+				if (About->TryGetArrayField(TEXT("size"), Size) && Size->Num() == 3)
+					A->About = FString::Printf(TEXT("%.4g x %.4g x %.4g m"), (*Size)[0]->AsNumber(), (*Size)[1]->AsNumber(), (*Size)[2]->AsNumber());
+				if (About->TryGetNumberField(TEXT("triangles"), Triangles)) A->About += FString::Printf(TEXT(", %.0f triangles"), Triangles);
+			}
+			if (A->bFlies && FFileHelper::LoadFileToString(Read, *(Here / TEXT("model.config"))))
+			{
+				FString Rest, Said;
+				if (Read.Split(TEXT("<description>"), nullptr, &Rest) && Rest.Split(TEXT("</description>"), &Said, nullptr)) A->About = Said.TrimStartAndEnd();
+			}
+			if (A->bFlies && Folder != OwnModels) A->Group = FPaths::FileExists(Here / TEXT("px4.params")) ? TEXT("Vehicles") : TEXT("Vehicles of PX4");
+			Assets.Add(A);
 		}
 	}
+	// The groups in the order in which people look for them; within one by the title.
+	static const TArray<FString> Order = {TEXT("Vehicles"), TEXT("My models"), TEXT("Shapes"), TEXT("Lights"), TEXT("Cars"), TEXT("Houses"), TEXT("Apartments"), TEXT("Public"), TEXT("Work"), TEXT("Farm"), TEXT("Roads"),
+		TEXT("Street"), TEXT("Signs"), TEXT("Fences"), TEXT("Trees"), TEXT("Plants"), TEXT("Rocks"), TEXT("Garden"), TEXT("Power"), TEXT("Works"), TEXT("Building site"), TEXT("Robotics"),
+		TEXT("Vehicles of PX4"), TEXT("Robots and parts"), TEXT("Parts of worlds")};
+	const auto Place = [](const FAsset& A) { const int32 I = Order.Find(A.Group); return I == INDEX_NONE ? Order.Num() - 2 : I; };
+	Assets.StableSort([&](const TSharedPtr<FAsset>& A, const TSharedPtr<FAsset>& B)
+	{
+		const int32 P = Place(*A), Q = Place(*B);
+		return P != Q ? P < Q : A->Group == TEXT("Shapes") || A->Group == TEXT("Lights") ? false : A->Place != B->Place ? A->Place < B->Place : A->Title.Compare(B->Title) < 0;
+	});
 }
 
 TArray<FString> FRobosimEditor::Worlds() const
 {
 	TArray<FString> Folders = {UserWorlds(), FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("../worlds"))}, Found;
 	Folders.Append(ResourceFolders());
+	TSet<FString> Seen; // of one name the first counts, as for models
 	for (const FString& Folder : Folders)
 	{
 		TArray<FString> Files;
@@ -145,7 +203,7 @@ TArray<FString> FRobosimEditor::Worlds() const
 		for (const FString& File : Files)
 		{
 			FString Content;
-			if (FFileHelper::LoadFileToString(Content, *(Folder / File)) && Content.Contains(TEXT("<world"))) Found.AddUnique(Folder / File);
+			if (FFileHelper::LoadFileToString(Content, *(Folder / File)) && Content.Contains(TEXT("<world")) && (Folder == Folders[0] || !Seen.Contains(File))) Found.AddUnique(Folder / File), Seen.Add(File);
 		}
 	}
 	return Found;
@@ -192,6 +250,7 @@ void FRobosimEditor::Undo()
 	Last.Undo();
 	Say(TEXT("Undone: ") + Last.Label);
 	Undone.Add(MoveTemp(Last));
+	ReadAgain = FPlatformTime::Seconds() + 0.4;
 }
 
 void FRobosimEditor::Redo()
@@ -201,6 +260,7 @@ void FRobosimEditor::Redo()
 	Next.Redo();
 	Say(TEXT("Redone: ") + Next.Label);
 	Done.Add(MoveTemp(Next));
+	ReadAgain = FPlatformTime::Seconds() + 0.4;
 }
 
 // Selection
@@ -453,7 +513,8 @@ void FRobosimEditor::OpenSettings(const FString& Name)
 	if (Kept->IsEmpty()) return;
 	Kept->SetNum(1);
 	const TSharedRef<TArray<rs_setting>, ESPMode::ThreadSafe> Found = MakeShared<TArray<rs_setting>, ESPMode::ThreadSafe>();
-	Edit([Kept, Found](const FRobosimApi& Api, rs_world* W)
+	const TSharedRef<TArray<rs_part>, ESPMode::ThreadSafe> Pieces = MakeShared<TArray<rs_part>, ESPMode::ThreadSafe>();
+	Edit([Kept, Found, Pieces](const FRobosimApi& Api, rs_world* W)
 	{
 		const FString Unread = ReadTexts(Api, W, *Kept);
 		if (!Unread.IsEmpty()) return Unread;
@@ -461,10 +522,14 @@ void FRobosimEditor::OpenSettings(const FString& Name)
 		const FTCHARToUTF8 Sdf(*(*Kept)[0].Sdf);
 		Found->SetNumZeroed(Api.rs_settings(Sdf.Get(), nullptr, 0, Error, sizeof Error));
 		Api.rs_settings(Sdf.Get(), Found->GetData(), Found->Num(), Error, sizeof Error);
+		Pieces->SetNumZeroed(Api.rs_parts(Sdf.Get(), nullptr, 0, Error, sizeof Error));
+		Api.rs_parts(Sdf.Get(), Pieces->GetData(), Pieces->Num(), Error, sizeof Error);
 		return Text(Error);
-	}, [this, Kept, Found]
+	}, [this, Kept, Found, Pieces]
 	{
-		Settings.Reset();
+		if (SettingsOf != (*Kept)[0].Name) Part.Reset();
+		Settings.Reset(), Form.Reset();
+		ReadParts(Pieces);
 		for (const rs_setting& S : *Found)
 		{
 			const FString Value = Text(S.value);
@@ -472,30 +537,29 @@ void FRobosimEditor::OpenSettings(const FString& Name)
 		}
 		SettingsOf = (*Kept)[0].Name;
 		AddLiveSettings(SettingsOf);
+		ChoosePart(Part);
 	});
 }
 
 namespace
 {
-	/** "a=1 b=\"two words\"" in its order. */
-	TArray<TPair<FString, FString>> ParseWords(const FString& All)
+
+	const TCHAR* AboutRadio(const FString& Key)
 	{
-		TArray<TPair<FString, FString>> Out;
-		for (int32 I = 0; I < All.Len(); )
-		{
-			while (I < All.Len() && All[I] == ' ') ++I;
-			FString Key, Value;
-			while (I < All.Len() && All[I] != '=' && All[I] != ' ') Key += All[I++];
-			if (I < All.Len() && All[I] == '=')
-			{
-				const bool bQuoted = ++I < All.Len() && All[I] == '"';
-				if (bQuoted) ++I;
-				while (I < All.Len() && All[I] != (bQuoted ? '"' : ' ')) Value += All[I++];
-				if (bQuoted) ++I;
-			}
-			if (!Key.IsEmpty()) Out.Emplace(Key, Value);
-		}
-		return Out;
+		static const TMap<FString, const TCHAR*> All = {
+			{TEXT("on"), TEXT("Switched on")}, {TEXT("net"), TEXT("Only radios of one net hear each other")}, {TEXT("profile"), TEXT("The module; choosing another one sets all its values")},
+			{TEXT("power"), TEXT("Transmitting power, dBm: 20 is 100 mW, 30 is 1 W")}, {TEXT("legal"), TEXT("The most that antenna and power together may have (EIRP), dBm")}, {TEXT("frequency"), TEXT("MHz")},
+			{TEXT("bandwidth"), TEXT("Of the channel, MHz")}, {TEXT("bit_rate"), TEXT("Over the air, Mbit/s")}, {TEXT("sensitivity"), TEXT("The weakest signal that still gets through, dBm; lower is better")},
+			{TEXT("noise_figure"), TEXT("Noise of the receiver, dB")}, {TEXT("capture"), TEXT("How much stronger the better one of two packets at once must be to get through, dB")}, {TEXT("preamble"), TEXT("Time before the first byte of a packet, microseconds")},
+			{TEXT("overhead"), TEXT("Bytes of a packet beside the message")}, {TEXT("sense"), TEXT("Above so many dBm it hears that somebody talks, and waits")}, {TEXT("queue"), TEXT("Packets that can wait; more are lost")},
+			{TEXT("delay"), TEXT("In cables and drivers on either side, ms")}, {TEXT("jitter"), TEXT("How much that delay varies, ms")}, {TEXT("relay_hops"), TEXT("Others pass a packet on so many times; 0: nobody does")},
+			{TEXT("relay_beyond"), TEXT("Only packets of those who are farther away than so many metres are passed on")}, {TEXT("access"), TEXT("csma: listens first, as WiFi; tdma: in turns, as SiK radios")},
+			{TEXT("antenna"), TEXT("dipole or all (the same in all directions)")}, {TEXT("gain"), TEXT("Of the antenna, dBi")}, {TEXT("null"), TEXT("Of a dipole along its axis: how much less it gives, dB")},
+			{TEXT("at"), TEXT("Place of the antenna on the model, x,y,z in metres")}, {TEXT("axis"), TEXT("Along which the dipole stands, x,y,z")}, {TEXT("airframe"), TEXT("The body of the vehicle weakens what goes through it")},
+			{TEXT("link"), TEXT("Part of the model that carries the antenna")}, {TEXT("address"), TEXT("Its own on the serial or UDP side")}, {TEXT("peer"), TEXT("Talks with this radio only")},
+			{TEXT("listen"), TEXT("UDP port that takes in what shall be sent")}, {TEXT("to"), TEXT("HOST:PORT where received data goes")}};
+		const TCHAR* const* Found = All.Find(Key);
+		return Found ? *Found : TEXT("");
 	}
 
 	const TCHAR* AboutLive(const FString& Key)
@@ -544,7 +608,7 @@ void FRobosimEditor::AddLiveSettings(const FString& Model)
 	TArray<TSharedPtr<FSetting>> New;
 	const auto Add = [&](const TCHAR* What, const FString& Subject, const FString& Group, const FString& Key, const FString& Value)
 	{
-		New.Add(MakeShared<FSetting>(FSetting{Live + FString(What) + TEXT("|") + Subject + TEXT("|") + Key, Group, Key, Value, AboutLive(Key), Value}));
+		New.Add(MakeShared<FSetting>(FSetting{Live + FString(What) + TEXT("|") + Subject + TEXT("|") + Key, Group, Key, Value, FCString::Strcmp(What, TEXT("radio")) ? AboutLive(Key) : AboutRadio(Key), Value}));
 	};
 	static const TSet<FString> Told = {TEXT("camera"), TEXT("size"), TEXT("rate"), TEXT("topic")};
 	static const TSet<FString> Switches = {TEXT("dead"), TEXT("stuck"), TEXT("satellites"), TEXT("ice"), TEXT("heater")};
@@ -585,6 +649,13 @@ void FRobosimEditor::AddLiveSettings(const FString& Model)
 				FParse::Value(*State, *(FString(Key) + TEXT("=")), Value);
 				Add(TEXT("motor"), TEXT("model=") + Model + TEXT(" motor=") + Which.Mid(5), TEXT("Now: ") + Which, Key, Value);
 			}
+	// The radio, with what a data sheet of it says. One that has none gets one by choosing a module.
+	const TArray<FString> Radios = Named("radio", TEXT("radios"));
+	for (const FString& Name : Radios)
+		for (const auto& [K, V] : Ask("radio", TEXT("radio=") + Name))
+			if (K != TEXT("name") && K != TEXT("place"))
+				Add(TEXT("radio"), TEXT("radio=") + Name, TEXT("Now: ") + Name.Mid(Model.Len() + 1), K, V == TEXT("yes") ? TEXT("true") : V == TEXT("no") ? TEXT("false") : V);
+	if (Radios.IsEmpty()) Add(TEXT("radio"), TEXT("model=") + Model, TEXT("Now: radio (it has none)"), TEXT("profile"), FString());
 	if (CanDrive())
 		for (const TCHAR* Key : {TEXT("speed"), TEXT("loop"), TEXT("heeds"), TEXT("points")})
 		{
@@ -613,39 +684,43 @@ void FRobosimEditor::ApplySettings()
 	// What rs_tell takes, by the thing that it is about: first how it was, then how it will be.
 	TArray<TPair<FString, FString>> Was, Will;
 	const auto Quoted = [](const FString& V) { return TEXT("\"") + V + TEXT("\""); };
-	for (const TSharedPtr<FSetting>& S : Settings)
+	TArray<TSharedPtr<FSetting>> Everything = Settings;
+	for (const TSharedPtr<FSetting>& S : Form) Everything.AddUnique(S);
+	// Names last, and shapes: the paths of the others stay right until then.
+	Everything.StableSort([](const TSharedPtr<FSetting>& A, const TSharedPtr<FSetting>& B) { return A->Path.Contains(TEXT("#")) < B->Path.Contains(TEXT("#")); });
+	for (const TSharedPtr<FSetting>& S : Everything)
 	{
 		if (!S->Changed()) continue;
 		if (!S->Path.StartsWith(Live)) { Changes.Emplace(S->Path, S->New); continue; }
-		TArray<FString> Part;
-		S->Path.Mid(1).ParseIntoArray(Part, TEXT("|"));
-		if (Part.Num() != 3) continue;
-		const auto Same = [&](const TPair<FString, FString>& W) { return W.Key == Part[0] && W.Value.StartsWith(Part[1] + TEXT(" ")); };
+		TArray<FString> Words;
+		S->Path.Mid(1).ParseIntoArray(Words, TEXT("|"));
+		if (Words.Num() != 3) continue;
+		const auto Same = [&](const TPair<FString, FString>& W) { return W.Key == Words[0] && W.Value.StartsWith(Words[1] + TEXT(" ")); };
 		int32 At = Will.IndexOfByPredicate(Same);
 		if (At == INDEX_NONE)
 		{
-			At = Will.Emplace(Part[0], Part[1] + TEXT(" "));
-			Was.Emplace(Part[0], Part[1] + TEXT(" "));
+			At = Will.Emplace(Words[0], Words[1] + TEXT(" "));
+			Was.Emplace(Words[0], Words[1] + TEXT(" "));
 			// A sound is told as a whole.
-			if (Part[0] == TEXT("sound") && Part[2] != TEXT("kind"))
+			if (Words[0] == TEXT("sound") && Words[2] != TEXT("kind"))
 				for (const TSharedPtr<FSetting>& K : Settings)
-					if (K->Path == Live + FString(TEXT("sound|")) + Part[1] + TEXT("|kind")) Will[At].Value += TEXT("kind=") + K->New + TEXT(" "), Was[At].Value += TEXT("kind=") + K->Value + TEXT(" ");
+					if (K->Path == Live + FString(TEXT("sound|")) + Words[1] + TEXT("|kind")) Will[At].Value += TEXT("kind=") + K->New + TEXT(" "), Was[At].Value += TEXT("kind=") + K->Value + TEXT(" ");
 		}
-		if (!S->New.IsEmpty()) Will[At].Value += Part[2] + TEXT("=") + Quoted(S->New) + TEXT(" ");
-		if (!S->Value.IsEmpty()) Was[At].Value += Part[2] + TEXT("=") + Quoted(S->Value) + TEXT(" ");
+		if (!S->New.IsEmpty()) Will[At].Value += Words[2] + TEXT("=") + Quoted(S->New) + TEXT(" ");
+		if (!S->Value.IsEmpty()) Was[At].Value += Words[2] + TEXT("=") + Quoted(S->Value) + TEXT(" ");
 	}
 	if (Will.Num())
 	{
 		// A model that is made anew by the other changes has to be there first.
-		FTimerHandle Later;
-		if (Changes.Num() && Robots.IsValid()) Robots->GetWorld()->GetTimerManager().SetTimer(Later, [Weak = AsWeak(), Will] { if (const auto E = Weak.Pin()) E->TellAll(Will); }, 0.7f, false);
+		FTimerHandle Soon;
+		if (Changes.Num() && Robots.IsValid()) Robots->GetWorld()->GetTimerManager().SetTimer(Soon, [Weak = AsWeak(), Will] { if (const auto E = Weak.Pin()) E->TellAll(Will); }, 0.7f, false);
 		else
 		{
 			bError = false;
 			TellAll(Will);
 			if (bError) return; // it stands in the status line; the panel stays open
 			Did(TEXT("Changed settings"), [=, this] { TellAll(Was); }, [=, this] { TellAll(Will); });
-			CloseSettings();
+			OpenSettings(SettingsOf);
 		}
 	}
 	if (Old->IsEmpty() || Changes.IsEmpty()) return;
@@ -663,7 +738,7 @@ void FRobosimEditor::ApplySettings()
 			Now = MoveTemp(Out);
 		}
 		return Now;
-	}, Label, [this] { CloseSettings(); });
+	}, Label, [this] { OpenSettings(SettingsOf); });
 }
 
 bool FRobosimEditor::HasLamps() const
@@ -827,13 +902,13 @@ void FRobosimEditor::TogglePause()
 	Say(bPause ? TEXT("Paused") : TEXT("Running"));
 }
 
-void FRobosimEditor::StepOnce()
+void FRobosimEditor::StepOnce(int32 Steps)
 {
 	if (!Robots.IsValid() || !Robots->IsPaused()) return;
-	Edit([](const FRobosimApi& Api, rs_world* W)
+	Edit([Steps](const FRobosimApi& Api, rs_world* W)
 	{
 		Api.rs_set_paused(W, 0);
-		const int Failed = Api.rs_step(W, 1);
+		const int Failed = Api.rs_step(W, Steps);
 		Api.rs_set_paused(W, 1);
 		return Failed ? FString(TEXT("The step failed")) : FString();
 	});
@@ -898,6 +973,7 @@ void FRobosimEditor::Open(const FString& Path)
 	CloseSettings();
 	CollectFolder.Reset(); // the world that closes writes the rest
 	Robots->OpenWorld(Path);
+	OpenedAnother(Path);
 	Say(TEXT("Opened ") + Path);
 }
 
@@ -1046,6 +1122,8 @@ bool FRobosimEditor::Key(const FKey& K, bool bCtrl, bool bShift)
 		if (K == EKeys::Z) bShift ? Redo() : Undo();
 		else if (K == EKeys::Y) Redo();
 		else if (K == EKeys::D) Duplicate();
+		else if (K == EKeys::C) Copy();
+		else if (K == EKeys::V) Paste();
 		else if (K == EKeys::S) SaveOrAsk();
 		else if (K == EKeys::O) Dialog = EDialog::Open;
 		else return false;
@@ -1063,11 +1141,15 @@ bool FRobosimEditor::Key(const FKey& K, bool bCtrl, bool bShift)
 	else if (K == EKeys::R) DrawRoute();
 	else if (K == EKeys::Enter && !Routing.IsEmpty()) EndRoute(false);
 	else if (K == EKeys::P) TakePicture();
+	else if (K == EKeys::B) ToGround();
+	else if (K == EKeys::H || K == EKeys::F1) bHelp = !bHelp;
 	else if (K == EKeys::One) LookFrom(ESide::Front);
 	else if (K == EKeys::Two) LookFrom(ESide::Side);
 	else if (K == EKeys::Three) LookFrom(ESide::Above);
 	else if (K == EKeys::Delete) Remove();
 	else if (K == EKeys::SpaceBar) TogglePause();
+	else if (K == EKeys::Escape && Context) Context.Reset();
+	else if (K == EKeys::Escape && (bHelp || bMenu || bPublish || bFlyTo)) bHelp = bMenu = bPublish = bFlyTo = false;
 	else if (K == EKeys::Escape && !SettingsOf.IsEmpty()) CloseSettings();
 	else if (K == EKeys::Escape && !Routing.IsEmpty()) Routing.Reset(), Drawn.Reset();
 	else if (K == EKeys::Escape && bMeasuring) bMeasuring = false, Measured.Reset();
@@ -1185,8 +1267,9 @@ void FRobosimEditor::Tick(float DeltaSeconds)
 			FollowedAt = There.GetLocation();
 		}
 	}
+	TickTools(DeltaSeconds);
 	Hands.Tick(*Robots, Selected, Held, DeltaSeconds);
-	Insight.Tick(*Robots, Selected);
+	Insight.Tick(*Robots, Selected, Show.bCollisions);
 	if (Script) Script->Tick(DeltaSeconds);
 	if (Remote) Remote->Tick();
 }
@@ -1389,6 +1472,12 @@ bool FRobosimEditor::Pressed(const FVector2D& At, const FVector2D& Size, bool bT
 		else if (PointUnder(At, Point)) Drawn.Add(Point);
 		return false;
 	}
+	Context.Reset();
+	if (bFlyTo)
+	{
+		if (FVector Point; PointUnder(At, Point)) FlyTo(Point);
+		return false;
+	}
 	if (bMeasuring)
 	{
 		FVector Point;
@@ -1435,6 +1524,17 @@ void FRobosimEditor::Released()
 }
 
 // The camera
+
+void FRobosimEditor::OpenContext(const FVector2D& At)
+{
+	FVector Origin, Direction;
+	Ray(At, Origin, Direction);
+	ARobosimWorld::FHit Hit;
+	ContextOf = Robots->Raycast(Origin, Direction, Hit) && !Hit.bGround ? Hit.Model : FString();
+	if (!ContextOf.IsEmpty() && !IsSelected(ContextOf)) Select(ContextOf);
+	PointUnder(At, ContextPoint);
+	Context = At;
+}
 
 void FRobosimEditor::Look(const FVector2D& Pixels)
 {

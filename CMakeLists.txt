@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(robosim VERSION 0.1.2 LANGUAGES C CXX)
+project(robosim VERSION 0.2.0 LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
@@ -100,6 +100,17 @@ add_test(NAME embed COMMAND embed_test $<TARGET_FILE:robosim_core> ${CMAKE_SOURC
   ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_SOURCE_DIR}/tests/cube.obj ${CMAKE_SOURCE_DIR}/tests/drops.sdf)
 set_tests_properties(embed PROPERTIES TIMEOUT 60
   ENVIRONMENT "GZ_PARTITION=robosim_embed_test;GZ_IP=127.0.0.1")
+
+# In the package this stands in front of ODE; the build itself uses ODE as it is.
+find_path(ODE_INCLUDE ode/ode.h REQUIRED)
+add_library(robosim_still SHARED src/still.cpp)
+target_include_directories(robosim_still PRIVATE ${ODE_INCLUDE})
+target_compile_options(robosim_still PRIVATE -O3 -fvisibility=hidden)
+target_link_libraries(robosim_still PRIVATE ${CMAKE_DL_LIBS})
+add_executable(still_test tests/still_test.cpp src/still.cpp)
+target_link_libraries(still_test ode ${CMAKE_DL_LIBS})
+add_test(NAME still COMMAND still_test)
+set_tests_properties(still PROPERTIES TIMEOUT 60)
 
 add_executable(parallel_test tests/parallel_test.cpp)
 target_include_directories(parallel_test PRIVATE src)

@@ -45,7 +45,10 @@ The plan with its order, reasons and open decisions is in Turkish in [notlar/YOL
 - [x] Snow; false LiDAR returns from drops and flakes
 - [x] Drops on the lens of a camera; depth cameras see smoke, fog and snow
 - [ ] Fog that stays out of rooms, tracks in the snow
-- [ ] A library of worlds and vehicles with pictures; building a room from walls, doors and windows (Gazebo Classic had it, the new one does not)
+- [x] A library with pictures: 27 vehicles, 220 models ([vehicles.md](vehicles.md), [models.md](models.md)); a start screen
+- [x] A model taken apart in the window, with parts to add, and kept as one's own ([editor.md](editor.md))
+- [x] Radio links with walls, antennas and jammers ([radio.md](radio.md)); several PX4 vehicles in one world
+- [ ] Building a room from walls, doors and windows (Gazebo Classic had it, the new one does not); a map; see-through models
 - [x] Camera effects: motion blur, exposure, rolling shutter, lens flare, faults ([camera.md](camera.md))
 - [x] Infrared cameras ([infrared.md](infrared.md)); video as streams and films ([video.md](video.md)); sound ([sound.md](sound.md))
 - [x] Temperature that falls with height; skies by name ([weather.md](weather.md)); batteries and errors of sensors ([sensors.md](sensors.md))
@@ -67,7 +70,8 @@ The plan with its order, reasons and open decisions is in Turkish in [notlar/YOL
 - [ ] A name
 - [ ] Tried on NVIDIA and Intel graphics, Ubuntu 22.04 and 26.04, later Windows
 - [x] First steps in ten minutes ([first_steps.md](first_steps.md))
-- [ ] Example robots, a film
+- [x] A film
+- [ ] Example robots on the ground, an arm
 
 ## What we know is wrong
 

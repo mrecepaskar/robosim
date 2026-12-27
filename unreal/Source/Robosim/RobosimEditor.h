@@ -28,9 +28,49 @@ public:
 	enum class EDialog { None, Open, Save };
 
 	// Library
-	struct FAsset { FString Name, Group, Source; };
+	struct FAsset
+	{
+		FString Name, Group, Source;
+		FString Title, Picture, About; // Picture: a file, may be empty
+		bool bFlies = false; // PX4 knows it
+		int32 Place = 1000; // within its group; those without one go by the title
+	};
 	const TArray<TSharedPtr<FAsset>>& Library() const { return Assets; }
+	TSharedPtr<FAsset> AssetOf(const FString& Model) const; // that a model in the world was made of, by its name
 	TArray<FString> Worlds() const;
+
+	// The start screen
+	bool bHome = false;
+	struct FWorldCard { FString File, Title, About, Picture; bool bOwn = false; int32 Place = 100; };
+	TArray<FWorldCard> WorldCards() const;
+	/** Opens a world, if it is another one, and starts PX4 for a vehicle in it. */
+	void Start(const FString& File, const FString& Vehicle, const FString& Datalink, const FString& Sky);
+
+	// Flying: the launcher starts a PX4 for a vehicle, and `robosim do` tells it what to do
+	struct FFlight { FString Vehicle, Said; FProcHandle Process; void* Pipe = nullptr; bool bReady = false; bool bAsked = false; };
+	bool CanFly() const { return !Launcher.IsEmpty(); }
+	/** `Model` stands in the world already, or else a new one comes to `At`. */
+	void Fly(const FString& Vehicle, const FString& Model, const TOptional<FTransform>& At, const FString& Datalink = FString());
+	const FFlight* FlightOf(const FString& Model) const { const TSharedPtr<FFlight>* F = Flights.Find(Model); return F ? F->Get() : nullptr; }
+	void StopFlight(const FString& Model);
+	/** A tool of api/robosim_mcp.py with its arguments, for the selected vehicle; says the answer. */
+	void Do(const FString& Words);
+	bool IsDoing() const { return Doing.IsValid(); }
+	bool bFlyTo = false; // the next click in the picture or on the map says where the selected vehicle flies
+	void FlyTo(const FVector& Point);
+
+	// What is drawn over the picture
+	struct FShow { bool bCollisions = false, bNames = false, bGrid = false, bTrail = false, bWind = false, bRadio = false; };
+	FShow Show;
+	TMap<FString, TArray<FVector>> Trails;
+	struct FRadioLink { FString From, To; FVector A, B; double Distance = 0, Power = 0, Margin = 0, Loss = 0, Blocked = 0; };
+	TArray<FRadioLink> Links; // read while they are shown
+	/** Opened panels. */
+	bool bMenu = false, bHelp = false, bPublish = false;
+	TOptional<FVector2D> Context; // where the menu of a model is open, fractions of the picture
+	FString ContextOf;
+	void OpenContext(const FVector2D& At);
+	FVector ContextPoint = FVector::ZeroVector;
 
 	// State
 	ARobosimWorld* World() const { return Robots.Get(); }
@@ -79,12 +119,28 @@ public:
 	void Change(const rs_change& What, const FString& Label);
 	bool HasLamps() const; // among the selected
 	/** What can be set in the first selected model, for a panel; changes are made together. */
-	struct FSetting { FString Path, Group, Name, Value, About, New; bool Changed() const { return New != Value; } };
+	struct FSetting { FString Path, Group, Name, Value, About, New, Label; // Label: what it is called in the form of one part
+		 bool Changed() const { return New != Value; } };
 	TArray<TSharedPtr<FSetting>> Settings;
 	FString SettingsOf; // the panel is open while this names a model
 	void OpenSettings(const FString& Name = FString()); // or of this model
 	void ApplySettings();
-	void CloseSettings() { SettingsOf.Reset(), Settings.Reset(); }
+	void CloseSettings() { SettingsOf.Reset(), Settings.Reset(), Parts.Reset(), Part.Reset(), Form.Reset(); }
+	/** The model taken apart. */
+	struct FPart { FString Path, Kind, Name, Detail; int32 Parent = -1, Depth = 0; };
+	TArray<TSharedPtr<FPart>> Parts;
+	FString Part; // the chosen one: its path, "*" for the model itself, "!Now: ..." for what is set while it runs, or nothing: all settings
+	TArray<TSharedPtr<FSetting>> Form; // of the chosen part; what is in Settings as well is the same there
+	void ChoosePart(const FString& Path);
+	const FPart* ChosenPart() const;
+	/** `What` is one of PartKinds; it goes into the chosen part or the link of it. */
+	void AddPart(const FString& What);
+	struct FPartKind { FString Name, Icon, Group; };
+	static const TArray<FPartKind>& PartKinds();
+	void RemovePart();
+	void CopyPart();
+	/** Keeps the model with its changes in ~/robosim/models, for the library. */
+	void SaveModel(const FString& Name);
 	/** Where the sun stands, in degrees: its height and its direction from x to y. */
 	bool SunAngles(double& Height, double& Direction) const;
 	void TurnSun(double Height, double Direction); // without undo, for every small move of a slider
@@ -106,7 +162,19 @@ public:
 	void Undo();
 	void Redo();
 	void TogglePause();
-	void StepOnce();
+	void StepOnce(int32 Steps = 1);
+	void Reset(); // everything back to the start
+	/** Lines the selected models up with the first one. How: -1 their lower ends, 0 their middles, 1 their upper ends. */
+	void Align(int32 Along, int32 How);
+	void ToGround(); // sets each down on what is below it
+	void Copy();
+	void Paste();
+	bool CanPaste() const { return Copied.IsValid(); }
+	/** Newtons and newton metres on the selected model. */
+	void Push(const FVector& Force, const FVector& Torque, double Seconds, bool bOwnFrame);
+	void Publish(const FString& Topic, const FString& Type, const FString& Text);
+	/** The place on Earth of a point, when the world has one. */
+	bool OnEarth(const FVector& Point, double& Latitude, double& Longitude) const;
 	void Focus();
 	/** The model that the camera goes along with; empty: none. */
 	FString Followed;
@@ -183,6 +251,7 @@ private:
 	/** Models with all that is needed to bring them back. */
 	struct FKept { FString Name, Sdf; FTransform At; };
 	using FKeptList = TSharedRef<TArray<FKept>, ESPMode::ThreadSafe>;
+	using FKeptListPtr = TSharedPtr<TArray<FKept>, ESPMode::ThreadSafe>;
 	FKeptList Keep() const; // the selected ones, the texts still empty
 	/** Gives every selected model, or only the first, the text that `How` makes of its own; an error in its char array ends all. */
 	using FRewrite = TFunction<TArray<char>(const FRobosimApi& Api, const char* Sdf, char (&Error)[512])>;
@@ -202,6 +271,20 @@ private:
 	EHandle HandleAt(const FVector2D& At, const FVector2D& Size) const;
 	bool OnHandle(const FVector2D& At, FVector& Out) const; // the mouse on the grabbed axis or plane
 	void FindAssets();
+	void TickTools(float DeltaSeconds);
+	void ReadLinks();
+	void OpenedAnother(const FString& Path);
+	FString Launcher; // the program robosim, when this window was started by it
+	TMap<FString, TSharedPtr<FFlight>> Flights; // by the model
+	FProcHandle Doing;
+	void* DoingPipe = nullptr;
+	FString DoingSaid, DoingWhat;
+	double ReadAgain = 0; // when the window of a model reads it again, after an undo
+	double ToolsRead = 0, LinksRead = 0, TrailRead = 0;
+	struct FLater { FString Vehicle, Datalink, Sky; double Since = 0; };
+	TOptional<FLater> Later; // when the world is open
+	FKeptListPtr Copied;
+	void ReadParts(const TSharedRef<TArray<rs_part>, ESPMode::ThreadSafe>& Found);
 
 	TWeakObjectPtr<ARobosimWorld> Robots;
 	FString CollectFolder; // empty: not collecting

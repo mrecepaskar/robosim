@@ -23,6 +23,12 @@ If your terminal does not find `robosim` afterwards, open a new one or write `~/
 
 ## Fly in one minute
 
+Start **robosim** from the programs of your desktop, or type `robosim`. Choose a world and a vehicle and press Start; when PX4 is ready, press "Take off".
+
+![The start screen: worlds, vehicles, sky and radio](docs/images/home.jpg)
+
+The same from a terminal:
+
 ```bash
 robosim city --px4 robosim_scout --no-gcs          # a multicopter with a day and a thermal camera
 ```
@@ -44,14 +50,20 @@ More in the [first steps](docs/first_steps.md).
 
 ## What is in it
 
-### Five worlds
-![City, alpine valley, airfield, factory hall, industrial yard](docs/images/worlds.jpg)
-The valley is made from real height data. Your own SDF worlds and models from Gazebo open, too.
+### 27 vehicles that PX4 flies
+![Thirteen multicopters, thirteen aeroplanes and one that takes off upright](docs/images/vehicles.jpg)
+From a nano drone of 27 g to an observer of 12 m span: thirteen multicopters, thirteen aeroplanes and one that takes off upright, each with its own weight,
+aerodynamics and gains, each flown here from take-off to landing. [Their numbers](docs/vehicles.md)
 
-### A library of models
-![Eleven cars and seven kinds of trees from the library](docs/images/library.jpg)
-Eleven vehicles with clear coat, glass and an interior, and seven kinds of trees grown branch by branch, the broadleaf ones
-with scans of real leaves. Put them into your own worlds with one line or from the editor: [models](docs/models.md).
+### Six worlds
+![Village](docs/images/village.jpg)
+A village with houses, a farm and a park, a [city, an alpine valley from real height data, an airfield, a factory hall and an industrial yard](docs/images/worlds.jpg).
+Your own SDF worlds and models from Gazebo open, too.
+
+### 220 models to build with
+![All models of the library](docs/images/library_all.jpg)
+Cars with clear coat, glass and an interior, trees grown branch by branch, houses, roads, traffic signs, street lamps that shine at night, fences, rocks,
+wind turbines, racing gates. Drag them into the world, or name them in one line: [models](docs/models.md).
 
 ### Weather that the robot feels
 ![The same street in clear weather, fog, rain, snow, at night and in the evening](docs/images/weather.jpg)
@@ -68,9 +80,14 @@ can be [streamed and recorded](docs/video.md).
 ![Points of LiDAR scans from eight places in the city, put together](docs/images/lidar.jpg)
 LiDAR, depth, radar, sonar, event camera, GNSS, IMU and [more](docs/sensors.md). Jam the GNSS, let the IMU drift, stop a motor in flight, empty the battery.
 
-### An editor in the picture
-![The editor with camera, depth, labels and LiDAR points](docs/images/editor.jpg)
-Drag models into the world, move them, change every setting, draw curves of any topic. [The editor](docs/editor.md)
+### Everything in one window
+![A model taken apart, with a camera that was added to it](docs/images/parts.jpg)
+Build worlds with the mouse, take a model apart, add sensors, joints, lamps or a radio to it, change every value and keep it as your own model. Draw curves of any
+topic, send messages, push bodies, see contacts, collision shapes, wind and radio links. [The window](docs/editor.md)
+
+### Radio links that can break
+A telemetry radio with power, frequency, antenna and air time of the real module: distance, walls, hills, other senders and jammers cost packets, and PX4 loses its ground station
+as it would outside. Ten modules are there, from ESP32 to RFD900x. [Radio](docs/radio.md)
 
 ### Training data
 Pictures with masks, depth and boxes for YOLO and COCO, made by itself. [Training data](docs/dataset.md)
@@ -98,10 +115,10 @@ ros2 run ros_gz_bridge parameter_bridge /depth_camera@sensor_msgs/msg/Image[gz.m
 ## Good to know
 
 - Ubuntu 22.04 does not work: the package needs glibc 2.39. Windows and macOS do not work either.
-- Physics is Gazebo's (DART). Several PX4 vehicles at once have not been tried yet.
+- Physics is Gazebo's (DART). Up to ten PX4 vehicles can share a world; two were tried.
 - It has crashed twice for a reason not found yet. Please send `simulator.log` and `crash.log` from `~/.local/state/robosim`.
 - How close it comes to real flights: [realism](docs/realism.md). What is planned: [roadmap](docs/roadmap.md).
-- Remove it: delete `~/.local/share/robosim` and `~/.local/bin/robosim`.
+- Remove it: delete `~/.local/share/robosim`, `~/.local/bin/robosim` and `~/.local/share/applications/robosim.desktop`.
 
 ## For developers
 

@@ -11,6 +11,10 @@ Python arayüzü ve eğitim verisi üretimi. Gazebo'nun 128 örnek dünyasından
 Gazebo'dan iyi olduğumuz yerler: görüntü, hava koşulları (sensörleri de etkiliyor), radar, eğitim verisi, kurulum kolaylığı.
 Hâlâ Gazebo'ya dayandığımız yerler: fizik, dünya durumu, eklentiler, haberleşme.
 
+**27 Aralık, sürüm 0.2'de eklenenler:** açılış ekranı ve simge; resimli kütüphane (13 döner kanat, 13 sabit kanat, 1 VTOL, 220 model);
+"Köy" dünyası; modeli parçalarına ayırıp düzenleme, parça ekleme ve kendi modelin olarak saklama; pencereden PX4 ile uçurma;
+radyo bağı ayarları (sürü projesindeki model); sağ tık menüsü, itme, hizalama, mesaj gönderme. Kalabalık dünyalarda çarpışma arama hızlandı (`src/still.cpp`).
+
 ## 2. Neler eksik
 
 | No | Eksik | Neden önemli |
@@ -19,10 +23,12 @@ Hâlâ Gazebo'ya dayandığımız yerler: fizik, dünya durumu, eklentiler, habe
 | 2.2 | Yalnız bu bilgisayarda çalıştı (AMD, Ubuntu 24.04) | Robotikçilerin çoğunda NVIDIA var |
 | 2.3 | Gerçekle karşılaştırma başladı: 14 açık X500 kaydı (`docs/realism.md`) | IMU titreşimi eklendi; rüzgâr, gecikme, sabit kanat ve aynı rotayı uçurma eksik |
 | 2.4 | Fizik ve dünya durumu Gazebo'nun | Bağımsız ürün olmanın önündeki asıl teknik iş |
-| 2.5 | Dünya kurmak hâlâ zahmetli: hazır parça kütüphanesi, duvar/kapı aracı yok | Günlük kullanımda en çok bu aranır |
-| 2.6 | Az sayıda hazır robot: PX4 araçları ve bir uçak | Kara robotu ve robot kolu kullananlar için örnek yok |
+| 2.5 | Parça kütüphanesi var; duvar, kapı ve pencere çizerek oda kurma aracı yok | Günlük kullanımda en çok bu aranır |
+| 2.6 | 27 hava aracı var; kara robotu, robot kolu ve su altı aracı yok | Kara robotu ve robot kolu kullananlar için örnek yok |
 | 2.7 | Görsel: sis odalara da giriyor, karda iz kalmıyor, dünyalarımızda insan yok | Film ve eğitim verisi için |
-| 2.8 | Ad | Depoyu herkese açmadan önce gerekli |
+| 2.8 | Pencerede harita görünümü, içini gösterme ve tel kafes yok | Gazebo'da olan, bizde kalan son pencere araçları |
+| 2.9 | Hazır araçların uçuş değerleri ölçülmüş uçuşla karşılaştırılmadı | Sayılar boyut ve ağırlıktan hesaplandı |
+| 2.10 | Ad | Depoyu herkese açmadan önce gerekli |
 
 ## 3. Önerdiğim sıra
 
@@ -32,8 +38,8 @@ Editörü gerçek ekranda 10-15 dakika kullan, takıldığın her şeyi yaz. Ben
 
 ### 3.2 Günlük araç olsun (iki-üç gece)
 - Önce drone: hazır çok pervaneli ve sabit kanat araçlar, görev noktalarını haritada tıklayarak çizme
-- Açılış ekranı: resimli dünya ve araç kütüphanesi, son açılanlar
-- Duvar, kapı, pencere çizerek oda kurma; hazır parçalar (kutu, raf, koni, masa, ağaç)
+- [bitti] Açılış ekranı: resimli dünya ve araç kütüphanesi, son açılanlar
+- Duvar, kapı, pencere çizerek oda kurma (hazır parçalar bitti)
 - Uçulan izi pencerede çizme ve ajana özet verme (deneme ajanının ilk isteği buydu)
 - Editörün içinde yapay zekâ kutusu: ajanın ne yaptığını yazan küçük bir liste, durdur düğmesi
 - Sonraya: diferansiyel sürüşlü kara robotu (Nav2 ile), bir robot kolu (MoveIt ile), su altı aracı

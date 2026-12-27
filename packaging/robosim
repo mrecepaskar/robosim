@@ -176,6 +176,7 @@ mv "$SESSION/info.part" "$SESSION/info"
 
 [ -n "$DATALINK" ] && [ -z "$VEHICLE" ] && fail "--datalink goes with --px4"
 [ -n "$MODEL" ] && fail "--model goes with --join"
+export SDL_VIDEO_X11_WMCLASS=robosim SDL_VIDEO_WAYLAND_WMCLASS=robosim SDL_APP_ID=robosim  # by that the desktop finds the icon
 export ROBOSIM_HOME="$HERE" ROBOSIM_SESSION="$SESSION"  # for the window, which starts vehicles by this program
 [ -n "$HEADLESS" ] && [ -n "$DATASET" ] && fail "--dataset needs the pictures, so it does not go with --headless"
 if [ -n "$HEADLESS" ]; then

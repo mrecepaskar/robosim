@@ -85,7 +85,9 @@ TSharedPtr<SWidget> FRobosimScript::Find(const FString& What) const
 			if (const TSharedPtr<SWidget> Found = Search(Children->GetChildAt(I))) return Found;
 		return nullptr;
 	};
-	return Search(Editor.Widget.ToSharedRef());
+	const TSharedPtr<SWidget> Found = Search(Editor.Widget.ToSharedRef());
+	// Buttons with an icon show no text; their name is their tag.
+	return Found || What[0] == '@' ? Found : Find(TEXT("@") + What);
 }
 
 void FRobosimScript::MouseTo(const FVector2D& Screen)
@@ -161,6 +163,17 @@ bool FRobosimScript::Run(const FString& Line)
 		const FGeometry& G = Target->GetTickSpaceGeometry();
 		const FVector2D Size(G.GetLocalSize());
 		DragPath(FVector2D(G.LocalToAbsolute(Size / 2)), FVector2D(G.LocalToAbsolute(FVector2D(Size.X * N(2), Size.Y / 2))), EKeys::LeftMouseButton);
+	}
+	else if (W[0] == TEXT("menu")) // a right click on a model
+	{
+		FTransform Pose;
+		if (!Editor.Pose(Tail, Pose)) return false;
+		const FBox Box = Editor.World()->ModelBox(Tail);
+		if (!ToScreen(Box.IsValid ? Pose.TransformPosition(Box.GetCenter()) : Pose.GetLocation(), At)) return false;
+		Queue([=, this] { MouseTo(At); });
+		Queue([this] { Button(EKeys::RightMouseButton, true); });
+		Queue([this] { Button(EKeys::RightMouseButton, false); });
+		Queue([] {});
 	}
 	else if (W[0] == TEXT("ground"))
 	{
@@ -282,6 +295,17 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 		return false;
 	}
 	if (What == TEXT("noview")) return !Editor.Views().IsOpen(Name);
+	if (What == TEXT("home")) return Editor.bHome;
+	if (What == TEXT("nohome")) return !Editor.bHome;
+	if (What == TEXT("world")) return FPaths::GetBaseFilename(Editor.World()->GetWorldFile()) == Name;
+	if (What == TEXT("asset")) return Editor.Library().ContainsByPredicate([&](const auto& A) { return A->Name == Name; });
+	if (What == TEXT("part") || What == TEXT("nopart")) return (What == TEXT("part")) == Editor.Parts.ContainsByPredicate([&](const auto& P) { return P->Name == Name; }); // of the model whose window is open
+	if (What == TEXT("flight")) return Editor.FlightOf(Name) && Editor.FlightOf(Name)->bReady;
+	if (What == TEXT("higher") || What == TEXT("lower")) // model, metres above z = 0
+	{
+		FTransform There;
+		return Editor.Pose(Name, There) && (What == TEXT("higher")) == (There.GetLocation().Z / 100 > N(2));
+	}
 	if (What == TEXT("selected")) return Editor.Selected == Name;
 	if (What == TEXT("count")) return Editor.Selection().Num() == int32(N(2)); // of the selected models
 	if (What == TEXT("size")) // of the box around it: x y z tolerance

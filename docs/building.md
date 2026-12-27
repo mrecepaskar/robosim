@@ -13,6 +13,7 @@ For those who change robosim. Users take the finished package: [README](../READM
 | `src/mesh.cpp` | Reads mesh files into plain arrays, so the host needs no importer |
 | `apps/headless.c` | Host without a window |
 | `unreal/` | Unreal project: loads the core, builds the scene from it and moves it every frame |
+| `src/still.cpp` | Stands in front of ODE in the package: shapes that rest are not compared with each other in every step. `ROBOSIM_PLAIN_ODE=1` turns it off |
 | `src/systems` | Our own Gazebo systems, some in the place of Gazebo's |
 | `config/server.config` | Systems loaded into every world, unless the world file loads them itself. The sensors are listed in [docs/sensors.md](sensors.md) |
 
@@ -21,7 +22,7 @@ cannot block it.
 
 ## Build and test
 
-Needs Ubuntu 24.04 and Gazebo Harmonic. The flight test also needs a built PX4 in
+Needs Ubuntu 24.04, Gazebo Harmonic and `libode-dev`. The flight test also needs a built PX4 in
 `~/PX4-Autopilot` (or `PX4_DIR`), the ROS check needs ROS 2 Jazzy.
 
 Use a shell that has not sourced ROS, otherwise CMake may pick up its Gazebo build.

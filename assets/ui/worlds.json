@@ -1,0 +1,32 @@
+{
+ "village": {
+  "title": "Village",
+  "about": "Houses, flats, a farm and a park",
+  "place": 1
+ },
+ "industrial_yard": {
+  "title": "Industrial yard",
+  "about": "Containers, brick halls, puddles",
+  "place": 2
+ },
+ "airfield": {
+  "title": "Airfield",
+  "about": "900 m of runway for aeroplanes",
+  "place": 3
+ },
+ "city": {
+  "title": "City",
+  "about": "Streets between tall buildings",
+  "place": 4
+ },
+ "factory_hall": {
+  "title": "Factory hall",
+  "about": "Indoors, no GNSS: shelves, robots",
+  "place": 5
+ },
+ "alpine_valley": {
+  "title": "Alpine valley",
+  "about": "Real terrain between rock walls",
+  "place": 6
+ }
+}

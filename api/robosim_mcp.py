@@ -1300,7 +1300,7 @@ def answer(request):
     if method == "initialize":
         asked = params.get("protocolVersion")
         return {"protocolVersion": asked if asked in ("2024-11-05", "2025-03-26", "2025-06-18") else "2025-06-18", "capabilities": {"tools": {}},
-                "serverInfo": {"name": "robosim", "version": "0.1"}, "instructions": INSTRUCTIONS}
+                "serverInfo": {"name": "robosim", "version": "0.2"}, "instructions": INSTRUCTIONS}
     if method == "ping":
         return {}
     if method == "tools/list":

@@ -89,6 +89,11 @@ mkdir "$OUT/lib/proj"; cp /usr/share/proj/proj.db "$OUT/lib/proj/"
 ln -s . "$OUT/lib/x86_64-linux-gnu"  # where Gazebo looks below its install prefix
 rm "$OUT/.libs"; chmod -R u+w "$OUT/lib" "$OUT/bin" "$OUT/python" "$OUT/px4"
 
+# Our library in the place of ODE's, which it loads (src/still.cpp).
+mv "$OUT/lib/libode.so.8" "$OUT/lib/libode_real.so.8"; cp -L "$ROOT/build/librobosim_still.so" "$OUT/lib/libode.so.8"
+patchelf --set-soname libode_real.so.8 "$OUT/lib/libode_real.so.8"
+patchelf --set-soname libode.so.8 --add-needed libode_real.so.8 "$OUT/lib/libode.so.8"
+
 # Every file finds lib/ from where it lies. DT_RPATH, unlike RUNPATH, wins over an
 # LD_LIBRARY_PATH, which a sourced ROS 2 fills with other builds of these libraries.
 find "$OUT/bin" "$OUT/lib" "$OUT/python" "$OUT/px4/bin" "$OUT/px4/plugins" -type f | while read -r f; do

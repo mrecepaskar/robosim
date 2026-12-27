@@ -6,6 +6,8 @@ in the package's folder.
 
 ## 1. Look around
 
+`robosim` alone opens the start screen: a world, a vehicle, Start. In the window, `H` lists the keys. Or straight from the terminal:
+
 ```bash
 robosim --list          # worlds and vehicles
 robosim city
@@ -15,6 +17,13 @@ Hold the right mouse button to look and fly with `WASD`. With nothing selected, 
 weather. Drag a model from the library into the street, press Space and it falls.
 
 ## 2. Fly
+
+With the mouse: `robosim`, click a world and a vehicle, Start. When the card on the right says `ready`, click Take off. Then a right
+click on the ground and Fly here, later Land.
+
+![A drone over the village, flown from the window](images/fly_window.jpg)
+
+Or from the terminal:
 
 ```bash
 robosim industrial_yard --px4 x500_depth --no-gcs
@@ -39,7 +48,7 @@ Everything that works with Gazebo's topics works here in the same way.
 
 ## 4. A world of your own
 
-`robosim` without a world opens the yard; `Ctrl+S` saves what you have built to `~/robosim/worlds`, and
+Drag models from the library on the left; a right click opens a menu, and "Settings" takes a model apart to change it or to add sensors ([the window](editor.md)). `Ctrl+S` saves what you have built to `~/robosim/worlds`, and
 `robosim ~/robosim/worlds/NAME.sdf` opens it again. Worlds and robots are plain SDF, so those you have for Gazebo open too,
 and URDF robots with `Ctrl+O`.
 

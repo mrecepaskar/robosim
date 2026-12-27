@@ -76,16 +76,19 @@ an IMU that feels the propellers. Also from Jetty, in the place of Harmonic's or
 
 | Gazebo's plugins | In robosim |
 |---|---|
-| 3D view, entity tree, transform control, view angle, select, copy and paste, grid of steps | click, list, `W` `E`, Ctrl for steps, `1` `2` `3`, `F`, `Ctrl+D` |
-| Component inspector, with editing | "Settings" of a model: every value of its SDF; what runs changes at once |
-| Resource spawner, shapes, lights | the library; URDF and xacro as well |
-| Joint position controller, teleop, mouse drag, apply force and torque | sliders, arrow keys, Shift and drag; forces by number through the topic `wrench` |
-| Topic viewer, topic echo, image display, plotting, transport plotting | "Topics": list, last message, pictures, curves, CSV |
-| Visualize LiDAR, contacts, frustum; point cloud; markers | LiDAR and radar points, contacts with forces, `/marker`, and what a camera sees while its picture is open |
-| World control, world statistics, playback | time, step, and how fast it goes: 0.1 to 5 times or as fast as possible |
+| 3D view, entity tree, transform control, view angle, select | click, list, `W` `E`, Ctrl for steps, `1` `2` `3`, `F`; a right click opens a menu |
+| Copy and paste, align tool, grid | `Ctrl+C` `Ctrl+V` `Ctrl+D`; "Line up" when several are selected; `B` puts on the ground; View, Grid |
+| Component inspector and its editor (add links, sensors, lights, joints, meshes) | "Settings" of a model: its parts as a tree, every value of each, parts to add, copy and take out, and the model kept in the library as your own; what runs changes at once |
+| Resource spawner, shapes, lights | the library with pictures and groups; URDF and xacro as well |
+| Joint position controller, teleop, mouse drag, apply force and torque | sliders, arrow keys, Shift and drag, "Push" with numbers |
+| Topic viewer, topic echo, publisher, image display, plotting, transport plotting | "Topics": list, last message, pictures, curves, CSV; "Publish" with all fields of a type, once or ten times a second |
+| Visualize LiDAR, contacts, frustum, collisions, joints, centre of mass, inertia; point cloud; markers | LiDAR and radar points, `/marker`, what a camera sees while its picture is open, and the menu "View" |
+| World control, world statistics, playback, reset | time, step, reset, and how fast it goes: 0.1 to 5 times or as fast as possible |
 | Video recorder, screenshot, tape measure, camera tracking | Rec on a view, `P`, `M`, `V` |
-| Environment loader and visualization, global illumination | the environment's data come along, without a picture; light bounces by Unreal's Lumen |
-| Align tool, NavSat map, publisher, banana for scale | not there. Messages can be sent with `gz topic`, ROS 2, Python or the tool `publish` |
+| NavSat map | the place on Earth of the camera or of the selected model as numbers in the line below; **no map** |
+| Environment loader and visualization, global illumination | wind arrows in the menu "View"; the environment's data come along, without a picture; light bounces by Unreal's Lumen |
+| See-through and wireframe of a model | **not there** |
+| Banana for scale | no |
 
 ## What only robosim has
 

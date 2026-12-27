@@ -14,6 +14,7 @@
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Input/SMultiLineEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScaleBox.h"
@@ -24,99 +25,15 @@
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
 
+#include "RobosimAssetDrag.h"
+#include "RobosimStyle.h"
+
 #define LOCTEXT_NAMESPACE "RobosimEditor"
+
+using namespace RobosimUi;
 
 namespace
 {
-	const FLinearColor Accent(1.f, 0.36f, 0.03f);
-	const FLinearColor Ink(0.78f, 0.80f, 0.84f), Faint(0.32f, 0.35f, 0.40f);
-	const FLinearColor Red(0.90f, 0.06f, 0.06f), Green(0.12f, 0.62f, 0.05f), Blue(0.05f, 0.22f, 1.f);
-
-	const FSlateBrush* Panel() { static const FSlateRoundedBoxBrush B(FLinearColor(0.012f, 0.014f, 0.018f, 0.93f), 8.f); return &B; }
-	const FSlateBrush* White() { static const FSlateRoundedBoxBrush B(FLinearColor::White, 4.f); return &B; }
-	const FSlateBrush* CardBrush() { static const FSlateRoundedBoxBrush B(FLinearColor(0.03f, 0.034f, 0.042f, 1.f), 5.f); return &B; }
-	const FSlateBrush* Shade() { static const FSlateColorBrush B(FLinearColor(0, 0, 0, 0.55f)); return &B; }
-
-	FSlateFontInfo Font(int32 Size = 10, bool bBold = false) { return FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size); }
-
-	const FButtonStyle& ButtonStyle()
-	{
-		static const FButtonStyle Style = FButtonStyle()
-			.SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.045f, 0.05f, 0.062f), 5.f))
-			.SetHovered(FSlateRoundedBoxBrush(FLinearColor(0.085f, 0.095f, 0.115f), 5.f))
-			.SetPressed(FSlateRoundedBoxBrush(FLinearColor(0.025f, 0.03f, 0.036f), 5.f))
-			.SetDisabled(FSlateRoundedBoxBrush(FLinearColor(0.02f, 0.023f, 0.028f), 5.f))
-			.SetNormalPadding(0).SetPressedPadding(0);
-		return Style;
-	}
-
-	const FTableRowStyle& RowStyle()
-	{
-		static const FTableRowStyle Style = []
-		{
-			const FSlateColorBrush None(FLinearColor::Transparent);
-			const FSlateRoundedBoxBrush Over(FLinearColor(0.05f, 0.056f, 0.07f), 4.f), Chosen(Accent * 0.45f, 4.f);
-			FTableRowStyle S = FCoreStyle::Get().GetWidgetStyle<FTableRowStyle>("TableView.Row");
-			S.SetEvenRowBackgroundBrush(None).SetOddRowBackgroundBrush(None);
-			S.SetEvenRowBackgroundHoveredBrush(Over).SetOddRowBackgroundHoveredBrush(Over);
-			S.SetActiveBrush(Chosen).SetActiveHoveredBrush(Chosen).SetInactiveBrush(Chosen).SetInactiveHoveredBrush(Chosen);
-			S.SetSelectorFocusedBrush(None);
-			S.SetTextColor(Ink).SetSelectedTextColor(FLinearColor::White);
-			return S;
-		}();
-		return Style;
-	}
-
-	const FEditableTextBoxStyle& TextStyle()
-	{
-		static const FEditableTextBoxStyle Style = []
-		{
-			const FSlateRoundedBoxBrush Back(FLinearColor(0.004f, 0.005f, 0.007f), 4.f), Active(FLinearColor(0.004f, 0.005f, 0.007f), 4.f, Accent, 1.f);
-			FEditableTextBoxStyle S = FCoreStyle::Get().GetWidgetStyle<FEditableTextBoxStyle>("NormalEditableTextBox");
-			S.SetBackgroundImageNormal(Back).SetBackgroundImageHovered(Back).SetBackgroundImageFocused(Active).SetBackgroundImageReadOnly(Back);
-			S.SetForegroundColor(Ink).SetFocusedForegroundColor(FLinearColor::White).SetPadding(FMargin(7, 4)).SetFont(Font());
-			S.SetBackgroundColor(FLinearColor::White);
-			return S;
-		}();
-		return Style;
-	}
-
-	TSharedRef<SWidget> Label(const FText& Text, int32 Size = 10, bool bBold = false, FLinearColor Color = Ink)
-	{
-		return SNew(STextBlock).Text(Text).Font(Font(Size, bBold)).ColorAndOpacity(Color);
-	}
-
-	TSharedRef<SWidget> Button(const TAttribute<FText>& Text, const FText& Tip, TFunction<void()> Action,
-		TAttribute<bool> Enabled = true, TAttribute<bool> On = false, bool bSmall = false)
-	{
-		return SNew(SButton).ButtonStyle(&ButtonStyle()).ContentPadding(bSmall ? FMargin(4, 4) : FMargin(12, 6)).IsFocusable(false).ToolTipText(Tip)
-			.HAlign(HAlign_Center).VAlign(VAlign_Center).IsEnabled(Enabled)
-			.OnClicked_Lambda([Action = MoveTemp(Action)] { Action(); return FReply::Handled(); })
-			[
-				SNew(STextBlock).Text(Text).Font(bSmall ? Font(8) : Font(10, true))
-				.ColorAndOpacity_Lambda([On, Enabled] { return FSlateColor(On.Get() ? Accent : Enabled.Get() ? Ink : Faint); })
-			];
-	}
-
-	/** A model on its way from the library into the scene. */
-	class FAssetDrag : public FDragDropOperation
-	{
-	public:
-		DRAG_DROP_OPERATOR_TYPE(FAssetDrag, FDragDropOperation)
-		TSharedPtr<FRobosimEditor::FAsset> Asset;
-		static TSharedRef<FAssetDrag> New(TSharedPtr<FRobosimEditor::FAsset> Asset)
-		{
-			TSharedRef<FAssetDrag> Drag = MakeShared<FAssetDrag>();
-			Drag->Asset = Asset;
-			Drag->Construct();
-			return Drag;
-		}
-		virtual TSharedPtr<SWidget> GetDefaultDecorator() const override
-		{
-			return SNew(SBorder).BorderImage(Panel()).Padding(FMargin(10, 6))[Label(FText::FromString(Asset->Name), 10, true)];
-		}
-	};
-
 	// The sliders of the weather go from 0 to 1. Fog: 20 km down to 20 m of visibility, in
 	// equal steps for the eye. Rain: up to 50 mm/h, finer at the beginning.
 	rs_weather ToWeather(const double* S)
@@ -242,6 +159,7 @@ public:
 		else if (Key == EKeys::LeftMouseButton) Ed->Pressed(At(G, E), G.GetLocalSize(), E.IsControlDown());
 		else if (Key == EKeys::RightMouseButton)
 		{
+			Turned = 0;
 			Ed->bLooking = true;
 			Reply.UseHighPrecisionMouseMovement(SharedThis(this));
 		}
@@ -253,7 +171,11 @@ public:
 		const auto Ed = Editor.Pin();
 		if (!Ed) return FReply::Unhandled();
 		if (E.GetEffectingButton() == EKeys::LeftMouseButton) Ed->Released();
-		if (E.GetEffectingButton() == EKeys::RightMouseButton) Ed->bLooking = false;
+		if (E.GetEffectingButton() == EKeys::RightMouseButton)
+		{
+			Ed->bLooking = false;
+			if (Turned < 4) Ed->OpenContext(At(G, E)); // a click, not a look around
+		}
 		return HasMouseCapture() ? FReply::Handled().ReleaseMouseCapture() : FReply::Handled();
 	}
 	virtual void OnMouseCaptureLost(const FCaptureLostEvent&) override
@@ -268,7 +190,7 @@ public:
 	{
 		const auto Ed = Editor.Pin();
 		if (!Ed) return FReply::Unhandled();
-		if (Ed->bLooking) Ed->Look(E.GetCursorDelta());
+		if (Ed->bLooking) Turned += E.GetCursorDelta().Size(), Ed->Look(E.GetCursorDelta());
 		else if (HasMouseCapture() && E.IsMouseButtonDown(EKeys::MiddleMouseButton)) Ed->Pan(E.GetCursorDelta());
 		else Ed->Moved(At(G, E), G.GetLocalSize(), E.IsControlDown());
 		return FReply::Handled();
@@ -406,6 +328,7 @@ public:
 			const FQuat Q = RobosimFrames::Rotation(F.pose.q);
 			auto Way = [&](double X, double Y, double Z) { const double V[3] = {X, Y, Z}; return Q.RotateVector(RobosimFrames::Direction(V)); };
 			const FString Name = UTF8_TO_TCHAR(F.name);
+			if (F.kind != RS_FRAME_COLLISION && !Ed->Insight.bFrames) continue;
 			if (F.kind == RS_FRAME_LINK || F.kind == RS_FRAME_SENSOR)
 			{
 				const double L = F.kind == RS_FRAME_LINK ? Long : Long * 0.5;
@@ -419,6 +342,47 @@ public:
 				Line({At - Turn, At + Turn}, Accent, 3);
 				Dot(At + Turn, 7, Accent);
 				if (bNames) Say(At + Turn, Name, FLinearColor(1, 0.6f, 0.3f), FVector2D(9, -4));
+			}
+			else if (F.kind == RS_FRAME_COLLISION)
+			{
+				if (!Ed->Show.bCollisions) continue;
+				const FLinearColor Shell(0.2f, 0.9f, 1.f, 0.9f);
+				const auto Point = [&](double X, double Y, double Z) { return At + Way(X * 100, Y * 100, Z * 100); };
+				const auto Ring = [&](double A, double B, double Up, int32 Plane)
+				{
+					TArray<FVector> Round;
+					for (int32 I = 0; I <= 32; ++I)
+					{
+						const double T = I * UE_DOUBLE_TWO_PI / 32, C = FMath::Cos(T) * A, D = FMath::Sin(T) * B;
+						Round.Add(Plane == 0 ? Point(C, D, Up) : Plane == 1 ? Point(C, 0, D + Up) : Point(0, C, D + Up));
+					}
+					Line(Round, Shell, 1);
+				};
+				if (F.shape == RS_SHAPE_BOX || F.shape == RS_SHAPE_MESH)
+				{
+					// Of a mesh only that it is there: its own lines would be too many.
+					if (F.shape == RS_SHAPE_MESH) { Dot(At, 6, Shell); if (bNames) Say(At, FPaths::GetCleanFilename(UTF8_TO_TCHAR(F.mesh)), Shell); continue; }
+					const double X = F.size[0] / 2, Y = F.size[1] / 2, Z = F.size[2] / 2;
+					for (int32 C = 0; C < 8; ++C)
+						for (int32 K = 0; K < 3; ++K)
+							if (!(C >> K & 1))
+							{
+								const auto Corner = [&](int32 N) { return Point(N & 1 ? X : -X, N & 2 ? Y : -Y, N & 4 ? Z : -Z); };
+								Line({Corner(C), Corner(C | 1 << K)}, Shell, 1);
+							}
+				}
+				else if (F.shape == RS_SHAPE_SPHERE) Ring(F.size[0], F.size[1], 0, 0), Ring(F.size[0], F.size[2], 0, 1), Ring(F.size[1], F.size[2], 0, 2);
+				else if (F.shape == RS_SHAPE_CYLINDER)
+				{
+					const double R = F.size[0], H = F.size[1] / 2;
+					Ring(R, R, H, 0), Ring(R, R, -H, 0);
+					for (int32 I = 0; I < 4; ++I)
+					{
+						const double C = I == 0 ? R : I == 1 ? -R : 0, D = I == 2 ? R : I == 3 ? -R : 0;
+						Line({Point(C, D, -H), Point(C, D, H)}, Shell, 1);
+					}
+					if (F.size[2] > 0) Ring(R, R, H, 1), Ring(R, R, -H, 1), Ring(R, R, H, 2), Ring(R, R, -H, 2);
+				}
 			}
 			else
 			{
@@ -483,10 +447,77 @@ public:
 			Line(Ring, Accent, 3);
 			Line({*Ed->DropPoint, *Ed->DropPoint + FVector(0, 0, 60)}, Accent, 3);
 		}
+		Overlays(*Ed, Line, Say, Dot);
 		return Layer + 6;
 	}
 
 private:
+	/** What the menu "View" switches on. */
+	template <typename L, typename S, typename D>
+	static void Overlays(const FRobosimEditor& Ed, L& Line, S& Say, D& Dot)
+	{
+		const FRobosimEditor::FShow& Show = Ed.Show;
+		if (Show.bGrid)
+		{
+			// Metres near the ground, tens of metres from further up.
+			const FVector& Eye = Ed.EyePlace();
+			const double Step = Eye.Z > 6000 ? 10000 : Eye.Z > 1500 ? 1000 : 100;
+			const FVector2D Mid(FMath::GridSnap(Eye.X, Step), FMath::GridSnap(Eye.Y, Step));
+			for (int32 I = -20; I <= 20; ++I)
+				for (const bool bAlong : {true, false})
+				{
+					const double Off = I * Step, Here = (bAlong ? Mid.Y : Mid.X) + Off;
+					const bool bAxis = FMath::Abs(Here) < 1, bTenth = FMath::Abs(FMath::Fmod(Here, Step * 10)) < 1;
+					TArray<FVector> Points;
+					for (int32 K = -20; K <= 20; K += 2)
+						Points.Add(bAlong ? FVector(Mid.X + K * Step, Here, 1) : FVector(Here, Mid.Y + K * Step, 1));
+					Line(Points, bAxis ? (bAlong ? Red : Green) : FLinearColor(0.8f, 0.85f, 0.9f, bTenth ? 0.5f : 0.2f), bAxis ? 2 : 1);
+				}
+		}
+		if (Show.bNames)
+			for (const FString& Name : Ed.World()->ModelNames())
+			{
+				FTransform At;
+				if (!Ed.Pose(Name, At) || FVector::Dist(At.GetLocation(), Ed.EyePlace()) > 15000) continue;
+				const FBox Box = Ed.World()->ModelBox(Name);
+				if (Box.IsValid) Say(At.TransformPosition(FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Max.Z)), Name, FLinearColor::White);
+			}
+		for (const auto& [Name, Way] : Ed.Trails)
+			if (Way.Num() > 1) Line(Way, Accent, 2);
+		if (Show.bWind && Ed.World()->GetRunner() && Ed.World()->GetRunner()->World())
+		{
+			const FVector& Eye = Ed.EyePlace();
+			const double Step = Eye.Z > 5000 ? 2000 : 500;
+			FTransform At;
+			const FVector Mid = Ed.Pose(Ed.Selected, At) ? At.GetLocation() : FVector(Eye.X, Eye.Y, FMath::Max(Eye.Z - 300, 200));
+			for (int32 X = -4; X <= 4; ++X)
+				for (int32 Y = -4; Y <= 4; ++Y)
+				{
+					const FVector P(FMath::GridSnap(Mid.X, Step) + X * Step, FMath::GridSnap(Mid.Y, Step) + Y * Step, Mid.Z);
+					const double Place[3] = {P.X / 100, -P.Y / 100, P.Z / 100};
+					double Blow[3] = {};
+					Ed.World()->GetApi().rs_wind_at(Ed.World()->GetRunner()->World(), Place, Blow);
+					const FVector V = RobosimFrames::Direction(Blow);
+					if (V.Size() < 0.05) continue;
+					const FVector Tip = P + V.GetSafeNormal() * Step * 0.7 * FMath::Min(V.Size() / 12, 1.0), Side = FVector::CrossProduct(V, FVector::UpVector).GetSafeNormal() * Step * 0.06, Back = V.GetSafeNormal() * Step * 0.12;
+					const FLinearColor Color = FMath::Lerp(FLinearColor(0.25f, 0.7f, 1.f), FLinearColor(1.f, 0.15f, 0.05f), float(FMath::Clamp(V.Size() / 18, 0.0, 1.0)));
+					Line({P, Tip}, Color, 2), Line({Tip - Back + Side, Tip, Tip - Back - Side}, Color, 2);
+				}
+			const double Here[3] = {Mid.X / 100, -Mid.Y / 100, Mid.Z / 100};
+			double Blow[3] = {};
+			Ed.World()->GetApi().rs_wind_at(Ed.World()->GetRunner()->World(), Here, Blow);
+			Say(Mid, FString::Printf(TEXT("%.1f m/s"), FMath::Sqrt(Blow[0] * Blow[0] + Blow[1] * Blow[1] + Blow[2] * Blow[2])), FLinearColor::White, FVector2D(8, 6));
+		}
+		for (const auto& One : Ed.Links)
+		{
+			const FLinearColor Color = One.Loss > 0.5 ? Red : One.Loss > 0.05 || One.Margin < 6 ? Middling : Good;
+			Line({One.A, One.B}, Color, 3);
+			Dot(One.A, 9, Color), Dot(One.B, 9, Color);
+			Say((One.A + One.B) / 2, FString::Printf(TEXT("%.0f m  %.0f dBm  %.0f %% lost%s"), One.Distance, One.Power, One.Loss * 100, One.Blocked > 0.5 ? *FString::Printf(TEXT("  walls %.0f dB"), One.Blocked) : TEXT("")), Color);
+		}
+	}
+
+	double Turned = 0; // pixels, while the right button is down
 	TWeakPtr<FRobosimEditor> Editor;
 };
 
@@ -728,57 +759,25 @@ void SRobosimEditor::Construct(const FArguments&, TSharedRef<FRobosimEditor> InE
 {
 	Editor = InEditor;
 	const FMargin Edge(10);
+	constexpr float Top = 58;
 	ChildSlot
 	[
 		SNew(SOverlay)
 		+ SOverlay::Slot()[SNew(SScenePane, InEditor)]
-		+ SOverlay::Slot().VAlign(VAlign_Top).HAlign(HAlign_Center).Padding(Edge)[Toolbar()]
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(FMargin(270, 60, 290, 46))[SAssignNew(Cards, SHorizontalBox)]
-		+ SOverlay::Slot().HAlign(HAlign_Left).Padding(FMargin(10, 10, 10, 46))[LibraryPanel()]
-		+ SOverlay::Slot().HAlign(HAlign_Right).Padding(FMargin(10, 10, 10, 46))[ScenePanel()]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(FMargin(320, 60, 300, 46))[SAssignNew(Cards, SHorizontalBox)]
+		+ SOverlay::Slot().HAlign(HAlign_Left).Padding(FMargin(10, Top, 10, 46))[LibraryPanel()]
+		+ SOverlay::Slot().HAlign(HAlign_Right).Padding(FMargin(10, Top, 10, 46))[ScenePanel()]
 		+ SOverlay::Slot().VAlign(VAlign_Bottom).Padding(Edge)[StatusLine()]
-		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(FMargin(270, 60, 290, 46))[SettingsBox()]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(FMargin(320, Top, 300, 46))[SettingsBox()]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(FMargin(330, Top, 10, 46))[PublishBox()]
+		+ SOverlay::Slot().VAlign(VAlign_Top)[Toolbar()]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(FMargin(10, 50, 300, 10))[ViewMenu()]
+		+ SOverlay::Slot()[ContextMenu()]
+		+ SOverlay::Slot()[HelpBox()]
+		+ SOverlay::Slot()[HomeBox()]
 		+ SOverlay::Slot()[DialogBox()]
 	];
 	Filter(FText());
-}
-
-TSharedRef<SWidget> SRobosimEditor::Toolbar()
-{
-	using EMode = FRobosimEditor::EMode;
-	using EDialog = FRobosimEditor::EDialog;
-	FRobosimEditor* E = Editor.Pin().Get(); // the editor owns this widget
-	auto Slot = [](TSharedRef<SHorizontalBox> Row, TSharedRef<SWidget> Item, float Gap = 4) { Row->AddSlot().AutoWidth().Padding(FMargin(0, 0, Gap, 0))[Item]; };
-	TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
-	Slot(Row, Button(LOCTEXT("Open", "Open"), LOCTEXT("OpenTip", "Open a world (Ctrl+O)"), [E] { E->Dialog = EDialog::Open; }));
-	Slot(Row, Button(LOCTEXT("Save", "Save"), LOCTEXT("SaveTip", "Save the world as SDF (Ctrl+S)"), [E] { E->Dialog = EDialog::Save; }), 14);
-	Slot(Row, Button(LOCTEXT("Undo", "Undo"), LOCTEXT("UndoTip", "Ctrl+Z"), [E] { E->Undo(); }, TAttribute<bool>::CreateLambda([E] { return E->CanUndo(); })));
-	Slot(Row, Button(LOCTEXT("Redo", "Redo"), LOCTEXT("RedoTip", "Ctrl+Shift+Z"), [E] { E->Redo(); }, TAttribute<bool>::CreateLambda([E] { return E->CanRedo(); })), 14);
-	Slot(Row, Button(LOCTEXT("Move", "Move"), LOCTEXT("MoveTip", "Move the selected model (W). Hold Ctrl for steps of 0.25 m."), [E] { E->Mode = EMode::Move; }, true,
-		TAttribute<bool>::CreateLambda([E] { return E->Mode == EMode::Move; })));
-	Slot(Row, Button(LOCTEXT("Turn", "Turn"), LOCTEXT("TurnTip", "Turn the selected model (E). Hold Ctrl for steps of 15 degrees."), [E] { E->Mode = EMode::Turn; }, true,
-		TAttribute<bool>::CreateLambda([E] { return E->Mode == EMode::Turn; })), 14);
-	Slot(Row, Button(LOCTEXT("Contacts", "Contacts"), LOCTEXT("ContactsTip", "Where bodies touch, and the forces there (C)"), [E] { E->Insight.bContacts = !E->Insight.bContacts; }, true,
-		TAttribute<bool>::CreateLambda([E] { return E->Insight.bContacts; })));
-	Slot(Row, Button(LOCTEXT("Frames", "Frames"), LOCTEXT("FramesTip", "Links, joints, sensors and masses of the selected model (G)"), [E] { E->Insight.bFrames = !E->Insight.bFrames; }, true,
-		TAttribute<bool>::CreateLambda([E] { return E->Insight.bFrames; })), 14);
-	Slot(Row, Button(LOCTEXT("Measure", "Measure"), LOCTEXT("MeasureTip", "Click two points to see how far they are apart (M)"), [E] { E->bMeasuring = !E->bMeasuring, E->Measured.Reset(); }, true,
-		TAttribute<bool>::CreateLambda([E] { return E->bMeasuring; })));
-	Slot(Row, Button(LOCTEXT("Follow", "Follow"), LOCTEXT("FollowTip", "The camera goes along with the selected model (V). 1, 2 and 3 look from the front, the side and above; P keeps a picture."), [E] { E->ToggleFollow(); }, true,
-		TAttribute<bool>::CreateLambda([E] { return !E->Followed.IsEmpty(); })), 14);
-	Slot(Row, Button(LOCTEXT("Sound", "Sound"), LOCTEXT("SoundTip", "Propellers, vehicles, wind, rain and thunder, as they are heard where you look from"), [E] { E->ToggleSound(); }, true,
-		TAttribute<bool>::CreateLambda([E] { return E->bSound; })));
-	Slot(Row, Button(TAttribute<FText>::CreateLambda([E] { const int64 N = E->Collected(); return N < 0 ? LOCTEXT("Collect", "Collect") : FText::Format(LOCTEXT("Collecting", "Collect: {0}"), N); }),
-		LOCTEXT("CollectTip", "Keep what the cameras see for training: pictures, masks, depth and boxes (YOLO, COCO)"), [E] { E->ToggleCollect(); }, true,
-		TAttribute<bool>::CreateLambda([E] { return E->Collected() >= 0; })), 14);
-	Slot(Row, SNew(SBox).WidthOverride(74)[Button(TAttribute<FText>::CreateLambda([E] { return E->World() && E->World()->IsPaused() ? LOCTEXT("Play", "Play") : LOCTEXT("Pause", "Pause"); }),
-		LOCTEXT("PlayTip", "Run or stop the time (Space)"), [E] { E->TogglePause(); })]);
-	Slot(Row, Button(LOCTEXT("Step", "Step"), LOCTEXT("StepTip", "One physics step"), [E] { E->StepOnce(); },
-		TAttribute<bool>::CreateLambda([E] { return E->World() && E->World()->IsPaused(); })));
-	Slot(Row, SNew(SBox).WidthOverride(58)[Button(TAttribute<FText>::CreateLambda([E] { return E->Pace == 0 ? LOCTEXT("PaceUsual", "1x") : E->Pace < 0 ? LOCTEXT("PaceMost", "Max") : FText::FromString(FString::Printf(TEXT("%gx"), E->Pace)); }),
-		LOCTEXT("PaceTip", "How fast the time goes: a click changes it to 2, 5, as fast as this computer can, 0.1, 0.5 times"), [E] { E->NextPace(); }, true,
-		TAttribute<bool>::CreateLambda([E] { return E->Pace != 0; }))], 0);
-	return SNew(SBorder).BorderImage(Panel()).Padding(6)[Row];
 }
 
 TSharedRef<SWidget> SRobosimEditor::TopicList()
@@ -901,75 +900,9 @@ TSharedRef<SWidget> SRobosimEditor::Card(TSharedPtr<FRobosimViews::FView> View)
 	];
 }
 
-TSharedRef<SWidget> SRobosimEditor::LibraryPanel()
-{
-	FRobosimEditor* E = Editor.Pin().Get(); // the editor owns this widget
-	return SNew(SBox).WidthOverride(250)
-	[
-		SNew(SBorder).BorderImage(Panel()).Padding(10)
-		[
-			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 4, 0)[Button(LOCTEXT("Library", "Library"), LOCTEXT("LibraryTip", "Models to add"), [E] { E->bTopics = false; }, true,
-					TAttribute<bool>::CreateLambda([E] { return !E->bTopics; }))]
-				+ SHorizontalBox::Slot().FillWidth(1)[Button(LOCTEXT("Topics", "Topics"), LOCTEXT("TopicsTip", "What the sensors and programs publish (T)"), [E] { E->bTopics = true; }, true,
-					TAttribute<bool>::CreateLambda([E] { return E->bTopics; }))]
-			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 8)
-			[
-				SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Faint)
-				.Text_Lambda([E] { return E->bTopics ? LOCTEXT("TopicsHint", "Click one to see it, again to close it") : LOCTEXT("LibraryHint", "Drag a model into the scene"); })
-			]
-			+ SVerticalBox::Slot().FillHeight(1)[SNew(SBox).Visibility_Lambda([E] { return E->bTopics ? EVisibility::Visible : EVisibility::Collapsed; })[TopicList()]]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
-			[
-				SNew(SEditableTextBox).Visibility_Lambda([E] { return E->bTopics ? EVisibility::Collapsed : EVisibility::Visible; }).Style(&TextStyle()).HintText(LOCTEXT("Search", "Search")).Tag("Search")
-				.OnTextChanged(this, &SRobosimEditor::Filter)
-			]
-			+ SVerticalBox::Slot().FillHeight(1)
-			[
-				SAssignNew(AssetList, SListView<FAsset>).Visibility_Lambda([E] { return E->bTopics ? EVisibility::Collapsed : EVisibility::Visible; }).ListItemsSource(&Shown).SelectionMode(ESelectionMode::Single)
-				.OnGenerateRow_Lambda([this](FAsset Item, const TSharedRef<STableViewBase>& Table) -> TSharedRef<ITableRow>
-				{
-					if (Item->Source.IsEmpty()) // a heading
-						return SNew(STableRow<FAsset>, Table).Style(&RowStyle()).ShowSelection(false).Padding(FMargin(2, 8, 2, 3))
-							[Label(FText::FromString(Item->Group), 9, true, Faint)];
-					return SNew(STableRow<FAsset>, Table).Style(&RowStyle()).Padding(FMargin(8, 4))
-						.OnDragDetected_Lambda([Item](const FGeometry&, const FPointerEvent&) { return FReply::Handled().BeginDragDrop(FAssetDrag::New(Item)); })
-						[Label(FText::FromString(Item->Name))];
-				})
-				.OnMouseButtonDoubleClick_Lambda([this](FAsset Item)
-				{
-					if (const auto E = Editor.Pin(); E && !Item->Source.IsEmpty()) E->AddInView(*Item);
-				})
-			]
-		]
-	];
-}
-
-void SRobosimEditor::Filter(const FText& Text)
-{
-	const FString Wanted = Text.ToString().TrimStartAndEnd();
-	Shown.Reset();
-	FString Group;
-	for (const FAsset& Item : Editor.Pin()->Library())
-	{
-		if (!Wanted.IsEmpty() && !Item->Name.Contains(Wanted)) continue;
-		if (Item->Group != Group)
-		{
-			Group = Item->Group;
-			Shown.Add(MakeShared<FRobosimEditor::FAsset>(FRobosimEditor::FAsset{FString(), Group, FString()}));
-		}
-		Shown.Add(Item);
-	}
-	AssetList->RequestListRefresh();
-}
-
 TSharedRef<SWidget> SRobosimEditor::ScenePanel()
 {
-	return SNew(SBox).WidthOverride(270)
+	return SNew(SBox).WidthOverride(280)
 	[
 		SNew(SBorder).BorderImage(Panel()).Padding(10)
 		[
@@ -989,7 +922,7 @@ TSharedRef<SWidget> SRobosimEditor::ScenePanel()
 				SAssignNew(ModelList, SListView<FName_>).ListItemsSource(&Models).SelectionMode(ESelectionMode::Multi)
 				.OnGenerateRow_Lambda([](FName_ Item, const TSharedRef<STableViewBase>& Table) -> TSharedRef<ITableRow>
 				{
-					return SNew(STableRow<FName_>, Table).Style(&RowStyle()).Padding(FMargin(8, 4))[Label(FText::FromString(*Item))];
+					return SNew(STableRow<FName_>, Table).Style(&RowStyle()).Padding(FMargin(8, 3))[Label(FText::FromString(*Item))];
 				})
 				.OnSelectionChanged_Lambda([this](FName_ Item, ESelectInfo::Type How)
 				{
@@ -1003,8 +936,15 @@ TSharedRef<SWidget> SRobosimEditor::ScenePanel()
 				})
 				.OnMouseButtonDoubleClick_Lambda([this](FName_) { if (const auto E = Editor.Pin()) E->Focus(); })
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 0)[Details()]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[HandsCard()]
+			+ SVerticalBox::Slot().AutoHeight().MaxHeight(620)
+			[
+				SNew(SScrollBox).Visibility_Lambda([this] { return bHasValues ? EVisibility::Visible : EVisibility::Collapsed; })
+				+ SScrollBox::Slot().Padding(0, 10, 0, 0)[FlyCard()]
+				+ SScrollBox::Slot().Padding(0, 0, 0, 0)[Details()]
+				+ SScrollBox::Slot().Padding(0, 8, 0, 0)[HandsCard()]
+				+ SScrollBox::Slot().Padding(0, 8, 0, 0)[AlignCard()]
+				+ SScrollBox::Slot().Padding(0, 8, 0, 0)[PushCard()]
+			]
 			+ SVerticalBox::Slot().AutoHeight()[SunCard()]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[WeatherCard()]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[WindCard()]
@@ -1133,94 +1073,8 @@ TSharedRef<SWidget> SRobosimEditor::Details()
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
 			[Button(LOCTEXT("Settings", "Settings"), LOCTEXT("SettingsTip", "Masses, friction, joints, sensors and plugins"),
-				[E] { E->SettingsOf.IsEmpty() ? E->OpenSettings() : E->CloseSettings(); }, true, TAttribute<bool>::CreateLambda([E] { return !E->SettingsOf.IsEmpty(); }))]
+				[E] { E->SettingsOf == E->Selected ? E->CloseSettings() : E->OpenSettings(); }, true, TAttribute<bool>::CreateLambda([E] { return E->SettingsOf == E->Selected; }))]
 		];
-}
-
-/** The settings of the selected model, all in one list. */
-TSharedRef<SWidget> SRobosimEditor::SettingsBox()
-{
-	FRobosimEditor* E = Editor.Pin().Get();
-	auto Changes = [E] { int32 N = 0; for (const FSetting& S : E->Settings) N += S->Changed(); return N; };
-	return SNew(SBox).WidthOverride(560).HeightOverride(620)
-		.Visibility_Lambda([E] { return E->SettingsOf.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
-		[
-			SNew(SBorder).BorderImage(Panel()).Padding(12)
-			[
-				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
-				[
-					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
-					[SNew(STextBlock).Font(Font(12, true)).ColorAndOpacity(FLinearColor::White).Text_Lambda([E] { return FText::FromString(TEXT("Settings of ") + E->SettingsOf); })]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
-					[
-						SNew(SBox).Tag("ApplySettings")
-						[Button(TAttribute<FText>::CreateLambda([Changes] { const int32 N = Changes(); return N ? FText::Format(LOCTEXT("ApplyN", "Apply {0}"), N) : LOCTEXT("Apply", "Apply"); }),
-							LOCTEXT("ApplyTip", "Those that say \"Now\" count at once. For the others the model is made anew where it is; its joints start over."), [E] { E->ApplySettings(); },
-							TAttribute<bool>::CreateLambda([Changes] { return Changes() > 0; }), TAttribute<bool>::CreateLambda([Changes] { return Changes() > 0; }))]
-					]
-					+ SHorizontalBox::Slot().AutoWidth()[Button(LOCTEXT("CloseSettings", "x"), LOCTEXT("CloseSettingsTip", "Close without changes (Escape)"), [E] { E->CloseSettings(); })]
-				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
-				[
-					SAssignNew(FindSettingBox, SEditableTextBox).Style(&TextStyle()).Tag("FindSetting").HintText(LOCTEXT("FindSetting", "Search, such as: imu noise"))
-					.OnTextChanged_Lambda([this](const FText& Text) { WantedSettings = Text.ToString(); ListSettings(); })
-				]
-				+ SVerticalBox::Slot().FillHeight(1)
-				[
-					SAssignNew(SettingRows, SListView<FSetting>).ListItemsSource(&ShownSettings).SelectionMode(ESelectionMode::None)
-					.OnGenerateRow_Lambda([](FSetting Item, const TSharedRef<STableViewBase>& Table) -> TSharedRef<ITableRow>
-					{
-						if (Item->Path.IsEmpty())
-							return SNew(STableRow<FSetting>, Table).Style(&RowStyle()).Padding(FMargin(2, 8, 2, 3))[Label(FText::FromString(Item->Group), 9, true, Faint)];
-						FString About = Item->Group + TEXT(": ") + Item->Name;
-						if (!Item->About.IsEmpty()) About += TEXT("\n\n") + Item->About;
-						// Yes or no is a click, all else is typed.
-						const bool bSwitch = Item->Value == TEXT("true") || Item->Value == TEXT("false");
-						const TSharedRef<SWidget> Field = bSwitch
-							? StaticCastSharedRef<SWidget>(SNew(SBox).Tag(FName(Item->Group + TEXT("|") + Item->Name))
-								[Button(TAttribute<FText>::CreateLambda([Item] { return Item->New == TEXT("true") ? LOCTEXT("Yes", "yes") : LOCTEXT("No", "no"); }), FText(),
-									[Item] { Item->New = Item->New == TEXT("true") ? TEXT("false") : TEXT("true"); }, true, TAttribute<bool>::CreateLambda([Item] { return Item->Changed(); }))])
-							: StaticCastSharedRef<SWidget>(SNew(SEditableTextBox).Style(&TextStyle()).Font(Font(9)).SelectAllTextWhenFocused(true).Tag(FName(Item->Group + TEXT("|") + Item->Name))
-								.Text(FText::FromString(Item->New))
-								.OnTextChanged_Lambda([Item](const FText& Text) { Item->New = Text.ToString().TrimStartAndEnd(); }));
-						return SNew(STableRow<FSetting>, Table).Style(&RowStyle()).Padding(FMargin(8, 2)).ToolTipText(FText::FromString(About))
-							[
-								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().FillWidth(1.2f).VAlign(VAlign_Center).Padding(0, 0, 8, 0)
-								[
-									SNew(STextBlock).Font(Font(9)).Text(FText::FromString(Item->Name)).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
-									.ColorAndOpacity_Lambda([Item] { return FSlateColor(Item->Changed() ? Accent : Ink); })
-								]
-								+ SHorizontalBox::Slot().FillWidth(1)[Field]
-							];
-					})
-				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 0)
-				[Label(LOCTEXT("SettingsHint", "The inertia goes along with a mass. Hold the mouse over a name for what it means."), 8, false, Faint)]
-			]
-		];
-}
-
-void SRobosimEditor::ListSettings()
-{
-	TArray<FString> Words;
-	WantedSettings.ParseIntoArrayWS(Words);
-	ShownSettings.Reset();
-	FString Group;
-	for (const FSetting& S : LastSettings)
-	{
-		if (Words.ContainsByPredicate([&](const FString& Word) { return !S->Name.Contains(Word) && !S->Group.Contains(Word); })) continue;
-		if (S->Group != Group)
-		{
-			Group = S->Group;
-			ShownSettings.Add(MakeShared<FRobosimEditor::FSetting>());
-			ShownSettings.Last()->Group = Group;
-		}
-		ShownSettings.Add(S);
-	}
-	SettingRows->RequestListRefresh();
 }
 
 /** Driving and joints of the selected robot. */
@@ -1553,9 +1407,14 @@ TSharedRef<SWidget> SRobosimEditor::StatusLine()
 					if (!Runner) return LOCTEXT("NoCore", "The robosim core is not loaded, see the log");
 					if (Runner->HasFailed()) return LOCTEXT("Failed", "The world could not be opened, see the log");
 					if (!Runner->World()) return LOCTEXT("Opening", "Opening the world...");
+					FTransform At(E->EyePlace());
+					const bool bModel = E->Pose(E->Selected, At);
+					const rs_pose P = RobosimFrames::Pose(At);
+					FString Where = FString::Printf(TEXT("     %s %.1f, %.1f, %.1f m"), bModel ? *E->Selected : TEXT("camera"), P.p[0], P.p[1], P.p[2]);
+					if (double Lat, Lon; E->OnEarth(At.GetLocation(), Lat, Lon)) Where += FString::Printf(TEXT("  (%.6f, %.6f)"), Lat, Lon);
 					return FText::FromString(FString::Printf(TEXT("%s%s     %.2f s     real time x%.2f     physics %.2f ms/step     %.0f fps"),
 						*FPaths::GetBaseFilename(W->GetWorldFile()), E->HasChanges() ? TEXT(" *") : TEXT(""), W->SimSeconds(),
-						W->IsPaused() ? 0.0 : Runner->RealTimeFactor(), Runner->StepMilliseconds(), FrameMs > 0 ? 1000 / FrameMs : 0));
+						W->IsPaused() ? 0.0 : Runner->RealTimeFactor(), Runner->StepMilliseconds(), FrameMs > 0 ? 1000 / FrameMs : 0) + Where);
 				})
 			]
 		]
@@ -1663,10 +1522,19 @@ void SRobosimEditor::Tick(const FGeometry& Geometry, const double Time, const fl
 		Topics = E->Views().Topics();
 		TopicRows->RequestListRefresh();
 	}
-	if (LastSettings != E->Settings)
+	if (NumAssets != E->Library().Num()) Filter(FText::FromString(WantedAsset));
+	if (E->bHome && !bHomeListed) ListHome();
+	if (!E->bHome) bHomeListed = false;
+	if (LastSettings != E->Settings || LastForm != E->Form || LastPart != E->Part)
 	{
-		LastSettings = E->Settings;
+		LastSettings = E->Settings, LastForm = E->Form, LastPart = E->Part;
 		ListSettings();
+	}
+	if (RepeatEvery > 0 && Time > NextRepeat)
+	{
+		NextRepeat = Time + RepeatEvery;
+		E->Publish(TopicBox->GetText().ToString().TrimStartAndEnd(), TypeBox->GetText().ToString().TrimStartAndEnd(), MessageBox->GetText().ToString());
+		if (E->bError || !E->bPublish) RepeatEvery = 0;
 	}
 	if (Views != E->Views().Views())
 	{

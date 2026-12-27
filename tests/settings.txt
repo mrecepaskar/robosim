@@ -32,7 +32,7 @@ click Redo
 expect mass upper 3.5
 
 # What does not fit changes nothing
-click Settings
+wait 1
 expect setting sensor_upper::imu|update_rate 20
 wait 0.3
 click @FindSetting
@@ -45,4 +45,4 @@ click Apply 1
 wait 1
 expect model arm
 expect mass upper 3.5
-key Escape
+click CloseSettings

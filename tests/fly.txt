@@ -1,0 +1,30 @@
+# From the start screen into the air, with the program robosim and its PX4: editor_test.sh tests/fly.txt tests/insight.sdf -RobosimHome, with PACKAGE set
+wait 2
+click @World_village
+click @Vehicle_quad_phantom
+wait 0.5
+shot OUT/1_home.png
+click @Start
+expect world village
+expect nohome
+wait 20
+expect flight quad_phantom_0
+expect selected quad_phantom_0
+shot OUT/2_ready.png
+click Takeoff
+wait 12
+shot OUT/3_up.png
+expect higher quad_phantom_0 3
+click View
+click Trails
+click View
+menu quad_phantom_0
+wait 0.3
+shot OUT/4_menu.png
+key Escape
+click Hold
+wait 3
+click Land
+wait 24
+expect lower quad_phantom_0 1
+click StopPx4

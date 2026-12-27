@@ -1,10 +1,15 @@
-# The editor
+# The window
 
-`robosim WORLD` opens the world with the editor over the picture (in a source tree: `scripts/run_unreal.sh WORLD.sdf`):
+`robosim` alone, or its icon among the programs of the desktop, opens the **start screen**: choose a world, a vehicle that PX4 flies, the sky and
+the radio, and press Start. `robosim WORLD` opens that world at once (in a source tree: `scripts/run_unreal.sh WORLD.sdf`).
+
+![The start screen](images/home.jpg)
+![Parts of a model, with a sensor that was added](images/parts.jpg)
 
 | | |
 |---|---|
-| Add | Drag a model from the library to where it should stand. The library lists every model on `GZ_SIM_RESOURCE_PATH` |
+| Add | Drag a model from the library to where it should stand, or double-click it. The library has groups with pictures and a search, and lists every model on `GZ_SIM_RESOURCE_PATH`; your own are under "My models" |
+| Fly | A vehicle that PX4 knows has a card "Autopilot PX4": Start PX4, then Take off, Land, Fly to a clicked place, Hold, Return. Up to ten fly together. Only when the window was opened by the program `robosim` |
 | Select | Click it in the picture or in the list, with Ctrl for several; `F` brings it into view |
 | Move, turn | `W` and `E` choose the handles; hold Ctrl for steps of 0.25 m and 15 degrees; or type exact numbers |
 | Size, colour | Below the numbers, for all that is selected. Models with plugins, such as drones, keep their size |
@@ -17,7 +22,13 @@
 | Pull | Hold Shift and drag anything that is not static while the time runs: it hangs on a spring |
 | Topics | `T` or the tab on the left lists what sensors and programs publish. A click shows a camera's picture, a LiDAR's points in the scene, or the last message |
 | Curves | "Plot" on a message lists its numbers, also roll, pitch and yaw of every quaternion. A click draws one over time, up to four a topic; the wheel changes the time span, "CSV" saves them to `~/robosim/curves` |
-| Settings | "Settings" on a selected model lists its masses, friction, joints, sensors, lights and plugins, with a search and what SDF says about each. "Apply" makes the model anew with the changes, where it is; undo brings the old one back |
+| Parts and settings | "Settings" on a selected model shows it taken apart: links, shapes, joints, sensors, lamps, plugins. A click on a part shows all it can be told, with what SDF says about each; grey ones are not set. "Add part" brings shapes, links with a joint, 15 kinds of sensors, lamps, plugins and a radio into the chosen link; parts can be copied and taken out. "Apply" makes the model anew where it is; undo brings the old one back. The disk beside the name keeps it in `~/robosim/models`, and it is in the library from then on |
+| While it runs | The green rows of the same window change at once, without a new model: lens and faults of cameras, errors of sensors, battery, motors, [radio](radio.md), sound |
+| View | A menu of what is drawn over the picture: frames, collision shapes, trails, contacts, names, grid, wind arrows, and radio links with distance, strength and loss |
+| Menu | A right click without moving opens the menu of a model, or of a place: a shape here, paste here, fly here, measure from here |
+| Line up | With several models selected: their lower ends, middles or upper ends on one line. `B` puts them on the ground |
+| Push | Newtons and newton metres on the selected model, for so many seconds |
+| Send | "Publish" writes a message on any topic: a type, its fields to fill in, once or ten times a second |
 | Contacts | `C` shows where bodies touch and the forces there |
 | Frames | `G` shows the links, joint axes, sensors and masses of the selected model. A mass is drawn as the box that has its inertia: one that does not look like the part has wrong numbers |
 | Collect | Keeps a picture of every camera each half second, with masks, depth and boxes for YOLO and COCO: [training data](dataset.md) |
@@ -26,14 +37,15 @@
 | Pictures | `P` keeps the picture without the panels in `~/robosim/pictures`; "Rec" at a robot's camera films it into `~/robosim/videos`, "Live" gives the address of its stream ([video](video.md)) |
 | Cameras | "Lens" at a camera's picture: field of view, distortion, focus, exposure, dirt and cracks, while it runs ([cameras](camera.md)) |
 | Sound | "Sound" turns it on and off; each object's own is in its settings ([sound](sound.md)) |
-| Copy, delete | `Ctrl+D`, `Delete` |
+| Copy, delete | `Ctrl+C`, `Ctrl+V`, `Ctrl+D`, `Delete` |
 | Undo, redo | `Ctrl+Z`, `Ctrl+Shift+Z` |
+| Keys | `H` lists them |
 | Time | Space runs and stops it; the button beside "Step" makes it faster or slower. It also stops while a model is in the hand |
 | Files | `Ctrl+O`, `Ctrl+S`. Worlds are plain SDF; by default they are saved in `~/robosim/worlds` |
 | Camera | Hold the right button to look and fly with `WASD`, `Q`, `E`; middle button to pan; wheel to come closer |
 
 It is off while the camera follows a model or records. `scripts/editor_test.sh` works it with
-simulated mouse and keys and checks the result (`tests/topics.txt`, `tests/change.txt`, `tests/hands.txt`, `tests/insight.txt`, `tests/look.txt`, `tests/devices.txt`, `tests/dataset.txt` and `tests/settings.txt` are more scripts for it); it needs a graphics card but no screen.
+simulated mouse and keys and checks the result (`tests/window.txt`, `tests/fly.txt`, `tests/topics.txt`, `tests/change.txt`, `tests/hands.txt`, `tests/insight.txt`, `tests/look.txt`, `tests/devices.txt`, `tests/dataset.txt` and `tests/settings.txt` are more scripts for it); it needs a graphics card but no screen.
 
 ## People, smoke and marks
 

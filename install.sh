@@ -4,7 +4,7 @@
 #   --from  a robosim-linux-x86_64.tar.zst that is here already (default: the latest release on GitHub)
 #   --to    where it goes (default: ~/.local/share/robosim); an older robosim there is replaced
 #   --mcp   also tells Claude Code about it, so that it can use the simulator
-# Run again to update. To remove it: delete that folder and ~/.local/bin/robosim.
+# Run again to update. To remove it: delete that folder, ~/.local/bin/robosim and ~/.local/share/applications/robosim.desktop.
 set -euo pipefail
 NAME=robosim-linux-x86_64.tar.zst; RELEASE="${ROBOSIM_RELEASE:-https://github.com/mrecepaskar/robosim/releases/latest/download}"
 FROM=; TO="$HOME/.local/share/robosim"; MCP=
@@ -43,7 +43,16 @@ tar --zstd -xf "$FROM" -C "$WORK"
 [ ! -e "$TO" ] || mv "$TO" "$WORK/old"
 mv "$WORK/robosim" "$TO"
 ln -sfn "$TO/robosim" "$HOME/.local/bin/robosim"
-echo "install: ok, $TO, started with $HOME/.local/bin/robosim"
+# Its place among the programs of the desktop, with the icon.
+SHARE="${XDG_DATA_HOME:-$HOME/.local/share}"; ICON="$TO/assets/ui/robosim_256.png"
+if [ -f "$ICON" ]; then
+  mkdir -p "$SHARE/applications" "$SHARE/icons/hicolor/256x256/apps"
+  cp "$ICON" "$SHARE/icons/hicolor/256x256/apps/robosim.png"
+  printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=robosim' 'Comment=Robot simulator with PX4, Gazebo and ROS 2' 'Comment[tr]=PX4, Gazebo ve ROS 2 ile robot simülatörü' \
+    "Exec=\"$TO/robosim\"" 'Icon=robosim' 'Terminal=false' 'Categories=Development;Science;Robotics;' 'StartupWMClass=robosim' >"$SHARE/applications/robosim.desktop"
+  ! command -v update-desktop-database >/dev/null || update-desktop-database -q "$SHARE/applications" || true
+fi
+echo "install: ok, $TO, started with $HOME/.local/bin/robosim, or from the programs of the desktop"
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "install: ~/.local/bin is not on your PATH; open a new terminal or use the whole path" ;; esac
 if [ -n "$MCP" ]; then
   command -v claude >/dev/null || fail "the program claude is not installed; tell your AI client to run: $HOME/.local/bin/robosim mcp"
