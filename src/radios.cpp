@@ -169,6 +169,8 @@ struct Radios::Impl {
     radio::Pose pose;
     uint64_t sent = 0, received = 0;
     double last_power = 0;
+    double reach = 30;          // m, for modules that choose rate and power; 0: as far as they can
+    bool reach_first = false;   // every datagram begins with two bytes for the module: its reach in metres, low byte first
     std::shared_ptr<Port> port = std::make_shared<Port>();
     std::shared_ptr<gz::transport::Node> ears;  // ends its subscription with it
     gz::transport::Node::Publisher out, state;
@@ -348,6 +350,8 @@ struct Radios::Impl {
       else if (w.key == "peer") r.peer = w.text;
       else if (w.key == "listen") r.listen = w.text;
       else if (w.key == "to") r.to = w.text;
+      else if (w.key == "reach") r.reach = w.Number(0, 1e5);
+      else if (w.key == "reach_first") r.reach_first = w.Yes();
       else if (w.key == "on") r.on = w.Yes();
       else if (w.key == "airframe") r.airframe = w.Yes();
       else if (w.key == "gain") r.antenna.peak_dbi = w.Number(-30, 60);
@@ -383,7 +387,8 @@ struct Radios::Impl {
     for (const Knob &k : kKnobs) out << ' ' << k.key << '=' << Short(r.profile.*k.value);
     for (const Count &k : kCounts) out << ' ' << k.key << '=' << r.profile.*k.value;
     out << " access=" << (r.profile.access == radio::Access::Csma ? "csma" : "tdma") << " antenna=" << (r.antenna.dipole ? "dipole" : "all") << " gain=" << Short(r.antenna.peak_dbi)
-        << " null=" << Short(r.antenna.null_db) << " at=" << Written(r.antenna.position) << " axis=" << Written(r.antenna.axis) << " airframe=" << (r.airframe ? "yes" : "no");
+        << " null=" << Short(r.antenna.null_db) << " at=" << Written(r.antenna.position) << " axis=" << Written(r.antenna.axis) << " airframe=" << (r.airframe ? "yes" : "no")
+        << " reach=" << Short(r.reach) << " reach_first=" << (r.reach_first ? "yes" : "no");
     for (const auto &[key, text] : {std::pair<const char *, const std::string &>{"link", r.link}, {"address", r.address}, {"peer", r.peer}, {"listen", r.listen}, {"to", r.to}}) out << ' ' << key << '=' << Quoted(text);
     return out.str();
   }
@@ -488,6 +493,7 @@ struct Radios::Impl {
       net.ether = std::make_unique<radio::Ether>(first, e, std::hash<std::string>{}(name) ^ 0x5eedull);
       for (size_t i : net.members) net.ether->add_station(all[i].antenna, all[i].pose, &all[i].profile);
       for (size_t k = 0; k < net.members.size(); ++k) net.ether->enable(static_cast<int>(k), all[net.members[k]].on, all[net.members[k]].on);
+      for (size_t k = 0; k < net.members.size(); ++k) Tune(net, k, all[net.members[k]].reach);
       net.ether->advance(now);
       Jam(net);
     }
@@ -504,12 +510,24 @@ struct Radios::Impl {
       if (share > 0) net.jammers.push_back({*j.now, j.power + radio::to_db(share)});
     }
   }
-  void Say(size_t i, const std::string &data, const std::string &to, double when) {
+  // A module that can choose takes the rate and the power that are enough for so many metres.
+  void Tune(Net &net, size_t k, double reach) {
+    const One &r = all[net.members[k]];
+    if (!r.profile.rates.empty()) net.ether->tune(static_cast<int>(k), reach > 0 ? radio::quietest(r.profile, r.antenna, reach, air.extra_loss_db) : r.profile);
+  }
+  void Say(size_t i, std::string data, const std::string &to, double when, bool from_port = false) {
     One &r = all[i];
+    double reach = r.reach;
+    if (from_port && r.reach_first) {
+      if (data.size() < 2) return;
+      reach = static_cast<uint8_t>(data[0]) | static_cast<uint8_t>(data[1]) << 8;
+      data.erase(0, 2);
+    }
     if (!r.on) return;
     for (auto &[name, net] : nets)
       for (size_t k = 0; k < net.members.size(); ++k)
         if (net.members[k] == i) {
+          if (std::abs(reach - r.reach) > 0.04 * r.reach) r.reach = reach, Tune(net, k, reach);
           packets[++number] = {data, to, r.Address(), when, 0};
           net.ether->send(static_cast<int>(k), number, static_cast<int>(data.size()), when);
           ++r.sent;
@@ -646,7 +664,7 @@ void Radios::PostUpdate(const gz::sim::UpdateInfo &info, const gz::sim::EntityCo
   for (auto &[full, message] : asked)
     if (const int i = m.Find(full); i >= 0) m.Say(static_cast<size_t>(i), message.data(), message.dst_address(), now);
   for (size_t i = 0; i < m.all.size(); ++i)
-    for (std::string data; m.all[i].port->Read(data);) m.Say(i, data, m.all[i].peer, now);
+    for (std::string data; m.all[i].port->Read(data);) m.Say(i, data, m.all[i].peer, now, true);
   for (auto &[name, net] : m.nets)
     for (const auto &d : net.ether->advance(now)) m.falling.emplace(d.time, Impl::Falling{net.members[static_cast<size_t>(d.to)], d.packet, d.power_dbm, d.hops});
   while (!m.falling.empty() && m.falling.begin()->first <= now) {

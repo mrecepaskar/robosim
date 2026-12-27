@@ -76,9 +76,20 @@ struct Profile {
   double relay_beyond_m{0};      // pass on only when a station we hear is farther than this from the writer, and
                                  // nearer to us. 0: always. The positions are in the packets, so a real module knows them.
 
+  struct Rate {
+    double mbps, sensitivity_dbm;
+  };
+  std::vector<Rate> rates;       // the module can choose for every packet, slowest first; empty: always bit_rate_mbps
+  double least_power_dbm{2};     // it cannot send more quietly
+
   double power_dbm(const Antenna& a) const { return std::min(tx_power_dbm, eirp_limit_dbm - a.peak_dbi); }
   double airtime(int payload_bytes) const { return preamble_us * 1e-6 + 8.0 * (payload_bytes + overhead_bytes) / (bit_rate_mbps * 1e6); }
 };
+
+// Rate and power for packets that should be heard `metres` away and disturb as few others as possible: a packet takes
+// the channel from everybody in earshot for as long as it lasts. But who could spoil it has to be in earshot.
+// `losses_db`: of cables and attenuators, all together. `margin_db`: for fading and tilted antennas.
+Profile quietest(const Profile& p, const Antenna& a, double metres, double losses_db, double margin_db = 12);
 
 struct Interferer {  // a jammer, a Wi-Fi access point, a camera link
   Vec3 position;
@@ -99,8 +110,8 @@ struct Environment {
   double noise_rise_db{0};         // man-made noise over thermal noise, 10 dB and more in a town
   std::vector<Interferer> interferers;
   const std::vector<Interferer>* moving_interferers{nullptr};  // the same, kept up to date by the caller
-  std::function<double(const Vec3&, const Vec3&)> obstruction_db;  // terrain and buildings, if the simulator knows them
   std::function<double(const Vec3&, const Vec3&)> ground_level;    // height of the ground between two places; 0 without it
+  std::function<double(const Vec3&, const Vec3&)> obstruction_db;  // terrain and buildings, if the simulator knows them
 };
 
 struct Pose {
@@ -122,11 +133,12 @@ struct Budget {
 
 class Link {
  public:
-  Link(const Profile& p, const Environment& e) : profile_(p), env_(e) {}
+  Link(const Profile& p, const Environment& e);
   Budget budget(const Pose& tx, const Antenna& ta, const Pose& rx, const Antenna& ra) const;
   double noise_mw(const Pose& rx, const Antenna& ra) const;  // thermal noise, man-made noise and interferers
   // Loss probability. `own_mw`: other stations of the same kind that transmit at the same time.
-  double packet_loss(double power_dbm, double noise_mw, double own_mw, int payload_bytes) const;
+  double packet_loss(double power_dbm, double noise_mw, double own_mw, int payload_bytes) const { return packet_loss_mw(from_db(power_dbm), noise_mw, own_mw, payload_bytes); }
+  double packet_loss_mw(double power_mw, double noise_mw, double own_mw, int payload_bytes) const;
   double thermal_noise_dbm() const { return -174.0 + 10.0 * std::log10(profile_.bandwidth_mhz * 1e6) + profile_.noise_figure_db; }
   double wavelength() const { return 299.792458 / profile_.frequency_mhz; }
 
@@ -135,6 +147,7 @@ class Link {
  private:
   Profile profile_;
   Environment env_;
+  double quiet_mw_, own_weight_, steepness_;  // calculated once
 };
 
 double dipole_gain(const Antenna& a, double sin_angle);  // linear; angle between the rod and the direction

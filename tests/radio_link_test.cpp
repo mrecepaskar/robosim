@@ -301,3 +301,23 @@ TEST(Radio, SameSeedSameResult) {
     last = loss;
   }
 }
+
+TEST(Rate, TheNearerTheListenerTheQuieterAndNeverWeakerThanNeeded) {
+  const Profile p = find_profile("esp32c5_auto");
+  const Antenna a = centred();
+  Environment e = empty_space();
+  e.extra_loss_db = 20;
+  double last = 0;
+  for (const double metres : {10.0, 20.0, 40.0, 80.0}) {
+    const Profile q = quietest(p, a, metres, e.extra_loss_db);
+    const double there = Link(q, e).budget(at(0, 0, 50), a, at(metres, 0, 50), a).power_dbm;
+    EXPECT_GE(there, q.sensitivity_dbm + 11.5) << metres;  // with room for fading
+    EXPECT_GE(q.tx_power_dbm, std::max(last, p.least_power_dbm)) << metres;
+    EXPECT_LE(q.tx_power_dbm, p.power_dbm(a)) << metres;
+    last = q.tx_power_dbm;
+  }
+  const Profile far = quietest(p, a, 5000, e.extra_loss_db);  // as far as it gets
+  EXPECT_EQ(far.bit_rate_mbps, 6);
+  EXPECT_NEAR(far.tx_power_dbm, p.power_dbm(a), 1e-9);
+  EXPECT_EQ(quietest(find_profile("esp32c5_6m"), a, 20, 0).tx_power_dbm, find_profile("esp32c5_6m").tx_power_dbm);  // cannot choose
+}
