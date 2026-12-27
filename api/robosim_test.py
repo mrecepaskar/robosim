@@ -156,9 +156,12 @@ class Pilot(agent.Session):
                 while not over.is_set() and (self.first() is None or self.now < self.first() + self.asked["after"]):
                     link.refresh(0.1)
             agent.send_mission(self, link, self.asked["points"], self.asked.get("speed"), self.asked.get("land", True), patience)
-            self.state = "flying"
+            self.state, told, stood = "flying", self.now, self.pose[0]
             while not over.is_set():
                 link.refresh(0.3)
+                if self.state == "flying" and not self.again and self.now > told + 30 and math.dist(self.pose[0], stood) < 1:
+                    # Seen once in eighty starts, on a computer with too much to do: what PX4 tells the motors never came here.
+                    raise agent.NotReady("it was told to fly and did not move")
                 self.battery = link.last.get("SYS_STATUS", {}).get("battery", -1)
                 if self.state in ("crashed", "there"):
                     return
@@ -213,9 +216,12 @@ def fly(scenario, case, out, first, record):
     ours = {p.name for p in pilots}
     dt, least, nearest, hits, events, said, flights = world.dt, math.inf, None, {}, sorted(case["events"], key=lambda e: e["at"]), [], None
     world.watch_contacts()
+    lifted = lift(world, pilots)
     stride = max(1, round(0.02 / dt))
     start, clock = world.time, time.monotonic()
     note = lambda words: said.append(f"{world.time - start:7.2f}  {words}")
+    for name, up in lifted.items():
+        note(f"{name} would have started inside the ground and is put {up:.2f} m higher")
 
     def end(process):
         process.send_signal(signal.SIGTERM)
@@ -227,7 +233,7 @@ def fly(scenario, case, out, first, record):
     def start_px4(p):
         """Again, when it runs already."""
         if p.name in starters:
-            note(f"{p.name}: PX4 did not get ready and is started again")
+            note(f"{p.name}: PX4 did not get ready, or its motors do not hear it; it is started again")
             end(starters[p.name])
         with open(f"{folder}/{p.name}.log", "w") as f:
             starters[p.name] = subprocess.Popen([agent.ROOT + "/robosim", "--join", p.vehicle, "--model", p.name, "--no-gcs"], stdin=subprocess.DEVNULL, stdout=f, stderr=f, start_new_session=True,
@@ -370,6 +376,29 @@ def fly(scenario, case, out, first, record):
     took = time.monotonic() - began
     return {"case": case["name"], "pass": not wrong, "wrong": wrong, "vehicles": rows, "apart": None if least == math.inf else round(least, 2), "simulated": round(spent, 1), "took": round(took, 1),
             "wind": case.get("wind"), "sky": case.get("sky"), "temperature": case.get("temperature")}
+
+
+def lift(world, pilots):
+    """Whoever starts inside something, as on ground that rises, would never get out: puts them onto it. Returns {name: metres}."""
+    import robosim
+    lifted = {}
+    for _ in range(10):
+        world.step(1)
+        found = (robosim._Contact * world._core.rs_contacts(world._handle, None, 0))()
+        count = min(len(found), world._core.rs_contacts(world._handle, found, len(found))) if len(found) else 0
+        deep = {}
+        for c in found[:count]:
+            for m in c.models:
+                deep[m] = max(deep.get(m, 0), c.depth)
+        sunk = [(p, deep[p.body.id]) for p in pilots if deep.get(p.body.id, 0) > 0.03]
+        if not sunk:
+            break
+        for p, depth in sunk:
+            (x, y, z), turn = p.body.position, p.body.rotation
+            p.body.place((x, y, z + depth + 0.02), turn)
+            p.asked["at"][2] += depth + 0.02
+            lifted[p.name] = lifted.get(p.name, 0) + depth + 0.02
+    return lifted
 
 
 def contacts(world, names):

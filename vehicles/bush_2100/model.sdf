@@ -181,25 +181,31 @@
       <inertial><mass>0.095</mass><inertia><ixx>0.0001744</ixx><iyy>0.0002975</iyy><izz>0.0001744</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="left_wheel_rubber"><geometry><mesh><uri>model://bush_2100/meshes/left_wheel_rubber.obj</uri></mesh></geometry><material><ambient>0.020 0.020 0.020 1</ambient><diffuse>0.020 0.020 0.020 1</diffuse><pbr><metal><roughness>0.9</roughness><metalness>0</metalness></metal></pbr></material></visual>
       <visual name="left_wheel_light_grey"><geometry><mesh><uri>model://bush_2100/meshes/left_wheel_light_grey.obj</uri></mesh></geometry><material><ambient>0.550 0.560 0.570 1</ambient><diffuse>0.550 0.560 0.570 1</diffuse><pbr><metal><roughness>0.42</roughness><metalness>0</metalness></metal></pbr></material></visual>
-      <collision name="wheel"><pose>0 0 0 1.5708 0 0</pose><geometry><cylinder><radius>0.072</radius><length>0.054</length></cylinder></geometry><surface><friction><ode><mu>0.9</mu><mu2>0.9</mu2></ode></friction><contact><ode><kp>43200</kp><kd>288</kd><max_vel>1</max_vel><min_depth>0.001</min_depth></ode></contact></surface></collision>
+      <collision name="wheel"><pose>0 0 0 1.5708 0 0</pose><geometry><cylinder><radius>0.072</radius><length>0.054</length></cylinder></geometry><surface><friction><ode><mu>0.9</mu><mu2>0.9</mu2><fdir1>0 0 1</fdir1></ode></friction><contact><ode><kp>43200</kp><kd>288</kd><max_vel>1</max_vel><min_depth>0.001</min_depth></ode></contact></surface></collision>
     </link>
-    <joint name="left_wheel_joint" type="revolute"><parent>base_link</parent><child>left_wheel</child><axis><xyz>0 1 0</xyz><dynamics><damping>3.84e-05</damping><friction>0.0023039999999999996</friction></dynamics></axis></joint>
+    <joint name="left_wheel_joint" type="revolute"><parent>base_link</parent><child>left_wheel</child><axis><xyz>0 1 0</xyz><dynamics><damping>3.84e-05</damping><friction>0.03048</friction></dynamics></axis></joint>
     <link name="right_wheel">
       <pose>0.14468 -0.246 0.0749968 0 0 0</pose>
       <inertial><mass>0.095</mass><inertia><ixx>0.0001744</ixx><iyy>0.0002975</iyy><izz>0.0001744</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="right_wheel_rubber"><geometry><mesh><uri>model://bush_2100/meshes/right_wheel_rubber.obj</uri></mesh></geometry><material><ambient>0.020 0.020 0.020 1</ambient><diffuse>0.020 0.020 0.020 1</diffuse><pbr><metal><roughness>0.9</roughness><metalness>0</metalness></metal></pbr></material></visual>
       <visual name="right_wheel_light_grey"><geometry><mesh><uri>model://bush_2100/meshes/right_wheel_light_grey.obj</uri></mesh></geometry><material><ambient>0.550 0.560 0.570 1</ambient><diffuse>0.550 0.560 0.570 1</diffuse><pbr><metal><roughness>0.42</roughness><metalness>0</metalness></metal></pbr></material></visual>
-      <collision name="wheel"><pose>0 0 0 1.5708 0 0</pose><geometry><cylinder><radius>0.072</radius><length>0.054</length></cylinder></geometry><surface><friction><ode><mu>0.9</mu><mu2>0.9</mu2></ode></friction><contact><ode><kp>43200</kp><kd>288</kd><max_vel>1</max_vel><min_depth>0.001</min_depth></ode></contact></surface></collision>
+      <collision name="wheel"><pose>0 0 0 1.5708 0 0</pose><geometry><cylinder><radius>0.072</radius><length>0.054</length></cylinder></geometry><surface><friction><ode><mu>0.9</mu><mu2>0.9</mu2><fdir1>0 0 1</fdir1></ode></friction><contact><ode><kp>43200</kp><kd>288</kd><max_vel>1</max_vel><min_depth>0.001</min_depth></ode></contact></surface></collision>
     </link>
-    <joint name="right_wheel_joint" type="revolute"><parent>base_link</parent><child>right_wheel</child><axis><xyz>0 1 0</xyz><dynamics><damping>3.84e-05</damping><friction>0.0023039999999999996</friction></dynamics></axis></joint>
+    <joint name="right_wheel_joint" type="revolute"><parent>base_link</parent><child>right_wheel</child><axis><xyz>0 1 0</xyz><dynamics><damping>3.84e-05</damping><friction>0.03048</friction></dynamics></axis></joint>
+    <link name="tail_steering">
+      <pose>-0.86232 0 0.289 0 0 0</pose>
+      <inertial><mass>0.01</mass><inertia><ixx>4e-06</ixx><iyy>4e-06</iyy><izz>4e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      
+    </link>
+    <joint name="tail_steering_joint" type="revolute"><parent>base_link</parent><child>tail_steering</child><axis><xyz>0 0 1</xyz><limit><lower>-0.26</lower><upper>0.26</upper><effort>0.96</effort></limit><dynamics><damping>0.001</damping><friction>0.0</friction></dynamics></axis></joint>
     <link name="tail_wheel">
       <pose>-0.86232 0 0.289 0 0 0</pose>
       <inertial><mass>0.014</mass><inertia><ixx>4.822e-06</ixx><iyy>6.838e-06</iyy><izz>4.822e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="tail_wheel_rubber"><geometry><mesh><uri>model://bush_2100/meshes/tail_wheel_rubber.obj</uri></mesh></geometry><material><ambient>0.020 0.020 0.020 1</ambient><diffuse>0.020 0.020 0.020 1</diffuse><pbr><metal><roughness>0.9</roughness><metalness>0</metalness></metal></pbr></material></visual>
       <visual name="tail_wheel_light_grey"><geometry><mesh><uri>model://bush_2100/meshes/tail_wheel_light_grey.obj</uri></mesh></geometry><material><ambient>0.550 0.560 0.570 1</ambient><diffuse>0.550 0.560 0.570 1</diffuse><pbr><metal><roughness>0.42</roughness><metalness>0</metalness></metal></pbr></material></visual>
-      <collision name="wheel"><pose>0 0 0 1.5708 0 0</pose><geometry><cylinder><radius>0.024</radius><length>0.014</length></cylinder></geometry><surface><friction><ode><mu>0.9</mu><mu2>0.9</mu2></ode></friction><contact><ode><kp>43200</kp><kd>288</kd><max_vel>1</max_vel><min_depth>0.001</min_depth></ode></contact></surface></collision>
+      <collision name="wheel"><pose>0 0 0 1.5708 0 0</pose><geometry><cylinder><radius>0.024</radius><length>0.014</length></cylinder></geometry><surface><friction><ode><mu>0.9</mu><mu2>0.9</mu2><fdir1>0 0 1</fdir1></ode></friction><contact><ode><kp>43200</kp><kd>288</kd><max_vel>1</max_vel><min_depth>0.001</min_depth></ode></contact></surface></collision>
     </link>
-    <joint name="tail_wheel_joint" type="revolute"><parent>base_link</parent><child>tail_wheel</child><axis><xyz>0 1 0</xyz><dynamics><damping>3.84e-05</damping><friction>0.0023039999999999996</friction></dynamics></axis></joint>
+    <joint name="tail_wheel_joint" type="revolute"><parent>tail_steering</parent><child>tail_wheel</child><axis><xyz>0 1 0</xyz><dynamics><damping>3.84e-05</damping><friction>0.00226</friction></dynamics></axis></joint>
     <link name="lidar_sensor_link"><pose>-0.0373 0 0.222987 0 1.5708 0</pose><inertial><mass>0.001</mass><inertia><ixx>1e-06</ixx><iyy>1e-06</iyy><izz>1e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <sensor name='lidar' type='gpu_lidar'>
         <gz_frame_id>lidar_sensor_link</gz_frame_id>
@@ -316,5 +322,7 @@
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController"><joint_name>servo_4</joint_name><sub_topic>servo_4</sub_topic><use_velocity_commands>true</use_velocity_commands><cmd_max>8</cmd_max><cmd_min>-8</cmd_min></plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController"><joint_name>servo_5</joint_name><sub_topic>servo_5</sub_topic><use_velocity_commands>true</use_velocity_commands><cmd_max>8</cmd_max><cmd_min>-8</cmd_min></plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController"><joint_name>servo_6</joint_name><sub_topic>servo_6</sub_topic><use_velocity_commands>true</use_velocity_commands><cmd_max>8</cmd_max><cmd_min>-8</cmd_min></plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController"><joint_name>tail_steering_joint</joint_name><sub_topic>servo_4</sub_topic><use_velocity_commands>true</use_velocity_commands><cmd_max>8</cmd_max><cmd_min>-8</cmd_min></plugin>
+    <plugin filename="gz-sim-wheel-slip-system" name="gz::sim::systems::WheelSlip"><wheel link_name="left_wheel"><slip_compliance_lateral>0.17</slip_compliance_lateral><slip_compliance_longitudinal>0</slip_compliance_longitudinal><wheel_normal_force>19.8</wheel_normal_force><wheel_radius>0.072</wheel_radius></wheel><wheel link_name="right_wheel"><slip_compliance_lateral>0.17</slip_compliance_lateral><slip_compliance_longitudinal>0</slip_compliance_longitudinal><wheel_normal_force>19.8</wheel_normal_force><wheel_radius>0.072</wheel_radius></wheel><wheel link_name="tail_wheel"><slip_compliance_lateral>0.17</slip_compliance_lateral><slip_compliance_longitudinal>0</slip_compliance_longitudinal><wheel_normal_force>7.53</wheel_normal_force><wheel_radius>0.024</wheel_radius></wheel></plugin>
   </model>
 </sdf>

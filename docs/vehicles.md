@@ -69,6 +69,9 @@ Planes without wheels are lifted and thrown by the simulator as soon as PX4 is a
 - PX4's gains are computed from the model by `scripts/assets/planes.py` and `copters.py`; they are not the makers' and not for the real vehicle.
 - Compared with real ones: `robosim_talon` with photographs, its film and its motor's table ([talon.md](talon.md)), `talon_1300` with 14 flight logs ([realism.md](realism.md#aeroplanes)).
 
+- `bush_2100` and `aero_1500` stand on a tail wheel that turns with the rudder, and their tyres give way sideways as real ones do. As such aeroplanes
+  do without a pilot's feet, they swing round at the end of a landing, up to 30 m to the side: PX4 damps the turn but does not hold the heading there. Leave them room.
+
 `python3 scripts/vehicle_test.py NAME...` flies any of them with PX4 without a picture: take-off, hovering or circling, a fast leg, landing. All of the above pass.
 
 ## One of your own

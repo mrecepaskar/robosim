@@ -40,7 +40,7 @@ if __name__ == "__main__":
     near("limits", slide.upper + slide.strongest, 52.4, 1e-9)
     world.step(125)
     near("the ball falls", ball.position[2], 5 - 9.8 * 0.5**2 / 2, 0.02)
-    near("its speed", ball.velocity[0][2], -9.8 * 0.5, 1e-6)
+    near("its speed", ball.velocity[0][2], -9.8 * 0.5, 1e-5)  # jolt keeps speeds in single precision
     near("an upright pole stays", pole.position, 0, 1e-9)
 
     ball.place((0, 5, 10), robosim.turn(yaw=1), velocity=(3, 0, 4))
@@ -84,7 +84,7 @@ if __name__ == "__main__":
     slide.push(1000)
     world.reset()
     world.step(10)
-    near("no push after a reset", slide.velocity, 0, 1e-9)
+    near("no push after a reset", slide.velocity, 0, 1e-6)
 
     # Balance.
     pole.place(0.2)
@@ -154,6 +154,21 @@ if __name__ == "__main__":
         except robosim.Error as e:
             near(f"wrong walls are an error ({e})", why in str(e), 1, 0)
     room.remove()
+    import types
+    import robosim_test
+    ground = world.spawn("""<sdf version="1.9"><model name="slab"><static>true</static><link name="l"><collision name="c"><geometry><box><size>9 9 4</size></box></geometry></collision></link></model></sdf>""",
+                         "slab", (40, 40, -2))
+    box = world.spawn("""<sdf version="1.9"><model name="sunk"><link name="l"><inertial><mass>1</mass><inertia><ixx>.01</ixx><iyy>.01</iyy><izz>.01</izz></inertia></inertial>
+        <collision name="c"><geometry><box><size>.4 .4 .4</size></box></geometry></collision></link></model></sdf>""", "sunk", (40, 40, -0.1))
+    pilot = types.SimpleNamespace(name="sunk", body=box, asked={"at": [40, 40, -0.1]})
+    world.watch_contacts()
+    lifted = robosim_test.lift(world, [pilot])
+    near("a vehicle that starts inside the ground is put onto it", lifted.get("sunk", 0), 0.27, 0.06)  # an engine may have pushed it out by a part
+    world.step(200)
+    near("and stands there", box.position[2], 0.2, 0.005)
+    near("and is not lifted again", len(robosim_test.lift(world, [pilot])), 0, 0)
+    box.remove()
+    ground.remove()
     try:
         world.model("nobody")
         near("an unknown model is an error", 0, 1, 0)

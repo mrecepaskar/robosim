@@ -191,6 +191,10 @@ class Plane:
     servo_speed: float = 8
     landing: float = 0
 
+ROLLING = .02  # of the load: small tyres on a runway
+STEERS = .26  # rad that a tail wheel turns to each side
+SIDE_SLIP = .17  # of a tyre that bears its share of the load: the tangent of the angle at which it slips sideways, by the friction it gives
+
 
 def number(v):
     return f"{v:.5g}"
@@ -438,7 +442,19 @@ def write(name, s, F, w, controls, total, area, mean, folder, flight, drawn):
             looks = q.visuals(F, n + "_", (0, 0, 0))
         k = total / 1000
         stiff = f"<kp>{max(30000, k * 9000):.0f}</kp><kd>{max(60, k * 60):.0f}</kd>"
-        sdf += link(n, F.at(at), inertial(g / 1000, np.maximum(jj, 2e-6)), looks + [tyre(r / 1000, wide / 1000).replace("<kp>30000</kp><kd>60</kd>", stiff)]) + joint(n + "_joint", n, (0, 1, 0), friction=.0012 * k / 2.5, damping=2e-5 * k / 2.5)
+        steers = next((i for i, c in enumerate(controls) if c["kind"] == "rudder"), None) if n == "tail_wheel" else None
+        if steers is not None:  # it turns with the rudder, about an upright axis above the wheel: without that a tail dragger swings round when it has landed
+            sdf += link("tail_steering", F.at(at), inertial(.01, (4e-6, 4e-6, 4e-6)), []) + joint("tail_steering_joint", "tail_steering", (0, 0, 1), (-STEERS, STEERS), damping=.001, effort=max(.5, k * .2))
+            plugins += servo("tail_steering_joint", f"servo_{steers}", s.servo_speed)
+        sdf += link(n, F.at(at), inertial(g / 1000, np.maximum(jj, 2e-6)), looks + [tyre(r / 1000, wide / 1000).replace("<kp>30000</kp><kd>60</kd>", stiff)]) + joint(
+            n + "_joint", n, (0, 1, 0), friction=round(ROLLING * (.1 if n in ("tail_wheel", "nose_wheel") else .45) * k * 9.8 * r / 1000, 5), damping=2e-5 * k / 2.5,
+            parent="base_link" if steers is None else "tail_steering")
+    drags = any(n == "tail_wheel" for n, *_ in s.wheels)
+    if drags:  # tyres that grip fully at the least slip would throw it round
+        sdf = sdf.replace("<mu2>0.9</mu2></ode>", "<mu2>0.9</mu2><fdir1>0 0 1</fdir1></ode>")
+        each = "".join(f'<wheel link_name="{n}"><slip_compliance_lateral>{SIDE_SLIP}</slip_compliance_lateral><slip_compliance_longitudinal>0</slip_compliance_longitudinal>'
+                       f"<wheel_normal_force>{total / 1000 * 9.8 * (.16 if n == 'tail_wheel' else .42):.3g}</wheel_normal_force><wheel_radius>{r / 1000:.4g}</wheel_radius></wheel>" for n, _, r, _, _ in s.wheels)
+        plugins += f'    <plugin filename="gz-sim-wheel-slip-system" name="gz::sim::systems::WheelSlip">{each}</plugin>\n'
     if s.range:
         r = F.at(s.range)
         sdf += f'    <link name="lidar_sensor_link"><pose>{r[0]:.4f} 0 {r[2]:.4f} 0 1.5708 0</pose>{inertial(.001, (1e-6, 1e-6, 1e-6))}\n      {range_finder()}\n    </link>\n' + fixed("lidar_joint", "lidar_sensor_link")
@@ -511,6 +527,8 @@ def tune(name, s, folder, w, controls, movers, cg, f, area, mean):
     if yaw:
         yaw_p = min(max(.5 * quick, 2) * inertia[2] / max(f["yaw_control"], 1e-6), limit)
         values.update(FW_YR_P=yaw_p, FW_YR_I=yaw_p * .3, FW_YR_FF=min(-f["yaw_rate"] / f["yaw_control"], limit))
+    if any(n == "tail_wheel" for n, *_ in s.wheels):  # touches down slowly, nose up; a pilot's feet are quick then
+        values.update(FW_AIRSPD_MIN=round(1.3 * stall, 1), FW_LND_AIRSPD=round(s.landing or 1.3 * stall, 1), FW_LND_FL_TIME=2, FW_LND_FLALT=1.5, FW_LND_FL_PMIN=5, FW_YR_P=min(2 * values["FW_YR_P"], limit))
     if s.launch:
         values.update(RWTO_TKOFF=0, FW_LAUN_DETCN_ON=1, FW_LAUN_AC_THLD=18 if s.launch == "catapult" else 15, FW_LAUN_AC_T=.05, FW_TKO_PITCH_MIN=10, FW_THR_IDLE=.06)  # a motor that idles tells the launcher that the autopilot is armed
     values["CA_ROTOR_COUNT"] = len(s.props) + len(s.lifts)

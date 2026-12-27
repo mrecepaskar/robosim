@@ -60,6 +60,8 @@ has it in NAV_ACC_RAD, for aeroplanes 90 m), and `parameters = {MPC_XY_VEL_MAX =
 **A case** takes `sky` or `weather = {...}` ([weather](weather.md)), `wind = {...}` ([wind](wind.md), also measured ones: `{record = "mountain_gusts"}`), `temperature`, `parameters`,
 `limits` that differ from the others, `events`, `physics = "mujoco"` ([engines](physics.md)), and `repeat = 5`: the same again, each time in another stretch of the wind.
 
+A start inside the ground, where it rises, is put onto it; `events.txt` tells by how much.
+
 **Events** happen so many seconds after the first mission has begun, in one case, or in all when they stand at the top of the file:
 
 ```toml
@@ -99,6 +101,12 @@ A point that was not reached, a PX4 that does not arm, and a vehicle that lies o
 - with `--record` also a [recording](building.md#recordings): `robosim FOLDER/gusts/recording` shows the flight in the window
 
 `--case gusts` flies only that one, `--jobs 2` two at once. Otherwise as many run as processor and memory bear.
+
+## Twenty at once
+
+`robosim test twenty` sends twenty different aeroplanes of less than 5 kg round the airfield, each with a PX4 of its own, in calm air and in gusts. All take off, fly
+their four points and land on strips of their own; the nearest two are about 10 m apart. On a Ryzen 5 7600 (6 cores) that also had other work it ran at 0.4 to 0.9 times
+real time and took about 2 GB of memory. To see it: `robosim test twenty --case calm --record --out FOLDER`, then `robosim FOLDER/calm/recording`.
 
 ## In CI
 
