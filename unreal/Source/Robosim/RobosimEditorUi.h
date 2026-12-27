@@ -44,6 +44,9 @@ private:
 	TSharedRef<SWidget> ContextMenu();
 	TSharedRef<SWidget> HelpBox();
 	TSharedRef<SWidget> PublishBox();
+	TSharedRef<SWidget> MapBox();
+	TSharedPtr<class SRobosimMap> Map;
+	bool bLargeMap = false;
 	TSharedRef<SWidget> FlyCard();
 	TSharedRef<SWidget> AlignCard();
 	TSharedRef<SWidget> PushCard();

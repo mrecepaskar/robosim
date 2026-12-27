@@ -119,7 +119,7 @@ void ARobosimWorld::OpenWorld(const FString& File)
 		if (Part) RemovePart(Part);
 	Captures.Reset();
 	Cameras.Reset();
-	Parts.Reset();
+	Parts.Reset(), Solid.Reset();
 	PoseOf.Reset();
 	Models.Reset();
 	Names.Reset();
@@ -219,6 +219,42 @@ FBox ARobosimWorld::ModelBox(const FString& Name) const
 			Box += Mesh->GetStaticMesh()->GetBoundingBox().TransformBy(Mesh->GetComponentTransform().ToMatrixWithScale() * Pose->ToMatrixNoScale().Inverse());
 	}
 	return Box;
+}
+
+void ARobosimWorld::SeeThrough(const FString& Name, bool bOn)
+{
+	const rs_id* Id = Models.Find(Name);
+	if (!Id) return;
+	for (const auto& [Visual, Model] : ModelOf)
+	{
+		const TObjectPtr<USceneComponent>* Found = Model == *Id ? Parts.Find(Visual) : nullptr;
+		UMeshComponent* Part = Found ? Cast<UMeshComponent>(Found->Get()) : nullptr;
+		if (!Part || !Part->GetNumMaterials()) continue;
+		if (const TObjectPtr<UMaterialInterface>* Was = Solid.Find(Visual))
+		{
+			for (int32 I = 0; !bOn && I < Part->GetNumMaterials(); ++I) Part->SetMaterial(I, *Was);
+			if (!bOn) Solid.Remove(Visual);
+			continue;
+		}
+		if (!bOn) continue;
+		Solid.Add(Visual, Part->GetMaterial(0));
+		UMaterialInstanceDynamic* Thin = UMaterialInstanceDynamic::Create(GlassMaterial, this);
+		FLinearColor Color(0.6f, 0.65f, 0.7f);
+		if (const UMaterialInstanceDynamic* Day = Cast<UMaterialInstanceDynamic>(Part->GetMaterial(0))) Day->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColor")), Color);
+		Thin->SetVectorParameterValue(TEXT("BaseColor"), Color);
+		Thin->SetScalarParameterValue(TEXT("Hidden"), 0.18f);
+		Thin->SetScalarParameterValue(TEXT("Roughness"), 0.4f);
+		for (int32 I = 0; I < Part->GetNumMaterials(); ++I) Part->SetMaterial(I, Thin);
+	}
+}
+
+bool ARobosimWorld::IsSeenThrough(const FString& Name) const
+{
+	const rs_id* Id = Solid.Num() ? Models.Find(Name) : nullptr;
+	if (Id)
+		for (const auto& [Visual, Was] : Solid)
+			if (const rs_id* Model = ModelOf.Find(Visual); Model && *Model == *Id) return true;
+	return false;
 }
 
 void ARobosimWorld::EndPlay(const EEndPlayReason::Type Reason)

@@ -25,6 +25,8 @@ the radio, and press Start. `robosim WORLD` opens that world at once (in a sourc
 | Parts and settings | "Settings" on a selected model shows it taken apart: links, shapes, joints, sensors, lamps, plugins. A click on a part shows all it can be told, with what SDF says about each; grey ones are not set. "Add part" brings shapes, links with a joint, 15 kinds of sensors, lamps, plugins and a radio into the chosen link; parts can be copied and taken out. "Apply" makes the model anew where it is; undo brings the old one back. The disk beside the name keeps it in `~/robosim/models`, and it is in the library from then on |
 | While it runs | The green rows of the same window change at once, without a new model: lens and faults of cameras, errors of sensors, battery, motors, [radio](radio.md), sound |
 | View | A menu of what is drawn over the picture: frames, collision shapes, trails, contacts, names, grid, wind arrows, and radio links with distance, strength and loss |
+| Map (`N`) | The world from above, north at the top, with the vehicles, their ways, and where the camera looks. Click selects, a double click goes there, the wheel zooms, dragging shifts; a right click sends the selected drone there |
+| See through it | In the menu of the right mouse button: the model like thin glass. The robots' cameras see it so, too |
 | Menu | A right click without moving opens the menu of a model, or of a place: a shape here, paste here, fly here, measure from here |
 | Line up | With several models selected: their lower ends, middles or upper ends on one line. `B` puts them on the ground |
 | Push | Newtons and newton metres on the selected model, for so many seconds |

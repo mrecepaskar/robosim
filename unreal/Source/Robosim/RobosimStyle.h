@@ -4,6 +4,7 @@
 #include "Styling/CoreStyle.h"
 #include "Styling/SlateTypes.h"
 #include "Widgets/DeclarativeSyntaxSupport.h"
+#include "Widgets/IToolTip.h"
 #include "Widgets/SWidget.h"
 
 /** What all panels share: colours, letters, buttons, icons and pictures from files. */
@@ -29,6 +30,7 @@ namespace RobosimUi
 	const FTableRowStyle& TileRowStyle();
 	const FEditableTextBoxStyle& TextStyle();
 
+	TSharedPtr<IToolTip> Hint(const FText& Text); // what a widget says under a resting mouse
 	TSharedRef<SWidget> Label(const FText& Text, int32 Size = 10, bool bBold = false, FLinearColor Color = Ink);
 	TSharedRef<SWidget> Button(const TAttribute<FText>& Text, const FText& Tip, TFunction<void()> Action, TAttribute<bool> Enabled = true, TAttribute<bool> On = false, bool bSmall = false);
 

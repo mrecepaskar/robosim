@@ -72,7 +72,7 @@ elif "fleet" in what:  # several, each with its own PX4
     call("list_models", r"mini_249g_0: x=-?\d+\.\d+ y=-?\d+\.\d+ z=-?0\.", filter="mini_249g_0")
     call("takeoff", "^up", height=3, wait=30)
     call("fly_to", "^there", to=[-3, 0, 4], wait=30)
-    call("add_model", "added", shape="box", size=[1, 1, 1], position=[8, 0, 0.5], name="crate")
+    call("add_model", "added", shape="box", size=[1, 1, 1], position=[8, 0, 0.5], name="crate", mass=100)
     call("push", "", model="crate", force=[3000, 0, 0], seconds=0.5)
     time.sleep(2)
     call("list_models", r"crate: x=(8\.[1-9]|9|1\d)", filter="crate")

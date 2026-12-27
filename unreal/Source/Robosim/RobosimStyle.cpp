@@ -11,11 +11,22 @@
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/SToolTip.h"
 #include "Widgets/Text/STextBlock.h"
 
 namespace RobosimUi
 {
 	const FSlateBrush* Panel() { static const FSlateRoundedBoxBrush B(FLinearColor(0.012f, 0.014f, 0.018f, 0.93f), 8.f); return &B; }
+	TSharedPtr<IToolTip> Hint(const FText& Text)
+	{
+		static const FSlateRoundedBoxBrush B(FLinearColor(0.045f, 0.05f, 0.062f), 5.f, FLinearColor(0.12f, 0.13f, 0.16f), 1.f);
+		if (Text.IsEmpty()) return nullptr;
+		return SNew(SToolTip).Text(Text).BorderImage(&B).TextMargin(FMargin(9, 6))
+		[
+			SNew(STextBlock).Text(Text).Font(Font(9)).ColorAndOpacity(Ink).WrapTextAt(360)
+		];
+	}
+
 	const FSlateBrush* White() { static const FSlateRoundedBoxBrush B(FLinearColor::White, 4.f); return &B; }
 	const FSlateBrush* CardBrush() { static const FSlateRoundedBoxBrush B(FLinearColor(0.03f, 0.034f, 0.042f, 1.f), 5.f); return &B; }
 	const FSlateBrush* Shade() { static const FSlateColorBrush B(FLinearColor(0, 0, 0, 0.55f)); return &B; }
@@ -98,7 +109,7 @@ namespace RobosimUi
 
 	TSharedRef<SWidget> Button(const TAttribute<FText>& Text, const FText& Tip, TFunction<void()> Action, TAttribute<bool> Enabled, TAttribute<bool> On, bool bSmall)
 	{
-		return SNew(SButton).ButtonStyle(&ButtonStyle()).ContentPadding(bSmall ? FMargin(4, 4) : FMargin(12, 6)).IsFocusable(false).ToolTipText(Tip)
+		return SNew(SButton).ButtonStyle(&ButtonStyle()).ContentPadding(bSmall ? FMargin(4, 4) : FMargin(12, 6)).IsFocusable(false).ToolTip(Hint(Tip))
 			.HAlign(HAlign_Center).VAlign(VAlign_Center).IsEnabled(Enabled)
 			.OnClicked_Lambda([Action = MoveTemp(Action)] { Action(); return FReply::Handled(); })
 			[
@@ -157,7 +168,7 @@ namespace RobosimUi
 		FString Called; // "SaveModel" is for scripts, "Save model" for people
 		for (const TCHAR C : Name) Called += Called.Len() && FChar::IsUpper(C) ? FString(TEXT(" ")) + FChar::ToLower(C) : FString(1, &C);
 		return SNew(SButton).ButtonStyle(&FlatStyle()).ContentPadding(FMargin(7, 6)).IsFocusable(false).Tag(FName(Name)).IsEnabled(Enabled).HAlign(HAlign_Center).VAlign(VAlign_Center)
-			.ToolTipText(Tip.IsEmpty() ? FText::FromString(Called) : FText::FromString(Called + TEXT("\n") + Tip.ToString()))
+			.ToolTip(Hint(Tip.IsEmpty() ? FText::FromString(Called) : FText::FromString(Called + TEXT("\n") + Tip.ToString())))
 			.OnClicked_Lambda([Action = MoveTemp(Action)] { Action(); return FReply::Handled(); })[Row];
 	}
 

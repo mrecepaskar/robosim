@@ -48,7 +48,8 @@ The plan with its order, reasons and open decisions is in Turkish in [notlar/YOL
 - [x] A library with pictures: 27 vehicles, 220 models ([vehicles.md](vehicles.md), [models.md](models.md)); a start screen
 - [x] A model taken apart in the window, with parts to add, and kept as one's own ([editor.md](editor.md))
 - [x] Radio links with walls, antennas and jammers ([radio.md](radio.md)); several PX4 vehicles in one world
-- [ ] Building a room from walls, doors and windows (Gazebo Classic had it, the new one does not); a map; see-through models
+- [x] A map: the world from above, with vehicles, ways and flying by a click; models that one can see through
+- [ ] Building a room from walls, doors and windows (Gazebo Classic had it, the new one does not); wireframes
 - [x] Camera effects: motion blur, exposure, rolling shutter, lens flare, faults ([camera.md](camera.md))
 - [x] Infrared cameras ([infrared.md](infrared.md)); video as streams and films ([video.md](video.md)); sound ([sound.md](sound.md))
 - [x] Temperature that falls with height; skies by name ([weather.md](weather.md)); batteries and errors of sensors ([sensors.md](sensors.md))

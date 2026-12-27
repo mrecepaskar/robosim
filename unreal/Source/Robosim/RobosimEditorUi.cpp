@@ -708,7 +708,7 @@ public:
 					if (const FString Wrong = E->Views().ToggleCurve(*View, Name); !Wrong.IsEmpty()) E->Say(Wrong, true);
 					return FReply::Handled();
 				});
-				return SNew(STableRow<TSharedPtr<int32>>, Table).Style(&RowStyle()).ToolTipText(FText::FromString(Name))
+				return SNew(STableRow<TSharedPtr<int32>>, Table).Style(&RowStyle()).ToolTip(Hint(FText::FromString(Name)))
 				[
 					SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).Padding(FMargin(4, 2)).OnMouseButtonDown(Clicked).OnMouseDoubleClick(Clicked)
 					[
@@ -769,6 +769,7 @@ void SRobosimEditor::Construct(const FArguments&, TSharedRef<FRobosimEditor> InE
 		+ SOverlay::Slot().HAlign(HAlign_Right).Padding(FMargin(10, Top, 10, 46))[ScenePanel()]
 		+ SOverlay::Slot().VAlign(VAlign_Bottom).Padding(Edge)[StatusLine()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(FMargin(320, Top, 300, 46))[SettingsBox()]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(FMargin(320, Top, 10, 46))[MapBox()]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(FMargin(330, Top, 10, 46))[PublishBox()]
 		+ SOverlay::Slot().VAlign(VAlign_Top)[Toolbar()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(FMargin(10, 50, 300, 10))[ViewMenu()]
@@ -795,7 +796,7 @@ TSharedRef<SWidget> SRobosimEditor::TopicList()
 				if (const auto E = Editor.Pin()) E->ToggleView(Name);
 				return FReply::Handled();
 			});
-			return SNew(STableRow<FTopic>, Table).Style(&RowStyle()).ToolTipText(FText::FromString(Item->Name))
+			return SNew(STableRow<FTopic>, Table).Style(&RowStyle()).ToolTip(Hint(FText::FromString(Item->Name)))
 			[
 				SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).Padding(FMargin(8, 3)).OnMouseButtonDown(Clicked).OnMouseDoubleClick(Clicked)
 				[
@@ -818,7 +819,11 @@ TSharedRef<SWidget> SRobosimEditor::Card(TSharedPtr<FRobosimViews::FView> View)
 	auto Numbers = [View] { return View->Kind == RS_VIEW_TEXT && View->bNumbers; };
 	auto Plain = [View, Numbers] { return View->Kind != RS_VIEW_IMAGE && !Numbers(); };
 	auto When = [](TFunction<bool()> Is) { return TAttribute<EVisibility>::CreateLambda([Is] { return Is() ? EVisibility::Visible : EVisibility::Collapsed; }); };
-	return SNew(SBox).WidthOverride_Lambda([Numbers] { return FOptionalSize(Numbers() ? 460 : 330); })
+	return SNew(SBox).WidthOverride_Lambda([this, Numbers]
+		{
+			const float Room = (GetTickSpaceGeometry().GetLocalSize().X - 636) / FMath::Max(Views.Num(), 1) - 8; // between the panels
+			return FOptionalSize(Numbers() ? 460 : FMath::Clamp(Room, 220.f, 330.f));
+		})
 		.HeightOverride_Lambda([Numbers, View] { return FOptionalSize(Numbers() && View->Curves.Num() ? 470 : 280); })
 	[
 		SNew(SBorder).BorderImage(Panel()).Padding(8)
@@ -1035,7 +1040,7 @@ TSharedRef<SWidget> SRobosimEditor::Details()
 		Colors->AddSlot().FillWidth(1).Padding(0, 0, 4, 0)
 		[
 			SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Color).Padding(FMargin(0, 9)).Tag(FName(*FString::Printf(TEXT("Color%d"), Index++)))
-			.ToolTipText(LOCTEXT("ColorTip", "Paints it; a lamp shines in this colour"))
+			.ToolTip(Hint(LOCTEXT("ColorTip", "Paints it; a lamp shines in this colour")))
 			.OnMouseButtonDown_Lambda([Change, Color](const FGeometry&, const FPointerEvent&) { Change(1, &Color, 1, TEXT("Painted")); return FReply::Handled(); })
 		];
 	}

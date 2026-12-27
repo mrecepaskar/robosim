@@ -301,10 +301,12 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 	if (What == TEXT("asset")) return Editor.Library().ContainsByPredicate([&](const auto& A) { return A->Name == Name; });
 	if (What == TEXT("part") || What == TEXT("nopart")) return (What == TEXT("part")) == Editor.Parts.ContainsByPredicate([&](const auto& P) { return P->Name == Name; }); // of the model whose window is open
 	if (What == TEXT("flight")) return Editor.FlightOf(Name) && Editor.FlightOf(Name)->bReady;
+	if (What == TEXT("through") || What == TEXT("solid")) return World.IsSeenThrough(Name) == (What == TEXT("through"));
+	if (What == TEXT("map") || What == TEXT("nomap")) return Editor.bMap == (What == TEXT("map"));
 	if (What == TEXT("higher") || What == TEXT("lower")) // model, metres above z = 0
 	{
 		FTransform There;
-		return Editor.Pose(Name, There) && (What == TEXT("higher")) == (There.GetLocation().Z / 100 > N(2));
+		return Editor.Pose(Name, There) && (What == TEXT("higher")) == (There.GetLocation().Z / 100 > N(3));
 	}
 	if (What == TEXT("selected")) return Editor.Selected == Name;
 	if (What == TEXT("count")) return Editor.Selection().Num() == int32(N(2)); // of the selected models

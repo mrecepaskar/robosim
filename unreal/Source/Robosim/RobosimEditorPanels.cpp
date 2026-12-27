@@ -1,5 +1,6 @@
 // The bar at the top, the library, the start screen, the window of a model and the small menus of the world editor.
 #include "RobosimEditorUi.h"
+#include "RobosimMap.h"
 
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/PlatformApplicationMisc.h"
@@ -157,6 +158,7 @@ TSharedRef<SWidget> SRobosimEditor::Toolbar()
 	Slot(Right, IconButton(FString(TEXT("ruler")), TEXT("Measure"), LOCTEXT("MeasureTip", "Click two points to see how far they are apart (M)"), [E] { E->bMeasuring = !E->bMeasuring, E->Measured.Reset(); }, true, If([E] { return E->bMeasuring; })));
 	Slot(Right, IconButton(FString(TEXT("video")), TEXT("Follow"), LOCTEXT("FollowTip", "The camera goes along with the selected model (V). 1, 2 and 3 look from the front, the side and above; P keeps a picture."),
 		[E] { E->ToggleFollow(); }, true, If([E] { return !E->Followed.IsEmpty(); })));
+	Slot(Right, IconButton(FString(TEXT("map")), TEXT("Map"), LOCTEXT("MapTip", "The world from above, with the vehicles and their ways; a right click sends a drone there (N)"), [E] { E->bMap = !E->bMap; }, true, If([E] { return E->bMap; })));
 	Slot(Right, IconButton(FString(TEXT("eye")), TEXT("View"), LOCTEXT("ViewTip", "What is drawn over the picture: contacts, collisions, wind, radio links, ..."), [E] { E->bMenu = !E->bMenu; }, true, If([E] { return E->bMenu; }), LOCTEXT("View", "View")));
 	Line(Right);
 	Slot(Right, IconButton(FString(TEXT("send")), TEXT("Publish"), LOCTEXT("PublishTip", "Send a message on a topic"), [E] { E->bPublish = !E->bPublish; }, true, If([E] { return E->bPublish; })));
@@ -184,7 +186,7 @@ TSharedRef<SWidget> SRobosimEditor::ViewMenu()
 	{
 		Rows->AddSlot().AutoHeight()
 		[
-			SNew(SButton).ButtonStyle(&FlatStyle()).ContentPadding(FMargin(8, 5)).IsFocusable(false).ToolTipText(Tip)
+			SNew(SButton).ButtonStyle(&FlatStyle()).ContentPadding(FMargin(8, 5)).IsFocusable(false).ToolTip(Hint(Tip))
 			.OnClicked_Lambda([Action] { Action(); return FReply::Handled(); })
 			[
 				SNew(SHorizontalBox)
@@ -206,6 +208,7 @@ TSharedRef<SWidget> SRobosimEditor::ViewMenu()
 	Toggle(TEXT("grid-3x3"), TEXT("Grid"), LOCTEXT("GridTip", "Metres near the ground, tens and hundreds of metres from above"), TEXT(""), &E->Show.bGrid);
 	Toggle(TEXT("wind"), TEXT("Wind arrows"), LOCTEXT("WindTip", "Where the air goes around the selected model, with the shelter of walls and hills"), TEXT(""), &E->Show.bWind);
 	Toggle(TEXT("radio-tower"), TEXT("Radio links"), LOCTEXT("RadioTip", "Who hears whom, how strongly, and how much gets lost"), TEXT(""), &E->Show.bRadio);
+	Toggle(TEXT("map"), TEXT("Show map"), LOCTEXT("ShowMapTip", "The world from above, with the vehicles and their ways"), TEXT("N"), &E->bMap);
 	Head(LOCTEXT("LookHead", "Look from"));
 	Row(TEXT("eye"), TEXT("Front"), FText(), TEXT("1"), [E] { E->LookFrom(FRobosimEditor::ESide::Front); }, false);
 	Row(TEXT("eye"), TEXT("Side"), FText(), TEXT("2"), [E] { E->LookFrom(FRobosimEditor::ESide::Side); }, false);
@@ -260,7 +263,7 @@ TSharedRef<SWidget> SRobosimEditor::LibraryPanel()
 				[
 					SNew(SBox).Visibility(When(Listing))
 					[
-						SNew(SButton).ButtonStyle(&FlatStyle()).ContentPadding(FMargin(6, 3)).IsFocusable(false).Tag("AllGroups").ToolTipText(LOCTEXT("BackTip", "All groups"))
+						SNew(SButton).ButtonStyle(&FlatStyle()).ContentPadding(FMargin(6, 3)).IsFocusable(false).Tag("AllGroups").ToolTip(Hint(LOCTEXT("BackTip", "All groups")))
 						.OnClicked_Lambda([this] { Category.Reset(); Filter(FText::FromString(WantedAsset)); return FReply::Handled(); })
 						[
 							SNew(SHorizontalBox)
@@ -293,7 +296,7 @@ TSharedRef<SWidget> SRobosimEditor::LibraryPanel()
 					.OnGenerateTile_Lambda([this](FAsset Item, const TSharedRef<STableViewBase>& Table) -> TSharedRef<ITableRow>
 					{
 						const FString About = Item->Title + (Item->About.IsEmpty() ? FString() : TEXT("\n") + Item->About) + TEXT("\n") + Item->Name;
-						return SNew(STableRow<FAsset>, Table).Style(&TileRowStyle()).Padding(5).ToolTipText(FText::FromString(About))
+						return SNew(STableRow<FAsset>, Table).Style(&TileRowStyle()).Padding(5).ToolTip(Hint(FText::FromString(About)))
 							.OnDragDetected_Lambda([Item](const FGeometry&, const FPointerEvent&) { return FReply::Handled().BeginDragDrop(FAssetDrag::New(Item)); })[Tile(Item)];
 					})
 					.OnMouseButtonDoubleClick_Lambda([this](FAsset Item) { if (const auto Ed = Editor.Pin()) Ed->AddInView(*Item); })
@@ -381,7 +384,7 @@ TSharedRef<SWidget> SRobosimEditor::Field(FSetting_ Item)
 				Row->AddSlot().FillWidth(1).Padding(0, 0, K < 2 ? 3 : 0, 2)
 				[
 					SNew(SEditableTextBox).Style(&TextStyle()).Font(Font(8)).SelectAllTextWhenFocused(true).Tag(FName(*FString::Printf(TEXT("%s%d"), *Tag.ToString(), I)))
-					.ToolTipText(FText::FromString(FString(Names[I]) + (R ? TEXT(", degrees") : TEXT(", metres"))))
+					.ToolTip(Hint(FText::FromString(FString(Names[I]) + (R ? TEXT(", degrees") : TEXT(", metres")))))
 					.Text(FText::FromString(NumberOf(Item->New, I, R > 0)))
 					.OnTextCommitted_Lambda([Item, I, R](const FText& Text, ETextCommit::Type)
 					{
@@ -419,7 +422,7 @@ TSharedRef<SWidget> SRobosimEditor::PartTree()
 	return SAssignNew(BranchRows, SListView<FBranch_>).ListItemsSource(&Branches).SelectionMode(ESelectionMode::Single)
 		.OnGenerateRow_Lambda([](FBranch_ Item, const TSharedRef<STableViewBase>& Table) -> TSharedRef<ITableRow>
 		{
-			return SNew(STableRow<FBranch_>, Table).Style(&RowStyle()).Padding(FMargin(6 + Item->Depth * 12, 3, 4, 3)).ToolTipText(FText::FromString(Item->Name + (Item->Detail.IsEmpty() ? FString() : TEXT("\n") + Item->Detail)))
+			return SNew(STableRow<FBranch_>, Table).Style(&RowStyle()).Padding(FMargin(6 + Item->Depth * 12, 3, 4, 3)).ToolTip(Hint(FText::FromString(Item->Name + (Item->Detail.IsEmpty() ? FString() : TEXT("\n") + Item->Detail))))
 				.Tag(FName(TEXT("Part_") + Item->Name))
 			[
 				SNew(SHorizontalBox)
@@ -534,7 +537,7 @@ TSharedRef<SWidget> SRobosimEditor::SettingsBox()
 								if (!Item->About.IsEmpty()) About += TEXT("\n\n") + Item->About;
 								const bool bForm = WantedSettings.IsEmpty() && !Editor.Pin()->Part.IsEmpty() && !Editor.Pin()->Part.StartsWith(TEXT("!"));
 								const bool bUnset = Item->Path.Contains(TEXT("+")) && Item->Value.IsEmpty();
-								return SNew(STableRow<FSetting>, Table).Style(&RowStyle()).Padding(FMargin(8, 2)).ToolTipText(FText::FromString(About))
+								return SNew(STableRow<FSetting>, Table).Style(&RowStyle()).Padding(FMargin(8, 2)).ToolTip(Hint(FText::FromString(About)))
 									[
 										SNew(SHorizontalBox)
 										+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(0, 0, 8, 0)
@@ -674,7 +677,7 @@ TSharedRef<SWidget> SRobosimEditor::HomeBox()
 						]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 						[
-							SNew(SBox).WidthOverride(250).ToolTipText(LOCTEXT("HomeRadioTip", "With a module, PX4 and the ground station talk through a modelled radio with range, walls and losses. It needs QGroundControl on the other end."))
+							SNew(SBox).WidthOverride(250).ToolTip(Hint(LOCTEXT("HomeRadioTip", "With a module, PX4 and the ground station talk through a modelled radio with range, walls and losses. It needs QGroundControl on the other end.")))
 							[Chooser("HomeRadio", TAttribute<FText>::CreateLambda([this] { return FText::FromString(HomeLink.IsEmpty() ? TEXT("Radio: none, PX4 flies without") : TEXT("Radio: ") + HomeLink); }),
 								{TEXT("none"), TEXT("esp32c5_1m"), TEXT("esp32c5_6m"), TEXT("esp32c5_5g_6m"), TEXT("microhard_pmddl2450"), TEXT("sx1262_lora_sf7"), TEXT("sik_433"), TEXT("sik_915"), TEXT("rfd900x")},
 								[this](const FString& N) { HomeLink = N == TEXT("none") ? FString() : N; })]
@@ -708,7 +711,7 @@ void SRobosimEditor::ListHome()
 			Clicked(bTwice);
 			return FReply::Handled();
 		}); };
-		return SNew(SBox).WidthOverride(Size.X).HeightOverride(Size.Y).Tag(FName(Tag)).ToolTipText(FText::FromString(Tip))
+		return SNew(SBox).WidthOverride(Size.X).HeightOverride(Size.Y).Tag(FName(Tag)).ToolTip(Hint(FText::FromString(Tip)))
 		[
 			SNew(SBorder).BorderImage(White()).Padding(2).BorderBackgroundColor_Lambda([Is] { return FSlateColor(Is() ? Accent : FLinearColor(0.03f, 0.034f, 0.042f)); })
 			.OnMouseButtonDown(Down(false)).OnMouseDoubleClick(Down(true))
@@ -776,6 +779,8 @@ TSharedRef<SWidget> SRobosimEditor::ContextMenu()
 	Row(TEXT("target"), LOCTEXT("MenuFocus", "Look at it"), TEXT("F"), [E] { E->Focus(); }, Model);
 	Row(TEXT("video"), LOCTEXT("MenuFollow", "Follow it"), TEXT("V"), [E] { E->ToggleFollow(); }, Model);
 	Row(TEXT("settings-2"), LOCTEXT("MenuSettings", "Parts and settings"), TEXT(""), [E] { E->OpenSettings(E->ContextOf); }, Model);
+	Row(TEXT("eye"), LOCTEXT("MenuThrough", "See through it"), TEXT(""), [E] { E->World()->SeeThrough(E->ContextOf, true); }, [E] { return !E->ContextOf.IsEmpty() && !E->World()->IsSeenThrough(E->ContextOf); });
+	Row(TEXT("eye-off"), LOCTEXT("MenuSolid", "Solid again"), TEXT(""), [E] { E->World()->SeeThrough(E->ContextOf, false); }, [E] { return !E->ContextOf.IsEmpty() && E->World()->IsSeenThrough(E->ContextOf); });
 	Row(TEXT("copy"), LOCTEXT("MenuCopy", "Copy"), TEXT("Ctrl+C"), [E] { E->Copy(); }, Model);
 	Row(TEXT("plus"), LOCTEXT("MenuDuplicate", "Second one beside it"), TEXT("Ctrl+D"), [E] { E->Duplicate(); }, Model);
 	Row(TEXT("arrow-down"), LOCTEXT("MenuGround", "Put on the ground"), TEXT("B"), [E] { E->ToGround(); }, Model);
@@ -861,13 +866,39 @@ TSharedRef<SWidget> SRobosimEditor::HelpBox()
 							{TEXT("Space"), TEXT("run or stop the time")}, {TEXT("Arrow keys"), TEXT("drive the selected robot")}, {TEXT("Page up, down"), TEXT("higher, lower")}, {TEXT("R"), TEXT("draw a way for a vehicle with wheels")},
 							{TEXT("Drag while it runs"), TEXT("pull a body with a spring")}})]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 14)[Part(LOCTEXT("HelpSee", "Seeing more"), {
-							{TEXT("T"), TEXT("topics: cameras, curves, numbers")}, {TEXT("C"), TEXT("contacts and forces")}, {TEXT("G"), TEXT("links, joints and masses")}, {TEXT("M"), TEXT("measure")}})]
+							{TEXT("T"), TEXT("topics: cameras, curves, numbers")}, {TEXT("C"), TEXT("contacts and forces")}, {TEXT("G"), TEXT("links, joints and masses")}, {TEXT("M"), TEXT("measure")}, {TEXT("N"), TEXT("map")}})]
 						+ SVerticalBox::Slot().AutoHeight()[Part(LOCTEXT("HelpFiles", "Files"), {
 							{TEXT("Ctrl+O, Ctrl+S"), TEXT("open, save a world")}, {TEXT("Escape"), TEXT("close what is open")}, {TEXT("H"), TEXT("this list")}})]
 					]
 				]
 			]
 		];
+}
+
+TSharedRef<SWidget> SRobosimEditor::MapBox()
+{
+	FRobosimEditor* E = Editor.Pin().Get();
+	const auto Head = [](TSharedRef<SHorizontalBox> Row, TSharedRef<SWidget> What) { Row->AddSlot().AutoWidth().VAlign(VAlign_Center)[What]; };
+	const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+	SAssignNew(Map, SRobosimMap, Editor.Pin().ToSharedRef());
+	Row->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(4, 0, 0, 0)[Label(LOCTEXT("MapTitle", "Map"), 11, true, FLinearColor::White)];
+	Head(Row, IconButton(FString(TEXT("crosshair")), TEXT("MapFollow"), LOCTEXT("MapFollowTip", "The selected model stays in the middle"), [this] { Map->bFollow = !Map->bFollow; }, true, If([this] { return Map->bFollow; })));
+	Head(Row, IconButton(FString(TEXT("boxes")), TEXT("MapAll"), LOCTEXT("MapAllTip", "Everything in the world"), [this] { Map->Everything(); }));
+	Head(Row, IconButton(FString(TEXT("plus")), TEXT("MapNearer"), LOCTEXT("MapNearerTip", "Nearer; the wheel of the mouse does the same"), [this] { Map->Zoom(2); }));
+	Head(Row, IconButton(FString(TEXT("minus")), TEXT("MapFurther"), LOCTEXT("MapFurtherTip", "Further away"), [this] { Map->Zoom(-2); }));
+	Head(Row, IconButton(FString(TEXT("square-dashed")), TEXT("MapLarge"), LOCTEXT("MapLargeTip", "Large or small"), [this] { bLargeMap = !bLargeMap; }, true, If([this] { return bLargeMap; })));
+	Head(Row, IconButton(FString(TEXT("x")), TEXT("CloseMap"), FText(), [E] { E->bMap = false; }));
+	return SNew(SBox).Visibility(When([E] { return E->bMap; }))
+		.WidthOverride_Lambda([this] { return FOptionalSize(bLargeMap ? 900 : 420); }).HeightOverride_Lambda([this] { return FOptionalSize(bLargeMap ? 760 : 420); })
+	[
+		SNew(SBorder).BorderImage(Panel()).Padding(6)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[Row]
+			+ SVerticalBox::Slot().FillHeight(1)[Map.ToSharedRef()]
+			+ SVerticalBox::Slot().AutoHeight().Padding(4, 4, 0, 0)[Label(LOCTEXT("MapHow", "Click selects, double click goes there, right click sends the selected drone"), 9, false, Faint)]
+		]
+	];
 }
 
 TSharedRef<SWidget> SRobosimEditor::PublishBox()

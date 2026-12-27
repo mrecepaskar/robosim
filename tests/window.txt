@@ -67,6 +67,18 @@ expect selected lower
 expect part l
 click CloseSettings
 
+# Its inside
+menu lower
+wait 0.3
+click @Menu_See_through_it
+expect through lower
+wait 0.5
+shot OUT/8_through.png
+menu lower
+wait 0.3
+click @Menu_Solid_again
+expect solid lower
+
 # A message
 click Publish
 click @PublishTopic

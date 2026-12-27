@@ -71,6 +71,8 @@ TSharedPtr<FRobosimEditor> FRobosimEditor::Create(ARobosimWorld& Robots)
 	if (!Editor->Launcher.IsEmpty()) Editor->Launcher /= TEXT("robosim");
 	if (!FPaths::FileExists(Editor->Launcher)) Editor->Launcher.Reset();
 	Editor->bHome = FParse::Param(FCommandLine::Get(), TEXT("RobosimHome"));
+	FString Given;
+	Editor->bLookAtWorld = !FParse::Value(FCommandLine::Get(), TEXT("RobosimCamera="), Given, false) && !FParse::Value(FCommandLine::Get(), TEXT("RobosimFollow="), Given);
 	Editor->FindAssets();
 	Editor->Topics = MakeUnique<FRobosimViews>(Robots);
 	Editor->Widget = SNew(SRobosimEditor, Editor.ToSharedRef());
@@ -1142,6 +1144,7 @@ bool FRobosimEditor::Key(const FKey& K, bool bCtrl, bool bShift)
 	else if (K == EKeys::Enter && !Routing.IsEmpty()) EndRoute(false);
 	else if (K == EKeys::P) TakePicture();
 	else if (K == EKeys::B) ToGround();
+	else if (K == EKeys::N) bMap = !bMap;
 	else if (K == EKeys::H || K == EKeys::F1) bHelp = !bHelp;
 	else if (K == EKeys::One) LookFrom(ESide::Front);
 	else if (K == EKeys::Two) LookFrom(ESide::Side);

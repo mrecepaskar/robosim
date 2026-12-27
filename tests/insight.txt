@@ -1,11 +1,15 @@
 # Contacts, frames and curves: editor_test.sh tests/insight.txt tests/insight.sdf
 look 1.2 -2.6 1.5  1.2 0.6 0.45
 expect running
+click View
 click Contacts
+click View
 expect contacts 7 8
 model arm
 expect selected arm
+click View
 click Frames
+click View
 expect frames 7
 wait 1
 shot OUT/frames.png

@@ -2,31 +2,37 @@
  "village": {
   "title": "Village",
   "about": "Houses, flats, a farm and a park",
-  "place": 1
+  "place": 1,
+  "view": [-62, -66, 26, 0, 0, 3]
  },
  "industrial_yard": {
   "title": "Industrial yard",
   "about": "Containers, brick halls, puddles",
-  "place": 2
+  "place": 2,
+  "view": [-30, -26, 12, 0, 0, 1]
  },
  "airfield": {
   "title": "Airfield",
   "about": "900 m of runway for aeroplanes",
-  "place": 3
+  "place": 3,
+  "view": [-45, -32, 12, 15, 8, 0]
  },
  "city": {
   "title": "City",
   "about": "Streets between tall buildings",
-  "place": 4
+  "place": 4,
+  "view": [-34, -24, 14, 6, 4, 4]
  },
  "factory_hall": {
   "title": "Factory hall",
   "about": "Indoors, no GNSS: shelves, robots",
-  "place": 5
+  "place": 5,
+  "view": [-14, -9, 5, 4, 2, 1]
  },
  "alpine_valley": {
   "title": "Alpine valley",
   "about": "Real terrain between rock walls",
-  "place": 6
+  "place": 6,
+  "view": [-40, -44, 24, 20, 20, 6]
  }
 }

@@ -834,7 +834,7 @@ def choose_vehicle(name):
     return f"{sim.name}, PX4 number {sim.number}; there are: {', '.join(sim.fleet)}"
 
 
-@tool("Pushes a model, as with a hand: force and torque in the frame of the world, or of the model with body=true. Without force and torque: what pushes now.",
+@tool("Pushes a model, as with a hand: force and torque in the frame of the world, or of the model with body=true. Without force and torque: what pushes now. What stands fixed does not move.",
       model=(string("its name"), False), force=(point("newtons"), False), torque=(point("newton metres"), False), seconds=(number("how long, default 0.1; 0: until stop"), False),
       link=(string("one of its links; default: the first"), False), body=(flag("in the frame of the model"), False), stop=(flag("ends the pushes of this model"), False))
 def push(stop=False, **wanted):

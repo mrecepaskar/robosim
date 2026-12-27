@@ -2,6 +2,8 @@
 // sends messages, and knows the worlds of the start screen.
 #include "RobosimEditor.h"
 
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/FileHelper.h"
@@ -110,7 +112,7 @@ void FRobosimEditor::OpenedAnother(const FString& Path)
 {
 	for (auto& [Model, F] : Flights) FPlatformProcess::TerminateProc(F->Process, false);
 	Flights.Reset(), Trails.Reset(), Links.Reset(), Context.Reset();
-	bFlyTo = false;
+	bFlyTo = false, bLookAtWorld = true;
 	// Agents and other programs read there what runs.
 	const FString Session = FPlatformMisc::GetEnvironmentVariable(TEXT("ROBOSIM_SESSION"));
 	FString Content, Name, Rest;
@@ -188,9 +190,25 @@ void FRobosimEditor::FlyTo(const FVector& Point)
 	Do(FString::Printf(TEXT("fly_to \"to=[%.2f,%.2f,%.2f]\""), P.p[0], P.p[1], Height));
 }
 
+void FRobosimEditor::LookAtWorld()
+{
+	FString Read;
+	TSharedPtr<FJsonObject> Known;
+	const TSharedPtr<FJsonObject>* About = nullptr;
+	const TArray<TSharedPtr<FJsonValue>>* N = nullptr;
+	if (!FFileHelper::LoadFileToString(Read, *(RobosimUi::UiFolder() / TEXT("worlds.json"))) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Read), Known) || !Known) return;
+	if (!Known->TryGetObjectField(FPaths::GetBaseFilename(Robots->GetWorldFile()), About) || !(*About)->TryGetArrayField(TEXT("view"), N) || N->Num() != 6) return;
+	const auto Place = [N](int32 I) { return FVector((*N)[I]->AsNumber(), -(*N)[I + 1]->AsNumber(), (*N)[I + 2]->AsNumber()) * 100; };
+	APlayerController* Player = Robots->GetWorld()->GetFirstPlayerController();
+	if (!Player || !Player->GetPawn()) return;
+	Player->SetControlRotation((Place(3) - Place(0)).Rotation());
+	Player->GetPawn()->SetActorLocation(Place(0));
+}
+
 void FRobosimEditor::TickTools(float)
 {
 	const double Time = FPlatformTime::Seconds();
+	if (bLookAtWorld && Robots->ModelNames().Num()) bLookAtWorld = false, LookAtWorld();
 	if (Later && Time > Later->Since + 1 && Robots->ModelNames().Num())
 	{
 		const FLater L = *Later;

@@ -66,7 +66,7 @@ public:
 	struct FRadioLink { FString From, To; FVector A, B; double Distance = 0, Power = 0, Margin = 0, Loss = 0, Blocked = 0; };
 	TArray<FRadioLink> Links; // read while they are shown
 	/** Opened panels. */
-	bool bMenu = false, bHelp = false, bPublish = false;
+	bool bMenu = false, bHelp = false, bPublish = false, bMap = false;
 	TOptional<FVector2D> Context; // where the menu of a model is open, fractions of the picture
 	FString ContextOf;
 	void OpenContext(const FVector2D& At);
@@ -274,6 +274,8 @@ private:
 	void TickTools(float DeltaSeconds);
 	void ReadLinks();
 	void OpenedAnother(const FString& Path);
+	void LookAtWorld(); // from the place that worlds.json has for it
+	bool bLookAtWorld = false;
 	FString Launcher; // the program robosim, when this window was started by it
 	TMap<FString, TSharedPtr<FFlight>> Flights; // by the model
 	FProcHandle Doing;
