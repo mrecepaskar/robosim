@@ -1,0 +1,95 @@
+/*
+ * Copyright (C) 2025 Open Source Robotics Foundation
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+#include "KinematicsFeatures.hh"
+
+#include <mujoco/mujoco.h>
+
+#include <gz/common/Console.hh>
+
+#include "gz/physics/FrameData.hh"
+namespace gz
+{
+namespace physics
+{
+namespace mujoco
+{
+/////////////////////////////////////////////////
+FrameData3d KinematicsFeatures::FrameDataRelativeToWorld(
+    const FrameID &_id) const
+{
+  FrameData3d data;
+  auto it = this->frames.find(_id.ID());
+  if (it == this->frames.end())
+  {
+    gzerr << "Frame [" << _id.ID() << "] not found\n";
+    return data;
+  }
+  auto worldInfo = it->second->worldInfo;
+  this->RecompileSpec(*worldInfo);
+
+  auto *m = worldInfo->mjModelObj;
+  auto *d = worldInfo->mjDataObj;
+  const auto &frame = *it->second;
+
+  if (!frame.body)
+  {
+    gzerr << "Frame [" << _id.ID() << "] has a null body pointer\n";
+    return data;
+  }
+
+  const int bodyId = mjs_getId(frame.body->element);
+  if (bodyId < 0 || bodyId >= m->nbody)
+  {
+    gzerr << "Frame [" << _id.ID() << "] has an invalid body id\n";
+    return data;
+  }
+
+  const Eigen::Isometry3d bodyPose = getBodyWorldPoseFromMjDataEigen(d, bodyId);
+  data.pose = bodyPose * frame.offset;
+
+  if (m->body_weldid[bodyId] == 0)
+  {
+    // Static bodies have zero velocity.
+    data.linearVelocity.setZero();
+    data.angularVelocity.setZero();
+  }
+  else
+  {
+    mjtNum velocity[6];
+    mju_transformSpatial(velocity, &d->cvel[6 * bodyId], 0,
+                         data.pose.translation().data(),
+                         &d->subtree_com[3 * m->body_rootid[bodyId]], nullptr);
+    mju_copy3(data.angularVelocity.data(), velocity);
+    mju_copy3(data.linearVelocity.data(), velocity + 3);
+    if (static_cast<std::size_t>(bodyId) < worldInfo->bodyDynamics.size())
+    {
+      const auto &felt = worldInfo->bodyDynamics[bodyId];
+      const Eigen::Vector3d arm =
+          data.pose.translation() - bodyPose.translation();
+      const Eigen::Vector3d &w = data.angularVelocity;
+      data.angularAcceleration = felt.angularAcceleration;
+      data.linearAcceleration = felt.linearAcceleration +
+          felt.angularAcceleration.cross(arm) + w.cross(w.cross(arm));
+    }
+  }
+  return data;
+}
+
+}  // namespace mujoco
+}  // namespace physics
+}  // namespace gz

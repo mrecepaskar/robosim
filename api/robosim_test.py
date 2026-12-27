@@ -34,8 +34,8 @@ LIMITS = {  # name: (unless given, what it means)
     "battery": (None, "% left at the end, at least; for vehicles with a battery of their own"),
     "apart": (None, "m between two vehicles in the air, at least"),
     "hits": (0, "times that it may touch something else than the ground")}
-VEHICLE = {"type", "name", "at", "points", "speed", "land", "reach", "parameters"}
-CASE = {"name", "sky", "weather", "temperature", "wind", "events", "limits", "repeat", "parameters"}
+VEHICLE = {"type", "name", "at", "points", "speed", "land", "reach", "after", "parameters"}
+CASE = {"name", "sky", "weather", "temperature", "wind", "events", "limits", "repeat", "parameters", "physics"}
 
 
 class Wrong(Exception):
@@ -58,7 +58,7 @@ def read(path):
         if set(table) - set(names):
             raise Wrong(f"{what} has no {', '.join(sorted(set(table) - set(names)))}; there are: {', '.join(sorted(names))}")
 
-    only("a scenario", s, {"name", "about", "world", "speed", "vehicle", "case", "limits", "events", "parameters"})
+    only("a scenario", s, {"name", "about", "world", "speed", "vehicle", "case", "limits", "events", "parameters", "physics"})
     s.setdefault("name", os.path.splitext(os.path.basename(path))[0])
     s.setdefault("world", "airfield")
     s.setdefault("speed", 3)
@@ -91,7 +91,7 @@ def read(path):
     cases = []
     for c in s["case"]:
         for k in range(int(c.get("repeat", 1))):
-            cases.append({**c, "name": c["name"] + (f" {k + 1}" if c.get("repeat", 1) > 1 else ""), "later": 97 * k,
+            cases.append({**c, "name": c["name"] + (f" {k + 1}" if c.get("repeat", 1) > 1 else ""), "later": 97 * k, "physics": c.get("physics", s.get("physics")),
                           "limits": {**{n: v[0] for n, v in LIMITS.items()}, **s["limits"], **c["limits"]}, "events": s.get("events", []) + c.get("events", []),
                           "parameters": {**s.get("parameters", {}), **c.get("parameters", {})}})
     if len({c["name"] for c in cases}) < len(cases):
@@ -152,12 +152,15 @@ class Pilot(agent.Session):
             for name, value in self.asked["parameters"].items():
                 self.px4("param", "set", name, str(value))
             self.state = "waiting"
+            if self.asked.get("after"):
+                while not over.is_set() and (self.first() is None or self.now < self.first() + self.asked["after"]):
+                    link.refresh(0.1)
             agent.send_mission(self, link, self.asked["points"], self.asked.get("speed"), self.asked.get("land", True), patience)
             self.state = "flying"
             while not over.is_set():
                 link.refresh(0.3)
                 self.battery = link.last.get("SYS_STATUS", {}).get("battery", -1)
-                if self.state == "crashed":
+                if self.state in ("crashed", "there"):
                     return
                 if self.state == "flying" and not link.landed:
                     self.state = "in the air"
@@ -204,13 +207,14 @@ def fly(scenario, case, out, first, record):
         model = world.spawn(home + "/model.sdf", v["name"], v["at"][:3], robosim.turn(*map(math.radians, v["at"][3:])))
         pilot = Pilot(folder, {**v, "parameters": {**case["parameters"], **v.get("parameters", {})}}, first + i, px4)
         pilot.body, pilot.track, pilot.off, pilot.steepest, pilot.touch, pilot.own, pilot.up, pilot.grounds = model, [], 0.0, 0.0, None, own, False, set()
+        pilot.first = lambda: flights
         pilots.append(pilot)
     names = {m.id: m.name for m in world.models.values()}
     ours = {p.name for p in pilots}
-    dt, least, hits, events, said = world.dt, math.inf, {}, sorted(case["events"], key=lambda e: e["at"]), []
+    dt, least, nearest, hits, events, said, flights = world.dt, math.inf, None, {}, sorted(case["events"], key=lambda e: e["at"]), [], None
     world.watch_contacts()
     stride = max(1, round(0.02 / dt))
-    start, clock, flights = world.time, time.monotonic(), None
+    start, clock = world.time, time.monotonic()
     note = lambda words: said.append(f"{world.time - start:7.2f}  {words}")
 
     def end(process):
@@ -244,6 +248,7 @@ def fly(scenario, case, out, first, record):
                 p.pose = (x, y, z), agent.angles(w, i, j, k)
                 (vx, vy, vz), _ = p.body.velocity
                 tilt = math.degrees(math.acos(max(-1, min(1, 1 - 2 * (i * i + j * j)))))
+                p.now = now
                 p.last = (now, x, y, z, vx, vy, vz, tilt)
                 still = p.touch and (tilt > 60 or p.touch[1] > 2 * case["limits"]["touchdown"]) and math.hypot(vx, vy, vz) < 0.3  # after a fall, whichever way it lies
                 p.lies = getattr(p, "lies", None) or now if still else None
@@ -254,8 +259,8 @@ def fly(scenario, case, out, first, record):
                 high = z - p.asked["at"][2]
                 p.high = max(getattr(p, "high", 0), high)
                 p.up = p.up or p.state == "in the air" and high > 0.5
-                if p.up and p.touch is None:
-                    flying.append((x, y, z))
+                if p.up and p.touch is None and p.state in ("in the air", "there"):
+                    flying.append((x, y, z, p.name))
                     p.steepest = max(p.steepest, tilt)
                     points = p.asked["points"]
                     if p.reached < len(points):
@@ -272,9 +277,12 @@ def fly(scenario, case, out, first, record):
                                 p.off = max(p.off, min(beside((x, y, z), a, b) for a, b in zip(way, way[1:])))
                 if ticks % 5 == 0 and p.state != "starting":
                     p.track.append(p.last)
+                if p.state == "in the air" and p.reached == len(p.asked["points"]) and not p.asked.get("land", True):
+                    p.state = "there"
             for n, a in enumerate(flying):
                 for b in flying[n + 1:]:
-                    least = min(least, math.dist(a, b))
+                    if math.dist(a[:3], b[:3]) < least:
+                        least, nearest = math.dist(a[:3], b[:3]), f"{a[3]} and {b[3]}"
             for a, b, _, force, normal in contacts(world, names):
                 for mine, other in ((a, b), (b, a)):
                     p = next((q for q in pilots if q.name == mine), None) if mine in ours else None
@@ -303,7 +311,7 @@ def fly(scenario, case, out, first, record):
             if flights is None and any(p.state in ("flying", "in the air") for p in pilots):
                 flights = now
                 note("the first mission begins")
-            if all(p.state in ("landed", "failed", "crashed") for p in pilots):
+            if all(p.state in ("landed", "there", "failed", "crashed") for p in pilots):
                 break
             if flights is not None and now > flights + case["limits"]["time"] or flights is None and time.monotonic() > clock + 240:
                 break
@@ -356,7 +364,7 @@ def fly(scenario, case, out, first, record):
             table.writerows([round(x, 3) for x in r] for r in p.track)
     wrong = [f"{r['vehicle']}: {w}" for r in rows for w in r["wrong"]]
     if least < math.inf and limits["apart"] is not None and least < limits["apart"]:
-        wrong.append(f"two were {least:.1f} m apart, limit {limits['apart']:g}")
+        wrong.append(f"{nearest} were {least:.1f} m apart, limit {limits['apart']:g}")
     with open(f"{out}/events.txt", "w") as f:
         f.write("\n".join(said) + "\n")
     took = time.monotonic() - began
@@ -383,6 +391,9 @@ def one(path, number, out, first, record):
     os.environ["GZ_PARTITION"], os.environ["GZ_IP"] = f"robosim_test_{os.getpid()}", "127.0.0.1"
     # The core opens a port for the video of the cameras, which nobody needs here.
     os.environ["ROBOSIM_VIDEO_PORT"] = "0"
+    if case["physics"]:
+        os.environ["ROBOSIM_PHYSICS"] = str(case["physics"])
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so that its PX4s end too
     row = fly(scenario, case, out, first, record)
     with open(out + "/result.json", "w") as f:
         json.dump(row, f, indent=1)
@@ -447,6 +458,7 @@ def main():
     waiting = [(i, c) for i, c in enumerate(scenario["case"]) if not a.case or c["name"] in a.case]
     order, running, results, taken = [c["name"] for _, c in waiting], {}, {}, set()
     print(f"{scenario['name']}: {len(waiting)} cases, {min(jobs, len(waiting))} at once, {out}", flush=True)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         while waiting or running:
             while waiting and len(running) < jobs:

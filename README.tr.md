@@ -47,9 +47,9 @@ tutup bakın, `WASD` ile gezin. `T` sensörleri listeler; birine tıklayınca ne
 
 ## İçinde ne var?
 
-### PX4'ün uçurduğu 27 araç
+### PX4'ün uçurduğu 36 araç
 ![On üç çok rotorlu, on üç uçak ve bir dikine kalkan](docs/images/vehicles.jpg)
-27 gramlık nano drondan 12 m kanat açıklıklı gözlem uçağına: on üç çok rotorlu, on üç uçak ve bir dikine kalkan. Her birinin ağırlığı, aerodinamiği ve kontrol
+27 gramlık nano drondan 12 m kanat açıklıklı gözlem uçağına: on üç çok rotorlu, yirmi iki uçak ve bir dikine kalkan. Her birinin ağırlığı, aerodinamiği ve kontrol
 kazançları kendine ait; hepsi burada kalkıştan inişe uçuruldu. [Sayıları](docs/vehicles.md)
 
 ### Altı dünya
@@ -103,7 +103,7 @@ arızalar, kalabalık yerler. Bir de başka hiçbir şey istemeyen bir paket.
 ## Bilmeniz gerekenler
 
 - Ubuntu 22.04'te çalışmaz (glibc 2.39 gerekiyor). Windows ve macOS'ta da çalışmaz.
-- Fizik Gazebo'nun (DART). Bir dünyada on PX4 aracına kadar uçabilir; ikisi birlikte denendi.
+- Fizik Gazebo'nun: DART, isteyene [MuJoCo ve Bullet](docs/physics.md). `robosim test twenty` ile her biri kendi PX4'üyle yirmi uçak aynı gökte uçar.
 - Nedeni bulunamayan iki çökme yaşandı. Çökerse `~/.local/state/robosim` içindeki `simulator.log` ve `crash.log` dosyalarını gönderin.
 - Kaldırmak için `~/.local/share/robosim` klasörünü, `~/.local/bin/robosim` ve `~/.local/share/applications/robosim.desktop` dosyalarını silin.
 

@@ -44,6 +44,12 @@ bool SRobosimMap::Ground(const FVector& Under, FVector& Out) const
 	return true;
 }
 
+int32 SRobosimMap::PlanStop(const FGeometry& G, const FVector2D& Local) const
+{
+	const auto Ed = Editor.Pin();
+	return Ed ? Ed->PlanAt([&](const FVector& P, FVector2D& At) { At = ToMap(G, P); return true; }, Local) : INDEX_NONE;
+}
+
 FString SRobosimMap::ModelAt(const FVector& Point) const
 {
 	const auto Ed = Editor.Pin();
@@ -193,7 +199,31 @@ int32 SRobosimMap::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRe
 		if (P.Num() > 1) Line(P, Color, Thick);
 	};
 
-	for (const auto& [Name, Points] : Ed->Trails) Way(Points, Accent, 2);
+	for (const auto& [Name, Points] : Ed->Trails) Way(Points, Name == Ed->Selected ? Accent : FLinearColor(1, 0.75f, 0.35f, 0.8f), 2);
+	for (const auto& [Name, Plan] : Ed->Plans)
+	{
+		const bool bNow = Name == Ed->Planning || Name == Ed->Selected;
+		const FLinearColor Color = bNow ? FLinearColor(0.25f, 0.8f, 1) : FLinearColor(0.75f, 0.78f, 0.85f, 0.7f);
+		TArray<FVector> Points;
+		for (const auto& S : Plan.Stops) Points.Add(S.At);
+		Way(Points, FLinearColor(0, 0, 0, 0.6f), 5), Way(Points, Color, 2.5f);
+		if (FTransform At; Points.Num() && Ed->Pose(Name, At)) Way({At.GetLocation(), Points[0]}, Color.CopyWithNewOpacity(0.35f), 1.5f);
+		for (int32 I = 0; I < Plan.Stops.Num(); ++I)
+		{
+			const FVector2D M = ToMap(G, Points[I]);
+			const float Wide = Name == Ed->Planning ? 12 : 8;
+			for (const float W : {Wide + 3, Wide})
+				FSlateDrawElement::MakeBox(Out, Layer + 3, G.ToPaintGeometry(FVector2f(W, W), FSlateLayoutTransform(FVector2f(M) - FVector2f(W, W) / 2)), White(), ESlateDrawEffect::None, W > Wide ? FLinearColor(0, 0, 0, 0.7f) : Color);
+			if (bNow) Say(M + FVector2D(9, -17), FString::Printf(TEXT("%d  %.0f m"), I + 1, Plan.Stops[I].Height()), FLinearColor::White);
+		}
+	}
+	if (Ed->Drawing == FRobosimEditor::EDraw::Walls)
+	{
+		TArray<FVector> Foot = Ed->Corners;
+		if (Ed->Aim) Foot.Add(*Ed->Aim);
+		Way(Foot, Accent, 3);
+		for (int32 I = 1; I < Foot.Num(); ++I) Say(ToMap(G, (Foot[I - 1] + Foot[I]) / 2), FString::Printf(TEXT("%.2f m"), FVector::Dist(Foot[I - 1], Foot[I]) / 100), FLinearColor::White);
+	}
 	Way(Ed->Route, Accent, 2);
 	for (const auto& One : Ed->Links) Way({One.A, One.B}, One.Loss > 0.5 ? Red : One.Loss > 0.05 || One.Margin < 6 ? Middling : Good, 2);
 	// Where the window looks from, and how wide it sees.
@@ -248,12 +278,19 @@ FReply SRobosimMap::OnMouseButtonDown(const FGeometry& G, const FPointerEvent& E
 	const FVector2D Local(G.AbsoluteToLocal(E.GetScreenSpacePosition()));
 	if (E.GetEffectingButton() == EKeys::RightMouseButton)
 	{
+		if (Ed->Drawing == FRobosimEditor::EDraw::Walls) { Ed->EndWalls(false); return FReply::Handled(); }
+		if (!Ed->Planning.IsEmpty())
+		{
+			if (const int32 Stop = PlanStop(G, Local); Stop != INDEX_NONE) Ed->PlanRemove(Stop);
+			return FReply::Handled();
+		}
 		if (!Ed->FlightOf(Ed->Selected)) Ed->Say(TEXT("Select a vehicle that flies with PX4: a right click on the map sends it there"), true);
 		else if (FVector Point; Ground(ToWorld(G, Local), Point), true) Ed->FlyTo(Point);
 		return FReply::Handled();
 	}
 	if (E.GetEffectingButton() != EKeys::LeftMouseButton && E.GetEffectingButton() != EKeys::MiddleMouseButton) return FReply::Unhandled();
 	Held = Local, bDragged = false;
+	if (E.GetEffectingButton() == EKeys::LeftMouseButton) Ed->PlanHeld = PlanStop(G, Local); // a drag moves this point, not the map
 	return FReply::Handled().CaptureMouse(SharedThis(this));
 }
 
@@ -262,12 +299,30 @@ FReply SRobosimMap::OnMouseButtonUp(const FGeometry& G, const FPointerEvent& E)
 	const auto Ed = Editor.Pin();
 	if (!Held) return FReply::Unhandled();
 	Held.Reset();
+	const bool bHadStop = Ed && Ed->PlanHeld != INDEX_NONE;
+	if (Ed) Ed->PlanHeld = INDEX_NONE;
 	if (Ed && !bDragged && E.GetEffectingButton() == EKeys::LeftMouseButton)
 	{
 		const FVector Under = ToWorld(G, FVector2D(G.AbsoluteToLocal(E.GetScreenSpacePosition())));
-		if (Ed->bFlyTo)
+		FVector Point;
+		if (Ed->Drawing == FRobosimEditor::EDraw::Walls)
 		{
-			FVector Point;
+			Ground(Under, Point);
+			if (Ed->Corners.Num()) Point.Z = Ed->Corners[0].Z;
+			Ed->DrawAt(Ed->Straight(Point), Ed->Corners.Num() > 2 && FVector2D::Distance(ToMap(G, Ed->Corners[0]), ToMap(G, Under)) < 12);
+		}
+		else if (Ed->Drawing != FRobosimEditor::EDraw::None)
+		{
+			if (const FString Name = Ed->Selected.IsEmpty() ? ModelAt(Under) : Ed->Selected; !Name.IsEmpty()) Ed->Select(Name), Ed->Cut(Under);
+			else Ed->Say(TEXT("Select walls that were drawn here, then click on one of them"), true);
+		}
+		else if (!Ed->Planning.IsEmpty())
+		{
+			Ground(Under, Point);
+			if (!bHadStop) Ed->PlanPress([&](const FVector& P, FVector2D& At) { At = ToMap(G, P); return true; }, ToMap(G, Under), Point), Ed->PlanHeld = INDEX_NONE;
+		}
+		else if (Ed->bFlyTo)
+		{
 			Ground(Under, Point);
 			Ed->FlyTo(Point);
 		}
@@ -288,7 +343,20 @@ FReply SRobosimMap::OnMouseMove(const FGeometry& G, const FPointerEvent& E)
 {
 	const FVector2D Local(G.AbsoluteToLocal(E.GetScreenSpacePosition()));
 	Mouse = Local;
+	const auto Ed = Editor.Pin();
+	if (Ed && Ed->Drawing == FRobosimEditor::EDraw::Walls)
+	{
+		FVector Point;
+		Ground(ToWorld(G, Local), Point);
+		if (Ed->Corners.Num()) Point.Z = Ed->Corners[0].Z;
+		Ed->Aim = Ed->Straight(Point);
+	}
 	if (!Held) return FReply::Unhandled();
+	if (Ed && Ed->PlanHeld != INDEX_NONE)
+	{
+		if (bDragged || FVector2D::Distance(Local, *Held) > 4) bDragged = true, Ed->PlanMove(ToWorld(G, Local));
+		return FReply::Handled();
+	}
 	if (bDragged || FVector2D::Distance(Local, *Held) > 4)
 	{
 		bDragged = true, bFollow = false;
@@ -300,8 +368,13 @@ FReply SRobosimMap::OnMouseMove(const FGeometry& G, const FPointerEvent& E)
 
 FReply SRobosimMap::OnMouseWheel(const FGeometry& G, const FPointerEvent& E)
 {
-	// What is under the mouse stays there.
 	const FVector2D Local(G.AbsoluteToLocal(E.GetScreenSpacePosition()));
+	if (const int32 Stop = PlanStop(G, Local); Stop != INDEX_NONE)
+	{
+		Editor.Pin()->PlanRaise(Stop, E.GetWheelDelta());
+		return FReply::Handled();
+	}
+	// What is under the mouse stays there.
 	const FVector Under = ToWorld(G, Local);
 	Zoom(E.GetWheelDelta());
 	if (!bFollow) Center += FVector2D(Under - ToWorld(G, Local));

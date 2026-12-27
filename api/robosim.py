@@ -121,7 +121,8 @@ def _load():
         ("rs_set_wind", C.c_int, [world, C.POINTER(_Wind), *err]), ("rs_get_wind", None, [world, C.POINTER(_Wind)]),
         ("rs_gust", C.c_int, [world, C.c_double, C.c_double, *err]), ("rs_wind_at", None, [world, C.c_double * 3, C.c_double * 3]),
         ("rs_air_at", None, [world, C.c_double * 3, C.POINTER(_Air)]), ("rs_tell", C.c_int, [world, C.c_char_p, C.c_char_p, *err]),
-        ("rs_set_sun", C.c_int, [world, C.c_double * 3, *err]),
+        ("rs_set_sun", C.c_int, [world, C.c_double * 3, *err]), ("rs_walls_sdf", size, [text, C.c_char_p, size, *err]),
+        ("rs_walls_words", size, [text, C.c_char_p, size]), ("rs_model_sdf", size, [world, ident, C.c_char_p, size, *err]),
     ]:
         function = getattr(core, name)
         function.restype, function.argtypes = result, arguments
@@ -223,6 +224,16 @@ class Model:
         w = self.world
         w._check(w._core.rs_drive(w._handle, self.id, (C.c_double * 3)(forward, left, up), (C.c_double * 3)(0, 0, turn), w._err, len(w._err)))
 
+    def sdf(self):
+        """The text it is made of."""
+        core, w = self.world._core, self.world
+        length = core.rs_model_sdf(w._handle, self.id, None, 0, w._err, len(w._err))
+        if not length:
+            raise Error(w._err.value.decode())
+        out = C.create_string_buffer(length + 1)
+        core.rs_model_sdf(w._handle, self.id, out, length + 1, w._err, len(w._err))
+        return out.value.decode()
+
     def remove(self):
         w = self.world
         w._check(w._core.rs_remove(w._handle, self.id, w._err, len(w._err)))
@@ -230,12 +241,18 @@ class Model:
 
 
 class World:
-    def __init__(self, file, record=None, sensors=True):
+    def __init__(self, file, record=None, sensors=True, physics=None):
         """`file`: an SDF world, or a folder with a recording. `record`: a new folder to record in.
-        `sensors=False` leaves out what serves sensors and other programs, which makes small worlds much faster."""
+        `sensors=False` leaves out what serves sensors and other programs, which makes small worlds much faster.
+        `physics`: dart, bullet, bullet-featherstone or mujoco, see docs/physics.md; otherwise ROBOSIM_PHYSICS or the world's own."""
         self._core, self._err, self._handle, self._count = _load(), C.create_string_buffer(1024), None, 0
         config = _Config(ABI, os.fspath(file).encode(), (_ROOT + ("/config/server.config" if sensors else "/config/lean.config")).encode(), os.fspath(record).encode() if record else None)
+        before = os.environ.get("ROBOSIM_PHYSICS")
+        if physics:
+            os.environ["ROBOSIM_PHYSICS"] = physics
         self._handle = self._core.rs_open(C.byref(config), self._err, len(self._err))
+        if physics:
+            os.environ.pop("ROBOSIM_PHYSICS") if before is None else os.environ.update(ROBOSIM_PHYSICS=before)
         if not self._handle:
             raise Error(self._err.value.decode())
         self._version, self._poses, self._poses_at, self._place = None, None, -1, {}
@@ -324,6 +341,10 @@ class World:
         self._count += 1
         return next(m for m in self.models.values() if m.id == ident)
 
+    def build_walls(self, points, openings=(), name="room", closed=True, height=2.6, thickness=0.15, color=(0.86, 0.84, 0.8), z=0.0):
+        """A model of walls, see walls()."""
+        return self.spawn(walls(points, openings, name, closed, height, thickness, color, z), name, (*points[0], z))
+
     def look(self, origin, direction, reach=1000.0):
         """The first thing along a ray: (distance, point, name of the model), or None."""
         hit = _Hit()
@@ -403,6 +424,27 @@ class World:
 
     def save(self, file):
         self._check(self._core.rs_save(self._handle, os.fspath(file).encode(), self._err, len(self._err)))
+
+
+def walls(points, openings=(), name="room", closed=True, height=2.6, thickness=0.15, color=(0.86, 0.84, 0.8), z=0.0):
+    """The SDF of walls along the corners `points` [(x, y), ...], in metres. Each opening is (wall, at, width, sill, top): in which wall, counted from 0,
+    and how far its middle is from the start of it; sill 0 is a door, above it is a window with glass."""
+    words = (f'name="{name}" closed={"yes" if closed else "no"} height={height} thickness={thickness} z={z} color={",".join(map(str, color))} '
+             f'points="{" ".join(f"{x},{y}" for x, y in points)}" openings="{" ".join(":".join(map(str, o)) for o in openings)}"').encode()
+    core, err = _load(), C.create_string_buffer(1024)
+    length = core.rs_walls_sdf(words, None, 0, err, len(err))
+    if not length:
+        raise Error(err.value.decode())
+    out = C.create_string_buffer(length + 1)
+    core.rs_walls_sdf(words, out, length + 1, err, len(err))
+    return out.value.decode()
+
+
+def walls_of(sdf):
+    """The words that the walls in this text were built of; "" when there are none."""
+    out = C.create_string_buffer(len(sdf.encode()) + 1)
+    _load().rs_walls_words(sdf.encode(), out, len(out))
+    return out.value.decode()
 
 
 def pool(processes=None):

@@ -37,6 +37,7 @@ done
 # Ours, some of them in the place of Gazebo's.
 cp "$ROOT"/build/gazebo/lib/*/gz-sim-8/plugins/*.so "$OUT/lib/gz-sim-8/plugins/"
 cp -L $SYS/gz-physics-7/engine-plugins/libgz-physics*-plugin.so "$OUT/lib/gz-physics-7/engine-plugins/"
+cp "$ROOT"/build/gazebo/lib/*/gz-physics-7/engine-plugins/*.so "$OUT/lib/gz-physics-7/engine-plugins/"; cat "$ROOT"/build/mujoco/{LICENSE,THIRD_PARTY_NOTICES} >"$OUT/licenses/mujoco"
 
 # Python for systems written in it; libgz-sim starts it in any case. Without the modules that bring
 # GPL libraries (readline, gdbm), without crypt, and without terminals, windows and Python's own tests.

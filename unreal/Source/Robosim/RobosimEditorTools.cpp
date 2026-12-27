@@ -101,10 +101,13 @@ TArray<FRobosimEditor::FWorldCard> FRobosimEditor::WorldCards() const
 	return Out;
 }
 
-void FRobosimEditor::Start(const FString& File, const FString& Vehicle, const FString& Datalink, const FString& Sky)
+void FRobosimEditor::Start(const FString& File, const FString& Vehicle, const FString& Datalink, const FString& Sky, const FString& Engine)
 {
 	bHome = false;
-	if (!FPaths::IsSamePath(File, Robots->GetWorldFile()) || HasChanges()) Open(File);
+	const bool bOther = Engine != Physics();
+	// Read when a world opens; empty words count as none.
+	if (bOther) FPlatformMisc::SetEnvironmentVar(TEXT("ROBOSIM_PHYSICS"), *Engine);
+	if (bOther || !FPaths::IsSamePath(File, Robots->GetWorldFile()) || HasChanges()) Open(File);
 	Later = FLater{Vehicle, Datalink, Sky, FPlatformTime::Seconds()};
 }
 
@@ -113,6 +116,7 @@ void FRobosimEditor::OpenedAnother(const FString& Path)
 	for (auto& [Model, F] : Flights) FPlatformProcess::TerminateProc(F->Process, false);
 	Flights.Reset(), Trails.Reset(), Links.Reset(), Context.Reset();
 	bFlyTo = false, bLookAtWorld = true;
+	Plans.Reset(), Planning.Reset(), PlanHeld = INDEX_NONE, Drawing = EDraw::None, Corners.Reset(), Aim.Reset();
 	// Agents and other programs read there what runs.
 	const FString Session = FPlatformMisc::GetEnvironmentVariable(TEXT("ROBOSIM_SESSION"));
 	FString Content, Name, Rest;
@@ -163,7 +167,7 @@ void FRobosimEditor::StopFlight(const FString& Model)
 	Say(TEXT("PX4 of ") + Model + TEXT(" ended"));
 }
 
-void FRobosimEditor::Do(const FString& Words)
+void FRobosimEditor::Do(const FString& Words, const FString& Shown)
 {
 	if (Doing.IsValid() && FPlatformProcess::IsProcRunning(Doing))
 	{
@@ -173,10 +177,10 @@ void FRobosimEditor::Do(const FString& Words)
 		Doing.Reset();
 	}
 	DoingSaid.Reset();
-	DoingWhat = Words;
+	DoingWhat = Shown.IsEmpty() ? Words : Shown;
 	FPlatformMisc::SetEnvironmentVar(TEXT("ROBOSIM_VEHICLE"), *Selected);
 	Doing = Run(Launcher, TEXT("do ") + Words, DoingPipe);
-	Say(Words + TEXT(" ..."));
+	Say(DoingWhat + TEXT(" ..."));
 }
 
 void FRobosimEditor::FlyTo(const FVector& Point)
@@ -220,20 +224,30 @@ void FRobosimEditor::TickTools(float)
 			Select(L.Vehicle + TEXT("_0"));
 		}
 	}
-	if (Show.bTrail && Time > TrailRead + 0.05)
+	if (Time > TrailRead + 0.05)
 	{
 		TrailRead = Time;
-		TArray<FString> All = Selection();
+		// Where the vehicles flew is always known, for the map; of others only while it is shown.
+		TArray<FString> All = Show.bTrail ? Selection() : TArray<FString>();
 		for (const auto& [Model, F] : Flights) All.AddUnique(Model);
 		for (const FString& Name : All)
 			if (FTransform At; Pose(Name, At))
 			{
 				TArray<FVector>& Way = Trails.FindOrAdd(Name);
 				if (Way.IsEmpty() || FVector::Dist(Way.Last(), At.GetLocation()) > 5) Way.Add(At.GetLocation());
-				if (Way.Num() > 4000) Way.RemoveAt(0, 1000);
+				if (Way.Num() > 6000) // the older half gets coarser, and the start stays
+				{
+					TArray<FVector> Thin;
+					for (int32 I = 0; I < Way.Num(); ++I)
+						if (I > Way.Num() / 2 || I % 2 == 0) Thin.Add(Way[I]);
+					Way = MoveTemp(Thin);
+				}
 			}
 	}
-	if (!Show.bTrail) Trails.Reset();
+	if (!Show.bTrail)
+		for (auto It = Trails.CreateIterator(); It; ++It)
+			if (!Flights.Contains(It->Key)) It.RemoveCurrent();
+	if (Time > AgentRead + 0.5) AgentRead = Time, ReadAgent();
 	if (Show.bRadio && Time > LinksRead + 0.5) LinksRead = Time, ReadLinks();
 	if (!Show.bRadio) Links.Reset();
 	if (ReadAgain > 0 && Time > ReadAgain)

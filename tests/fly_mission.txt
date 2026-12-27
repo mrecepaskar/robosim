@@ -1,0 +1,33 @@
+# A mission drawn on the map and flown by PX4, with MuJoCo as the engine: editor_test.sh tests/fly_mission.txt tests/insight.sdf -RobosimHome, with PACKAGE set
+wait 2
+click @World_airfield
+click @Vehicle_quad_phantom
+click @HomePhysics
+wait 0.3
+click @Choice_mujoco
+wait 0.3
+shot OUT/1_home.png
+click @Start
+expect world airfield
+expect physics mujoco
+wait 20
+expect flight quad_phantom_0
+key L
+key N
+wait 2
+press left @MapView 0.7 0.5
+press left @MapView 0.7 0.3
+press left @MapView 0.5 0.3
+expect plan quad_phantom_0 3
+wait 8
+click @PlanFly
+wait 22
+shot OUT/2_way.png
+expect higher quad_phantom_0 7
+wait 35
+expect lower quad_phantom_0 1
+expect trail quad_phantom_0 150
+shot OUT/3_flown.png
+click @PlanSave
+wait 0.5
+shot OUT/4_saved.png

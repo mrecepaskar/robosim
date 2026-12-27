@@ -174,7 +174,10 @@ public:
 		if (E.GetEffectingButton() == EKeys::RightMouseButton)
 		{
 			Ed->bLooking = false;
-			if (Turned < 4) Ed->OpenContext(At(G, E)); // a click, not a look around
+			if (Turned >= 4) {} // a look around
+			else if (Ed->Drawing != FRobosimEditor::EDraw::None) Ed->Drawing == FRobosimEditor::EDraw::Walls ? Ed->EndWalls(false) : void(Ed->Drawing = FRobosimEditor::EDraw::None);
+			else if (const int32 Stop = PlanStop(G, E); Stop != INDEX_NONE) Ed->PlanRemove(Stop);
+			else Ed->OpenContext(At(G, E));
 		}
 		return HasMouseCapture() ? FReply::Handled().ReleaseMouseCapture() : FReply::Handled();
 	}
@@ -195,9 +198,17 @@ public:
 		else Ed->Moved(At(G, E), G.GetLocalSize(), E.IsControlDown());
 		return FReply::Handled();
 	}
-	virtual FReply OnMouseWheel(const FGeometry&, const FPointerEvent& E) override
+	/** The point of the mission that is drawn, under the mouse. */
+	int32 PlanStop(const FGeometry& G, const FPointerEvent& E) const
 	{
-		if (const auto Ed = Editor.Pin()) Ed->Dolly(E.GetWheelDelta());
+		const auto Ed = Editor.Pin();
+		const FVector2D Size(G.GetLocalSize());
+		return !Ed ? INDEX_NONE : Ed->PlanAt([&](const FVector& P, FVector2D& Out) { const bool bSeen = Ed->Project(P, Out); Out *= Size; return bSeen; }, At(G, E) * Size);
+	}
+	virtual FReply OnMouseWheel(const FGeometry& G, const FPointerEvent& E) override
+	{
+		if (const int32 Stop = PlanStop(G, E); Stop != INDEX_NONE) Editor.Pin()->PlanRaise(Stop, E.GetWheelDelta());
+		else if (const auto Ed = Editor.Pin()) Ed->Dolly(E.GetWheelDelta());
 		return FReply::Handled();
 	}
 	virtual FReply OnDragOver(const FGeometry& G, const FDragDropEvent& E) override
@@ -420,6 +431,31 @@ public:
 			if (Ed->Routing.IsEmpty() && Ed->bRouteCloses && Shown.Num() > 2) Shown.Add(FVector(Shown[0]));
 			for (int32 I = 1; I < Shown.Num(); ++I) Line({Shown[I - 1], Shown[I]}, Accent, 2);
 		}
+		for (const auto& [Name, Plan] : Ed->Plans)
+		{
+			const bool bNow = Name == Ed->Planning || Name == Ed->Selected;
+			const FLinearColor Color = bNow ? Accent : FLinearColor(0.75f, 0.78f, 0.85f, 0.7f);
+			for (int32 I = 0; I < Plan.Stops.Num(); ++I)
+			{
+				const FRobosimEditor::FStop& S = Plan.Stops[I];
+				if (I) Line({Plan.Stops[I - 1].At, S.At}, Color, 2);
+				Line({S.At, FVector(S.At.X, S.At.Y, S.Ground)}, Color.CopyWithNewOpacity(0.35f), 1);
+				Dot(S.At, Name == Ed->Planning ? 11 : 7, Color);
+				if (bNow) Say(S.At, FString::Printf(TEXT("%d  %.0f m"), I + 1, S.Height()), FLinearColor::White);
+			}
+		}
+		if (Ed->Drawing == FRobosimEditor::EDraw::Walls)
+		{
+			TArray<FVector> Foot = Ed->Corners;
+			if (Ed->Aim) Foot.Add(*Ed->Aim);
+			for (const FVector& P : Foot) Dot(P, 8, Accent), Line({P, P + FVector(0, 0, Ed->WallHeight * 100)}, Accent, 1);
+			for (int32 I = 1; I < Foot.Num(); ++I)
+			{
+				const FVector Up(0, 0, Ed->WallHeight * 100);
+				Line({Foot[I - 1], Foot[I]}, Accent, 3), Line({Foot[I - 1] + Up, Foot[I] + Up}, Accent, 1);
+				Say((Foot[I - 1] + Foot[I]) / 2, FString::Printf(TEXT("%.2f m"), FVector::Dist(Foot[I - 1], Foot[I]) / 100), FLinearColor::White);
+			}
+		}
 		for (const auto& V : Ed->Views().Views())
 		{
 			const TArray<FVector> S = Ed->Sight(*V);
@@ -483,7 +519,7 @@ private:
 				if (Box.IsValid) Say(At.TransformPosition(FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Max.Z)), Name, FLinearColor::White);
 			}
 		for (const auto& [Name, Way] : Ed.Trails)
-			if (Way.Num() > 1) Line(Way, Accent, 2);
+			if (Show.bTrail && Way.Num() > 1) Line(Way, Accent, 2);
 		if (Show.bWind && Ed.World()->GetRunner() && Ed.World()->GetRunner()->World())
 		{
 			const FVector& Eye = Ed.EyePlace();
@@ -773,6 +809,8 @@ void SRobosimEditor::Construct(const FArguments&, TSharedRef<FRobosimEditor> InE
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(FMargin(330, Top, 10, 46))[PublishBox()]
 		+ SOverlay::Slot().VAlign(VAlign_Top)[Toolbar()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(FMargin(10, 50, 300, 10))[ViewMenu()]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(FMargin(320, Top, 300, 46))
+		[SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[DrawBox()] + SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 6, 0, 0)[AgentBox()]]
 		+ SOverlay::Slot()[ContextMenu()]
 		+ SOverlay::Slot()[HelpBox()]
 		+ SOverlay::Slot()[HomeBox()]

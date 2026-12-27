@@ -1,7 +1,7 @@
 # The window
 
-`robosim` alone, or its icon among the programs of the desktop, opens the **start screen**: choose a world, a vehicle that PX4 flies, the sky and
-the radio, and press Start. `robosim WORLD` opens that world at once (in a source tree: `scripts/run_unreal.sh WORLD.sdf`).
+`robosim` alone, or its icon among the programs of the desktop, opens the **start screen**: choose a world, a vehicle that PX4 flies, the sky,
+the radio and, if you want, another [physics engine](physics.md), and press Start. `robosim WORLD` opens that world at once (in a source tree: `scripts/run_unreal.sh WORLD.sdf`).
 
 ![The start screen](images/home.jpg)
 ![Parts of a model, with a sensor that was added](images/parts.jpg)
@@ -11,6 +11,8 @@ the radio, and press Start. `robosim WORLD` opens that world at once (in a sourc
 |---|---|
 | Add | Drag a model from the library to where it should stand, or double-click it. The library has groups with pictures and a search, and lists every model on `GZ_SIM_RESOURCE_PATH`; your own are under "My models" |
 | Fly | A vehicle that PX4 knows has a card "Autopilot PX4": Start PX4, then Take off, Land, Fly to a clicked place, Hold, Return. Up to ten fly together. Only when the window was opened by the program `robosim` |
+| Missions | `L`, or "Mission ..." on the card of a vehicle that flies, then clicks on the map or in the picture: one point each, as high above the ground as the box at the top says. A drag moves a point, the wheel over it changes its height, a click on the line puts one in between, a right click takes it away. "Fly" gives the mission to PX4; "Fly all" starts every vehicle that has one. The disk keeps them all in `~/robosim/missions/WORLD.toml`, a scenario that `robosim test` flies and judges without a window ([scenarios](scenarios.md)) |
+| Rooms | The pencil at the top, then clicks on the corners: near a right angle a wall takes it, and lengths are full decimetres. The first corner again closes the room; Enter or a right click ends an open wall. Then "Door" and "Window": a click on a wall cuts one, a click on it again closes it. The height of the walls and the width of the openings stand in the same box |
 | Select | Click it in the picture or in the list, with Ctrl for several; `F` brings it into view |
 | Move, turn | `W` and `E` choose the handles; hold Ctrl for steps of 0.25 m and 15 degrees; or type exact numbers |
 | Size, colour | Below the numbers, for all that is selected. Models with plugins, such as drones, keep their size |
@@ -26,7 +28,8 @@ the radio, and press Start. `robosim WORLD` opens that world at once (in a sourc
 | Parts and settings | "Settings" on a selected model shows it taken apart: links, shapes, joints, sensors, lamps, plugins. A click on a part shows all it can be told, with what SDF says about each; grey ones are not set. "Add part" brings shapes, links with a joint, 15 kinds of sensors, lamps, plugins and a radio into the chosen link; parts can be copied and taken out. "Apply" makes the model anew where it is; undo brings the old one back. The disk beside the name keeps it in `~/robosim/models`, and it is in the library from then on |
 | While it runs | The green rows of the same window change at once, without a new model: lens and faults of cameras, errors of sensors, battery, motors, [radio](radio.md), sound |
 | View | A menu of what is drawn over the picture: frames, collision shapes, trails, contacts, names, grid, wind arrows, and radio links with distance, strength and loss |
-| Map (`N`) | The world from above, north at the top, with the vehicles, their ways, and where the camera looks. Click selects, a double click goes there, the wheel zooms, dragging shifts; a right click sends the selected drone there |
+| Map (`N`) | The world from above, north at the top, with the vehicles, their ways, and where the camera looks. Click selects, a double click goes there, the wheel zooms, dragging shifts; a right click sends the selected drone there. The way each vehicle flew is drawn from its start on |
+| Agents | While an AI agent works here through `robosim mcp`, a box at the top shows what it does. "Stop" ends that at once, the vehicles it flew hold, and it can do nothing more until you press "Continue" ([AI agents](ai_agents.md)) |
 | See through it | In the menu of the right mouse button: the model like thin glass. The robots' cameras see it so, too |
 | Wireframe | In the same menu: only the edges of its triangles. "Solid again" brings it back |
 | Menu | A right click without moving opens the menu of a model, or of a place: a shape here, paste here, fly here, measure from here |
@@ -49,7 +52,7 @@ the radio, and press Start. `robosim WORLD` opens that world at once (in a sourc
 | Camera | Hold the right button to look and fly with `WASD`, `Q`, `E`; middle button to pan; wheel to come closer |
 
 It is off while the camera follows a model or records. `scripts/editor_test.sh` works it with
-simulated mouse and keys and checks the result (`tests/window.txt`, `tests/fly.txt`, `tests/topics.txt`, `tests/change.txt`, `tests/hands.txt`, `tests/insight.txt`, `tests/look.txt`, `tests/devices.txt`, `tests/dataset.txt` and `tests/settings.txt` are more scripts for it); it needs a graphics card but no screen.
+simulated mouse and keys and checks the result (`tests/window.txt`, `tests/fly.txt`, `tests/fly_mission.txt`, `tests/draw.txt`, `tests/topics.txt`, `tests/change.txt`, `tests/hands.txt`, `tests/insight.txt`, `tests/look.txt`, `tests/devices.txt`, `tests/dataset.txt` and `tests/settings.txt` are more scripts for it); it needs a graphics card but no screen.
 
 ## People, smoke and marks
 

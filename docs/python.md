@@ -18,14 +18,22 @@ with robosim.World("api/examples/cart_pole.sdf") as world:
 
 | | |
 |---|---|
-| `World(file, record=None, sensors=True)` | `time`, `dt`, `name`, `step(n)`, `reset()`, `models`, `model(name)`, `spawn(source, name, position, rotation)`, `look(origin, direction)` (a ray), `watch_contacts()`, `contacts()`, `set_weather(...)`, `set_wind(speed=6, direction=270, record=...)`, `gust(speed)`, `wind_at(place)` ([wind](wind.md)), `tell(what, words)`: weather, temperature, camera, video, sound, sensor, battery ([settings](services.md)), `save(file)` |
-| `Model` | `position`, `rotation` (w, x, y, z), `velocity`, `joints`, `place(position, rotation, velocity, spin)`, `drive(forward, turn)` for robots with DiffDrive and the like, `remove()` |
+| `World(file, record=None, sensors=True, physics=None)` | `time`, `dt`, `name`, `step(n)`, `reset()`, `models`, `model(name)`, `spawn(source, name, position, rotation)`, `build_walls(points, openings, height=2.6)`, `look(origin, direction)` (a ray), `watch_contacts()`, `contacts()`, `set_weather(...)`, `set_wind(speed=6, direction=270, record=...)`, `gust(speed)`, `wind_at(place)` ([wind](wind.md)), `tell(what, words)`: weather, temperature, camera, video, sound, sensor, battery ([settings](services.md)), `save(file)` |
+| `Model` | `position`, `rotation` (w, x, y, z), `velocity`, `joints`, `place(position, rotation, velocity, spin)`, `drive(forward, turn)` for robots with DiffDrive and the like, `sdf()`, `remove()` |
 | `Joint` | `position`, `velocity`, `lower`, `upper`, `strongest`, `push(effort)` from now on, `place(position, velocity)` at once |
 | `turn(roll, pitch, yaw)`, `pool(processes)` | a quaternion; a multiprocessing pool whose processes can open worlds |
 
 Sensors, ROS 2 and other programs reach such a world through its topics. Each process has a `GZ_PARTITION` of its own unless
 that variable is set, so that many can run side by side. Pictures of cameras need Unreal: record the run, then play the
 [recording](building.md#recordings) in the window or make [training data](dataset.md) of it.
+
+`physics` is the engine: `dart`, `mujoco`, `bullet-featherstone` or `bullet` ([compared](physics.md)).
+
+A room of 4 m by 3 m with a door and a window; an opening is (wall, middle along it, width, sill, top):
+
+```python
+world.build_walls([(0, 0), (4, 0), (4, 3), (0, 3)], openings=[(0, 1.5, 0.9, 0, 2.05), (2, 2, 1.2, 0.9, 2.1)])
+```
 
 ## Many worlds at once
 

@@ -45,6 +45,8 @@ private:
 	TSharedRef<SWidget> HelpBox();
 	TSharedRef<SWidget> PublishBox();
 	TSharedRef<SWidget> MapBox();
+	TSharedRef<SWidget> DrawBox(); // what belongs to a mission or to walls while they are drawn
+	TSharedRef<SWidget> AgentBox();
 	TSharedPtr<class SRobosimMap> Map;
 	bool bLargeMap = false;
 	TSharedRef<SWidget> FlyCard();
@@ -114,7 +116,7 @@ private:
 	TSharedPtr<SEditableTextBox> ModelNameBox;
 	// The start screen
 	TSharedPtr<class SWrapBox> WorldTiles, VehicleTiles;
-	FString HomeWorld, HomeVehicle, HomeLink, HomeSky;
+	FString HomeWorld, HomeVehicle, HomeLink, HomeSky, HomePhysics;
 	bool bHomeListed = false;
 	// Pushes and messages
 	double PushValues[7] = {0, 0, 10, 0, 0, 0, 0.5}; // force, torque, seconds

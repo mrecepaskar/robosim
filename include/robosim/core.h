@@ -310,6 +310,12 @@ typedef struct {
 /* The text `sdf` with the change made to it, for rs_spawn; returned like rs_model_sdf. */
 RS_API size_t rs_change_sdf(const char *sdf, const rs_change *change, char *out, size_t capacity, char *err,
                             size_t err_size);
+/* A model of walls, for rs_spawn: words such as `name=room points="0,0 4,0 4,3 0,3" closed=yes height=2.6 thickness=0.15
+ * openings="0:1.2:0.9:0:2.05 2:2:1.2:0.9:2.1"` (wall, how far along it, width, sill, top; with a sill a window with glass).
+ * It stands at its first point. rs_walls_words gives the words back that the walls in `sdf` were made of, 0 when there
+ * are none, to change and make them anew. Both return like rs_model_sdf. */
+RS_API size_t rs_walls_sdf(const char *words, char *out, size_t capacity, char *err, size_t err_size);
+RS_API size_t rs_walls_words(const char *sdf, char *out, size_t capacity);
 /* What can be set in the text of a model without giving it another shape: masses, friction,
  * joints, sensors, lights and plugins. */
 typedef struct {

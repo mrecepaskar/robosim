@@ -116,7 +116,8 @@ ros2 run ros_gz_bridge parameter_bridge /depth_camera@sensor_msgs/msg/Image[gz.m
 ## Good to know
 
 - Ubuntu 22.04 does not work: the package needs glibc 2.39. Windows and macOS do not work either.
-- Physics is Gazebo's (DART). Up to ten PX4 vehicles can share a world; two were tried.
+- Physics is Gazebo's: DART, or [MuJoCo and Bullet](docs/physics.md). Twenty aeroplanes, each with its PX4, share a sky in
+  `robosim test twenty`.
 - It has crashed twice for a reason not found yet. Please send `simulator.log` and `crash.log` from `~/.local/state/robosim`.
 - How close it comes to real flights: [realism](docs/realism.md). What is planned: [roadmap](docs/roadmap.md).
 - Remove it: delete `~/.local/share/robosim`, `~/.local/bin/robosim` and `~/.local/share/applications/robosim.desktop`.

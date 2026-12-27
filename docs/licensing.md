@@ -52,6 +52,7 @@ Via LA (H.264) and Access Advance or Via LA (H.265), or leave the encoders out: 
 | Alpine valley: heights and pictures of swisstopo | free use, also commercial | name the source: "Source: Federal Office of Topography swisstopo" |
 | Measured winds: Alexa and Wildmann, TEAMx-PC22 (Zenodo); a public log of PX4 Flight Review | CC BY 4.0 | name them, as in `wind/*.csv`, [wind.md](wind.md) and NOTICE |
 | Systems of Gazebo Jetty (`third_party/gz-sim-jetty`), and what was made after Gazebo's magnetometer | Apache-2.0 | keep the notices; changed places are marked |
+| MuJoCo, and Gazebo's plugin for it (`third_party/gz-physics-mujoco`) | Apache-2.0; MuJoCo's own parts have licences of their own, all permissive | `licenses/mujoco` in the package holds its licence and `THIRD_PARTY_NOTICES`; changed places are listed in the plugin's README |
 | PX4, its models and airframes | BSD-3-Clause | keep the licence text (`licenses/`) |
 
 ## Licence of our own code: Apache-2.0

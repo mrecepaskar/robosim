@@ -53,11 +53,12 @@ temperature = 3
 wind = {speed = 4, direction = 90}
 ```
 
-**A vehicle** also takes `name` (otherwise `x500_0`, `x500_1` ...), `land = false` (it stays at the last point), `reach` (how near to a point counts; 10 m, as PX4
+**A vehicle** also takes `name` (otherwise `x500_0`, `x500_1` ...), `after` (seconds that it starts later than the first), `land = false` (it stays at the last point, and the case
+ends when all are there), `reach` (how near to a point counts; 10 m, as PX4
 has it in NAV_ACC_RAD, for aeroplanes 90 m), and `parameters = {MPC_XY_VEL_MAX = 8}` for its PX4. A multicopter lands at its last point, an aeroplane where it took off, in the same direction.
 
 **A case** takes `sky` or `weather = {...}` ([weather](weather.md)), `wind = {...}` ([wind](wind.md), also measured ones: `{record = "mountain_gusts"}`), `temperature`, `parameters`,
-`limits` that differ from the others, `events`, and `repeat = 5`: the same again, each time in another stretch of the wind.
+`limits` that differ from the others, `events`, `physics = "mujoco"` ([engines](physics.md)), and `repeat = 5`: the same again, each time in another stretch of the wind.
 
 **Events** happen so many seconds after the first mission has begun, in one case, or in all when they stand at the top of the file:
 

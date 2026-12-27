@@ -8,6 +8,7 @@
 
 #include "backend.hpp"
 #include "change.hpp"
+#include "walls.hpp"
 #include "dataset.hpp"
 #include "moments.hpp"
 #include "rays.hpp"
@@ -195,6 +196,21 @@ size_t rs_change_sdf(const char *sdf, const rs_change *change, char *out, size_t
     length = text.size();
   });
   return length;
+}
+size_t rs_walls_sdf(const char *words, char *out, size_t capacity, char *err, size_t size) {
+  size_t length = 0;
+  Try(err, size, [&] {
+    if (!words) throw std::runtime_error("words are required");
+    const std::string text = robosim::WallsSdf(words);
+    if (out && capacity) std::snprintf(out, capacity, "%s", text.c_str());
+    length = text.size();
+  });
+  return length;
+}
+size_t rs_walls_words(const char *sdf, char *out, size_t capacity) {
+  const std::string text = sdf ? robosim::WallsWords(sdf) : "";
+  if (out && capacity) std::snprintf(out, capacity, "%s", text.c_str());
+  return text.size();
 }
 size_t rs_settings(const char *sdf, rs_setting *out, size_t capacity, char *err, size_t size) {
   size_t count = 0;

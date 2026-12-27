@@ -40,13 +40,15 @@ Check it with `claude mcp list`. It needs Python 3.10 or newer and nothing else.
 | Cameras | `set_camera` (lens, exposure, faults, infrared), `stream_camera` (RTSP, RTP, UDP, films) |
 | What can go wrong | `set_sensor` (errors of IMU, GNSS, barometer, pitot tube, compass), `set_battery`, `set_motor` (a motor stops, a propeller breaks) |
 | Seeing | `picture` (from anywhere), `camera` (what a robot sees), `list_topics`, `read_topic` |
-| The world | `list_models`, `add_model`, `move_model`, `remove_model`, `set_weather`, `set_temperature`, `set_wind`, `set_sun`, `set_sound`, `set_route` (a vehicle drives by itself), `time_control`, `save_world`, `write_map` (for Nav2) |
+| The world | `list_models`, `add_model`, `build_walls` (rooms with doors and windows), `move_model`, `remove_model`, `set_weather`, `set_temperature`, `set_wind`, `set_sun`, `set_sound`, `set_route` (a vehicle drives by itself), `time_control`, `save_world`, `write_map` (for Nav2) |
 | Other robots | `publish`: any message on any topic, such as a velocity for a rover; `push`: a force or torque on a body |
 
 ## Good to know
 
 - Metres and degrees; x east, y north, z up. A vehicle `x500` is called `x500_0` in the world.
 - `takeoff`, `fly_to`, `fly_mission` and `land` wait for 45 s at most; the flight goes on after that, and `status` tells how far it is.
+- The user sees in a box in the window what you do, and can stop you there: the call under way ends with a message that says so, vehicles that you flew
+  hold, and every further call is refused until the user presses Continue. Do not try to get round it.
 - Nothing avoids obstacles by itself.
 - There are two batteries: PX4's own simulated one, which its warnings follow, and robosim's (`set_battery`, shown by `status`), which knows the work of the
   motors and the cold. PX4 v1.18 does not read the second.

@@ -133,6 +133,27 @@ if __name__ == "__main__":
     world.set_temperature(given=False)
     world.reset()
     near("gone after a reset", "guest" in world.models, 0, 0)
+    # A room of 4 m x 3 m with a door in the south and a window in the north
+    room = world.build_walls([(20, 0), (24, 0), (24, 3), (20, 3)], [(0, 1, 0.9, 0, 2.05), (2, 2, 1.2, 0.9, 2.1)])
+    world.step(1)
+    see = lambda x, y, z, dx, dy: (lambda hit: hit[0] if hit else 99)(world.look((x, y, z), (dx, dy, 0), 50))
+    near("a wall 15 cm thick", see(23, 1.5, 1, 0, -1), 1.5 - 0.075, 1e-6)
+    near("  its other side", see(23, -2, 1, 0, 1), 2 - 0.075, 1e-6)
+    near("through the door", see(21, 1.5, 1, 0, -1), 99, 0)
+    near("  not above it", see(21, 1.5, 2.3, 0, -1), 1.425, 1e-6)
+    near("the glass of the window", see(22, 1.5, 1.5, 0, 1), 1.5 - 0.006, 1e-6)
+    near("  below it the wall", see(22, 1.5, 0.5, 0, 1), 1.425, 1e-6)
+    near("the corner is closed", see(19.93, -2, 1, 0, 1), 2 - 0.075, 1e-6)
+    text = room.sdf()
+    near("the walls remember their words", "0:1:0.9:0:2.05" in robosim.walls_of(text), 1, 0)
+    near("  and others have none", robosim.walls_of("<sdf version='1.9'><model name='m'/></sdf>") == "", 1, 0)
+    for wrong, why in (([(0, 0)], "corners"), ([(0, 0), (1, 0), (1, 1)], "fit")):
+        try:
+            world.build_walls(wrong, [(0, 0.2, 0.9, 0, 2)] if why == "fit" else [])
+            near("wrong walls are an error", 0, 1, 0)
+        except robosim.Error as e:
+            near(f"wrong walls are an error ({e})", why in str(e), 1, 0)
+    room.remove()
     try:
         world.model("nobody")
         near("an unknown model is an error", 0, 1, 0)

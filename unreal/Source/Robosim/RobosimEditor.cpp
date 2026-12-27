@@ -159,6 +159,9 @@ void FRobosimEditor::FindAssets()
 			else if (const FString First = Here / TEXT("thumbnails/1.png"); FPaths::FileExists(First)) A->Picture = First;
 			A->bFlies = FPaths::FileExists(Here / TEXT("px4.params")) || Flying.Contains(Name);
 			FString Read;
+			// PX4's numbers for its aeroplane and its aeroplanes that rise like a drone.
+			if (FFileHelper::LoadFileToString(Read, *(Here / TEXT("px4.params")))) A->bWings = Read.Contains(TEXT("AIRFRAME=4003")) || Read.Contains(TEXT("AIRFRAME=4004"));
+			else A->bWings = Name.Contains(TEXT("plane")) || Name.Contains(TEXT("cessna")) || Name.Contains(TEXT("vtol"));
 			TSharedPtr<FJsonObject> About;
 			if (FFileHelper::LoadFileToString(Read, *(Here / TEXT("library.json"))) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Read), About) && About)
 			{
@@ -1141,6 +1144,11 @@ bool FRobosimEditor::Key(const FKey& K, bool bCtrl, bool bShift)
 	else if (K == EKeys::V) ToggleFollow();
 	else if (K == EKeys::M) bMeasuring = !bMeasuring, Measured.Reset();
 	else if (K == EKeys::R) DrawRoute();
+	else if (K == EKeys::L) PlanMission();
+	else if (K == EKeys::Enter && Drawing == EDraw::Walls) EndWalls(false);
+	else if (K == EKeys::Enter && !Planning.IsEmpty()) FlyPlans(false);
+	else if (K == EKeys::BackSpace && Drawing == EDraw::Walls && Corners.Num()) Corners.Pop();
+	else if (K == EKeys::BackSpace && PlanNow() && PlanNow()->Stops.Num()) PlanRemove(PlanNow()->Stops.Num() - 1);
 	else if (K == EKeys::Enter && !Routing.IsEmpty()) EndRoute(false);
 	else if (K == EKeys::P) TakePicture();
 	else if (K == EKeys::B) ToGround();
@@ -1153,6 +1161,8 @@ bool FRobosimEditor::Key(const FKey& K, bool bCtrl, bool bShift)
 	else if (K == EKeys::SpaceBar) TogglePause();
 	else if (K == EKeys::Escape && Context) Context.Reset();
 	else if (K == EKeys::Escape && (bHelp || bMenu || bPublish || bFlyTo)) bHelp = bMenu = bPublish = bFlyTo = false;
+	else if (K == EKeys::Escape && Drawing != EDraw::None) Drawing = EDraw::None, Corners.Reset(), Aim.Reset();
+	else if (K == EKeys::Escape && !Planning.IsEmpty()) Planning.Reset(), PlanHeld = INDEX_NONE;
 	else if (K == EKeys::Escape && !SettingsOf.IsEmpty()) CloseSettings();
 	else if (K == EKeys::Escape && !Routing.IsEmpty()) Routing.Reset(), Drawn.Reset();
 	else if (K == EKeys::Escape && bMeasuring) bMeasuring = false, Measured.Reset();
@@ -1167,7 +1177,7 @@ void FRobosimEditor::DrawRoute()
 {
 	if (!Routing.IsEmpty()) return EndRoute(false);
 	if (Selected.IsEmpty() || !CanDrive()) return Say(TEXT("Select a vehicle with wheels first"), true);
-	bMeasuring = false;
+	bMeasuring = false, Drawing = EDraw::None, Planning.Reset();
 	Routing = Selected;
 	Drawn.Reset();
 	Say(TEXT("Click where it shall drive. The first place again closes a round, Enter ends the way, Esc leaves it"));
@@ -1249,6 +1259,7 @@ void FRobosimEditor::Tick(float DeltaSeconds)
 	if (FPlatformTime::Seconds() > MessageUntil) Message.Empty();
 	if (!SettingsOf.IsEmpty() && Selected != SettingsOf) CloseSettings();
 	if (!Routing.IsEmpty() && Selected != Routing) Routing.Reset(), Drawn.Reset();
+	if (!Planning.IsEmpty() && Selected != Planning) Planning.Reset(), PlanHeld = INDEX_NONE;
 	ReadRoute(), ReadSights();
 	if (bLooking && Player && Player->GetPawn())
 	{
@@ -1407,6 +1418,24 @@ void FRobosimEditor::Moved(const FVector2D& At, const FVector2D& Size, bool bSna
 		Hands.Pull(*Robots, Origin, Direction);
 		return;
 	}
+	if (Drawing == EDraw::Walls)
+	{
+		// All corners stand as high as the first.
+		FVector Origin, Direction, Point;
+		Ray(At, Origin, Direction);
+		if (Corners.IsEmpty()) PointUnder(At, Point), Aim = Point;
+		else if (Direction.Z < -1e-3) Aim = Straight(Origin + Direction * ((Corners[0].Z - Origin.Z) / Direction.Z));
+		return;
+	}
+	if (const FPlan* Plan = PlanNow())
+	{
+		Hover = EHandle::None;
+		FVector Origin, Direction;
+		Ray(At, Origin, Direction);
+		if (Plan->Stops.IsValidIndex(PlanHeld) && FMath::Abs(Direction.Z) > 1e-3)
+			if (const double Far = (Plan->Stops[PlanHeld].At.Z - Origin.Z) / Direction.Z; Far > 0 && Far < 500000) PlanMove(Origin + Direction * Far);
+		return;
+	}
 	if (Grabbed == EHandle::None)
 	{
 		Hover = HandleAt(At, Size);
@@ -1476,6 +1505,33 @@ bool FRobosimEditor::Pressed(const FVector2D& At, const FVector2D& Size, bool bT
 		return false;
 	}
 	Context.Reset();
+	const auto ToScreen = [&](const FVector& Point, FVector2D& Out)
+	{
+		if (!Project(Point, Out)) return false;
+		Out *= Size;
+		return true;
+	};
+	if (Drawing == EDraw::Walls)
+	{
+		Moved(At, Size, false);
+		FVector2D First;
+		if (Aim) DrawAt(*Aim, Corners.Num() > 2 && ToScreen(Corners[0], First) && FVector2D::Distance(First, At * Size) < 14);
+		return false;
+	}
+	if (Drawing != EDraw::None)
+	{
+		FVector Origin, Direction;
+		Ray(At, Origin, Direction);
+		ARobosimWorld::FHit Hit;
+		if (!Robots->Raycast(Origin, Direction, Hit) || Hit.bGround) Say(TEXT("Click on a wall that was drawn here"), true);
+		else Select(Hit.Model), Cut(Hit.Point);
+		return false;
+	}
+	if (PlanNow())
+	{
+		if (FVector Point; PointUnder(At, Point)) PlanPress(ToScreen, At * Size, Point);
+		return false;
+	}
 	if (bFlyTo)
 	{
 		if (FVector Point; PointUnder(At, Point)) FlyTo(Point);
@@ -1514,6 +1570,7 @@ bool FRobosimEditor::Pressed(const FVector2D& At, const FVector2D& Size, bool bT
 void FRobosimEditor::Released()
 {
 	if (Robots.IsValid()) Hands.LetGo(*Robots);
+	PlanHeld = INDEX_NONE;
 	if (Grabbed == EHandle::None) return;
 	Grabbed = EHandle::None;
 	if (!Now.Equals(Before, 1e-3))

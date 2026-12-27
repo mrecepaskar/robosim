@@ -43,6 +43,7 @@ private:
 	bool Ground(const FVector& Under, FVector& Out) const;
 	FString ModelAt(const FVector& Point) const; // the smallest whose box is there
 	void Shoot(const FVector2D& Size);
+	int32 PlanStop(const FGeometry& Geometry, const FVector2D& Local) const; // of the mission that is drawn
 
 	TWeakPtr<FRobosimEditor> Editor;
 	TStrongObjectPtr<UTextureRenderTarget2D> Target;

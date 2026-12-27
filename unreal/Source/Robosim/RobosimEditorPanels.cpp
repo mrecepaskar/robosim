@@ -148,6 +148,11 @@ TSharedRef<SWidget> SRobosimEditor::Toolbar()
 	Slot(Left, IconButton(FString(TEXT("move")), TEXT("Move"), LOCTEXT("MoveTip", "Move the selected model (W). Hold Ctrl for steps of 0.25 m."), [E] { E->Mode = EMode::Move; }, true, If([E] { return E->Mode == EMode::Move; })));
 	Slot(Left, IconButton(FString(TEXT("rotate-3d")), TEXT("Turn"), LOCTEXT("TurnTip", "Turn the selected model (E). Hold Ctrl for steps of 15 degrees."), [E] { E->Mode = EMode::Turn; }, true, If([E] { return E->Mode == EMode::Turn; })));
 
+	Line(Left);
+	using EDraw = FRobosimEditor::EDraw;
+	Slot(Left, IconButton(FString(TEXT("pencil")), TEXT("Walls"), LOCTEXT("WallsTip", "Draw rooms: click the corners of the walls, then cut doors and windows"),
+		[E] { E->Draw(E->Drawing == EDraw::None ? EDraw::Walls : E->Drawing); }, true, If([E] { return E->Drawing != EDraw::None; })));
+
 	Slot(Middle, SNew(SBox).Tag("Pause")[IconButton(TAttribute<FString>::CreateLambda([Paused] { return FString(Paused.Get() ? TEXT("play") : TEXT("pause")); }), TEXT("Play"), LOCTEXT("PlayTip", "Run or stop the time (Space)"),
 		[E] { E->TogglePause(); }, true, Paused, TAttribute<FText>::CreateLambda([Paused] { return Paused.Get() ? LOCTEXT("PlayText", "Play") : LOCTEXT("PauseText", "Pause"); }))]);
 	Slot(Middle, IconButton(FString(TEXT("step-forward")), TEXT("Step"), LOCTEXT("StepTip", "One physics step, while the time stands"), [E] { E->StepOnce(); }, Paused));
@@ -618,11 +623,11 @@ void SRobosimEditor::ListSettings()
 TSharedRef<SWidget> SRobosimEditor::HomeBox()
 {
 	FRobosimEditor* E = Editor.Pin().Get();
-	HomeSky = TEXT("");
+	HomeSky = TEXT(""), HomePhysics = FRobosimEditor::Physics();
 	const auto Go = [this, E]
 	{
 		if (HomeWorld.IsEmpty()) return;
-		E->Start(HomeWorld, HomeVehicle, HomeLink, HomeSky);
+		E->Start(HomeWorld, HomeVehicle, HomeLink, HomeSky, HomePhysics);
 	};
 	const auto Head = [](const TCHAR* Number, const FText& Title, const FText& More)
 	{
@@ -667,7 +672,7 @@ TSharedRef<SWidget> SRobosimEditor::HomeBox()
 					+ SVerticalBox::Slot().AutoHeight()
 					[
 						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Head(TEXT("3"), LOCTEXT("ChooseRest", "Sky and radio"), FText())]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Head(TEXT("3"), LOCTEXT("ChooseRest", "Sky, radio, physics"), FText())]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(16, 0, 8, 0)
 						[
 							SNew(SBox).WidthOverride(190)
@@ -681,6 +686,13 @@ TSharedRef<SWidget> SRobosimEditor::HomeBox()
 							[Chooser("HomeRadio", TAttribute<FText>::CreateLambda([this] { return FText::FromString(HomeLink.IsEmpty() ? TEXT("Radio: none, PX4 flies without") : TEXT("Radio: ") + HomeLink); }),
 								{TEXT("none"), TEXT("esp32c5_1m"), TEXT("esp32c5_6m"), TEXT("esp32c5_5g_6m"), TEXT("microhard_pmddl2450"), TEXT("sx1262_lora_sf7"), TEXT("sik_433"), TEXT("sik_915"), TEXT("rfd900x")},
 								[this](const FString& N) { HomeLink = N == TEXT("none") ? FString() : N; })]
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)
+						[
+							SNew(SBox).WidthOverride(190).ToolTip(Hint(LOCTEXT("HomePhysicsTip", "The engine that moves the bodies. The usual one is right for nearly everything; docs/physics.md compares them.")))
+							[Chooser("HomePhysics", TAttribute<FText>::CreateLambda([this] { return FText::FromString(TEXT("Physics: ") + (HomePhysics.IsEmpty() ? TEXT("the usual") : HomePhysics)); }),
+								{TEXT("the usual"), TEXT("dart"), TEXT("mujoco"), TEXT("bullet-featherstone"), TEXT("bullet")},
+								[this](const FString& N) { HomePhysics = N.Contains(TEXT(" ")) ? FString() : N; })]
 						]
 						+ SHorizontalBox::Slot().FillWidth(1)
 						+ SHorizontalBox::Slot().AutoWidth()
@@ -731,7 +743,7 @@ void SRobosimEditor::ListHome()
 		if (bBig) Content->AddSlot().FillHeight(1)[Cover(W.Picture, TEXT("map"), 4)];
 		Content->AddSlot().AutoHeight().Padding(8, 5, 8, 7)[Text];
 		WorldTiles->AddSlot().VAlign(VAlign_Top)[Card(Content, FVector2D(187, bBig ? 156 : 50), TEXT("World_") + FPaths::GetBaseFilename(W.File), W.Title + TEXT("\n") + W.About + TEXT("\n") + W.File, [this, File = W.File] { return HomeWorld == File; },
-			[this, E = E.Get(), File = W.File](bool bTwice) { HomeWorld = File; if (bTwice) E->Start(HomeWorld, HomeVehicle, HomeLink, HomeSky); })];
+			[this, E = E.Get(), File = W.File](bool bTwice) { HomeWorld = File; if (bTwice) E->Start(HomeWorld, HomeVehicle, HomeLink, HomeSky, HomePhysics); })];
 	}
 	VehicleTiles->ClearChildren();
 	const auto Vehicle = [&](const FString& Name, const FString& Title, const FString& About, const FString& Shot, const TCHAR* Instead)
@@ -865,7 +877,7 @@ TSharedRef<SWidget> SRobosimEditor::HelpBox()
 					[
 						SNew(SVerticalBox)
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 14)[Part(LOCTEXT("HelpTime", "Time and vehicles"), {
-							{TEXT("Space"), TEXT("run or stop the time")}, {TEXT("Arrow keys"), TEXT("drive the selected robot")}, {TEXT("Page up, down"), TEXT("higher, lower")}, {TEXT("R"), TEXT("draw a way for a vehicle with wheels")},
+							{TEXT("Space"), TEXT("run or stop the time")}, {TEXT("Arrow keys"), TEXT("drive the selected robot")}, {TEXT("Page up, down"), TEXT("higher, lower")}, {TEXT("R"), TEXT("draw a way for a vehicle with wheels")}, {TEXT("L"), TEXT("draw a mission for one that flies")},
 							{TEXT("Drag while it runs"), TEXT("pull a body with a spring")}})]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 14)[Part(LOCTEXT("HelpSee", "Seeing more"), {
 							{TEXT("T"), TEXT("topics: cameras, curves, numbers")}, {TEXT("C"), TEXT("contacts and forces")}, {TEXT("G"), TEXT("links, joints and masses")}, {TEXT("M"), TEXT("measure")}, {TEXT("N"), TEXT("map")}})]
@@ -884,6 +896,7 @@ TSharedRef<SWidget> SRobosimEditor::MapBox()
 	const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
 	SAssignNew(Map, SRobosimMap, Editor.Pin().ToSharedRef()).Tag("MapView");
 	Row->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(4, 0, 0, 0)[Label(LOCTEXT("MapTitle", "Map"), 11, true, FLinearColor::White)];
+	Head(Row, IconButton(FString(TEXT("map-pin")), TEXT("MapMission"), LOCTEXT("MapMissionTip", "Draw a mission for the selected vehicle (L)"), [E] { E->PlanMission(); }, true, If([E] { return !E->Planning.IsEmpty(); })));
 	Head(Row, IconButton(FString(TEXT("crosshair")), TEXT("MapFollow"), LOCTEXT("MapFollowTip", "The selected model stays in the middle"), [this] { Map->bFollow = !Map->bFollow; }, true, If([this] { return Map->bFollow; })));
 	Head(Row, IconButton(FString(TEXT("boxes")), TEXT("MapAll"), LOCTEXT("MapAllTip", "Everything in the world"), [this] { Map->Everything(); }));
 	Head(Row, IconButton(FString(TEXT("plus")), TEXT("MapNearer"), LOCTEXT("MapNearerTip", "Nearer; the wheel of the mouse does the same"), [this] { Map->Zoom(2); }));
@@ -898,7 +911,12 @@ TSharedRef<SWidget> SRobosimEditor::MapBox()
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[Row]
 			+ SVerticalBox::Slot().FillHeight(1)[Map.ToSharedRef()]
-			+ SVerticalBox::Slot().AutoHeight().Padding(4, 4, 0, 0)[Label(LOCTEXT("MapHow", "Click selects, double click goes there, right click sends the selected drone"), 9, false, Faint)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(4, 4, 0, 0)
+			[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Faint).OverflowPolicy(ETextOverflowPolicy::Ellipsis).Text_Lambda([E]
+			{
+				return !E->Planning.IsEmpty() ? LOCTEXT("MapPlan", "Click adds a point, drag moves it, wheel on it: height, right click removes it")
+					: LOCTEXT("MapHow", "Click selects, double click goes there, right click sends the selected drone");
+			})]
 		]
 	];
 }
@@ -988,6 +1006,8 @@ TSharedRef<SWidget> SRobosimEditor::FlyCard()
 			+ SWrapBox::Slot()[Order(TEXT("plane-takeoff"), TEXT("Takeoff"), FText(), LOCTEXT("Takeoff", "Take off"), TEXT("takeoff"))]
 			+ SWrapBox::Slot()[Order(TEXT("plane-landing"), TEXT("Land"), LOCTEXT("LandTip", "Where it is; an aeroplane on the runway where it took off"), LOCTEXT("Land", "Land"), TEXT("land"))]
 			+ SWrapBox::Slot()[IconButton(FString(TEXT("target")), TEXT("FlyTo"), LOCTEXT("FlyToTip", "Click in the picture where it shall fly"), [E] { E->bFlyTo = !E->bFlyTo; }, true, If([E] { return E->bFlyTo; }), LOCTEXT("FlyTo", "Fly to ..."), 14)]
+			+ SWrapBox::Slot()[IconButton(FString(TEXT("map-pin")), TEXT("Mission"), LOCTEXT("MissionTip", "Draw its way on the map or in the picture, point by point (L)"), [E] { E->PlanMission(); }, true,
+				If([E] { return !E->Planning.IsEmpty(); }), LOCTEXT("Mission", "Mission ..."), 14)]
 			+ SWrapBox::Slot()[Order(TEXT("hand"), TEXT("Hold"), LOCTEXT("HoldTip", "Stay here; an aeroplane circles"), LOCTEXT("Hold", "Hold"), TEXT("flight_mode mode=hold"))]
 			+ SWrapBox::Slot()[Order(TEXT("undo"), TEXT("Return"), LOCTEXT("ReturnTip", "Back to where it took off, and land"), LOCTEXT("Return", "Return"), TEXT("flight_mode mode=return"))]
 			+ SWrapBox::Slot()[IconButton(FString(TEXT("x")), TEXT("StopPx4"), LOCTEXT("FlyStopTip", "Ends this PX4; what flies falls"), [E] { E->StopFlight(E->Selected); }, true, false, LOCTEXT("FlyStop", "End"), 14)]

@@ -13,7 +13,7 @@ find_package(gz-common5 REQUIRED COMPONENTS graphics geospatial)
 find_package(gz-transport13 REQUIRED COMPONENTS log)
 
 add_library(robosim_core SHARED src/actors.cpp src/core.cpp src/crash.cpp src/gz_backend.cpp src/hands.cpp src/infrared.cpp src/infrared_camera.cpp src/motion_camera.cpp src/sonar.cpp src/battery.cpp src/launcher.cpp src/radios.cpp src/radio/ether.cpp src/radio/link.cpp src/radio/profiles.cpp src/motor_faults.cpp src/map.cpp src/routes.cpp src/warmth.cpp src/faults.cpp src/hearing.cpp src/insight.cpp src/sound.cpp src/camera.cpp src/change.cpp src/climate.cpp src/control.cpp src/dataset.cpp src/drops.cpp src/optics.cpp src/dvl.cpp src/flow.cpp src/lidar.cpp src/markers.cpp src/mesh.cpp src/model_check.cpp src/particles.cpp src/parts.cpp src/talk.cpp src/radar.cpp
-  src/ray_cameras.cpp src/ray_sensors.cpp src/rays.cpp src/settings.cpp src/terrain.cpp src/urdf.cpp src/video.cpp src/video_output.cpp src/video_server.cpp src/views.cpp src/wind.cpp)
+  src/ray_cameras.cpp src/ray_sensors.cpp src/rays.cpp src/settings.cpp src/terrain.cpp src/urdf.cpp src/video.cpp src/video_output.cpp src/video_server.cpp src/views.cpp src/walls.cpp src/wind.cpp)
 target_include_directories(robosim_core PUBLIC include)
 find_package(PNG REQUIRED)
 # FFmpeg without its GPL parts, made by scripts/build_video.sh.
@@ -61,6 +61,19 @@ foreach(system DriveToPoseController:drive-to-pose-controller LookupWheelSlip:lo
   target_link_libraries(gz-sim-${name}-system PRIVATE gz-sim8::core gz-plugin2::register gz-common5::graphics)
   set_target_properties(gz-sim-${name}-system PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${PLUGIN_DIR})
 endforeach()
+
+# Physics on MuJoCo beside Gazebo's own engines; third_party/gz-physics-mujoco/README.md.
+set(MUJOCO ${CMAKE_SOURCE_DIR}/build/mujoco CACHE PATH "Where get_mujoco.sh has put it")
+if(NOT EXISTS ${MUJOCO}/lib/libmujoco.so)
+  message(FATAL_ERROR "Run scripts/get_mujoco.sh first")
+endif()
+find_package(gz-physics7 REQUIRED COMPONENTS sdf mesh heightmap)
+file(GLOB MUJOCO_PLUGIN CONFIGURE_DEPENDS third_party/gz-physics-mujoco/*.cc)
+add_library(gz-physics-mujoco-plugin SHARED ${MUJOCO_PLUGIN})
+target_include_directories(gz-physics-mujoco-plugin PRIVATE third_party/gz-physics-mujoco ${MUJOCO}/include)
+target_link_libraries(gz-physics-mujoco-plugin PRIVATE gz-physics7::sdf gz-physics7::mesh gz-physics7::heightmap gz-common5::geospatial ${MUJOCO}/lib/libmujoco.so)
+set_target_properties(gz-physics-mujoco-plugin PROPERTIES
+  LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/gazebo/lib/${CMAKE_LIBRARY_ARCHITECTURE}/gz-physics-7/engine-plugins)
 
 add_executable(robosim-headless apps/headless.c)
 target_link_libraries(robosim-headless robosim_core m)
@@ -301,6 +314,8 @@ set_tests_properties(wide PROPERTIES TIMEOUT 60 ENVIRONMENT "GZ_PARTITION=robosi
 add_test(NAME dataset COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/dataset_test.py $<TARGET_FILE:robosim_core> ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR}/dataset_test)
 set_tests_properties(dataset PROPERTIES TIMEOUT 60 ENVIRONMENT "GZ_PARTITION=robosim_dataset_test;GZ_IP=127.0.0.1")
 add_test(NAME api COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/api_test.py ${CMAKE_SOURCE_DIR}/api)
+# What each recommended physics engine must get right: hollow meshes, friction, an IMU at rest.
+add_test(NAME physics COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/physics_test.py ${CMAKE_BINARY_DIR}/physics_test dart mujoco)
 set_tests_properties(api PROPERTIES TIMEOUT 90)
 add_test(NAME scenario COMMAND python3 -B ${CMAKE_SOURCE_DIR}/tests/scenario_test.py ${CMAKE_SOURCE_DIR}/api)
 add_test(NAME python COMMAND robosim-headless ${CMAKE_SOURCE_DIR}/tests/python.sdf --config ${CMAKE_SOURCE_DIR}/config/server.config --speed 0 --duration 6 --track box)

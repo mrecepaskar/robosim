@@ -49,7 +49,7 @@ The plan with its order, reasons and open decisions is in Turkish in [notlar/YOL
 - [x] A model taken apart in the window, with parts to add, and kept as one's own ([editor.md](editor.md))
 - [x] Radio links with walls, antennas and jammers ([radio.md](radio.md)); several PX4 vehicles in one world
 - [x] A map: the world from above, with vehicles, ways and flying by a click; models that one can see through
-- [ ] Building a room from walls, doors and windows (Gazebo Classic had it, the new one does not)
+- [x] Building a room from walls, doors and windows (Gazebo Classic had it, the new one does not); missions drawn on the map ([editor.md](editor.md))
 - [x] Camera effects: motion blur, exposure, rolling shutter, lens flare, faults ([camera.md](camera.md))
 - [x] Infrared cameras ([infrared.md](infrared.md)); video as streams and films ([video.md](video.md)); sound ([sound.md](sound.md))
 - [x] Temperature that falls with height; skies by name ([weather.md](weather.md)); batteries and errors of sensors ([sensors.md](sensors.md))
@@ -60,7 +60,8 @@ The plan with its order, reasons and open decisions is in Turkish in [notlar/YOL
 - [x] Worlds that a Python program steps, many at once, for learning and tests ([python.md](python.md))
 
 **3. Our own engine**
-- [ ] Physics behind our interface: first rigid bodies and contacts (for example Jolt or MuJoCo), then joints
+- [x] The physics engine is a choice: DART, MuJoCo, Bullet, measured against each other ([physics.md](physics.md))
+- [ ] Physics behind our interface: first rigid bodies and contacts (for example Jolt), then joints
 - [ ] Our own world state in the place of gz-sim's, with SDF and gz-transport still at the edge
 - [ ] A plugin interface of our own, in C, C++ and Python, next to Gazebo's
 

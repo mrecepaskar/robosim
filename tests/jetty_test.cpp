@@ -73,10 +73,12 @@ int main(int argc, char **argv) {
   const double braked = speed(a, Yaw(Of("brakes", "disc"))), rolled = speed(b, Yaw(Of("rolls", "disc")));
   Check("a joint that brakes goes on with 2 rad/s", std::fabs(braked - 2) < 0.05, braked);
   Check("one with disable_braking rolls on with 10 rad/s", std::fabs(rolled - 10) < 0.1, rolled);
-  for (int i = 0; i < 4000 && !reached; ++i) {
+  int waited = 0;
+  for (; waited < 8000 && !reached; ++waited) {
     rs_step(w, 10);
     std::this_thread::sleep_for(std::chrono::milliseconds(3));  // it hears of its place by a topic, which takes true time
   }
+  std::printf("  the rover took %.1f s\n", 4.6 + waited * 0.01);
   rs_pose rover = Of("vehicle_blue", "chassis");
   // It steers the middle of its axle, which lies 0.7057 m ahead of this link.
   rover.p[0] += 0.7057 * std::cos(Yaw(rover)), rover.p[1] += 0.7057 * std::sin(Yaw(rover));

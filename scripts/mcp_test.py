@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 
 package, out, what = sys.argv[1], sys.argv[2], (sys.argv + ["copter"])[3]
@@ -14,6 +15,8 @@ os.makedirs(out, exist_ok=True)
 for old in ("film.mp4", "thermal.mp4"):
     if os.path.exists(f"{out}/{old}"):
         os.remove(f"{out}/{old}")
+# Its own record of what runs: the tools take the simulator that runs already, which may be somebody's work.
+os.environ["XDG_STATE_HOME"] = os.path.abspath(f"{out}/state")
 server = subprocess.Popen([package + "/robosim", "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 count, failures = 0, 0
 
@@ -111,10 +114,32 @@ else:
     call("list_models", r"target: x=7.00 y=1.00 z=1.00, -?0 -?0 45", filter="target")
     call("add_model", "exactly one", wrong=True, position=[0, 0, 0])
     call("remove_model", "no model", wrong=True, name="nothing")
+    call("build_walls", "added room", points=[[30, 0], [34, 0], [34, 3], [30, 3]], openings=[[0, 1, 0.9, 0, 2.05], [2, 2, 1.2, 0.9, 2.1]])
+    call("build_walls", "does not fit", wrong=True, points=[[30, 0], [31, 0]], closed=False, openings=[[0, 0.2, 0.9, 0, 2.05]])
     call("takeoff", "^up", height=4)
     call("fly_to", "^there", to=[3, 3, 4], yaw=0)
     call("list_models", rf"{drone}: x=(2\.[2-9]|3\.[0-7])\d* y=(2\.[2-9]|3\.[0-7])", filter=drone)
     call("px4_console", "MPC_XY_VEL_MAX", command="param show MPC_XY_VEL_MAX")
+    # The button "Stop" of the box in the window: what is under way ends, and the drone holds.
+    states = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "robosim/sessions")
+    folder = max((f"{states}/{n}" for n in os.listdir(states)), key=os.path.getmtime)
+    threading.Timer(3, lambda: open(folder + "/agent.stop", "w").close()).start()
+    call("fly_to", "pressed Stop", wrong=True, to=[60, 3, 12], wait=40)
+    call("takeoff", "pressed Stop", wrong=True)
+    time.sleep(3)
+    with open(f"{folder}/agent.{next(n[6:] for n in os.listdir(folder) if n[6:].isdigit() and n.startswith('agent.'))}") as f:
+        done = [line.split("\t") for line in f]
+    good = done[-1][1:3] == ["stopped", "takeoff"] and ["done", "build_walls"] in [d[1:3] for d in done]
+    failures += not good
+    print("ok  " if good else "FAIL", "the box in the window reads", done[-1], flush=True)
+    os.remove(folder + "/agent.stop")
+    call("status", "mode hold")
+    time.sleep(2)
+    stands = [[float(v) for v in re.search(r"x=(\S+) y=(\S+) z=([^\s,]+)", call("list_models", drone, filter=drone)).groups()] for _ in range(2)]
+    good = max(abs(a - b) for a, b in zip(*stands)) < 0.4 and stands[0][0] < 30
+    failures += not good
+    print("ok  " if good else "FAIL", "it stays where it was stopped:", *stands, flush=True)
+    call("fly_to", "^there", to=[3, 3, 4], yaw=0)
     call("set_wind", "speed=6 direction=90 .*gust=3", speed=6, direction=90, gust=3, gust_now=4)
     call("set_wind", "no recording", wrong=True, record="nowhere")
     call("set_wind", "speed=0 .*record=mountain_gusts", speed=0, gust=0, record="mountain_gusts")

@@ -103,6 +103,7 @@
 #include "warmth.hpp"
 #include "stale_contacts.hpp"
 #include "messages.hpp"
+#include "physics.hpp"
 #include "urdf.hpp"
 #include "wind_clock.hpp"
 #include "words.hpp"
@@ -1572,6 +1573,7 @@ __attribute__((constructor)) void UseOwnSystems() {
     setenv(name, ((before && *before ? std::string(before) + ":" : "") + path).c_str(), 1);
   };
   append("GZ_SIM_SYSTEM_PLUGIN_PATH", gz::sim::getPluginInstallDir());
+  for (const auto &arch : std::filesystem::directory_iterator(folder / "lib", none)) append("GZ_SIM_PHYSICS_ENGINE_PATH", (arch.path() / "gz-physics-7/engine-plugins").string());
   append("GZ_SIM_RESOURCE_PATH", gz::sim::getWorldInstallDir());  // for worlds by name, such as shapes.sdf
   setenv("GZ_SIM_INSTALL_PREFIX", folder.c_str(), 1);
 }
@@ -1597,6 +1599,7 @@ class GzBackend : public Backend {
         config.SetLogRecordPath(std::filesystem::absolute(record_folder).string());
       }
     }
+    if (const std::string engine = AskedPhysicsLibrary(); !engine.empty() && !plays) config.SetPhysicsEngine(engine);
     if (!server_config.empty()) {
       const auto plugins = parsePluginsFromFile(server_config);
       if (plugins.empty())

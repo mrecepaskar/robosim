@@ -8,6 +8,7 @@ PX4-gazebo-models         BSD-3-Clause
 ffmpeg                    LGPL-2.1+ (built without its GPL parts)
 openh264                  BSD-2-Clause
 kvazaar                   BSD-3-Clause
+mujoco                    Apache-2.0 (its parts: MIT, BSD, Zlib, Apache-2.0; a parser made by Bison under the Bison exception)
 gdal                      MIT
 libassimp5                BSD-3-Clause
 libblas3                  BSD-3-Clause

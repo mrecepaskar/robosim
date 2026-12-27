@@ -28,6 +28,7 @@ Needs Ubuntu 24.04, Gazebo Harmonic and `libode-dev`. The flight test also needs
 Use a shell that has not sourced ROS, otherwise CMake may pick up its Gazebo build.
 
 ```bash
+scripts/get_mujoco.sh   # once: the released MuJoCo, 30 MB, into build/mujoco
 cmake -B build && cmake --build build -j
 ctest --test-dir build --output-on-failure
 scripts/px4_flight_test.sh robosim 0   # take off, hover, land; about a minute

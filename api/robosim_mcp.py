@@ -17,6 +17,7 @@ import socket
 import struct
 import subprocess
 import sys
+import threading
 import time
 import zlib
 
@@ -801,7 +802,11 @@ def land(wait=45):
 def flight_mode(mode):
     sim = session()
     with Link(sim) as link:
-        link.mode(*next(k for k, v in Link.MODES.items() if v == mode))
+        if mode == "hold" and not link.landed:
+            # The mode alone would not stop a fly_to, which PX4 flies in "hold", too. Without a place this means: brake and stay.
+            link.command(192, -1, 1, 0, NAN, NAN, NAN, NAN)
+        else:
+            link.mode(*next(k for k, v in Link.MODES.items() if v == mode))
         link.refresh(1.2)
         return flight(sim, link)
 
@@ -1024,6 +1029,23 @@ def add_model(position, model=None, sdf=None, shape=None, size=(1, 1, 1), colour
             return "added " + ", ".join(sorted(new))
         time.sleep(0.3)
     raise Failed("the simulator took it, but no new model has come; see simulator_log")
+
+
+@tool("Builds walls along corners, with doors and windows in them: a room, a flat, a corridor. They stand on z of the ground.",
+      points=({"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "minItems": 2, "description": "corners [x, y] in metres, one after the other"}, True),
+      openings=({"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 5, "maxItems": 5},
+                 "description": "each [wall, at, width, sill, top]: in which wall (0 goes from the first corner to the second), metres from its start to the middle of the opening, its width, "
+                                "and the heights where it begins and ends; sill 0 is a door ([0, 1.5, 0.9, 0, 2.05]), above it is a window with glass ([2, 2, 1.2, 0.9, 2.1])"}, False),
+      closed=(flag("true (default): the last corner is joined to the first"), False), name=(string("of the new model, default room"), False),
+      height=(number("metres, default 2.6"), False), thickness=(number("metres, default 0.15"), False), z=(number("of the ground, default 0"), False),
+      color=({"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "red, green, blue from 0 to 1"}, False))
+def build_walls(points, openings=(), closed=True, name="room", height=2.6, thickness=0.15, z=0.0, color=(0.86, 0.84, 0.8)):
+    import robosim
+    try:
+        sdf = robosim.walls(points, openings, name, closed, height, thickness, color, z)
+    except robosim.Error as e:
+        raise Failed(str(e))
+    return add_model([points[0][0], points[0][1], z], sdf=sdf, name=name)
 
 
 @tool("Puts a model somewhere else, at once.", name=(string("of the model"), True), position=(point("x, y, z in metres"), True),
@@ -1345,6 +1367,94 @@ Aeroplanes (robosim_trainer, robosim_talon) need the world airfield and room: po
 Look at a picture before you tell the user that something looks right. Do not close a simulator that the user opened without asking."""
 
 
+class Watched:
+    """What the agent does, for the box in the window: the file agent.PID in the folder of the session, a line for each call (time, state, tool, arguments,
+    answer, parted by tabs). The window's button "Stop" makes a file agent.stop there: what is under way ends, vehicles that the agent has flown hold, and
+    nothing more is done until the user takes it away again."""
+    FLYING = {"takeoff", "fly_to", "fly_mission", "land", "flight_mode"}
+
+    def __init__(self):
+        self.lines, self.flown, self.busy, self.held = [], set(), False, False
+        self.holding = threading.Lock()  # while the vehicles are told to hold: that must not come after the next order
+        signal.signal(signal.SIGUSR1, self.interrupt)
+        threading.Thread(target=self.watch, daemon=True).start()
+
+    @staticmethod
+    def interrupt(*_):
+        raise Failed(STOPPED)
+
+    @staticmethod
+    def folder():
+        try:
+            return Session.find().folder
+        except (AttributeError, Failed, OSError, ValueError):
+            return None
+
+    def stopped(self):
+        folder = self.folder()
+        return bool(folder) and os.path.exists(folder + "/agent.stop")
+
+    def watch(self):
+        while True:
+            time.sleep(0.25)
+            if not self.stopped():
+                self.held = False
+            elif not self.held:
+                self.held = True
+                if self.busy:
+                    signal.pthread_kill(threading.main_thread().ident, signal.SIGUSR1)
+                with self.holding:
+                    for name in sorted(self.flown):
+                        try:
+                            subprocess.run([sys.executable, os.path.abspath(__file__), "--do", "flight_mode", "mode=hold"], env=dict(os.environ, ROBOSIM_VEHICLE=name),
+                                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)
+                        except (OSError, subprocess.SubprocessError):
+                            pass  # the next one still has to hold
+
+    def write(self):
+        folder = self.folder()
+        if not folder:
+            return
+        path = f"{folder}/agent.{os.getpid()}"
+        try:
+            with open(path + ".part", "w") as f:
+                f.write("".join("\t".join(" ".join(str(w).split())[:200] for w in line) + "\n" for line in self.lines[-40:]))
+            os.rename(path + ".part", path)
+        except OSError:
+            pass
+
+    def call(self, request):
+        given = (request.get("params") or {}).get("arguments") or {}
+        name = (request.get("params") or {}).get("name", "")
+        line = [time.strftime("%H:%M:%S"), "runs", name, ", ".join(f"{k}={v if isinstance(v, str) else json.dumps(v)}" for k, v in given.items()), ""]
+        self.lines.append(line)
+        self.write()
+        try:
+            if self.stopped():
+                raise Failed(STOPPED)
+            with self.holding:
+                pass
+            self.busy = True
+            try:
+                out = answer(request)
+            finally:
+                self.busy = False
+        except Failed as e:
+            out = {"content": [{"type": "text", "text": str(e)}], "isError": True}
+        if name in self.FLYING:
+            try:
+                self.flown.add(session().name)
+            except (Failed, OSError, ValueError):
+                pass
+        words = next((c["text"] for c in out["content"] if c["type"] == "text"), "a picture")
+        line[1], line[4] = "stopped" if words == STOPPED else "failed" if out.get("isError") else "done", words
+        self.write()
+        return out
+
+
+STOPPED = "The user has pressed Stop in the window. Do nothing more in the simulator until they ask you to go on (they press Continue there); tell them what you had been doing."
+
+
 def answer(request):
     method, params = request.get("method"), request.get("params") or {}
     if method == "initialize":
@@ -1407,6 +1517,7 @@ def main():
         sys.exit(do(sys.argv[2:]))
     if sys.stdin.isatty():
         print(__doc__, file=sys.stderr)
+    watched = Watched()
     for line in sys.stdin:
         if not line.strip():
             continue
@@ -1416,7 +1527,7 @@ def main():
             ident = request.get("id")
             if ident is None:
                 continue  # a notification
-            reply = {"result": answer(request)}
+            reply = {"result": watched.call(request) if request.get("method") == "tools/call" else answer(request)}
         except KeyError as e:
             reply = {"error": {"code": -32601, "message": f"unknown: {e}"}}
         except (ValueError, AttributeError) as e:

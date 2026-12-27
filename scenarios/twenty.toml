@@ -1,0 +1,138 @@
+# Twenty different aeroplanes of less than 5 kg in the air at once, each with a PX4 of its own:  robosim test twenty
+# Each has a strip of its own, 18 m beside the next, a height of its own, 10 m above the next, and a ring inside the last one's.
+# The fast ones start first, so that nobody catches up with another one.
+name = "twenty"
+about = "Twenty different aeroplanes take off, fly round the field, each at its own height, and land on their own strips."
+world = "airfield"
+speed = 1
+
+[limits]
+time = 600
+apart = 6
+off_route = 100                     # they climb in a circle beside the first line
+
+[[case]]
+name = "calm"
+
+[[case]]
+name = "windy"
+wind = {speed = 5, direction = 90, gust = 3}
+
+[[vehicle]]
+type = "wing_2120"
+at = [330, -10, 0.05]
+points = [[900, -10, 45], [900, 330, 45], [120, 330, 45], [120, -330, 45]]
+
+[[vehicle]]
+type = "twin_1960"
+at = [0, -10, 0.05]
+after = 4
+points = [[886, -10, 55], [886, 324, 55], [126, 324, 55], [126, -322, 55]]
+
+[[vehicle]]
+type = "aero_1500"
+at = [330, -28, 0.05]
+after = 16
+points = [[872, -28, 65], [872, 318, 65], [132, 318, 65], [132, -314, 65]]
+
+[[vehicle]]
+type = "twin_1800"
+at = [0, -28, 0.05]
+after = 12
+points = [[858, -28, 75], [858, 312, 75], [138, 312, 75], [138, -306, 75]]
+
+[[vehicle]]
+type = "talon_1300"
+at = [330, -46, 0.05]
+after = 22
+points = [[844, -46, 85], [844, 306, 85], [144, 306, 85], [144, -298, 85]]
+
+[[vehicle]]
+type = "bush_2100"
+at = [0, -46, 0.05]
+after = 27
+points = [[830, -46, 95], [830, 300, 95], [150, 300, 95], [150, -290, 95]]
+
+[[vehicle]]
+type = "wing_820"
+at = [330, -64, 0.05]
+after = 29
+points = [[816, -64, 105], [816, 294, 105], [156, 294, 105], [156, -282, 105]]
+
+[[vehicle]]
+type = "ranger_1900"
+at = [0, -64, 0.05]
+after = 33
+points = [[802, -64, 115], [802, 288, 115], [162, 288, 115], [162, -274, 115]]
+
+[[vehicle]]
+type = "anaconda_2060"
+at = [330, -82, 0.05]
+after = 42
+points = [[788, -82, 125], [788, 282, 125], [168, 282, 125], [168, -266, 125]]
+
+[[vehicle]]
+type = "robosim_trainer"
+at = [0, -82, 0.05]
+after = 36
+points = [[774, -82, 135], [774, 276, 135], [174, 276, 135], [174, -258, 135]]
+
+[[vehicle]]
+type = "mapper_1160"
+at = [330, -100, 0.05]
+after = 50
+points = [[760, -100, 145], [760, 270, 145], [180, 270, 145], [180, -250, 145]]
+
+[[vehicle]]
+type = "skyhunter_1800"
+at = [0, -100, 0.05]
+after = 44
+points = [[746, -100, 155], [746, 264, 155], [186, 264, 155], [186, -242, 155]]
+
+[[vehicle]]
+type = "talon_blue"
+at = [330, -118, 0.05]
+after = 48
+points = [[732, -118, 165], [732, 258, 165], [192, 258, 165], [192, -234, 165]]
+
+[[vehicle]]
+type = "talon_red"
+at = [0, -118, 0.05]
+after = 58
+points = [[718, -118, 175], [718, 252, 175], [198, 252, 175], [198, -226, 175]]
+
+[[vehicle]]
+type = "robosim_talon"
+at = [330, -136, 0.05]
+after = 59
+points = [[704, -136, 185], [704, 246, 185], [204, 246, 185], [204, -218, 185]]
+
+[[vehicle]]
+type = "talon_yellow"
+at = [0, -136, 0.05]
+after = 79
+points = [[690, -136, 195], [690, 240, 195], [210, 240, 195], [210, -210, 195]]
+
+[[vehicle]]
+type = "talon_grey"
+at = [330, -154, 0.05]
+after = 87
+points = [[676, -154, 205], [676, 234, 205], [216, 234, 205], [216, -202, 205]]
+
+[[vehicle]]
+type = "glider_1500"
+at = [0, -154, 0.05]
+after = 68
+points = [[662, -154, 215], [662, 228, 215], [222, 228, 215], [222, -194, 215]]
+
+[[vehicle]]
+type = "soarer_3000"
+at = [330, -172, 0.05]
+after = 76
+points = [[648, -172, 225], [648, 222, 225], [228, 222, 225], [228, -186, 225]]
+
+[[vehicle]]
+type = "ranger_2400"
+at = [0, -172, 0.05]
+after = 76
+points = [[634, -172, 235], [634, 216, 235], [234, 216, 235], [234, -178, 235]]

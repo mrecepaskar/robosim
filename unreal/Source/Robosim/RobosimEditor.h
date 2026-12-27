@@ -34,6 +34,7 @@ public:
 		FString Title, Picture, About; // Picture: a file, may be empty
 		bool bFlies = false; // PX4 knows it
 		int32 Place = 1000; // within its group; those without one go by the title
+		bool bWings = false;
 	};
 	const TArray<TSharedPtr<FAsset>>& Library() const { return Assets; }
 	TSharedPtr<FAsset> AssetOf(const FString& Model) const; // that a model in the world was made of, by its name
@@ -44,7 +45,9 @@ public:
 	struct FWorldCard { FString File, Title, About, Picture; bool bOwn = false; int32 Place = 100; };
 	TArray<FWorldCard> WorldCards() const;
 	/** Opens a world, if it is another one, and starts PX4 for a vehicle in it. */
-	void Start(const FString& File, const FString& Vehicle, const FString& Datalink, const FString& Sky);
+	void Start(const FString& File, const FString& Vehicle, const FString& Datalink, const FString& Sky, const FString& Physics);
+	/** The engine asked for by ROBOSIM_PHYSICS; empty: the usual one. */
+	static FString Physics() { return FPlatformMisc::GetEnvironmentVariable(TEXT("ROBOSIM_PHYSICS")); }
 
 	// Flying: the launcher starts a PX4 for a vehicle, and `robosim do` tells it what to do
 	struct FFlight { FString Vehicle, Said; FProcHandle Process; void* Pipe = nullptr; bool bReady = false; bool bAsked = false; };
@@ -54,10 +57,55 @@ public:
 	const FFlight* FlightOf(const FString& Model) const { const TSharedPtr<FFlight>* F = Flights.Find(Model); return F ? F->Get() : nullptr; }
 	void StopFlight(const FString& Model);
 	/** A tool of api/robosim_mcp.py with its arguments, for the selected vehicle; says the answer. */
-	void Do(const FString& Words);
+	void Do(const FString& Words, const FString& Shown = FString()); // Shown: what is said instead of long words
 	bool IsDoing() const { return Doing.IsValid(); }
 	bool bFlyTo = false; // the next click in the picture or on the map says where the selected vehicle flies
 	void FlyTo(const FVector& Point);
+
+	// Missions: points drawn on the map or in the picture, for each vehicle its own
+	struct FStop { FVector At; double Ground = 0; double Height() const { return (At.Z - Ground) / 100; } }; // cm; Ground: what is below it
+	struct FPlan { TArray<FStop> Stops; double Speed = 0; bool bLand = true; }; // Speed 0: PX4's own
+	TMap<FString, FPlan> Plans;
+	FString Planning; // whose is being drawn; empty: nobody's
+	double PlanHeight = 10; // of the next point, metres above what is clicked
+	int32 PlanHeld = INDEX_NONE; // the point in the hand
+	void PlanMission(); // begins, or ends
+	FPlan* PlanNow() { return Planning.IsEmpty() ? nullptr : Plans.Find(Planning); }
+	/** Points on a screen, map or picture, in its units. */
+	using FToScreen = TFunctionRef<bool(const FVector& Point, FVector2D& Out)>;
+	int32 PlanAt(FToScreen ToScreen, const FVector2D& Mouse) const; // the point there, or none
+	/** Takes the point under the mouse in the hand, or puts one in: into the line under the mouse, or at the end. */
+	void PlanPress(FToScreen ToScreen, const FVector2D& Mouse, const FVector& Ground);
+	void PlanMove(const FVector& Ground); // the one in the hand
+	void PlanRaise(int32 Stop, double Steps); // or, with none, the height of the next one
+	void PlanRemove(int32 Stop);
+	static double PlanLength(const FPlan& Plan); // metres
+	void FlyPlans(bool bAll);
+	FString PlanFile() const; // a scenario for `robosim test`
+	void SavePlans();
+	void LoadPlans();
+
+	// Walls
+	enum class EDraw { None, Walls, Door, Window };
+	EDraw Drawing = EDraw::None;
+	TArray<FVector> Corners;
+	TOptional<FVector> Aim; // where the next corner would be
+	double WallHeight = 2.6, OpeningWidth[2] = {0.9, 1.2}; // metres; of doors and windows
+	void Draw(EDraw What); // begins, or ends when it is this already
+	/** The corner that is meant: walls near a right angle to the last one take it, and lengths are full decimetres. */
+	FVector Straight(const FVector& Point) const;
+	void DrawAt(const FVector& Point, bool bFirstAgain);
+	void EndWalls(bool bClosed);
+	void Cut(const FVector& Point); // a door or window into the selected walls, or the one there away
+	FString WallsRead; // the words that a model of walls was made of, a moment after ReadWalls
+	void ReadWalls(const FString& Model);
+
+	// Agents that work here through api/robosim_mcp.py
+	struct FAgentCall { FString Time, State, Tool, Given, Answer; };
+	TArray<FAgentCall> Agent; // the last ones
+	bool bAgentStopped = false;
+	FString AgentHidden; // the box is closed until something newer comes
+	void StopAgent(bool bStop);
 
 	// What is drawn over the picture
 	struct FShow { bool bCollisions = false, bNames = false, bGrid = false, bTrail = false, bWind = false, bRadio = false; };
@@ -242,6 +290,8 @@ private:
 	/** What can be set while the model runs: its cameras, the faults of its sensors, its battery and its sound. */
 	void AddLiveSettings(const FString& Model);
 	void ReadSights();
+	void ReadAgent();
+	double AgentRead = 0;
 	void TellAll(const TArray<TPair<FString, FString>>& Words);
 	friend class FRobosimScript;
 	struct FChange { FString Label; TFunction<void()> Undo, Redo; int32 Id = 0; };

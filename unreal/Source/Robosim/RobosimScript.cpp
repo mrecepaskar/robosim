@@ -11,6 +11,7 @@
 #include "RobosimCapture.h"
 #include "RobosimEditor.h"
 #include "RobosimEditorUi.h"
+#include "RobosimStyle.h"
 #include "UnrealClient.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -239,6 +240,19 @@ bool FRobosimScript::Run(const FString& Line)
 		Queue([this, Key] { Button(Key, true); });
 		Queue([this, Key] { Button(Key, false); });
 		Queue([] {});
+	}
+	else if (W[0] == TEXT("shift")) // drags from one place of @TAG to another: @TAG x y x y, or turns the wheel there: @TAG x y wheel STEPS
+	{
+		const TSharedPtr<SWidget> Target = W.IsValidIndex(5) ? Find(W[1]) : nullptr;
+		if (!Target) return false;
+		const FGeometry& G = Target->GetTickSpaceGeometry();
+		const auto Place = [&](int32 I) { return FVector2D(G.LocalToAbsolute(FVector2D(G.GetLocalSize()) * FVector2D(N(I), N(I + 1)))); };
+		if (W[4] != TEXT("wheel")) DragPath(Place(2), Place(4), EKeys::LeftMouseButton);
+		else
+		{
+			GlideTo(Place(2));
+			Queue([this, By = float(N(5))] { FSlateApplication::Get().ProcessMouseWheelOrGestureEvent(FPointerEvent(0u, 0u, Mouse, Mouse, Down, EKeys::Invalid, By, FModifierKeysState()), nullptr); });
+		}
 	}
 	else if (W[0] == TEXT("ground"))
 	{
@@ -493,6 +507,43 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 			}
 		return false;
 	}
+	if (What == TEXT("plan")) // vehicle, points
+	{
+		const FRobosimEditor::FPlan* Plan = Editor.Plans.Find(Name);
+		return (Plan ? Plan->Stops.Num() : 0) == int32(N(3));
+	}
+	if (What == TEXT("stop")) // vehicle, which, x, y, metres above the ground, tolerance
+	{
+		const FRobosimEditor::FPlan* Plan = Editor.Plans.Find(Name);
+		if (!Plan || !Plan->Stops.IsValidIndex(int32(N(3)))) return false;
+		const FRobosimEditor::FStop& S = Plan->Stops[int32(N(3))];
+		return FVector::Dist(FVector(S.At.X / 100, -S.At.Y / 100, S.Height()), FVector(N(4), N(5), N(6))) <= N(7);
+	}
+	if (What == TEXT("trail")) // vehicle, at least so many places
+	{
+		const TArray<FVector>* Way = Editor.Trails.Find(Name);
+		return Way && Way->Num() >= int32(N(3));
+	}
+	if (What == TEXT("walls")) // model, corners, openings
+	{
+		// Asked again and again: the answer comes a moment later.
+		const FString Words = Editor.WallsRead;
+		Editor.ReadWalls(Name);
+		if (!Words.StartsWith(Name + TEXT(" "))) return false;
+		int32 Found[2] = {};
+		for (const auto& [K, V] : RobosimUi::ParseWords(Words))
+		{
+			TArray<FString> Parts;
+			V.ParseIntoArrayWS(Parts);
+			if (K == TEXT("points")) Found[0] = Parts.Num();
+			if (K == TEXT("openings")) Found[1] = Parts.Num();
+		}
+		return Found[0] == int32(N(3)) && Found[1] == int32(N(4));
+	}
+	if (What == TEXT("physics")) return FRobosimEditor::Physics() == Name;
+	if (What == TEXT("agent")) return Editor.Agent.Num() && Editor.Agent.Last().Tool == Name && (W.Num() < 4 || Editor.Agent.Last().State == W[3]);
+	if (What == TEXT("agentstopped")) return Editor.bAgentStopped;
+	if (What == TEXT("agentfree")) return !Editor.bAgentStopped;
 	if (What == TEXT("follows")) return Editor.Followed == Name;
 	if (What == TEXT("pace")) return Editor.Pace == N(2);
 	if (What == TEXT("measured")) // metres, tolerance
