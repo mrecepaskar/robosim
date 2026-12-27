@@ -2,56 +2,19 @@
 
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <map>
 #include <set>
-#include <sstream>
 #include <stdexcept>
 
-#include <sdf/Element.hh>
-#include <sdf/Model.hh>
-#include <sdf/Param.hh>
-#include <sdf/ParserConfig.hh>
-#include <sdf/Root.hh>
+#include "sdf_text.hpp"
 
 namespace robosim {
 namespace {
 
 using sdf::ElementPtr;
 
-struct Text {
-  sdf::Root root;
-  ElementPtr model;
-
-  explicit Text(const std::string &text) {
-    sdf::ParserConfig config;
-    config.SetUnrecognizedElementsPolicy(sdf::EnforcementPolicy::LOG);  // PX4's models have some
-    const auto errors = root.LoadSdfString(text, config);
-    if (!root.Model()) throw std::runtime_error(errors.empty() ? "the text contains no model" : errors.front().Message());
-    model = root.Model()->Element();
-  }
-};
-
-std::string NameOf(const ElementPtr &e) { return e->HasAttribute("name") ? e->GetAttribute("name")->GetAsString() : ""; }
-
 std::string Inside(const std::string &outer, const std::string &name) { return outer.empty() ? name : outer + "::" + name; }
-
-// 2.9999999999999999e-07 is 3e-07: as few digits as bring back the same number.
-std::string Short(const std::string &text) {
-  std::istringstream in(text);
-  std::string out;
-  for (std::string word; in >> word;) {
-    char *end = nullptr;
-    const double value = std::strtod(word.c_str(), &end);
-    if (end == word.c_str() || *end) return text;
-    char number[40];
-    for (int digits = 6; digits <= 17; ++digits) {
-      std::snprintf(number, sizeof number, "%.*g", digits, value);
-      if (std::strtod(number, nullptr) == value) break;
-    }
-    out += (out.empty() ? "" : " ") + std::string(word.size() <= std::string(number).size() ? word : number);
-  }
-  return out;
-}
 
 class Reader {
  public:
@@ -123,7 +86,7 @@ class Reader {
     const auto value = e->GetValue();
     if (!value) return;
     rs_setting s{};
-    const std::string text = Short(value->GetAsString());
+    const std::string text = FewDigits(value->GetAsString());
     // One that is cut off could not be written back.
     if (path.size() >= sizeof s.path || text.size() >= sizeof s.value) return;
     std::snprintf(s.path, sizeof s.path, "%s", path.c_str());
@@ -139,21 +102,57 @@ class Reader {
 }  // namespace
 
 std::vector<rs_setting> Settings(const std::string &sdf) {
-  const Text text(sdf);
+  const SdfText text(sdf);
   Reader reader;
   reader.Model(text.model, "", "");
   return reader.out;
 }
 
-std::string SetSetting(const std::string &sdf, const std::string &path, const std::string &value) {
-  Text text(sdf);
-  ElementPtr e = text.model, up;
-  std::istringstream steps(path);
-  for (std::string step; e && std::getline(steps, step, '/');) {
-    up = e;
-    e = e->GetFirstElement();
-    for (int i = std::atoi(step.c_str()); e && i > 0; --i) e = e->GetNextElement();
+namespace {
+
+// What names a link or a joint inside of joints and plugins goes along when it gets another name.
+void Rename(const ElementPtr &in, const std::string &from, const std::string &to, bool inside) {
+  for (auto e = in->GetFirstElement(); e; e = e->GetNextElement()) {
+    const bool deeper = inside || e->GetName() == "joint" || e->GetName() == "plugin";
+    if (inside && !e->GetFirstElement() && e->GetValue() && e->GetValue()->GetAsString() == from) e->GetValue()->SetFromString(to);
+    Rename(e, from, to, deeper);
   }
+}
+
+void SetAttribute(const SdfText &text, const std::string &path, const std::string &name, const std::string &value) {
+  sdf::ElementPtr up;
+  const auto e = text.At(path, false, &up);
+  if (!e || !e->HasAttribute(name)) throw std::runtime_error("the model has no such setting any more");
+  const std::string before = e->GetAttribute(name)->GetAsString();
+  if (name == "name" && e != text.model) {
+    if (value.empty() || value.find("::") != std::string::npos) throw std::runtime_error("\"" + value + "\" cannot be a name");
+    for (auto other = up->GetFirstElement(); other; other = other->GetNextElement())
+      if (other != e && other->GetName() == e->GetName() && NameOf(other) == value) throw std::runtime_error("there is a " + e->GetName() + " called " + value + " already");
+    if (e->GetName() == "link" || e->GetName() == "joint") Rename(up, before, value, false);
+  }
+  if (!e->GetAttribute(name)->SetFromString(value)) throw std::runtime_error("\"" + value + "\" does not fit " + name);
+}
+
+void SetShape(const SdfText &text, const std::string &path, const std::string &shape) {
+  const auto e = text.At(path);
+  if (!e || e->GetName() != "geometry") throw std::runtime_error("the model has no such setting any more");
+  if (e->HasElement(shape)) return;
+  if (!e->GetElementDescription(shape)) throw std::runtime_error("there is no shape called " + shape);
+  e->ClearElements();
+  e->AddElement(shape);
+}
+
+}  // namespace
+
+std::string SetSetting(const std::string &sdf, const std::string &path, const std::string &value) {
+  const SdfText text(sdf);
+  if (const size_t cut = path.find_first_of("@#"); cut != std::string::npos) {
+    if (path[cut] == '@') SetAttribute(text, path.substr(0, cut), path.substr(cut + 1), value);
+    else SetShape(text, path.substr(0, cut), value);
+    return text.Written();
+  }
+  ElementPtr up;
+  const ElementPtr e = text.At(path, true, &up);
   if (!e || e == text.model || !e->GetValue()) throw std::runtime_error("the model has no such setting any more");
   const bool mass = e->GetName() == "mass" && up->GetName() == "inertial";
   const double before = mass ? e->Get<double>() : 0;
@@ -165,7 +164,7 @@ std::string SetSetting(const std::string &sdf, const std::string &path, const st
     if (const auto inertia = up->FindElement("inertia"); inertia && before > 0)
       for (auto i = inertia->GetFirstElement(); i; i = i->GetNextElement()) i->Set(i->Get<double>() * now / before);
   }
-  return "<sdf version='" SDF_PROTOCOL_VERSION "'>" + text.model->ToString("") + "</sdf>";
+  return text.Written();
 }
 
 }  // namespace robosim

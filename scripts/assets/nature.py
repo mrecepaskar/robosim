@@ -137,6 +137,16 @@ def palm(name, title, high, length, count):
     return Made(name, title, "Trees")
 
 
+def bushes():
+    """Several bushes, whose images are those of tree_bush."""
+    parts, high, radius, levels = plants.tree("bush")
+    clear("bushes_8")
+    rng = np.random.default_rng(6)
+    rows = [(1.75 * i - 3.2 + rng.uniform(-.3, .3), rng.uniform(-.7, .7), 0, rng.uniform(0, 6.28), rng.uniform(.7, 1.2)) for i in range(5)]
+    plants.scatter(OUT, "bushes_8", {"bush": (parts, rows, levels)}, CREDIT, boxes=[((x - .5 * k, y - .5 * k, 0), (x + .5 * k, y + .5 * k, 1.3 * k)) for x, y, _, _, k in rows])
+    return Made("bushes_8", "Row of bushes, 8 m along x", "Plants")
+
+
 THINGS["tree_palm"] = lambda: palm("tree_palm", "Date palm, 11 m", 8.0, 3.7, 34)
 THINGS["tree_palm_small"] = lambda: palm("tree_palm_small", "Young palm, 4 m", 1.9, 2.7, 24)
 
@@ -199,7 +209,7 @@ def few(parts, share, wider, taller=1.0):
     return merge([Part(q.material, (q.p - q.p.mean(0) * [1, 1, 0]) * [wider, wider, taller] + q.p.mean(0) * [1, 1, 0], q.n, q.uv, q.index) for q in parts[:max(1, int(len(parts) * share))]])
 
 
-def lawn(name, title, wide, high, gap, tufts, kinds=("tall_a", "tall_b", "tall_c"), flowers=(), ends=(18, 70), seed=1, tint=None, group="Plants"):
+def lawn(name, title, wide, high, gap, tufts, kinds=("tall_a", "tall_b", "tall_c"), flowers=(), ends=(18, 70), seed=1, tint=None, group="Plants", floor=None):
     """Patches of real tufts, many copies; flowers: (asset, nodes, how many a square metre, scale)."""
     clear(name)
     rng = np.random.default_rng(seed)
@@ -210,7 +220,7 @@ def lawn(name, title, wide, high, gap, tufts, kinds=("tall_a", "tall_b", "tall_c
         rgba = np.asarray(Image.open(image["color"]).convert("RGBA")).astype(float)
         light = (rgba[..., :3] / 255) ** 2.2
         grey = light.mean(-1, keepdims=True)
-        light = grey / grey[rgba[..., 3] > 100].mean() * np.array(tint) * .75 + light * .25
+        light = grey / grey[rgba[..., 3] > 100].mean() * np.array(tint) * .9 + light * .1
         Image.fromarray(np.concatenate([np.clip(light, 0, 1) ** (1 / 2.2) * 255, rgba[..., 3:]], -1).astype(np.uint8), "RGBA").save(file)
         image = {"color": file}
     spots = spread(wide, wide, gap, rng)
@@ -232,13 +242,15 @@ def lawn(name, title, wide, high, gap, tufts, kinds=("tall_a", "tall_b", "tall_c
             rows = np.column_stack([rng.uniform(-wide / 2, wide / 2, (many, 2)), np.zeros(many), rng.uniform(0, 6.28, many), scale * rng.uniform(.8, 1.2, many)])
             all_kinds[label.lower()] = ({"all": (q, maps)}, rows, {"all": [(45, None)]})
     plants.scatter(OUT, name, all_kinds, CREDIT)
+    if floor:
+        ground(name, wide, floor)
     return Made(name, title, group)
 
 
-THINGS["grass_10"] = lambda: lawn("grass_10", "Lawn, 10 by 10 m, 8 cm high", 10, .38, .7, 26, ends=(14, 45))
-THINGS["grass_tall_10"] = lambda: lawn("grass_tall_10", "High grass, 10 by 10 m", 10, 1.35, .8, 20, ends=(22, 80), seed=2)
-THINGS["grass_dry_10"] = lambda: lawn("grass_dry_10", "Dry grass, 10 by 10 m", 10, 1.0, .8, 18, ends=(20, 70), seed=3, tint=(.36, .27, .13))
-THINGS["meadow_10"] = lambda: lawn("meadow_10", "Meadow with flowers, 10 by 10 m", 10, .85, .8, 20, flowers=(("dandelion_01", ["dandelion_01_c_LOD0", "dandelion_01_d_LOD0", "dandelion_01_e_LOD0"], 1.6, 1.2), ("flower_gazania", ["flower_gazania_e_LOD0", "flower_gazania_f_LOD0"], .9, 1.3)), ends=(20, 70), seed=4)
+THINGS["grass_10"] = lambda: lawn("grass_10", "Lawn, 10 by 10 m, 8 cm high", 10, .38, .7, 30, ends=(26, 90), tint=(.075, .118, .030), floor="grass")
+THINGS["grass_tall_10"] = lambda: lawn("grass_tall_10", "High grass, 10 by 10 m", 10, 1.35, .7, 24, ends=(30, 110), seed=2, tint=(.080, .115, .034))
+THINGS["grass_dry_10"] = lambda: lawn("grass_dry_10", "Dry grass, 10 by 10 m", 10, 1.0, .7, 22, ends=(30, 100), seed=3, tint=(.36, .27, .13))
+THINGS["meadow_10"] = lambda: lawn("meadow_10", "Meadow with flowers, 10 by 10 m", 10, .85, .8, 20, flowers=(("dandelion_01", ["dandelion_01_c_LOD0", "dandelion_01_d_LOD0", "dandelion_01_e_LOD0"], 1.6, 1.2), ("flower_gazania", ["flower_gazania_e_LOD0", "flower_gazania_f_LOD0"], .9, 1.3)), ends=(28, 100), seed=4, tint=(.085, .122, .034), floor="grass")
 
 
 def drawn(name, paint, size):
@@ -375,8 +387,7 @@ def plants_of(name, title, asset, nodes, wide, count, scale=1.0, triangles=3000,
     return Made(name, title, "Plants")
 
 
-THINGS["shrub_dense"] = lambda: plants_of("shrub_dense", "Shrub, 2 m", "shrub_02", ["shrub_02_c"], 0, 1, 1.0, 9500, ends=200)
-THINGS["shrub_group"] = lambda: plants_of("shrub_group", "Seven shrubs on 6 m", "shrub_02", ["shrub_02_a", "shrub_02_b", "shrub_02_d"], 5, 7, .9, 6000, ends=160)
+THINGS["bushes_8"] = lambda: bushes()
 THINGS["ferns_3"] = lambda: plants_of("ferns_3", "Ferns on 3 by 3 m", "fern_02", ["fern_02_a", "fern_02_b", "fern_02_c", "fern_02_d"], 3, 14, 1.0, 2500)
 THINGS["nettles_3"] = lambda: plants_of("nettles_3", "Nettles on 3 by 3 m", "nettle_plant", ["nettle_plant_tall_a_LOD0", "nettle_plant_medium_a_LOD0", "nettle_plant_small_a_LOD0"], 2.6, 30, 1.0, 2200)
 THINGS["flower_bed"] = lambda: plants_of("flower_bed", "Flowers on 2 by 2 m", "flower_gazania", ["flower_gazania_h_LOD0", "flower_gazania_g_LOD0", "flower_gazania_f_LOD0", "flower_gazania_e_LOD0"], 1.8, 44, 1.2, 1800)

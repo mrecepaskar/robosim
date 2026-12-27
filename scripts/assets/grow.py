@@ -35,11 +35,12 @@ SPECIES = {
     "willow": dict(height=9.5, width=9.5, base=2.0, widest=0.52, trunk=0.28, limbs=14, angle=(62, 30), leader=0.70,
                    droop=0.55, bark="bark_willow", tile=1.2, leaf=("LeafSet013", 0, 0.095, False, (0.105, 0.148, 0.046)), room=0.42, spray=0.95, leafy=0.8, seed=14),
     "olive": dict(height=5.2, width=5.2, base=1.1, widest=0.45, trunk=0.20, limbs=9, angle=(62, 28), leader=0.55,
-                  droop=0.0, bark="tree_bark_03", tile=0.9, leaf=("LeafSet013", 0, 0.062, True, (0.118, 0.140, 0.086)), room=0.30, spray=0.5, leafy=0.8, seed=17),
+                  droop=0.0, bark="tree_bark_03", tile=0.9, leaf=("LeafSet022", 0, 0.052, True, (0.100, 0.128, 0.070)), room=0.26, spray=0.55, leafy=1.0, seed=17),
     "cypress": dict(height=10.0, width=1.9, base=0.35, widest=0.30, trunk=0.13, limbs=40, angle=(24, 10), leader=0.96,
-                    droop=-0.30, bark="chinese_cedar_bark", tile=1.0, leaf=("LeafSet019", 1, 0.16, False, (0.022, 0.046, 0.020)), room=0.26, spray=0.45, leafy=1.0, seed=19),
-    "bush": dict(height=1.7, width=2.2, base=0.12, widest=0.42, trunk=0.03, limbs=12, angle=(72, 30), leader=0.5,
-                 droop=0.0, bark="bark_brown_01", tile=1.0, leaf=("LeafSet014", 0, 0.050, False, (0.062, 0.104, 0.032)), room=0.20, spray=0.32, leafy=0.9, seed=23),
+                    droop=-0.30, bark="chinese_cedar_bark", tile=1.0, leaf=("LeafSet019", 1, 0.24, False, (0.022, 0.046, 0.020)), room=0.20, spray=0.5, leafy=1.0, seed=19),
+    # shrink: grown larger first, because the steps of the branches are those of trees
+    "bush": dict(height=5.0, width=6.6, base=0.25, widest=0.42, trunk=0.07, limbs=20, angle=(80, 25), leader=0.4,
+                 droop=0.0, bark="bark_brown_01", tile=1.0, leaf=("LeafSet014", 0, 0.125, False, (0.062, 0.104, 0.032)), room=0.32, spray=0.75, leafy=1.0, seed=23, shrink=0.36),
     # Conifers. whorls: metres between them; angle: of the branches to the stem below and on top; leaf: length of a needle, colour.
     "spruce": dict(height=16.0, width=6.4, base=0.9, trunk=0.20, whorls=0.44, angle=(104, 48), room=0, spray=0.80, leafy=0.75,
                    bark="pine_bark", tile=1.4, needle=(0.019, (0.030, 0.052, 0.022)), seed=5),
@@ -535,7 +536,10 @@ def grow(name, size=3072):
     p, lines = chains(p, parent, r)
     near = wood(s, p, r, lines, rng, 0.012 if "needle" in s else 0.008, (16, 3), 2)
     far = wood(s, p, r, lines, rng, 0.016, (7, 3), 1)
-    return near, far, crown(s, p, parent, r, rng), foliage(s, size), bark(s["bark"]), s["trunk"]
+    top = crown(s, p, parent, r, rng)
+    for part in (near, far, top):
+        part.p = part.p * s.get("shrink", 1)
+    return near, far, top, foliage(s, size), bark(s["bark"]), s["trunk"] * s.get("shrink", 1)
 
 
 if __name__ == "__main__":

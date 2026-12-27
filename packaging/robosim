@@ -5,10 +5,15 @@ HERE="$(dirname "$(readlink -f "$0")")"
 
 usage() { cat <<END
 usage: robosim [WORLD] [options] [-- Unreal arguments]
+       robosim                       opens the start screen: choose a world and a vehicle there
+       robosim --join VEHICLE        one more vehicle with a PX4 of its own, into the robosim that runs
+       robosim do TOOL key=value ... flies and changes the robosim that runs: takeoff, land, fly_to to=[10,0,5]; "robosim do" lists all
        robosim mcp    lets an AI agent use robosim (Model Context Protocol):  claude mcp add robosim -- robosim mcp
 
   WORLD             a name from --list, or a path to an .sdf file (default: industrial_yard)
   --px4 [VEHICLE]   also start the bundled PX4 and fly VEHICLE (default: x500); this terminal becomes its console
+  --join VEHICLE    start only a PX4, for a vehicle in the robosim that runs already; --at, --no-gcs and --px4-dir go with it
+  --model NAME      with --join: fly the model of this name, that stands there already
   --px4-dir FOLDER  use your own PX4 source tree instead of the bundled PX4: its build, airframes and models.
                     Build it first with: make px4_sitl_default. After a change: build, then start again
   --at X,Y,Z,R,P,Y  where the vehicle starts (metres, radians)
@@ -32,6 +37,8 @@ airframes() { for f in "$HERE"/vehicles/*/px4.params; do f="${f%/px4.params}"; e
   for f in "$PX4_ETC"/init.d-posix/airframes/*_gz_*; do f="${f##*/}"; [[ $f == *.post ]] || echo "${f#*_gz_}"; done | sort; }
 fail() { echo "robosim: $*" >&2; exit 1; }
 [ "${1:-}" = mcp ] && exec python3 "$HERE/api/robosim_mcp.py"
+[ "${1:-}" = do ] && { shift; exec python3 "$HERE/api/robosim_mcp.py" --do "$@"; }
+[ $# = 0 ] && START_SCREEN=1 || START_SCREEN=
 
 PX4_BIN="$HERE/px4/bin/px4"; PX4_ETC="$HERE/px4/etc"; PX4_MODELS="$HERE/px4/models"; PX4_WORLDS="$HERE/px4/worlds"; PX4_PLUGINS="$HERE/px4/plugins"
 use_px4_tree() {  # everything from the user's PX4, so that changed models and airframes count too
@@ -45,11 +52,13 @@ use_px4_tree() {  # everything from the user's PX4, so that changed models and a
 # --px4-dir counts for --list and for the vehicle names wherever it stands.
 for ((i = 1; i < $#; i++)); do [ "${!i}" = -- ] && break; [ "${!i}" = --px4-dir ] && { j=$((i + 1)); use_px4_tree "${!j}"; }; done
 
-WORLD=industrial_yard; VEHICLE=; POSE=; HEADLESS=; NO_GCS=; DATALINK=; RECORD=; DATASET=; EVERY=0.5; EXTRA=()
+WORLD=industrial_yard; VEHICLE=; POSE=; HEADLESS=; NO_GCS=; DATALINK=; JOIN=; MODEL=; RECORD=; DATASET=; EVERY=0.5; EXTRA=()
 while [ $# -gt 0 ]; do
   case "$1" in
     # Not grep -q: it stops reading at the first vehicle, and pipefail then takes the broken pipe for "not found".
     --px4) VEHICLE=x500; if [ $# -gt 1 ] && airframes | grep -x -- "$2" >/dev/null; then VEHICLE="$2"; shift; fi ;;
+    --join) [ $# -gt 1 ] || fail "--join needs a vehicle, see --list"; airframes | grep -x -- "$2" >/dev/null || fail "no vehicle called $2 (see --list)"; JOIN=1; VEHICLE="$2"; shift ;;
+    --model) [ $# -gt 1 ] || fail "--model needs a name"; MODEL="$2"; shift ;;
     --px4-dir) [ $# -gt 1 ] || fail "--px4-dir needs a folder"; VEHICLE="${VEHICLE:-x500}"; shift ;;
     --at) [ $# -gt 1 ] || fail "--at needs a pose"; POSE="$2"; shift ;;
     --record) [ $# -gt 1 ] || fail "--record needs a folder"; [ -e "$2" ] && fail "$2 exists already"; RECORD="$(realpath -m "$2")"; shift ;;
@@ -67,6 +76,69 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+prepare() {  # the environment of a PX4 for $VEHICLE in the world $NAME
+  if [ -f "$HERE/vehicles/$VEHICLE/px4.params" ]; then  # one of ours: a PX4 airframe with other values
+    PX4_MODELS="$HERE/vehicles"
+    while IFS='= ' read -r key value _; do
+      case "$key" in ''|\#*) ;; AIRFRAME) FRAME="$value" ;; *) p="PX4_PARAM_$key"; export "$p=${!p:-$value}" ;; esac
+    done <"$HERE/vehicles/$VEHICLE/px4.params"
+  else FRAME="$(cd "$PX4_ETC/init.d-posix/airframes" && ls | grep -E "^[0-9]+_gz_$VEHICLE\$")"; fi
+  mkdir -p "$STATE/px4${N:+/$N}"; cd "$STATE/px4${N:+/$N}"
+  export PX4_GZ_STANDALONE=1 PX4_GZ_WORLD="$NAME" PX4_GZ_MODELS="$PX4_MODELS" PX4_GZ_WORLDS="$PX4_WORLDS" \
+         PX4_SYS_AUTOSTART="${FRAME%%_*}" PX4_SIM_MODEL="gz_$VEHICLE" PX4_GZ_NO_FOLLOW=1
+  [ -n "$POSE" ] && export PX4_GZ_MODEL_POSE="$POSE"
+  [ -n "$NO_GCS" ] && export PX4_PARAM_NAV_DLL_ACT=0 PX4_PARAM_COM_RC_IN_MODE=4
+  # An aeroplane without a distance sensor would give up every landing.
+  grep -q 'type=.*\(lidar\|ray\)' "$PX4_MODELS/$VEHICLE/model.sdf" 2>/dev/null || export PX4_PARAM_FW_LND_USETER="${PX4_PARAM_FW_LND_USETER:-0}"
+}
+world_name() { grep -om1 '<world[^>]*name=["'\''][^"'\'']*' "$1" | sed "s/.*name=[\"']//"; }
+radio() { timeout 5 gz service -s "/world/$NAME/radio/set" --reqtype gz.msgs.StringMsg --reptype gz.msgs.StringMsg --timeout 2000 --req "data: \"$1\"" 2>/dev/null; }
+datalink() {  # PX4 <-> 14650 [radio of the vehicle] ... [radio on the ground] <-> 14550 QGroundControl
+  local answer x y z rate
+  for _ in $(seq 90); do
+    kill -0 $SIM_PID 2>/dev/null || return
+    answer="$(radio "model=$MODEL_NOW profile=$DATALINK listen=$((14650 + ${N:-0})) to=127.0.0.1:$((18570 + ${N:-0}))")"
+    case "$answer" in *"unknown radio"*) break ;; *radio=*) "$(dirname "$PX4_BIN")/px4-mavlink" --instance ${N:-0} status >/dev/null 2>&1 && break ;; esac
+    sleep 1
+  done
+  case "$answer" in *radio=*) ;; *) echo "robosim: no datalink: $answer" >&2; return ;; esac
+  IFS=, read -r x y z _ <<<"${POSE:-0,0,0}"
+  radio "radio=ground place=$(awk "BEGIN{print ${x:-0}-3 \",\" ${y:-0} \",\" ${z:-0}+2}") profile=$DATALINK to=127.0.0.1:14550" >/dev/null
+  case "$DATALINK" in sik*|rfd*) rate=3000 ;; sx*) rate=100 ;; elrs*) rate=200 ;; *) rate=40000 ;; esac  # bytes a second, as one sets it for a real module
+  "$(dirname "$PX4_BIN")/px4-mavlink" --instance ${N:-0} stop -u $((18570 + ${N:-0})) >/dev/null 2>&1
+  "$(dirname "$PX4_BIN")/px4-mavlink" --instance ${N:-0} start -x -u $((18570 + ${N:-0})) -o $((14650 + ${N:-0})) -t 127.0.0.1 -r $rate >/dev/null 2>&1
+  echo "robosim: MAVLink goes through $DATALINK, ground station on UDP port 14550"
+}
+
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/robosim"
+if [ -n "$JOIN" ]; then
+  SESSION="${ROBOSIM_SESSION:-}"
+  [ -n "$SESSION" ] || for d in $(ls -td "$STATE"/sessions/*/ 2>/dev/null); do kill -0 "$(basename "$d")" 2>/dev/null && [ -f "$d/info" ] && { SESSION="${d%/}"; break; }; done
+  [ -f "$SESSION/info" ] || fail "no robosim is running that a vehicle could join"
+  about() { sed -n "s/^$1=//p" "$SESSION/info" | tail -1; }
+  export GZ_IP="$(about gz_ip)"; PARTITION="$(about partition)"; [ -n "$PARTITION" ] && export GZ_PARTITION="$PARTITION" || unset GZ_PARTITION
+  export PATH="$HERE/bin:$PATH"; unset PYTHONHOME
+  SIM_PID="$(basename "$SESSION")"; NAME="$(about world_name)"; [ -n "$NAME" ] || NAME="$(world_name "$(about world)")"
+  # Nobody else may take the same number: PX4s that run hold it, whoever started them.
+  exec 9>"$SESSION/join.lock"; flock 9
+  N=; [ -n "$(about vehicle)" ] && for ((N = 1; N < 10; N++)); do [ -n "$(about "vehicle.$N")" ] || break; done
+  [ "${N:-0}" -lt 10 ] || fail "ten vehicles are the most"
+  MODEL_NOW="${MODEL:-${VEHICLE}_${N:-0}}"; K="${N:+.$N}"
+  printf 'vehicle%s=%s\nmodel%s=%s\n' "$K" "$VEHICLE" "$K" "$MODEL_NOW" >>"$SESSION/info"
+  grep -q '^px4_bin=' "$SESSION/info" || echo "px4_bin=$(dirname "$PX4_BIN")" >>"$SESSION/info"
+  flock -u 9; exec 9>&-
+  prepare
+  [ -n "$MODEL" ] && { export PX4_GZ_MODEL_NAME="$MODEL"; unset PX4_SIM_MODEL; }
+  "$PX4_BIN" -i "${N:-0}" -d "$PX4_ETC" & PX4_PID=$!
+  [ -n "$DATALINK" ] && datalink &
+  leave() { trap - EXIT; kill $PX4_PID 2>/dev/null; for _ in $(seq 10); do kill -0 $PX4_PID 2>/dev/null || break; sleep 0.3; done; kill -9 $PX4_PID 2>/dev/null
+            [ -f "$SESSION/info" ] && sed -i "/^vehicle${K/./\\.}=/d;/^model${K/./\\.}=/d" "$SESSION/info"; }
+  trap leave EXIT; trap exit INT TERM
+  echo "robosim: $MODEL_NOW flies with PX4 number ${N:-0}"
+  while kill -0 "$SIM_PID" 2>/dev/null && kill -0 $PX4_PID 2>/dev/null; do sleep 0.5; done
+  exit
+fi
+
 for w in "$WORLD" "$HERE/worlds/$WORLD.sdf" "$PX4_WORLDS/$WORLD.sdf"; do [ -f "$w" ] || [ -f "$w/state.tlog" ] && break; done
 [ -d "$w" ] && [ -n "$VEHICLE$RECORD" ] && fail "a recording only plays: neither --px4 nor --record go with it"
 [ -f "$w" ] || [ -f "$w/state.tlog" ] || fail "no world called $WORLD (see --list)"
@@ -86,12 +158,13 @@ export GZ_SIM_INSTALL_PREFIX="$HERE" GZ_PHYSICS_INSTALL_PREFIX="$HERE"
 export PROJ_DATA="$HERE/lib/proj"  # map projections, for height maps
 
 # What runs, for `robosim mcp` and other programs of this user: a folder named after this process.
-STATE="${XDG_STATE_HOME:-$HOME/.local/state}/robosim"; SESSION="$STATE/sessions/$$"
+SESSION="$STATE/sessions/$$"
 for d in "$STATE"/sessions/*/; do d="${d%/}"; [ -d "$d" ] && ! kill -0 "${d##*/}" 2>/dev/null && rm -rf "$d"; done
 rm -rf "$SESSION"; mkdir -p "$SESSION/remote"; chmod 700 "$STATE/sessions" "$SESSION"
 cat >"$SESSION/info.part" <<END
 world=$WORLD
-vehicle=${VEHICLE}
+world_name=$(world_name "$WORLD")
+${VEHICLE:+vehicle=$VEHICLE}
 headless=${HEADLESS:-0}
 partition=${GZ_PARTITION:-}
 gz_ip=$GZ_IP
@@ -102,12 +175,14 @@ export ROBOSIM_CRASH_FILE="${ROBOSIM_CRASH_FILE-$STATE/crash.log}"  # what a cra
 mv "$SESSION/info.part" "$SESSION/info"
 
 [ -n "$DATALINK" ] && [ -z "$VEHICLE" ] && fail "--datalink goes with --px4"
+[ -n "$MODEL" ] && fail "--model goes with --join"
+export ROBOSIM_HOME="$HERE" ROBOSIM_SESSION="$SESSION"  # for the window, which starts vehicles by this program
 [ -n "$HEADLESS" ] && [ -n "$DATASET" ] && fail "--dataset needs the pictures, so it does not go with --headless"
 if [ -n "$HEADLESS" ]; then
   SIM=(env PYTHONHOME="$HERE/python" "$HERE/bin/robosim-headless" "$WORLD" --config "$HERE/config/server.config" ${RECORD:+--record "$RECORD"} "${EXTRA[@]}")
 else
   SIM=(env PYTHONHOME="$HERE/python" "$HERE/engine/Robosim/Binaries/Linux/Robosim" Robosim -RobosimCore="$HERE/lib/librobosim_core.so"
-       -RobosimConfig="$HERE/config/server.config" -RobosimWorld="$WORLD" -RobosimRemote="$SESSION/remote" ${RECORD:+-RobosimRecord="$RECORD"} ${DATASET:+-RobosimDataset="$DATASET" -RobosimDatasetEvery="$EVERY"} -nosplash "${EXTRA[@]}")
+       -RobosimConfig="$HERE/config/server.config" -RobosimWorld="$WORLD" -RobosimRemote="$SESSION/remote" ${START_SCREEN:+-RobosimHome} ${RECORD:+-RobosimRecord="$RECORD"} ${DATASET:+-RobosimDataset="$DATASET" -RobosimDatasetEvery="$EVERY"} -nosplash "${EXTRA[@]}")
 fi
 [ -n "$VEHICLE" ] || exec "${SIM[@]}"
 
@@ -119,42 +194,14 @@ stop() { trap - EXIT; kill $PX4_PID $SIM_PID 2>/dev/null
 trap stop EXIT; trap exit INT TERM
 export PATH="$HERE/bin:$PATH"
 
-NAME="$(grep -om1 '<world[^>]*name=["'\''][^"'\'']*' "$WORLD" | sed "s/.*name=[\"']//")"
+NAME="$(world_name "$WORLD")"
 echo "robosim: opening $NAME, log in $STATE/simulator.log"
 until timeout 2 gz topic -e -t "/world/$NAME/stats" -n 1 2>/dev/null | grep -q sim_time; do
   kill -0 $SIM_PID 2>/dev/null || { tail -5 "$STATE/simulator.log" >&2; fail "the simulator stopped"; }
   sleep 0.5
 done
-if [ -f "$HERE/vehicles/$VEHICLE/px4.params" ]; then  # one of ours: a PX4 airframe with other values
-  PX4_MODELS="$HERE/vehicles"
-  while IFS='= ' read -r key value _; do
-    case "$key" in ''|\#*) ;; AIRFRAME) FRAME="$value" ;; *) p="PX4_PARAM_$key"; export "$p=${!p:-$value}" ;; esac
-  done <"$HERE/vehicles/$VEHICLE/px4.params"
-else FRAME="$(cd "$PX4_ETC/init.d-posix/airframes" && ls | grep -E "^[0-9]+_gz_$VEHICLE\$")"; fi
-cd "$STATE/px4"
-export PX4_GZ_STANDALONE=1 PX4_GZ_WORLD="$NAME" PX4_GZ_MODELS="$PX4_MODELS" PX4_GZ_WORLDS="$PX4_WORLDS" \
-       PX4_SYS_AUTOSTART="${FRAME%%_*}" PX4_SIM_MODEL="gz_$VEHICLE" PX4_GZ_NO_FOLLOW=1
-[ -n "$POSE" ] && export PX4_GZ_MODEL_POSE="$POSE"
-[ -n "$NO_GCS" ] && export PX4_PARAM_NAV_DLL_ACT=0 PX4_PARAM_COM_RC_IN_MODE=4
-# An aeroplane without a distance sensor would give up every landing.
-grep -q 'type=.*\(lidar\|ray\)' "$PX4_MODELS/$VEHICLE/model.sdf" 2>/dev/null || export PX4_PARAM_FW_LND_USETER="${PX4_PARAM_FW_LND_USETER:-0}"
-radio() { timeout 5 gz service -s "/world/$NAME/radio/set" --reqtype gz.msgs.StringMsg --reptype gz.msgs.StringMsg --timeout 2000 --req "data: \"$1\"" 2>/dev/null; }
-datalink() {  # PX4 <-> 14650 [radio of the vehicle] ... [radio on the ground] <-> 14550 QGroundControl
-  local answer x y z rate
-  for _ in $(seq 90); do
-    kill -0 $SIM_PID 2>/dev/null || return
-    answer="$(radio "model=${VEHICLE}_0 profile=$DATALINK listen=14650 to=127.0.0.1:18570")"
-    case "$answer" in *"unknown radio"*) break ;; *radio=*) "$(dirname "$PX4_BIN")/px4-mavlink" status >/dev/null 2>&1 && break ;; esac
-    sleep 1
-  done
-  case "$answer" in *radio=*) ;; *) echo "robosim: no datalink: $answer" >&2; return ;; esac
-  IFS=, read -r x y z _ <<<"${POSE:-0,0,0}"
-  radio "radio=ground place=$(awk "BEGIN{print ${x:-0}-3 \",\" ${y:-0} \",\" ${z:-0}+2}") profile=$DATALINK to=127.0.0.1:14550" >/dev/null
-  case "$DATALINK" in sik*|rfd*) rate=3000 ;; sx*) rate=100 ;; elrs*) rate=200 ;; *) rate=40000 ;; esac  # bytes a second, as one sets it for a real module
-  "$(dirname "$PX4_BIN")/px4-mavlink" stop -u 18570 >/dev/null 2>&1
-  "$(dirname "$PX4_BIN")/px4-mavlink" start -x -u 18570 -o 14650 -t 127.0.0.1 -r $rate >/dev/null 2>&1
-  echo "robosim: MAVLink goes through $DATALINK, ground station on UDP port 14550"
-}
+prepare
+MODEL_NOW="${VEHICLE}_0"
 [ -n "$DATALINK" ] && datalink &
 # Without a terminal PX4 runs without its console.
 ( while kill -0 $SIM_PID 2>/dev/null; do sleep 1; done; kill $$ 2>/dev/null ) &

@@ -32,6 +32,8 @@
 #include <sdf/Model.hh>
 #include <sdf/Plugin.hh>
 
+#include "words.hpp"
+
 namespace robosim {
 
 using gz::math::Vector3d;
@@ -122,6 +124,43 @@ struct Hands::Impl {
     double mass = 0;
   };
   std::optional<Grip> grip;
+
+  struct Push {
+    std::string model, link;
+    Vector3d force, torque, at;
+    bool body = false, has_at = false;
+    double left = 0;  // seconds; infinite until it is stopped
+    std::string wrong;
+  };
+  std::vector<Push> pushes;
+
+  void PushAll(const gz::sim::UpdateInfo &info, EntityComponentManager &ecm) {
+    const double dt = std::chrono::duration<double>(info.dt).count();
+    if (pushes.empty() || info.paused || dt <= 0) return;
+    for (auto &p : pushes) {
+      const Entity model = ecm.EntityByComponents(components::Model(), components::Name(p.model));
+      Entity link = 0;
+      if (model != gz::sim::kNullEntity)
+        ecm.Each<components::Link, components::Name>([&](const Entity &id, const auto *, const auto *name) {
+          if (topLevelModel(id, ecm) != model || (!p.link.empty() && name->Data() != p.link)) return true;
+          link = id;
+          return false;
+        });
+      const auto *still = link ? ecm.Component<components::Static>(model) : nullptr;
+      if (!link || (still && still->Data())) {
+        p.left = 0;
+        continue;
+      }
+      const auto pose = worldPose(link, ecm);
+      const auto *inertial = ecm.Component<components::Inertial>(link);
+      const Vector3d centre = inertial ? inertial->Data().Pose().Pos() : Vector3d::Zero;
+      const Vector3d force = p.body ? pose.Rot().RotateVector(p.force) : p.force, torque = p.body ? pose.Rot().RotateVector(p.torque) : p.torque;
+      // A wrench of Gazebo works at the origin of the link.
+      gz::sim::Link(link).AddWorldWrench(ecm, force, torque + pose.Rot().RotateVector(p.has_at ? p.at : centre).Cross(force));
+      p.left -= dt;
+    }
+    pushes.erase(std::remove_if(pushes.begin(), pushes.end(), [&](const Push &p) { return p.left <= dt / 2; }), pushes.end());
+  }
 
   template <typename M>
   gz::transport::Node::Publisher &To(const std::string &topic) {
@@ -240,6 +279,7 @@ void Hands::PreUpdate(const gz::sim::UpdateInfo &info, EntityComponentManager &e
     ecm.SetComponentData<components::JointVelocityCmd>(id, {speed});
   }
   impl_->PullOnce(info, ecm);
+  impl_->PushAll(info, ecm);
 }
 
 void Hands::PostUpdate(const gz::sim::UpdateInfo &, const EntityComponentManager &ecm) {
@@ -252,7 +292,7 @@ void Hands::PostUpdate(const gz::sim::UpdateInfo &, const EntityComponentManager
 
 void Hands::Forget() {
   std::lock_guard lock(impl_->mutex);
-  impl_->joints.clear(), impl_->grip.reset(), impl_->known = false;
+  impl_->joints.clear(), impl_->grip.reset(), impl_->pushes.clear(), impl_->known = false;
 }
 
 std::vector<rs_joint> Hands::Joints(rs_id model) {
@@ -320,6 +360,43 @@ void Hands::Pull(rs_id entity, const double point[3], const double target[3]) {
 void Hands::LetGo() {
   std::lock_guard lock(impl_->mutex);
   impl_->grip.reset();
+}
+
+std::string Hands::Push(const std::string &said) {
+  Impl::Push p;
+  p.left = 0.1;
+  bool stop = false;
+  const auto three = [](const Word &w) {
+    std::string text = w.text;
+    std::replace(text.begin(), text.end(), ',', ' ');
+    std::istringstream in(text);
+    Vector3d v;
+    std::string more;
+    if (!(in >> v.X() >> v.Y() >> v.Z()) || in >> more || !v.IsFinite()) throw std::runtime_error(w.key + " is three numbers, such as 0,0,10");
+    return v;
+  };
+  for (const Word &w : Words(said)) {
+    if (w.key == "model") p.model = w.text;
+    else if (w.key == "link") p.link = w.text;
+    else if (w.key == "force") p.force = three(w);
+    else if (w.key == "torque") p.torque = three(w);
+    else if (w.key == "at") p.at = three(w), p.has_at = true;
+    else if (w.key == "body") p.body = w.Yes();
+    else if (w.key == "seconds") p.left = w.Number(0, 1e6), p.left = p.left > 0 ? p.left : INFINITY;
+    else if (w.key == "stop") stop = w.Yes();
+    else throw std::runtime_error("push takes model, link, force, torque, at, body, seconds and stop, not " + w.key);
+  }
+  std::lock_guard lock(impl_->mutex);
+  auto &all = impl_->pushes;
+  if (stop) all.erase(std::remove_if(all.begin(), all.end(), [&](const auto &o) { return p.model.empty() || o.model == p.model; }), all.end());
+  else if (p.force != Vector3d::Zero || p.torque != Vector3d::Zero) {
+    if (p.model.empty()) throw std::runtime_error("push: say which, with model=NAME");
+    all.push_back(p);
+  }
+  std::ostringstream out;
+  out << "pushes=" << all.size();
+  for (const auto &o : all) out << " push=\"" << o.model << ' ' << o.force << "  " << o.torque << ' ' << (std::isfinite(o.left) ? o.left : 0) << '"';
+  return out.str();
 }
 
 }  // namespace robosim

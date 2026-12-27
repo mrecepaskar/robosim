@@ -37,13 +37,21 @@ class Failed(Exception):
 
 class Session:
     """A robosim that runs, started here or by the user. The launcher describes it in a folder named after its process."""
+    chosen = os.environ.get("ROBOSIM_VEHICLE")  # its model, when several fly; default: the first
 
     def __init__(self, folder):
         self.folder = folder
         with open(folder + "/info") as f:
             self.info = dict(line.rstrip("\n").split("=", 1) for line in f if "=" in line)
         self.pid = int(os.path.basename(folder))
-        self.vehicle, self.headless = self.info.get("vehicle"), self.info.get("headless") == "1"
+        # Every vehicle has a PX4 of its own. The first is number 0; the others came with `robosim --join`.
+        self.fleet = {self.info.get("model" + k[7:]) or f"{v}_{k[8:] or 0}": (int(k[8:] or 0), v) for k, v in self.info.items() if re.fullmatch(r"vehicle(\.\d+)?", k) and v}
+        chosen = Session.chosen if Session.chosen in self.fleet else next(iter(self.fleet), None)
+        if Session.chosen and chosen != Session.chosen:
+            raise Failed(f"no PX4 flies {Session.chosen}; there are: {', '.join(self.fleet) or 'none'}")
+        self.name = chosen
+        self.number, self.vehicle = self.fleet.get(chosen, (0, None))
+        self.headless = self.info.get("headless") == "1"
         self.env = dict(os.environ, GZ_IP=self.info.get("gz_ip", "127.0.0.1"))
         self.env.pop("GZ_PARTITION", None)
         if self.info.get("partition"):
@@ -155,7 +163,7 @@ class Session:
         if not re.fullmatch(r"[a-z0-9_]+", program) or not os.path.exists(path):
             raise Failed(f"PX4 has no command {program}")
         try:
-            done = subprocess.run([path, *arguments], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+            done = subprocess.run([path, "--instance", str(self.number), *arguments], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
         except subprocess.TimeoutExpired:
             raise Failed(f"PX4's {program} did not come back in {timeout} s")
         return re.sub(r"\x1b\[[0-9;]*m", "", done.stdout + done.stderr).strip()
@@ -163,7 +171,7 @@ class Session:
     def vehicle_model(self):
         if not self.vehicle:
             raise Failed("no vehicle flies here; stop and start with one (list_library shows them)")
-        return self.vehicle + "_0"
+        return self.name
 
 
 def alive(pid):
@@ -229,6 +237,7 @@ class Link:
 
     def __init__(self, sim):
         self.last, self.said, self.sequence, self.waiting = {}, [], 0, []
+        self.LOCAL, self.REMOTE, self.system = self.LOCAL + 2 * sim.number, self.REMOTE + 2 * sim.number, sim.number + 1
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
             self.socket.bind(("127.0.0.1", self.LOCAL))
@@ -286,7 +295,7 @@ class Link:
 
     def send(self, name, **fields):
         self.sequence += 1
-        self.socket.sendto(self.pack(name, self.sequence, target=1, component=1, **fields), ("127.0.0.1", self.REMOTE))
+        self.socket.sendto(self.pack(name, self.sequence, target=self.system, component=1, **fields), ("127.0.0.1", self.REMOTE))
 
     def receive(self):
         """Takes in one datagram; False when none came."""
@@ -550,7 +559,7 @@ def status():
     sim = Session.find()
     if not sim:
         return "no robosim is running"
-    lines = [f"robosim, process {sim.pid}, vehicle {sim.vehicle or 'none'}, {'headless' if sim.headless else 'with pictures'}"]
+    lines = [f"robosim, process {sim.pid}, vehicle {sim.vehicle or 'none'}{' (of ' + ', '.join(sim.fleet) + ')' if len(sim.fleet) > 1 else ''}, {'headless' if sim.headless else 'with pictures'}"]
     try:
         def clocks():
             m = sim.message(f"/world/{sim.world()}/stats") or {}
@@ -611,13 +620,13 @@ def settle(sim, link, timeout=40):
 
 def remember_start(sim, spot):
     """Where the vehicle stood before it took off: an aeroplane lands there, in the same direction."""
-    with open(sim.folder + "/start.json", "w") as f:
+    with open(f"{sim.folder}/start{sim.number}.json", "w") as f:
         json.dump([spot.x, spot.y, spot.z, spot.turned[2]], f)
 
 
 def runway(sim):
     try:
-        with open(sim.folder + "/start.json") as f:
+        with open(f"{sim.folder}/start{sim.number}.json") as f:
             x, y, z, yaw = json.load(f)
     except OSError:
         raise Failed("it is not known where this aeroplane took off, so not where to land; give fly_mission points and land it yourself")
@@ -775,6 +784,62 @@ def land(wait=45):
             link.mode(4, 6)
         down = follow(sim, link, lambda: link.landed and not link.armed, min(wait, 100))
         return ("landed. " if down else "still coming down. ") + flight(sim, link)
+
+
+@tool("Another way of flying: hold (stay here; an aeroplane circles), return (back to where it took off, and land), mission (go on with it), or position, altitude, "
+      "stabilized for a pilot with a joystick.", mode=({"type": "string", "enum": ["hold", "return", "mission", "position", "altitude", "stabilized"]}, True))
+def flight_mode(mode):
+    sim = session()
+    with Link(sim) as link:
+        link.mode(*next(k for k, v in Link.MODES.items() if v == mode))
+        link.refresh(1.2)
+        return flight(sim, link)
+
+
+@tool("Brings one more vehicle with a PX4 of its own into the running world, up to ten; or gives a PX4 to a model that stands there already. The flying tools then mean this "
+      "one, until choose_vehicle.", vehicle=(string("a name from list_library"), True),
+      at=({"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 6, "description": "x, y, z in metres, then roll, pitch, yaw in degrees"}, False),
+      model=(string("the model in the world that it shall fly"), False))
+def add_vehicle(vehicle, at=None, model=None):
+    sim = session()
+    command = [ROOT + "/robosim", "--join", vehicle, "--no-gcs"] + (["--model", model] if model else [])
+    if at:
+        command += ["--at", ",".join(str(v) for v in [*at[:3], *map(math.radians, at[3:])])]
+    os.makedirs(STATE, exist_ok=True)
+    log = f"{STATE}/join-{time.time_ns()}.log"
+    with open(log, "w") as f:
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=f, stderr=f, start_new_session=True, env=dict(os.environ, ROBOSIM_SESSION=sim.folder))
+    limit = time.monotonic() + 60
+    while time.monotonic() < limit:
+        time.sleep(0.5)
+        with open(log, errors="replace") as f:
+            said = f.read()
+        if process.poll() is not None:
+            raise Failed("it did not start:\n" + said[-1500:])
+        if "Ready for takeoff" in said:
+            break
+    name = re.search(r"robosim: (\S+) flies with PX4", said)
+    Session.chosen = name[1] if name else None
+    return ("ready. " if "Ready for takeoff" in said else "still getting ready; ask status. ") + f"It is called {Session.chosen}"
+
+
+@tool("Which vehicle the flying tools mean, when several fly.", name=(string("its model, such as x500_1"), True))
+def choose_vehicle(name):
+    before, Session.chosen = Session.chosen, name
+    try:
+        sim = session()
+    except Failed:
+        Session.chosen = before
+        raise
+    return f"{sim.name}, PX4 number {sim.number}; there are: {', '.join(sim.fleet)}"
+
+
+@tool("Pushes a model, as with a hand: force and torque in the frame of the world, or of the model with body=true. Without force and torque: what pushes now.",
+      model=(string("its name"), False), force=(point("newtons"), False), torque=(point("newton metres"), False), seconds=(number("how long, default 0.1; 0: until stop"), False),
+      link=(string("one of its links; default: the first"), False), body=(flag("in the frame of the model"), False), stop=(flag("ends the pushes of this model"), False))
+def push(stop=False, **wanted):
+    given = {k: ",".join(f"{v:g}" for v in w) if isinstance(w, list) else "yes" if w is True else "no" if w is False else w for k, w in wanted.items()}
+    return told(session(), "push", words(given) + (" stop" if stop else ""))
 
 
 @tool("Runs a command of PX4's console, for example `param set MPC_XY_VEL_MAX 5`, `param show MPC_*`, `commander status`, `commander mode auto:rtl`, "
@@ -1258,7 +1323,38 @@ def answer(request):
     raise KeyError(method)
 
 
+def do(arguments):
+    """robosim do TOOL key=value ...: one tool from a shell or a script. Values are JSON, or plain words."""
+    if not arguments or arguments[0] in ("-h", "--help"):
+        print("robosim do TOOL key=value ...   such as: robosim do takeoff height=10     robosim do fly_to 'to=[20,0,10]'\n")
+        for name, (_, about) in sorted(TOOLS.items()):
+            print(f"  {name:18}{' '.join(about['inputSchema']['properties'])}")
+        return 0
+    given = {}
+    for a in arguments[1:]:
+        key, _, value = a.partition("=")
+        try:
+            given[key] = json.loads(value)
+        except ValueError:
+            given[key] = value
+    if arguments[0] not in TOOLS:
+        print(f"robosim: there is no tool {arguments[0]}; robosim do shows all", file=sys.stderr)
+        return 2
+    said = answer({"method": "tools/call", "params": {"name": arguments[0], "arguments": given}})
+    for part in said["content"]:
+        if part["type"] == "text":
+            print(part["text"], file=sys.stderr if said.get("isError") else sys.stdout)
+        else:
+            file = f"{arguments[0]}.{'png' if 'png' in part['mimeType'] else 'jpg'}"
+            with open(file, "wb") as f:
+                f.write(base64.b64decode(part["data"]))
+            print(os.path.abspath(file))
+    return 1 if said.get("isError") else 0
+
+
 def main():
+    if sys.argv[1:2] == ["--do"]:
+        sys.exit(do(sys.argv[2:]))
     if sys.stdin.isatty():
         print(__doc__, file=sys.stderr)
     for line in sys.stdin:

@@ -11,6 +11,7 @@
 #include "dataset.hpp"
 #include "moments.hpp"
 #include "rays.hpp"
+#include "parts.hpp"
 #include "settings.hpp"
 #include "terrain.hpp"
 #include "thread.hpp"
@@ -87,6 +88,23 @@ bool Try(char *err, size_t size, F &&edit) {
 }  // namespace
 
 // No exception may cross this boundary.
+namespace {
+template <typename F>
+size_t Text(char *out, size_t capacity, char *err, size_t size, F &&make) {
+  size_t length = 0;
+  Try(err, size, [&] {
+    const std::string text = make();
+    if (out && capacity) std::snprintf(out, capacity, "%s", text.c_str());
+    length = text.size();
+  });
+  return length;
+}
+std::string Given(const char *text) {
+  if (!text) throw std::runtime_error("a text is required");
+  return text;
+}
+}  // namespace
+
 extern "C" {
 
 uint32_t rs_abi_version(void) { return RS_ABI_VERSION; }
@@ -195,6 +213,25 @@ size_t rs_set_setting(const char *sdf, const char *path, const char *value, char
     length = text.size();
   });
   return length;
+}
+size_t rs_parts(const char *sdf, rs_part *out, size_t capacity, char *err, size_t size) {
+  size_t count = 0;
+  Try(err, size, [&] { count = Copy(robosim::Parts(Given(sdf)), out, capacity); });
+  return count;
+}
+size_t rs_part_settings(const char *sdf, const char *path, rs_setting *out, size_t capacity, char *err, size_t size) {
+  size_t count = 0;
+  Try(err, size, [&] { count = Copy(robosim::PartSettings(Given(sdf), Given(path)), out, capacity); });
+  return count;
+}
+size_t rs_part_sdf(const char *sdf, const char *path, char *out, size_t capacity, char *err, size_t size) {
+  return Text(out, capacity, err, size, [&] { return robosim::PartText(Given(sdf), Given(path)); });
+}
+size_t rs_add_part(const char *sdf, const char *path, const char *part, char *out, size_t capacity, char *err, size_t size) {
+  return Text(out, capacity, err, size, [&] { return robosim::AddPart(Given(sdf), Given(path), Given(part)); });
+}
+size_t rs_remove_part(const char *sdf, const char *path, char *out, size_t capacity, char *err, size_t size) {
+  return Text(out, capacity, err, size, [&] { return robosim::RemovePart(Given(sdf), Given(path)); });
 }
 int rs_set_sun(rs_world *w, const double direction[3], char *err, size_t size) {
   return Try(err, size, [&] { w->backend->SetSun(direction); }) ? 0 : -1;

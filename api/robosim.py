@@ -20,7 +20,7 @@ import os
 import re
 import sys
 
-ABI = 29
+ABI = 30
 _HERE = os.path.dirname(os.path.realpath(__file__))
 _ROOT = os.path.dirname(_HERE)
 

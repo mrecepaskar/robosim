@@ -6,6 +6,7 @@
 #include <mutex>
 #include <set>
 
+#include <gz/common/Util.hh>
 #include <gz/math/Pose3.hh>
 #include <gz/msgs/contacts.pb.h>
 #include <gz/sim/Util.hh>
@@ -13,6 +14,7 @@
 #include <gz/sim/components/Collision.hh>
 #include <gz/sim/components/ContactSensor.hh>
 #include <gz/sim/components/ContactSensorData.hh>
+#include <gz/sim/components/Geometry.hh>
 #include <gz/sim/components/Inertial.hh>
 #include <gz/sim/components/Joint.hh>
 #include <gz/sim/components/JointAxis.hh>
@@ -23,7 +25,15 @@
 #include <gz/sim/components/Pose.hh>
 #include <gz/sim/components/Sensor.hh>
 #include <gz/sim/components/Static.hh>
+#include <sdf/Box.hh>
+#include <sdf/Capsule.hh>
+#include <sdf/Cylinder.hh>
+#include <sdf/Ellipsoid.hh>
+#include <sdf/Geometry.hh>
 #include <sdf/JointAxis.hh>
+#include <sdf/Mesh.hh>
+#include <sdf/Plane.hh>
+#include <sdf/Sphere.hh>
 
 namespace robosim {
 
@@ -39,6 +49,24 @@ void Set(const Vector3d &v, double *to) { to[0] = v.X(), to[1] = v.Y(), to[2] = 
 
 rs_pose From(const Pose3d &p) {
   return {{p.Pos().X(), p.Pos().Y(), p.Pos().Z()}, {p.Rot().W(), p.Rot().X(), p.Rot().Y(), p.Rot().Z()}};
+}
+
+void Shape(const sdf::Geometry &g, rs_frame &f) {
+  switch (g.Type()) {
+    case sdf::GeometryType::BOX: f.shape = RS_SHAPE_BOX, Set(g.BoxShape()->Size(), f.size); break;
+    case sdf::GeometryType::SPHERE: f.shape = RS_SHAPE_SPHERE, f.size[0] = f.size[1] = f.size[2] = g.SphereShape()->Radius(); break;
+    case sdf::GeometryType::ELLIPSOID: f.shape = RS_SHAPE_SPHERE, Set(g.EllipsoidShape()->Radii(), f.size); break;
+    case sdf::GeometryType::CYLINDER: f.shape = RS_SHAPE_CYLINDER, f.size[0] = g.CylinderShape()->Radius(), f.size[1] = g.CylinderShape()->Length(); break;
+    // The length of a capsule goes without its round ends.
+    case sdf::GeometryType::CAPSULE: f.shape = RS_SHAPE_CYLINDER, f.size[0] = g.CapsuleShape()->Radius(), f.size[1] = g.CapsuleShape()->Length(), f.size[2] = f.size[0]; break;
+    case sdf::GeometryType::PLANE: f.shape = RS_SHAPE_PLANE, f.size[0] = g.PlaneShape()->Size().X(), f.size[1] = g.PlaneShape()->Size().Y(); break;
+    case sdf::GeometryType::MESH: {
+      f.shape = RS_SHAPE_MESH, Set(g.MeshShape()->Scale(), f.size);
+      std::snprintf(f.mesh, sizeof f.mesh, "%s", gz::common::findFile(gz::sim::asFullPath(g.MeshShape()->Uri(), g.MeshShape()->FilePath())).c_str());
+      break;
+    }
+    default: break;
+  }
 }
 
 // A frame, fixed to a link.
@@ -151,6 +179,12 @@ struct Insight::Impl {
     ecm.Each<components::Sensor, components::Name, components::ParentEntity, components::Pose>(
         [&](const Entity &id, const auto *, const auto *name, const auto *link, const auto *pose) {
           if (topLevelModel(id, ecm) == model && ecm.Component<components::Link>(link->Data())) add(id, RS_FRAME_SENSOR, name->Data(), link->Data(), pose->Data());
+          return true;
+        });
+    ecm.Each<components::Collision, components::Name, components::ParentEntity, components::Pose, components::Geometry>(
+        [&](const Entity &id, const auto *, const auto *name, const auto *link, const auto *pose, const auto *geometry) {
+          if (topLevelModel(id, ecm) == model && ecm.Component<components::Link>(link->Data()))
+            Shape(geometry->Data(), add(id, RS_FRAME_COLLISION, name->Data(), link->Data(), pose->Data()).view);
           return true;
         });
   }

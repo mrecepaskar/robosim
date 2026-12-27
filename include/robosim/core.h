@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 29
+#define RS_ABI_VERSION 30
 
 #ifdef __cplusplus
 extern "C" {
@@ -323,6 +323,24 @@ RS_API size_t rs_settings(const char *sdf, rs_setting *out, size_t capacity, cha
 /* The text with one setting changed, returned like rs_model_sdf. The inertia goes along with a mass. */
 RS_API size_t rs_set_setting(const char *sdf, const char *path, const char *value, char *out, size_t capacity,
                              char *err, size_t err_size);
+/* A model taken apart. */
+typedef struct {
+  char path[128];  /* for the functions below; valid for this text */
+  char kind[32];   /* link, joint, visual, collision, sensor, light, plugin or model */
+  char name[128];
+  char detail[96]; /* the type of a joint, sensor or light, the shape of a visual or collision, the file of a plugin */
+  int32_t parent;  /* its place in the list, -1: the model itself */
+} rs_part;
+RS_API size_t rs_parts(const char *sdf, rs_part *out, size_t capacity, char *err, size_t err_size);
+/* All that can be set in one part, for rs_set_setting; "" is the model itself. What the text leaves out has an empty value and
+ * its path a "+"; one that ends in "#shape" takes box, sphere, cylinder, capsule, cone, ellipsoid, plane or mesh. */
+RS_API size_t rs_part_settings(const char *sdf, const char *path, rs_setting *out, size_t capacity, char *err, size_t err_size);
+/* The text of a part, for a copy of it. These three are returned like rs_model_sdf. */
+RS_API size_t rs_part_sdf(const char *sdf, const char *path, char *out, size_t capacity, char *err, size_t err_size);
+/* The model with one more part, or several, in the part at `path`. A name that is taken gets a number. */
+RS_API size_t rs_add_part(const char *sdf, const char *path, const char *part, char *out, size_t capacity, char *err, size_t err_size);
+/* The model without a part; with a link go its joints. */
+RS_API size_t rs_remove_part(const char *sdf, const char *path, char *out, size_t capacity, char *err, size_t err_size);
 /* Lets the world's directional light shine along `direction`, world frame, not (0, 0, 0). */
 RS_API int rs_set_sun(rs_world *world, const double direction[3], char *err, size_t err_size);
 RS_API int rs_set_weather(rs_world *world, const rs_weather *weather, char *err, size_t err_size);
@@ -611,14 +629,17 @@ typedef struct {
 RS_API void rs_watch_contacts(rs_world *world, int on);
 RS_API size_t rs_contacts(const rs_world *world, rs_contact *out, size_t capacity);
 
-typedef enum { RS_FRAME_LINK = 1, RS_FRAME_JOINT, RS_FRAME_MASS, RS_FRAME_SENSOR } rs_frame_kind;
+typedef enum { RS_FRAME_LINK = 1, RS_FRAME_JOINT, RS_FRAME_MASS, RS_FRAME_SENSOR, RS_FRAME_COLLISION } rs_frame_kind;
 typedef struct {
   rs_id id; /* the link, joint or sensor; of a mass its link */
   int32_t kind; /* rs_frame_kind */
   char name[128];
   rs_pose pose;   /* world frame; of a mass: its centre and principal axes */
   double axis[3]; /* of a joint, in its frame; 0 0 0 when it has none */
-  double mass, size[3]; /* kilograms, and the box that would have the same inertia */
+  double mass, size[3]; /* kilograms, and the box that would have the same inertia; of a collision as in rs_visual, but a sphere
+                         * has three radii and a cylinder the height of its round ends as the third */
+  int32_t shape;        /* of a collision: rs_shape */
+  char mesh[512];       /* and its file */
 } rs_frame;
 /* Of one top-level model. They follow from the next step on, for the model asked for last. */
 RS_API size_t rs_frames(rs_world *world, rs_id model, rs_frame *out, size_t capacity);

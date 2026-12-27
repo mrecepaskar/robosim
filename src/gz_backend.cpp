@@ -99,6 +99,7 @@
 #include "mesh.hpp"
 #include "ray_sensors.hpp"
 #include "routes.hpp"
+#include "talk.hpp"
 #include "warmth.hpp"
 #include "stale_contacts.hpp"
 #include "messages.hpp"
@@ -1622,7 +1623,7 @@ class GzBackend : public Backend {
     Step(0);
     name_ = scene_->world_name;
     // For programs without our interface; see docs/services.md.
-    for (const char *what : {"wind", "weather", "temperature", "video", "camera", "sound", "battery", "sensor", "motor", "map", "route", "radio", "launch"}) {
+    for (const char *what : {"wind", "weather", "temperature", "video", "camera", "sound", "battery", "sensor", "motor", "map", "route", "radio", "launch", "push", "publish"}) {
       std::function<bool(const gz::msgs::StringMsg &, gz::msgs::StringMsg &)> answer = [this, what](const gz::msgs::StringMsg &ask, gz::msgs::StringMsg &reply) {
         try {
           reply.set_data(Tell(what, ask.data()));
@@ -1879,6 +1880,8 @@ class GzBackend : public Backend {
     if (what == "sensor") return scene_->faults.Tell(text);
     if (what == "radio") return scene_->radios.Tell(text);
     if (what == "launch") return scene_->launchers.Tell(text);
+    if (what == "push") return scene_->hands.Push(text);
+    if (what == "publish") return talk_.Tell(text);
     if (what == "sound") return scene_->hearing.Tell(text);
     throw std::runtime_error("there is nothing called " + what);
   }
@@ -2060,6 +2063,7 @@ class GzBackend : public Backend {
   }
 
   gz::transport::Node node_;
+  Talk talk_;
   std::unique_ptr<Server> server_;
   std::shared_ptr<SceneSystem> scene_;
   std::atomic<bool> sky_wind_{false};  // a stormy sky brought the wind

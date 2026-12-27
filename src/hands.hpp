@@ -29,6 +29,9 @@ class Hands {
   void Drive(rs_id model, const double linear[3], const double angular[3]);
   void Pull(rs_id entity, const double point[3], const double target[3]);
   void LetGo();
+  // "model=crate force=0,0,50 torque=0,0,0 seconds=0.5 link=NAME at=x,y,z body=yes": a push, world frame unless body=yes, at the
+  // centre of mass unless `at` says otherwise (frame of the link). seconds=0 lasts until "model=crate stop". Answers what pushes now.
+  std::string Push(const std::string &words);
 
  private:
   struct Impl;

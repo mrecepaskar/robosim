@@ -12,7 +12,7 @@ find_package(gz-sim8 REQUIRED)
 find_package(gz-common5 REQUIRED COMPONENTS graphics geospatial)
 find_package(gz-transport13 REQUIRED COMPONENTS log)
 
-add_library(robosim_core SHARED src/actors.cpp src/core.cpp src/crash.cpp src/gz_backend.cpp src/hands.cpp src/infrared.cpp src/infrared_camera.cpp src/motion_camera.cpp src/sonar.cpp src/battery.cpp src/launcher.cpp src/radios.cpp src/radio/ether.cpp src/radio/link.cpp src/radio/profiles.cpp src/motor_faults.cpp src/map.cpp src/routes.cpp src/warmth.cpp src/faults.cpp src/hearing.cpp src/insight.cpp src/sound.cpp src/camera.cpp src/change.cpp src/climate.cpp src/control.cpp src/dataset.cpp src/drops.cpp src/optics.cpp src/dvl.cpp src/flow.cpp src/lidar.cpp src/markers.cpp src/mesh.cpp src/model_check.cpp src/particles.cpp src/radar.cpp
+add_library(robosim_core SHARED src/actors.cpp src/core.cpp src/crash.cpp src/gz_backend.cpp src/hands.cpp src/infrared.cpp src/infrared_camera.cpp src/motion_camera.cpp src/sonar.cpp src/battery.cpp src/launcher.cpp src/radios.cpp src/radio/ether.cpp src/radio/link.cpp src/radio/profiles.cpp src/motor_faults.cpp src/map.cpp src/routes.cpp src/warmth.cpp src/faults.cpp src/hearing.cpp src/insight.cpp src/sound.cpp src/camera.cpp src/change.cpp src/climate.cpp src/control.cpp src/dataset.cpp src/drops.cpp src/optics.cpp src/dvl.cpp src/flow.cpp src/lidar.cpp src/markers.cpp src/mesh.cpp src/model_check.cpp src/particles.cpp src/parts.cpp src/talk.cpp src/radar.cpp
   src/ray_cameras.cpp src/ray_sensors.cpp src/rays.cpp src/settings.cpp src/terrain.cpp src/urdf.cpp src/video.cpp src/video_output.cpp src/video_server.cpp src/views.cpp src/wind.cpp)
 target_include_directories(robosim_core PUBLIC include)
 find_package(PNG REQUIRED)
@@ -244,6 +244,10 @@ target_link_libraries(insight_test robosim_core gz-transport13::core)
 add_test(NAME insight COMMAND insight_test ${CMAKE_SOURCE_DIR}/tests/insight.sdf ${CMAKE_SOURCE_DIR}/config/server.config)
 set_tests_properties(insight PROPERTIES TIMEOUT 40 ENVIRONMENT "GZ_PARTITION=robosim_insight_test;GZ_IP=127.0.0.1")
 
+add_executable(parts_test tests/parts_test.cpp)
+target_link_libraries(parts_test robosim_core gz-transport13::gz-transport13 gz-msgs10::gz-msgs10)
+add_test(NAME parts COMMAND parts_test ${CMAKE_SOURCE_DIR}/tests/insight.sdf ${CMAKE_SOURCE_DIR}/config/server.config)
+set_tests_properties(parts PROPERTIES TIMEOUT 60 ENVIRONMENT "GZ_PARTITION=robosim_parts_test;GZ_IP=127.0.0.1")
 add_executable(settings_test tests/settings_test.cpp)
 target_link_libraries(settings_test robosim_core)
 add_test(NAME settings COMMAND settings_test ${CMAKE_SOURCE_DIR}/tests/insight.sdf ${CMAKE_SOURCE_DIR}/config/server.config)

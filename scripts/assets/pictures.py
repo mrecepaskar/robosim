@@ -152,6 +152,7 @@ def main():
     a.add_argument("--floor", default="0.30 0.31 0.33")
     a.add_argument("--zoom", type=float, default=1)
     a.add_argument("--first", type=float, default=FIRST, help="seconds before the first picture; heavy models take longer to load")
+    a.add_argument("--thumbnails", action="store_true", help="also a small one into the folder of each model, for the library of the window")
     a.add_argument("out", type=pathlib.Path)
     a.add_argument("models", nargs="+", type=pathlib.Path)
     a = a.parse_args()
@@ -232,19 +233,23 @@ def main():
         finally:
             run.terminate()
             run.wait(30)
-        # The film begins a little after the world does: the cuts tell how much.
-        small = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-vf", "fps=30,scale=64:36", "-f", "rawvideo", "-pix_fmt", "gray", "-"], stdout=subprocess.PIPE, check=True).stdout, np.uint8).reshape(-1, 36, 64).astype(float)
-        change = np.append(np.abs(np.diff(small, axis=0)).mean((1, 2)), np.zeros(300))
-        cuts = [int(round(c * 30)) for c in (*starts, t)]
-        late = max(range(0, int(a.first * 30)), key=lambda d: sum(change[max(c - d - 2, 0) : c - d + 2].max() for c in cuts)) / 30
+        # The film begins after the world does, and may leave out some of it: the simulator tells when.
+        said = [(float(x), float(y)) for x, y in re.findall(r"Video: second ([0-9.]+) is ([0-9.]+) of the simulation", (work / "log.txt").read_text(errors="replace"))]
+        late = said[0][1] - said[0][0]
         for i, name in enumerate(names):
             big = work / f"{i}.png"
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{([*starts, t][i + 1] - .15) - late:.2f}", "-i", str(video), "-frames:v", "1", str(big)], check=True)
+            moment = [*starts, t][i + 1] - .15
+            film, world_time = [q for q in said if q[1] <= moment][-1] if moment >= said[0][1] else said[0]
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{film + max(moment - world_time, 0):.2f}", "-i", str(video), "-frames:v", "1", str(big)], check=True)
             picture = Image.open(big).convert("RGB")
             wide = min(picture.width, int(picture.height * width / height))
             left = (picture.width - wide) // 2  # the path's field of view is that of the whole width
             picture = picture.crop((left, 0, left + wide, picture.height)).resize((width, height), Image.LANCZOS)
             picture.point([round(255 * (v / 255) ** 0.8) for v in range(256)] * 3).save(a.out / f"{name}.jpg", quality=88)
+    if a.thumbnails:
+        for folder in a.models:
+            (folder / "thumbnails").mkdir(exist_ok=True)
+            Image.open(a.out / f"{folder.name}.jpg").resize((320, round(320 * height / width)), Image.LANCZOS).save(folder / "thumbnails/1.jpg", quality=84)
     if a.sheet:
         columns = min(4, len(names))
         sheet = Image.new("RGB", (columns * width, -(-len(names) // columns) * height))
