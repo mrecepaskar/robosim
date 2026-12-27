@@ -75,6 +75,26 @@ target_link_libraries(gz-physics-mujoco-plugin PRIVATE gz-physics7::sdf gz-physi
 set_target_properties(gz-physics-mujoco-plugin PROPERTIES
   LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/gazebo/lib/${CMAKE_LIBRARY_ARCHITECTURE}/gz-physics-7/engine-plugins)
 
+# Physics on Jolt: our own code, src/jolt/.
+set(JOLT ${CMAKE_SOURCE_DIR}/build/jolt/src CACHE PATH "Where get_jolt.sh has put it")
+if(NOT EXISTS ${JOLT}/Build/CMakeLists.txt)
+  message(FATAL_ERROR "Run scripts/get_jolt.sh first")
+endif()
+set(DOUBLE_PRECISION ON CACHE BOOL "" FORCE)  # a world is kilometres wide
+set(CPP_RTTI_ENABLED ON CACHE BOOL "" FORCE)
+foreach(OPTION USE_AVX USE_AVX2 USE_FMADD USE_F16C USE_LZCNT USE_TZCNT  # any computer; and Eigen's types must stay as Gazebo's
+    ENABLE_ALL_WARNINGS GENERATE_DEBUG_SYMBOLS INTERPROCEDURAL_OPTIMIZATION FLOATING_POINT_EXCEPTIONS_ENABLED ENABLE_OBJECT_STREAM ENABLE_INSTALL
+    DEBUG_RENDERER_IN_DEBUG_AND_RELEASE PROFILER_IN_DEBUG_AND_RELEASE JPH_USE_VK JPH_USE_CPU_COMPUTE)
+  set(${OPTION} OFF CACHE BOOL "" FORCE)
+endforeach()
+add_subdirectory(${JOLT}/Build ${CMAKE_BINARY_DIR}/jolt/build EXCLUDE_FROM_ALL)
+set_target_properties(Jolt PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
+add_library(gz-physics-jolt-plugin SHARED src/jolt/world.cpp src/jolt/joints.cpp src/jolt/shapes.cpp src/jolt/plugin.cpp third_party/gz-physics-mujoco/MeshPieces.cc)
+target_include_directories(gz-physics-jolt-plugin PRIVATE third_party/gz-physics-mujoco)
+target_link_libraries(gz-physics-jolt-plugin PRIVATE Jolt gz-physics7::sdf gz-physics7::mesh gz-physics7::heightmap gz-common5::geospatial -Wl,--exclude-libs,ALL)
+set_target_properties(gz-physics-jolt-plugin PROPERTIES
+  LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/gazebo/lib/${CMAKE_LIBRARY_ARCHITECTURE}/gz-physics-7/engine-plugins)
+
 add_executable(robosim-headless apps/headless.c)
 target_link_libraries(robosim-headless robosim_core m)
 
@@ -315,7 +335,7 @@ add_test(NAME dataset COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/dataset_test.py 
 set_tests_properties(dataset PROPERTIES TIMEOUT 60 ENVIRONMENT "GZ_PARTITION=robosim_dataset_test;GZ_IP=127.0.0.1")
 add_test(NAME api COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/api_test.py ${CMAKE_SOURCE_DIR}/api)
 # What each recommended physics engine must get right: hollow meshes, friction, an IMU at rest.
-add_test(NAME physics COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/physics_test.py ${CMAKE_BINARY_DIR}/physics_test dart mujoco)
+add_test(NAME physics COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/physics_test.py ${CMAKE_BINARY_DIR}/physics_test dart mujoco jolt)
 set_tests_properties(api PROPERTIES TIMEOUT 90)
 add_test(NAME scenario COMMAND python3 -B ${CMAKE_SOURCE_DIR}/tests/scenario_test.py ${CMAKE_SOURCE_DIR}/api)
 add_test(NAME python COMMAND robosim-headless ${CMAKE_SOURCE_DIR}/tests/python.sdf --config ${CMAKE_SOURCE_DIR}/config/server.config --speed 0 --duration 6 --track box)

@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 
-ENGINES = ("dart", "bullet", "bullet-featherstone", "mujoco")
+ENGINES = ("dart", "bullet", "bullet-featherstone", "mujoco", "jolt")
 G = 9.8
 
 

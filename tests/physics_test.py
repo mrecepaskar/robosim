@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""What must hold with each physics engine that robosim recommends: hollow meshes, friction, height maps, sensors, a hinge.
+"""What must hold with each physics engine that robosim recommends: hollow meshes, friction, height maps, sensors, joints.
 usage: physics_test.py FOLDER ENGINE..."""
 import math
 import os
 import pathlib
 import sys
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "api"))
@@ -125,8 +126,79 @@ def check(folder, engine):
     return not bad and not math.isnan(felt[-1] if felt else math.nan)
 
 
+def jointed(name, y, kind, axis, plugins="", sensor="", com="0.2 0 0", mass=1):
+    """A post that stands in the world and a link that a joint holds to it, 5 m high."""
+    return (f'<model name="{name}"><pose>0 {y} 5 0 0 0</pose><link name="post"><inertial><mass>5</mass></inertial></link><joint name="stand" type="fixed"><parent>world</parent><child>post</child></joint>'
+            f'<link name="arm"><inertial><pose>{com} 0 0 0</pose><mass>{mass}</mass><inertia><ixx>.01</ixx><iyy>.01</iyy><izz>.01</izz></inertia></inertial></link>'
+            f'<joint name="j" type="{kind}"><parent>post</parent><child>arm</child>{axis}{sensor}</joint>'
+            f'<plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher"/>{plugins}</model>')
+
+
+def axis(xyz="0 1 0", low="", high="", dynamics=""):
+    limit = f"<limit><lower>{low}</lower><upper>{high}</upper></limit>" if low else ""
+    return f"<axis><xyz>{xyz}</xyz>{limit}<dynamics>{dynamics}</dynamics></axis>"
+
+
+def joints(folder, engine):
+    motor = '<plugin filename="gz-sim-joint-controller-system" name="gz::sim::systems::JointController"><joint_name>j</joint_name><initial_velocity>5</initial_velocity></plugin>'
+    push = '<plugin filename="gz-sim-apply-joint-force-system" name="gz::sim::systems::ApplyJointForce"><joint_name>j</joint_name></plugin>'
+    felt = ('<sensor name="ft" type="force_torque"><always_on>true</always_on><update_rate>100</update_rate><topic>/ft</topic>'
+            "<force_torque><frame>child</frame><measure_direction>parent_to_child</measure_direction></force_torque></sensor>")
+    parts = [
+        '<physics type="ode"><max_step_size>0.002</max_step_size><real_time_factor>0</real_time_factor></physics><gravity>0 0 -9.8</gravity>',
+        '<plugin filename="gz-sim-forcetorque-system" name="gz::sim::systems::ForceTorque"/>',
+        jointed("motor", 0, "revolute", axis(), motor),
+        jointed("wheel", 2, "revolute", axis("0 0 1", dynamics="<damping>0.1</damping>"), push, com="0 0 0"),
+        jointed("spring", 4, "revolute", axis(dynamics="<damping>0.5</damping><spring_stiffness>10</spring_stiffness>")),
+        jointed("stop", 6, "revolute", axis(low="-2", high="0.5")),
+        jointed("late_stop", 8, "revolute", axis("0 0 1", low="-1", high="15"), push, com="0 0 0"),
+        jointed("slide", 10, "prismatic", axis("0 0 1", low="-0.3", high="1")),
+        jointed("scale", 12, "fixed", "", "", felt, "0.5 0 0", 2)]
+    file = folder / f"{engine}_joints.sdf"
+    file.write_text(f'<sdf version="1.9"><world name="joints">{"".join(parts)}</world></sdf>')
+    from gz.msgs10.double_pb2 import Double
+    from gz.msgs10.model_pb2 import Model
+    from gz.msgs10.wrench_pb2 import Wrench
+    from gz.transport13 import Node
+    node, now, scale, bad = Node(), {}, [], []
+
+    def state(m):
+        for j in m.joint:
+            if j.name == "j":
+                now[m.name] = j.axis1.position, j.axis1.velocity
+    for name in ("motor", "wheel", "spring", "stop", "late_stop", "slide"):
+        node.subscribe(Model, f"/world/joints/model/{name}/joint_state", state)
+    node.subscribe(Wrench, "/ft", lambda m: scale.append((m.force.z, m.torque.y)))
+    pushes = [node.advertise(f"/model/{name}/joint/j/cmd_force", Double) for name in ("wheel", "late_stop")]
+
+    def near(what, value, wanted, most):
+        fine = abs(value - wanted) <= most
+        print(f"{'ok  ' if fine else 'FAIL'} {engine:8s} {what}: {value:.3f} ({wanted:.3f})", flush=True)
+        if not fine:
+            bad.append(what)
+
+    with robosim.World(str(file), physics=engine) as w:
+        w.step(1)
+        for p in pushes:
+            p.publish(Double(data=1.0))
+        time.sleep(0.5)  # until the messages are there
+        w.step(2500)
+        time.sleep(0.5)
+        gone = (math.nan, math.nan)
+        near("a motor that turns an arm, rad/s", now.get("motor", gone)[1], 5, 0.02)
+        near("a wheel under 1 Nm with a damping of 0.1, rad/s", now.get("wheel", gone)[1], 10, 0.1)
+        near("an arm on a spring, rad", now.get("spring", gone)[0], 0.1925, 0.002)
+        near("an arm that falls to its stop, rad", now.get("stop", gone)[0], 0.5, 0.01)
+        near("a wheel that stops after two turns, rad", now.get("late_stop", gone)[0], 15, 0.05)
+        near("a slide that falls to its end, m", now.get("slide", gone)[0], -0.3, 0.005)
+        force, torque = scale[-1] if scale else gone
+        near("the force that holds 2 kg, N", force, 19.6, 0.05)
+        near("  its torque with an arm of 0.5 m, Nm", torque, -9.8, 0.05)
+    return not bad
+
+
 if __name__ == "__main__":
-    good = [check(pathlib.Path(sys.argv[1]).resolve(), e) for e in sys.argv[2:]]
+    good = [test(pathlib.Path(sys.argv[1]).resolve(), e) for e in sys.argv[2:] for test in (check, joints)]
     print("ok" if all(good) else "FAIL")
     sys.stdout.flush()
     os._exit(0 if all(good) else 1)

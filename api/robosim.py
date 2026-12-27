@@ -244,7 +244,7 @@ class World:
     def __init__(self, file, record=None, sensors=True, physics=None):
         """`file`: an SDF world, or a folder with a recording. `record`: a new folder to record in.
         `sensors=False` leaves out what serves sensors and other programs, which makes small worlds much faster.
-        `physics`: dart, bullet, bullet-featherstone or mujoco, see docs/physics.md; otherwise ROBOSIM_PHYSICS or the world's own."""
+        `physics`: dart, bullet, bullet-featherstone, mujoco or jolt, see docs/physics.md; otherwise ROBOSIM_PHYSICS or the world's own."""
         self._core, self._err, self._handle, self._count = _load(), C.create_string_buffer(1024), None, 0
         config = _Config(ABI, os.fspath(file).encode(), (_ROOT + ("/config/server.config" if sensors else "/config/lean.config")).encode(), os.fspath(record).encode() if record else None)
         before = os.environ.get("ROBOSIM_PHYSICS")

@@ -103,7 +103,7 @@ arızalar, kalabalık yerler. Bir de başka hiçbir şey istemeyen bir paket.
 ## Bilmeniz gerekenler
 
 - Ubuntu 22.04'te çalışmaz (glibc 2.39 gerekiyor). Windows ve macOS'ta da çalışmaz.
-- Fizik Gazebo'nun: DART, isteyene [MuJoCo ve Bullet](docs/physics.md). `robosim test twenty` ile her biri kendi PX4'üyle yirmi uçak aynı gökte uçar.
+- Fizik Gazebo'nun: DART, isteyene [MuJoCo, Jolt ve Bullet](docs/physics.md). `robosim test twenty` ile her biri kendi PX4'üyle yirmi uçak aynı gökte uçar.
 - Nedeni bulunamayan iki çökme yaşandı. Çökerse `~/.local/state/robosim` içindeki `simulator.log` ve `crash.log` dosyalarını gönderin.
 - Kaldırmak için `~/.local/share/robosim` klasörünü, `~/.local/bin/robosim` ve `~/.local/share/applications/robosim.desktop` dosyalarını silin.
 

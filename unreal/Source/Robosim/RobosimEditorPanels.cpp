@@ -691,7 +691,7 @@ TSharedRef<SWidget> SRobosimEditor::HomeBox()
 						[
 							SNew(SBox).WidthOverride(190).ToolTip(Hint(LOCTEXT("HomePhysicsTip", "The engine that moves the bodies. The usual one is right for nearly everything; docs/physics.md compares them.")))
 							[Chooser("HomePhysics", TAttribute<FText>::CreateLambda([this] { return FText::FromString(TEXT("Physics: ") + (HomePhysics.IsEmpty() ? TEXT("the usual") : HomePhysics)); }),
-								{TEXT("the usual"), TEXT("dart"), TEXT("mujoco"), TEXT("bullet-featherstone"), TEXT("bullet")},
+								{TEXT("the usual"), TEXT("dart"), TEXT("mujoco"), TEXT("jolt"), TEXT("bullet-featherstone"), TEXT("bullet")},
 								[this](const FString& N) { HomePhysics = N.Contains(TEXT(" ")) ? FString() : N; })]
 						]
 						+ SHorizontalBox::Slot().FillWidth(1)

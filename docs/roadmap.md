@@ -60,8 +60,8 @@ The plan with its order, reasons and open decisions is in Turkish in [notlar/YOL
 - [x] Worlds that a Python program steps, many at once, for learning and tests ([python.md](python.md))
 
 **3. Our own engine**
-- [x] The physics engine is a choice: DART, MuJoCo, Bullet, measured against each other ([physics.md](physics.md))
-- [ ] Physics behind our interface: first rigid bodies and contacts (for example Jolt), then joints
+- [x] The physics engine is a choice: DART, MuJoCo, Jolt, Bullet, measured against each other ([physics.md](physics.md))
+- [x] Physics of our own making behind Gazebo's interface: [Jolt](https://github.com/jrouwe/JoltPhysics), bodies, contacts, joints (`src/jolt/`)
 - [ ] Our own world state in the place of gz-sim's, with SDF and gz-transport still at the edge
 - [ ] A plugin interface of our own, in C, C++ and Python, next to Gazebo's
 

@@ -22,7 +22,7 @@ usage: robosim [WORLD] [options] [-- Unreal arguments]
                     esp32c5_6m; docs/radio.md. The ground's antenna stands where the vehicle starts
   --no-gcs          let PX4 fly without QGroundControl or a radio (it refuses to arm otherwise)
   --headless        physics and sensors other than cameras, without a window
-  --physics ENGINE  dart, bullet, bullet-featherstone or mujoco; docs/physics.md tells what each is good for
+  --physics ENGINE  dart, bullet, bullet-featherstone, mujoco or jolt; docs/physics.md tells what each is good for
   --record FOLDER   record the run in a new folder. Give that folder in the place of WORLD to play it again
   --dataset FOLDER  keep what the cameras see for training in a new folder: pictures, masks, depth, boxes (YOLO, COCO)
   --every SECONDS   how often, in seconds of simulation (default: 0.5)
@@ -68,7 +68,7 @@ while [ $# -gt 0 ]; do
     --dataset) [ $# -gt 1 ] || fail "--dataset needs a folder"; [ -e "$2" ] && fail "$2 exists already"; DATASET="$(realpath -m "$2")"; shift ;;
     --every) [ $# -gt 1 ] || fail "--every needs a number"; EVERY="$2"; shift ;;
     --datalink) [ $# -gt 1 ] || fail "--datalink needs a module, such as sik_433"; DATALINK="$2"; shift ;;
-    --physics) case "${2:-}" in dart|bullet|bullet-featherstone|mujoco) export ROBOSIM_PHYSICS="$2"; shift ;; *) fail "--physics is dart, bullet, bullet-featherstone or mujoco" ;; esac ;;
+    --physics) case "${2:-}" in dart|bullet|bullet-featherstone|mujoco|jolt) export ROBOSIM_PHYSICS="$2"; shift ;; *) fail "--physics is dart, bullet, bullet-featherstone, mujoco or jolt" ;; esac ;;
     --no-gcs) NO_GCS=1 ;;
     --headless) HEADLESS=1 ;;
     --list) echo "worlds:"; for w in "$HERE"/worlds/*.sdf "$PX4_WORLDS"/*.sdf; do echo "  $(basename "$w" .sdf)"; done

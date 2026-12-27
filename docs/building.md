@@ -29,6 +29,7 @@ Use a shell that has not sourced ROS, otherwise CMake may pick up its Gazebo bui
 
 ```bash
 scripts/get_mujoco.sh   # once: the released MuJoCo, 30 MB, into build/mujoco
+scripts/get_jolt.sh     # once: the source of Jolt Physics, 20 MB, into build/jolt
 cmake -B build && cmake --build build -j
 ctest --test-dir build --output-on-failure
 scripts/px4_flight_test.sh robosim 0   # take off, hover, land; about a minute

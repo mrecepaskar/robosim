@@ -14,7 +14,7 @@ struct PhysicsEngine {
 inline constexpr PhysicsEngine kPhysicsEngines[] = {{"dart", "gz-physics-dartsim-plugin"},
                                                     {"bullet", "gz-physics-bullet-plugin"},
                                                     {"bullet-featherstone", "gz-physics-bullet-featherstone-plugin"},
-                                                    {"mujoco", "gz-physics-mujoco-plugin"}};
+                                                    {"mujoco", "gz-physics-mujoco-plugin"}, {"jolt", "gz-physics-jolt-plugin"}};
 
 // ROBOSIM_PHYSICS, as the library Gazebo loads for it; "" leaves it to the world file.
 inline std::string AskedPhysicsLibrary() {

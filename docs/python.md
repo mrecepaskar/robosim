@@ -27,7 +27,7 @@ Sensors, ROS 2 and other programs reach such a world through its topics. Each pr
 that variable is set, so that many can run side by side. Pictures of cameras need Unreal: record the run, then play the
 [recording](building.md#recordings) in the window or make [training data](dataset.md) of it.
 
-`physics` is the engine: `dart`, `mujoco`, `bullet-featherstone` or `bullet` ([compared](physics.md)).
+`physics` is the engine: `dart`, `mujoco`, `jolt`, `bullet-featherstone` or `bullet` ([compared](physics.md)).
 
 A room of 4 m by 3 m with a door and a window; an opening is (wall, middle along it, width, sill, top):
 
