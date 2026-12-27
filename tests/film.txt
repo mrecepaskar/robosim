@@ -1,0 +1,19 @@
+# A film of the window itself: editor_test.sh tests/film.txt tests/insight.sdf, then tests/film_check.py logs/editor/window.mp4
+look 1.2 -2.6 1.5  1.2 0.6 0.45
+glide 0.3
+film OUT/window.mp4
+click View
+click Names
+click View
+film rest
+wait 2
+film on
+fly 2.0 -3.0 1.8  1.2 0.6 0.45 1
+click @Search
+type oak
+wait 0.5
+drop Oak,_14_m 0.4 5
+expect model tree_oak
+film rest
+wait 0.5
+expect file OUT/window.mp4

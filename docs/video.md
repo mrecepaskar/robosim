@@ -80,7 +80,7 @@ What it gives to the simulator, after `--`:
 | `-RobosimPath=FILE` | the takes; read again while it runs, so they can be written during the flight |
 | `-RobosimFilm` | a picture is the mean of four moments of its sixtieth of a second (motion blur); `-RobosimFilm=8` of eight, for fast pans |
 | `-RobosimSlow=4` | slow motion: four times as many pictures of each second of the simulation, 1 to 16 |
-| `-RobosimTakes` | only the takes: the time between them is hurried through, and the program ends after the last one. For films of recordings; the log tells which second of the video is which of the simulation |
+| `-RobosimTakes` | only the takes: the time between them is hurried through, and the program ends after the last one. For films of recordings; the log tells which second of the video is which of the simulation. `-RobosimTakes=1` hurries no faster than real time, for a film of a flight that PX4 flies meanwhile, and sees takes that are written during it |
 
 A line of the path file is `TIME EX EY EZ TX TY TZ FOV [MODEL|@MODEL|- [F]]`: second of the simulation, eye, target (metres), degrees from left to right.
 With `MODEL`, eye and target count from that model; with `@MODEL` the eye stands in the world and looks at it. `-` is no model. With an f-number `F` only the
@@ -90,6 +90,12 @@ camera glides; an empty line is a cut. Before the first take and between two tak
 The simulation waits for every picture of a video: each shows its own exact moment, none is left out and none comes twice, however slow the computer is. A
 film with much in it, with `-RobosimFilm`, which `film.py` sets, takes three to four times as long as the flight. So count in the seconds of the simulation: `f.wait(3)` instead of `time.sleep(3)`. PX4 flies along with the
 simulation's clock. `f.takes` tells where each take lies in the file.
+
+## Films of the window
+
+To show how something is done, the window is filmed with its panels, played by a script: `film FILE.mp4` among the commands of [RobosimScript.h](../unreal/Source/Robosim/RobosimScript.h),
+which `scripts/editor_test.sh` plays without a screen. `glide 0.4` makes the mouse go as a hand does, `fly` moves the camera, `film rest` and `film on` leave out what is dull.
+The mouse itself is not in the pictures: `FILE.mp4.mouse` has for each of them the time, where the mouse is (0 to 1), its buttons and the line of the script, to draw it larger or to zoom in there.
 
 ## Smooth motion
 

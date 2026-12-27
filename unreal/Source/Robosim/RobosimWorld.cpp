@@ -133,6 +133,7 @@ void ARobosimWorld::OpenWorld(const FString& File)
 	Particles.Reset();
 	SceneVersion = 0;
 	SimTime = 0;
+	FilmTick = -1;
 	WorldFile = File;
 	StartWorld();
 }
@@ -349,12 +350,12 @@ void ARobosimWorld::StartFilm(int32 InSamples, int32 Slow)
 	FApp::SetFixedDeltaTime(1.0 / (FilmRate * Samples));
 }
 
-void ARobosimWorld::SkipFilmTo(double Seconds)
+void ARobosimWorld::SkipFilmTo(double Seconds, double Pace)
 {
 	const int64 Next = FMath::Max(FilmTick / Samples + 1, FMath::CeilToInt64(Seconds * FilmRate)) * Samples;
 	if (!bSkips) PaceBefore = Runner->Pace;
 	bSkips = true;
-	Runner->Pace = -1;
+	Runner->Pace = Pace;
 	FilmTick = Next - 1;
 	Runner->HoldAt = FilmTime(Next);
 }

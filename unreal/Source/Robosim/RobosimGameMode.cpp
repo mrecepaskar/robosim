@@ -104,7 +104,7 @@ void ARobosimPawn::BeginPlay()
 	FParse::Value(FCommandLine::Get(), TEXT("RobosimPath="), PathFile);
 	FParse::Value(FCommandLine::Get(), TEXT("RobosimShots="), ShotFolder);
 	FParse::Value(FCommandLine::Get(), TEXT("RobosimShotEvery="), ShotEvery);
-	bTakesOnly = FParse::Param(FCommandLine::Get(), TEXT("RobosimTakes"));
+	bTakesOnly = FParse::Param(FCommandLine::Get(), TEXT("RobosimTakes")) || FParse::Value(FCommandLine::Get(), TEXT("RobosimTakes="), TakesPace);
 	FString Text;
 	if (FParse::Value(FCommandLine::Get(), TEXT("RobosimCamera="), Text, false)) Offset.InitFromString(Text);
 	if (FParse::Value(FCommandLine::Get(), TEXT("RobosimTarget="), Text, false)) Target.InitFromString(Text);
@@ -208,7 +208,8 @@ void ARobosimPawn::GoToNextTake(ARobosimWorld& Robots)
 		else if (Keys[0].Time > Time) Next = FMath::Min(Next, Keys[0].Time);
 	if (Takes.IsEmpty() || Next - Time < 0.1) return;
 	if (Next == MAX_dbl) FPlatformMisc::RequestExit(false);
-	else Robots.SkipFilmTo(Next), RecorderWaking = -1;
+	// While PX4 flies along, somebody may still write an earlier take: look again every quarter of a second.
+	else Robots.SkipFilmTo(TakesPace > 0 ? FMath::Min(Next, Time + 0.25) : Next, TakesPace), RecorderWaking = -1;
 }
 
 void ARobosimPawn::ReadPath()

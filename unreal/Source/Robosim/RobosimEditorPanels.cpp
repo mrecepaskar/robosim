@@ -269,7 +269,7 @@ TSharedRef<SWidget> SRobosimEditor::LibraryPanel()
 							SNew(SHorizontalBox)
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)[IconImage(FString(TEXT("undo")), 13)]
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-							[SNew(STextBlock).Font(Font(10, true)).ColorAndOpacity(FLinearColor::White).Text_Lambda([this] { return Category.IsEmpty() ? LOCTEXT("Found", "Found") : FText::FromString(Category); })]
+							[SNew(STextBlock).Font(Font(10, true)).ColorAndOpacity(FLinearColor::White).Text_Lambda([this] { return Category.IsEmpty() || !WantedAsset.IsEmpty() ? LOCTEXT("Found", "Found") : FText::FromString(Category); })]
 						]
 					]
 				]
@@ -882,7 +882,7 @@ TSharedRef<SWidget> SRobosimEditor::MapBox()
 	FRobosimEditor* E = Editor.Pin().Get();
 	const auto Head = [](TSharedRef<SHorizontalBox> Row, TSharedRef<SWidget> What) { Row->AddSlot().AutoWidth().VAlign(VAlign_Center)[What]; };
 	const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
-	SAssignNew(Map, SRobosimMap, Editor.Pin().ToSharedRef());
+	SAssignNew(Map, SRobosimMap, Editor.Pin().ToSharedRef()).Tag("MapView");
 	Row->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(4, 0, 0, 0)[Label(LOCTEXT("MapTitle", "Map"), 11, true, FLinearColor::White)];
 	Head(Row, IconButton(FString(TEXT("crosshair")), TEXT("MapFollow"), LOCTEXT("MapFollowTip", "The selected model stays in the middle"), [this] { Map->bFollow = !Map->bFollow; }, true, If([this] { return Map->bFollow; })));
 	Head(Row, IconButton(FString(TEXT("boxes")), TEXT("MapAll"), LOCTEXT("MapAllTip", "Everything in the world"), [this] { Map->Everything(); }));

@@ -299,8 +299,8 @@ class Vehicle:
         return words + ("  -- " + "; ".join(self.notes) if self.notes else "")
 
 
-simulator = subprocess.Popen([f"{package}/robosim", a.world, "--headless"], env=environment, stdin=subprocess.DEVNULL, stdout=open(work / "simulator.log", "w"), stderr=subprocess.STDOUT)
 vehicles = [Vehicle(v, a.first + i, -40 * (len(a.vehicles) - 1) / 2 + 40 * i, 0) for i, v in enumerate(a.vehicles)]
+simulator = subprocess.Popen([f"{package}/robosim", a.world, "--headless"], env=environment, stdin=subprocess.DEVNULL, stdout=open(work / "simulator.log", "w"), stderr=subprocess.STDOUT)
 for i, v in enumerate(vehicles):
     v.lane = i
     if v.frame == "4003":  # side by side at the beginning of the runway, which lies along x

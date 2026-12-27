@@ -1417,6 +1417,9 @@ TSharedRef<SWidget> SRobosimEditor::StatusLine()
 					const rs_pose P = RobosimFrames::Pose(At);
 					FString Where = FString::Printf(TEXT("     %s %.1f, %.1f, %.1f m"), bModel ? *E->Selected : TEXT("camera"), P.p[0], P.p[1], P.p[2]);
 					if (double Lat, Lon; E->OnEarth(At.GetLocation(), Lat, Lon)) Where += FString::Printf(TEXT("  (%.6f, %.6f)"), Lat, Lon);
+					if (W->IsFilm()) // it waits for each picture: no speed to speak of
+						return FText::FromString(FString::Printf(TEXT("%s%s     %.2f s     physics %.2f ms/step"), *FPaths::GetBaseFilename(W->GetWorldFile()),
+							E->HasChanges() ? TEXT(" *") : TEXT(""), W->SimSeconds(), Runner->StepMilliseconds()) + Where);
 					return FText::FromString(FString::Printf(TEXT("%s%s     %.2f s     real time x%.2f     physics %.2f ms/step     %.0f fps"),
 						*FPaths::GetBaseFilename(W->GetWorldFile()), E->HasChanges() ? TEXT(" *") : TEXT(""), W->SimSeconds(),
 						W->IsPaused() ? 0.0 : Runner->RealTimeFactor(), Runner->StepMilliseconds(), FrameMs > 0 ? 1000 / FrameMs : 0) + Where);

@@ -1,11 +1,14 @@
 #include "RobosimScript.h"
 
 #include "Framework/Application/SlateApplication.h"
+#include "Engine/GameViewportClient.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "HAL/FileManager.h"
+#include "RobosimCapture.h"
 #include "RobosimEditor.h"
 #include "RobosimEditorUi.h"
 #include "UnrealClient.h"
@@ -22,9 +25,46 @@ void FRobosimScript::Fail(const FString& Why)
 	ROBOSIM_LOG(Error, TEXT("Script: line %d: %s"), Next + 1, *Why);
 }
 
+FRobosimScript::~FRobosimScript()
+{
+	if (Video) UGameViewportClient::OnScreenshotCaptured().RemoveAll(this), Video->Close();
+}
+
+void FRobosimScript::Film(const FString& What)
+{
+	bVideoRests = What == TEXT("rest");
+	if (bVideoRests || What == TEXT("on")) return;
+	if (Video) { Fail(TEXT("one film at a time")); return; }
+	VideoFile = What;
+	FSlateApplication::Get().SetAllowTooltips(false); // the mouse rests here and there only for the film
+	Editor.World()->StartFilm(1, 1);
+	Trace.Reset(IFileManager::Get().CreateFileWriter(*(What + TEXT(".mouse")), FILEWRITE_AllowRead));
+	UGameViewportClient::OnScreenshotCaptured().AddRaw(this, &FRobosimScript::Picture);
+}
+
+/** Each picture of the window, with its panels, goes into the film. */
+void FRobosimScript::Picture(int32 Width, int32 Height, const TArray<FColor>& Colors)
+{
+	if (!Video) VideoSize = FIntPoint(Width / 2 * 2, Height / 2 * 2), Video = MakeShared<FRobosimVideo, ESPMode::ThreadSafe>(VideoFile, VideoSize.X, VideoSize.Y, ARobosimWorld::kFilmRate, 1);
+	TArray<uint8> Rgb;
+	Rgb.SetNumUninitialized(VideoSize.X * VideoSize.Y * 3);
+	for (int32 Y = 0; Y < VideoSize.Y; ++Y)
+	{
+		const FColor* From = &Colors[Y * Width];
+		uint8* To = &Rgb[Y * VideoSize.X * 3];
+		for (int32 X = 0; X < VideoSize.X; ++X, To += 3) To[0] = From[X].R, To[1] = From[X].G, To[2] = From[X].B;
+	}
+	Video->Write(Rgb);
+	const FGeometry& G = Editor.Widget->GetTickSpaceGeometry();
+	const FVector2D At = FVector2D(G.AbsoluteToLocal(Mouse)) / FVector2D(G.GetLocalSize());
+	const FTCHARToUTF8 Line(*FString::Printf(TEXT("%lld %.3f %.5f %.5f %d %d\n"), Pictures++, Editor.World()->SimSeconds(), At.X, At.Y, Down.Num(), Next + 1));
+	if (Trace) Trace->Serialize(const_cast<char*>(Line.Get()), Line.Length());
+}
+
 void FRobosimScript::Tick(float DeltaSeconds)
 {
 	if (bOver) return;
+	if (!VideoFile.IsEmpty() && !bVideoRests) FScreenshotRequest::RequestScreenshot(FString(TEXT("film")), true, false);
 	const FRobosimRunner* Runner = Editor.World() ? Editor.World()->GetRunner() : nullptr;
 	if (!Runner || (!Runner->World() && !Runner->HasFailed()) || Editor.World()->ModelNames().IsEmpty()) return; // still opening
 	if (Steps.Num())
@@ -39,6 +79,7 @@ void FRobosimScript::Tick(float DeltaSeconds)
 	if (Next >= Lines.Num())
 	{
 		bOver = true;
+		if (Video) UGameViewportClient::OnScreenshotCaptured().RemoveAll(this), Video->Close(), Video.Reset(), Trace.Reset();
 		ROBOSIM_LOG(Display, TEXT("Script: %s, %d checks, %d failures"), Failures ? TEXT("FAIL") : TEXT("PASS"), Checks, Failures);
 		FPlatformMisc::RequestExit(false);
 		return;
@@ -98,6 +139,17 @@ void FRobosimScript::MouseTo(const FVector2D& Screen)
 	FSlateApplication::Get().ProcessMouseMoveEvent(FPointerEvent(0u, 0u, Screen, Last, Down, EKeys::Invalid, 0.f, FModifierKeysState()));
 }
 
+/** As a hand does it: slowly at both ends. */
+void FRobosimScript::GlideTo(const FVector2D& Screen)
+{
+	const int32 Count = FMath::RoundToInt(Glide * ARobosimWorld::kFilmRate);
+	const TSharedRef<FVector2D> From = MakeShared<FVector2D>();
+	for (int32 I = 1; I < Count; ++I)
+		Queue([=, this] { if (I == 1) *From = Mouse; MouseTo(FMath::Lerp(*From, Screen, FMath::SmoothStep(0.0, 1.0, double(I) / Count))); });
+	Queue([=, this] { MouseTo(Screen); });
+	for (int32 I = 0; I < Count / 5; ++I) Queue([] {});
+}
+
 void FRobosimScript::Button(const FKey& Key, bool bDown)
 {
 	if (bDown) Down.Add(Key);
@@ -109,17 +161,19 @@ void FRobosimScript::Button(const FKey& Key, bool bDown)
 
 void FRobosimScript::ClickAt(const FVector2D& Screen)
 {
-	Queue([=, this] { MouseTo(Screen); });
+	GlideTo(Screen);
 	Queue([this] { Button(EKeys::LeftMouseButton, true); });
+	if (Glide > 0) for (int32 I = 0; I < 4; ++I) Queue([] {});
 	Queue([this] { Button(EKeys::LeftMouseButton, false); });
 	Queue([] {});
 }
 
 void FRobosimScript::DragPath(const FVector2D& From, const FVector2D& To, const FKey& Key)
 {
-	Queue([=, this] { MouseTo(From); });
+	GlideTo(From);
 	Queue([this, Key] { Button(Key, true); });
-	for (int32 I = 1; I <= 40; ++I) Queue([=, this] { MouseTo(FMath::Lerp(From, To, I / 40.0)); });
+	const int32 Count = FMath::Max(40, FMath::RoundToInt(Glide * 1.5 * ARobosimWorld::kFilmRate));
+	for (int32 I = 1; I <= Count; ++I) Queue([=, this] { MouseTo(FMath::Lerp(From, To, Count > 40 ? FMath::SmoothStep(0.0, 1.0, double(I) / Count) : I / 40.0)); });
 	Queue([this, Key] { Button(Key, false); });
 	Queue([] {});
 }
@@ -170,9 +224,20 @@ bool FRobosimScript::Run(const FString& Line)
 		if (!Editor.Pose(Tail, Pose)) return false;
 		const FBox Box = Editor.World()->ModelBox(Tail);
 		if (!ToScreen(Box.IsValid ? Pose.TransformPosition(Box.GetCenter()) : Pose.GetLocation(), At)) return false;
-		Queue([=, this] { MouseTo(At); });
+		GlideTo(At);
 		Queue([this] { Button(EKeys::RightMouseButton, true); });
 		Queue([this] { Button(EKeys::RightMouseButton, false); });
+		Queue([] {});
+	}
+	else if (W[0] == TEXT("press")) // left|right @TAG, how far from 0 to 1 to the right and down
+	{
+		const TSharedPtr<SWidget> Target = W.IsValidIndex(4) ? Find(W[2]) : nullptr;
+		if (!Target) return false;
+		const FGeometry& G = Target->GetTickSpaceGeometry();
+		const FKey Key = W[1] == TEXT("right") ? EKeys::RightMouseButton : EKeys::LeftMouseButton;
+		GlideTo(FVector2D(G.LocalToAbsolute(FVector2D(G.GetLocalSize()) * FVector2D(N(3), N(4)))));
+		Queue([this, Key] { Button(Key, true); });
+		Queue([this, Key] { Button(Key, false); });
 		Queue([] {});
 	}
 	else if (W[0] == TEXT("ground"))
@@ -192,7 +257,8 @@ bool FRobosimScript::Run(const FString& Line)
 	}
 	else if (W[0] == TEXT("drop"))
 	{
-		const TSharedPtr<SWidget> Item = Find(W[1]);
+		TSharedPtr<SWidget> Item = Find(W[1]);
+		if (!Item) Item = Find(W[1].Replace(TEXT("_"), TEXT(" ")));
 		if (!Item || !ToScreen(Ground(2), At)) return false;
 		const FGeometry& G = Item->GetTickSpaceGeometry();
 		DragPath(FVector2D(G.LocalToAbsolute(FVector2D(G.GetLocalSize()) / 2)), At, EKeys::LeftMouseButton);
@@ -264,6 +330,23 @@ bool FRobosimScript::Run(const FString& Line)
 		Player->GetPawn()->SetActorLocation(From);
 		Player->SetControlRotation((To - From).Rotation());
 		Wait = 0.3;
+	}
+	else if (W[0] == TEXT("film")) Film(Tail);
+	else if (W[0] == TEXT("glide")) Glide = N(1);
+	else if (W[0] == TEXT("fly"))
+	{
+		APlayerController* Player = Editor.World()->GetWorld()->GetFirstPlayerController();
+		const FVector From = Player->GetPawn()->GetActorLocation(), To(N(1) * 100, -N(2) * 100, N(3) * 100), At1(N(4) * 100, -N(5) * 100, N(6) * 100);
+		const FVector At0 = From + Player->GetControlRotation().Vector() * FVector::Dist(To, At1);
+		const int32 Count = FMath::Max(1, FMath::RoundToInt(N(7) * ARobosimWorld::kFilmRate));
+		for (int32 I = 1; I <= Count; ++I)
+			Queue([=]
+			{
+				const double U = FMath::SmoothStep(0.0, 1.0, double(I) / Count);
+				const FVector Eye = FMath::Lerp(From, To, U);
+				Player->GetPawn()->SetActorLocation(Eye);
+				Player->SetControlRotation((FMath::Lerp(At0, At1, U) - Eye).Rotation());
+			});
 	}
 	else if (W[0] == TEXT("expect"))
 	{

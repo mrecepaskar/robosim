@@ -48,6 +48,7 @@ private:
 	TSharedPtr<FRobosimVideo, ESPMode::ThreadSafe> Video;
 	int64 LastVideoFrame = -1, VideoFrames = 0;
 	bool bTakesOnly = false;
+	double TakesPace = -1;
 	/** With -RobosimTakes: over the time between two takes, and out after the last one. */
 	void GoToNextTake(class ARobosimWorld& Robots);
 	FString Follow, ShotFolder;

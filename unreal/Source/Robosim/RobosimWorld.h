@@ -92,8 +92,8 @@ public:
 	int64 FilmFrame() const { return FilmTick / Samples; }
 	int32 FilmSample() const { return bFilmNew ? int32(FilmTick % Samples) : -1; }
 	int64 FilmTime(int64 Tick) const { return (Tick / Samples * 2 * Samples + Tick % Samples) * 1000000000 / (2 * Samples * FilmRate); }
-	/** The next picture is the first one at or after this time of the simulation, which hurries there. */
-	void SkipFilmTo(double Seconds);
+	/** The next picture is the first one at or after this time of the simulation, which hurries there: so many times real time, or as fast as it can (-1). */
+	void SkipFilmTo(double Seconds, double Pace);
 	/** When the shutter opened for this frame. */
 	double FilmOpened() const { return FilmTime(FilmFrame() * Samples) * 1e-9; }
 
