@@ -5,6 +5,7 @@ the radio, and press Start. `robosim WORLD` opens that world at once (in a sourc
 
 ![The start screen](images/home.jpg)
 ![Parts of a model, with a sensor that was added](images/parts.jpg)
+![The map: the village from above](images/map.jpg)
 
 | | |
 |---|---|

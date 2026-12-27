@@ -21,7 +21,7 @@ weather. Drag a model from the library into the street, press Space and it falls
 With the mouse: `robosim`, click a world and a vehicle, Start. When the card on the right says `ready`, click Take off. Then a right
 click on the ground and Fly here, later Land.
 
-![A drone over the village, flown from the window](images/fly_window.jpg)
+![A drone over the village, flown from the window, with the map](images/fly_window.jpg)
 
 Or from the terminal:
 

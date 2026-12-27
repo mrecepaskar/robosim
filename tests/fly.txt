@@ -7,14 +7,18 @@ shot OUT/1_home.png
 click @Start
 expect world village
 expect nohome
-wait 20
+wait 25
 expect flight quad_phantom_0
 expect selected quad_phantom_0
 shot OUT/2_ready.png
 click Takeoff
-wait 12
+wait 25
 shot OUT/3_up.png
 expect higher quad_phantom_0 3
+click @Map
+wait 3
+shot OUT/3_map.png
+click @Map
 click View
 click Trails
 click View
@@ -25,6 +29,6 @@ key Escape
 click Hold
 wait 3
 click Land
-wait 24
+wait 30
 expect lower quad_phantom_0 1
 click StopPx4

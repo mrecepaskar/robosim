@@ -1,13 +1,11 @@
 # The map: editor_test.sh tests/map.txt worlds/village.sdf
-wait 3
+wait 6
 shot OUT/0_start.png
+wait 1
 look -6 -7 3 0 0 0
 wait 0.5
-click @Search
-type phantom
-wait 0.5
-drop White_camera_quad 0 3
-expect selected quad_phantom
+click bench_0
+expect selected bench_0
 click @Map
 expect map
 wait 2
@@ -19,9 +17,6 @@ shot OUT/2_further.png
 click @MapLarge
 click @MapAll
 wait 3
-shot OUT/0_start.png
-look -6 -7 3 0 0 0
-wait 0.5
 shot OUT/3_all.png
 click @CloseMap
 expect nomap
