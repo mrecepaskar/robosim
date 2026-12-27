@@ -102,7 +102,7 @@ dist/robosim/robosim --list                # worlds and vehicles; --help shows t
 ```
 
 A PX4 or ROS 2 bridge of your own connects as to Gazebo, with `GZ_IP=127.0.0.1`.
-`scripts/package_test.sh headless` and `scripts/package_test.sh picture` fly PX4 from the package in a bare
+`scripts/scenario_test.sh` flies `robosim test` from the package and checks its verdicts, about 30 s. `scripts/package_test.sh headless` and `scripts/package_test.sh picture` fly PX4 from the package in a bare
 Ubuntu container without network; `PACKAGE=$PWD/dist/robosim scripts/editor_test.sh` tests its editor.
 
 Unreal's side is a `Shipping` build with nothing of Unreal's editor inside; `scripts/unreal_parts.py` stops the packaging

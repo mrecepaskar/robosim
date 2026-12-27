@@ -76,7 +76,8 @@ shape; the published span and length give the scale. The body, a tube with a kee
 10 %. One number was fitted for that: 50 mΩ, which stands for all losses. `tests/airframe_test.cpp` flies what the table above says.
 [aircraft.md](aircraft.md) tells how the forces are found and what they were compared with.
 
-**Not compared with a flight log of a real Talon.** Whoever has one: it would show how good the drag and the estimated numbers are.
+**Not compared with a flight log of a real one of this size.** Its small sister of 1.3 m, `talon_1300`, was, and came out well: [realism.md](realism.md#aeroplanes). Whoever has a log of the
+large one with a pitot tube and a current sensor: the same script compares it.
 
 ## Flown
 

@@ -8,6 +8,10 @@
 #include <thread>
 #include <vector>
 
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
 #include <gz/msgs/actuators.pb.h>
 #include <gz/msgs/air_speed.pb.h>
 #include <gz/msgs/battery_state.pb.h>
@@ -209,6 +213,30 @@ int main(int argc, char **argv) {
   Near("it is good again", turns(), fast, 1);
   Tell("battery", "model=rotor charge=0.08"), Run(1);
   True("a nearly empty one slower", turns() < fast - 6);
+  // PX4 hears of it, as MAVLink's BATTERY_STATUS. A real PX4 reads it in scripts/vehicle_test.py.
+  const int ear = ::socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, 0);
+  sockaddr_in here{};
+  here.sin_family = AF_INET, here.sin_port = htons(14280 + 211), here.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  True("a port to listen on", ::bind(ear, reinterpret_cast<sockaddr *>(&here), sizeof here) == 0);
+  Tell("battery", "model=rotor px4=211"), Run(1);
+  uint8_t packet[300];
+  long got = 0;
+  for (long n; (n = ::recv(ear, packet, sizeof packet, 0)) > 0;) got = n;
+  const auto number = [&](int at, int bytes) { uint32_t v = 0; for (int i = 0; i < bytes; ++i) v |= static_cast<uint32_t>(packet[10 + at + i]) << 8 * i; return v; };
+  True("PX4 is told", got == 48 && packet[0] == 0xFD && packet[1] == 36 && packet[5] == 212 && packet[7] == 147);
+  if (got == 48) {
+    double volts = 0;
+    int cells = 0;
+    for (; cells < 10 && number(10 + 2 * cells, 2) != 65535; ++cells) volts += number(10 + 2 * cells, 2) / 1000.0;
+    const auto now = battery.Last();
+    Near("its cells", cells, 4, 0), Near("volts", volts, now.voltage(), 0.05), Near("amperes", number(30, 2) / 100.0, now.current(), 0.1);
+    Near("per cent", number(35, 1), now.percentage(), 0.6), Near("used (mAh)", number(0, 4), (now.capacity() - now.charge()) * 1000, 3);
+  }
+  Tell("battery", "model=rotor px4=no"), Run(0.4);
+  while (::recv(ear, packet, sizeof packet, 0) > 0) {}
+  Run(0.8);
+  True("and no more", ::recv(ear, packet, sizeof packet, 0) < 0);
+  ::close(ear);
   Run(50);
   std::printf("     %s, the propeller turns with %.1f rad/s\n", Tell("battery", "model=rotor").c_str(), turns());
   True("an empty one not at all", turns() < 1);

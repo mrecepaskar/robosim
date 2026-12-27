@@ -36,6 +36,7 @@ Check it with `claude mcp list`. It needs Python 3.10 or newer and nothing else.
 | The program | `status`, `list_library`, `start`, `stop`, `simulator_log`, `read_guide` |
 | Flying | `takeoff`, `fly_to`, `fly_mission`, `land`, `flight_mode` (hold, return, a pilot's modes), `px4_console` (parameters, modes, failures, everything PX4's console knows) |
 | Several vehicles | `add_vehicle` (one more with its own PX4), `choose_vehicle` (which one the flying tools mean), `set_radio` (their links: [radio.md](radio.md)) |
+| Tests | `test_scenario` (the same mission in many winds and weathers, judged: [scenarios.md](scenarios.md)) |
 | Cameras | `set_camera` (lens, exposure, faults, infrared), `stream_camera` (RTSP, RTP, UDP, films) |
 | What can go wrong | `set_sensor` (errors of IMU, GNSS, barometer, pitot tube, compass), `set_battery`, `set_motor` (a motor stops, a propeller breaks) |
 | Seeing | `picture` (from anywhere), `camera` (what a robot sees), `list_topics`, `read_topic` |

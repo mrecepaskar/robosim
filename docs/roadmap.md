@@ -45,7 +45,7 @@ The plan with its order, reasons and open decisions is in Turkish in [notlar/YOL
 - [x] Snow; false LiDAR returns from drops and flakes
 - [x] Drops on the lens of a camera; depth cameras see smoke, fog and snow
 - [ ] Fog that stays out of rooms, tracks in the snow
-- [x] A library with pictures: 27 vehicles, 220 models ([vehicles.md](vehicles.md), [models.md](models.md)); a start screen
+- [x] A library with pictures: 36 vehicles, 220 models ([vehicles.md](vehicles.md), [models.md](models.md)); a start screen
 - [x] A model taken apart in the window, with parts to add, and kept as one's own ([editor.md](editor.md))
 - [x] Radio links with walls, antennas and jammers ([radio.md](radio.md)); several PX4 vehicles in one world
 - [x] A map: the world from above, with vehicles, ways and flying by a click; models that one can see through
@@ -67,7 +67,8 @@ The plan with its order, reasons and open decisions is in Turkish in [notlar/YOL
 **4. For others**
 - [x] Epic's current licence read; a Shipping build without anything of Unreal's editor; list of library sources; a users' licence; our code under Apache-2.0
 - [x] AI agents install and use it ([ai_agents.md](ai_agents.md))
-- [x] First comparison with real flights ([realism.md](realism.md))
+- [x] Comparison with real flights: X500 quadcopters and the Mini Talon ([realism.md](realism.md))
+- [x] Missions that test themselves in many winds and weathers, also in CI ([scenarios.md](scenarios.md))
 - [ ] A name
 - [ ] Tried on NVIDIA and Intel graphics, Ubuntu 22.04 and 26.04, later Windows
 - [x] First steps in ten minutes ([first_steps.md](first_steps.md))

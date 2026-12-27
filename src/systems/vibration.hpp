@@ -100,7 +100,7 @@ class Vibration {
         static const std::regex propeller("<propeller>[^]*?</propeller>"), joint("<joint[^>]*>\\s*([^<\\s]+)");
         for (std::sregex_iterator i(xml.begin(), xml.end(), propeller), end; i != end; ++i) {
           const std::string part = i->str();
-          if (std::regex_search(part, m, joint)) add(m[1], 1, number(part, "kv", 700) * number(part, "battery_voltage", 14.8) * 2 * M_PI / 60);
+          if (std::regex_search(part, m, joint)) add(m[1], std::max(number(part, "visual_slowdown", 10), 1.0), number(part, "kv", 700) * number(part, "battery_voltage", 14.8) * 2 * M_PI / 60);
         }
       }
     }

@@ -7,6 +7,7 @@ usage() { cat <<END
 usage: robosim [WORLD] [options] [-- Unreal arguments]
        robosim                       opens the start screen: choose a world and a vehicle there
        robosim --join VEHICLE        one more vehicle with a PX4 of its own, into the robosim that runs
+       robosim test FILE             flies the scenario of FILE in each of its winds and weathers, without a window, and judges it; docs/scenarios.md
        robosim do TOOL key=value ... flies and changes the robosim that runs: takeoff, land, fly_to to=[10,0,5]; "robosim do" lists all
        robosim mcp    lets an AI agent use robosim (Model Context Protocol):  claude mcp add robosim -- robosim mcp
 
@@ -38,6 +39,7 @@ airframes() { for f in "$HERE"/vehicles/*/px4.params; do f="${f%/px4.params}"; e
 fail() { echo "robosim: $*" >&2; exit 1; }
 [ "${1:-}" = mcp ] && exec python3 "$HERE/api/robosim_mcp.py"
 [ "${1:-}" = do ] && { shift; exec python3 "$HERE/api/robosim_mcp.py" --do "$@"; }
+[ "${1:-}" = test ] && { shift; exec python3 -B "$HERE/api/robosim_test.py" "$@"; }
 [ $# = 0 ] && START_SCREEN=1 || START_SCREEN=
 
 PX4_BIN="$HERE/px4/bin/px4"; PX4_ETC="$HERE/px4/etc"; PX4_MODELS="$HERE/px4/models"; PX4_WORLDS="$HERE/px4/worlds"; PX4_PLUGINS="$HERE/px4/plugins"
@@ -88,11 +90,21 @@ prepare() {  # the environment of a PX4 for $VEHICLE in the world $NAME
          PX4_SYS_AUTOSTART="${FRAME%%_*}" PX4_SIM_MODEL="gz_$VEHICLE" PX4_GZ_NO_FOLLOW=1
   [ -n "$POSE" ] && export PX4_GZ_MODEL_POSE="$POSE"
   [ -n "$NO_GCS" ] && export PX4_PARAM_NAV_DLL_ACT=0 PX4_PARAM_COM_RC_IN_MODE=4
+  # A vehicle with a battery of its own tells PX4 of it; the others have PX4's.
+  if grep -q '<robosim:battery' "$PX4_MODELS/$VEHICLE/model.sdf" 2>/dev/null; then OWN_BATTERY=1; export PX4_PARAM_SIM_BAT_DRAIN=0
+  else OWN_BATTERY=; export PX4_PARAM_SIM_BAT_DRAIN="${PX4_PARAM_SIM_BAT_DRAIN:-60}"; fi
   # An aeroplane without a distance sensor would give up every landing.
   grep -q 'type=.*\(lidar\|ray\)' "$PX4_MODELS/$VEHICLE/model.sdf" 2>/dev/null || export PX4_PARAM_FW_LND_USETER="${PX4_PARAM_FW_LND_USETER:-0}"
 }
 world_name() { grep -om1 '<world[^>]*name=["'\''][^"'\'']*' "$1" | sed "s/.*name=[\"']//"; }
 radio() { timeout 5 gz service -s "/world/$NAME/radio/set" --reqtype gz.msgs.StringMsg --reptype gz.msgs.StringMsg --timeout 2000 --req "data: \"$1\"" 2>/dev/null; }
+battery() {
+  for _ in $(seq 90); do
+    kill -0 $SIM_PID 2>/dev/null || return
+    timeout 5 gz service -s "/world/$NAME/battery/set" --reqtype gz.msgs.StringMsg --reptype gz.msgs.StringMsg --timeout 2000 --req "data: \"model=$MODEL_NOW px4=${N:-0}\"" 2>/dev/null | grep -q cells= && return
+    sleep 1
+  done
+}
 datalink() {  # PX4 <-> 14650 [radio of the vehicle] ... [radio on the ground] <-> 14550 QGroundControl
   local answer x y z rate
   for _ in $(seq 90); do
@@ -121,8 +133,9 @@ if [ -n "$JOIN" ]; then
   SIM_PID="$(basename "$SESSION")"; NAME="$(about world_name)"; [ -n "$NAME" ] || NAME="$(world_name "$(about world)")"
   # Nobody else may take the same number: PX4s that run hold it, whoever started them.
   exec 9>"$SESSION/join.lock"; flock 9
-  N=; [ -n "$(about vehicle)" ] && for ((N = 1; N < 10; N++)); do [ -n "$(about "vehicle.$N")" ] || break; done
-  [ "${N:-0}" -lt 10 ] || fail "ten vehicles are the most"
+  N=; [ -n "$(about vehicle)" ] && for ((N = 1; N < 50; N++)); do [ -n "$(about "vehicle.$N")" ] || break; done
+  N="${ROBOSIM_NUMBER:-$N}"  # for programs that run several simulators at once
+  [ "${N:-0}" -lt 50 ] || fail "fifty vehicles are the most"
   MODEL_NOW="${MODEL:-${VEHICLE}_${N:-0}}"; K="${N:+.$N}"
   printf 'vehicle%s=%s\nmodel%s=%s\n' "$K" "$VEHICLE" "$K" "$MODEL_NOW" >>"$SESSION/info"
   grep -q '^px4_bin=' "$SESSION/info" || echo "px4_bin=$(dirname "$PX4_BIN")" >>"$SESSION/info"
@@ -131,6 +144,7 @@ if [ -n "$JOIN" ]; then
   [ -n "$MODEL" ] && { export PX4_GZ_MODEL_NAME="$MODEL"; unset PX4_SIM_MODEL; }
   "$PX4_BIN" -i "${N:-0}" -d "$PX4_ETC" & PX4_PID=$!
   [ -n "$DATALINK" ] && datalink &
+  [ -n "$OWN_BATTERY" ] && battery &
   leave() { trap - EXIT; kill $PX4_PID 2>/dev/null; for _ in $(seq 10); do kill -0 $PX4_PID 2>/dev/null || break; sleep 0.3; done; kill -9 $PX4_PID 2>/dev/null
             [ -f "$SESSION/info" ] && sed -i "/^vehicle${K/./\\.}=/d;/^model${K/./\\.}=/d" "$SESSION/info"; }
   trap leave EXIT; trap exit INT TERM
@@ -204,6 +218,7 @@ done
 prepare
 MODEL_NOW="${VEHICLE}_0"
 [ -n "$DATALINK" ] && datalink &
+[ -n "$OWN_BATTERY" ] && battery &
 # Without a terminal PX4 runs without its console.
 ( while kill -0 $SIM_PID 2>/dev/null; do sleep 1; done; kill $$ 2>/dev/null ) &
 WATCH=$!

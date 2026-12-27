@@ -42,6 +42,7 @@ class AirSensors : public sim::System, public sim::ISystemPreUpdate, public sim:
  public:
   void PreUpdate(const sim::UpdateInfo &, sim::EntityComponentManager &ecm) override {
     const auto add = [&](const sim::Entity &entity, const Component *component) {
+      if (sensors_.count(entity)) return true;
       One &one = sensors_[entity];
       one.sensor = component->Data();
       const std::string scoped = sim::scopedName(entity, ecm, "/");
@@ -59,10 +60,9 @@ class AirSensors : public sim::System, public sim::ISystemPreUpdate, public sim:
       ecm.SetComponentData<sim::components::SensorTopic>(entity, topic);
       return true;
     };
-    // A reset makes this system anew, but the sensors are then no longer new to Gazebo.
-    if (started_) ecm.EachNew<Component>(add);
-    else ecm.Each<Component>(add);
-    started_ = true;
+    // Not EachNew: a model that a program or the window adds comes later in the step than this, and is no longer new in the next one.
+    // Nor are the sensors after a reset, which makes this system anew.
+    ecm.Each<Component>(add);
   }
 
   void PostUpdate(const sim::UpdateInfo &info, const sim::EntityComponentManager &ecm) override {
@@ -113,7 +113,6 @@ class AirSensors : public sim::System, public sim::ISystemPreUpdate, public sim:
 
  private:
   std::string suffix_;
-  bool started_ = false;
   std::unordered_map<sim::Entity, One> sensors_;
   std::unordered_map<sim::Entity, Message> said_;  // the last word of those with errors
 };

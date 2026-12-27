@@ -50,7 +50,7 @@ More in the [first steps](docs/first_steps.md).
 
 ## What is in it
 
-### 27 vehicles that PX4 flies
+### 36 vehicles that PX4 flies
 ![Thirteen multicopters, thirteen aeroplanes and one that takes off upright](docs/images/vehicles.jpg)
 From a nano drone of 27 g to an observer of 12 m span: thirteen multicopters, thirteen aeroplanes and one that takes off upright, each with its own weight,
 aerodynamics and gains, each flown here from take-off to landing. [Their numbers](docs/vehicles.md)
@@ -110,6 +110,7 @@ source /opt/ros/jazzy/setup.bash; export GZ_IP=127.0.0.1        # needs ros-jazz
 ros2 run ros_gz_bridge parameter_bridge /depth_camera@sensor_msgs/msg/Image[gz.msgs.Image     # of x500_depth
 ```
 
+`robosim test survey` flies a mission in several winds and weathers and tells what passed ([scenarios](docs/scenarios.md)).
 `import robosim` steps worlds from [Python](docs/python.md), without a window and faster than real time.
 
 ## Good to know

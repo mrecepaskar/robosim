@@ -2,7 +2,9 @@
 import math
 import os
 import signal
+import subprocess
 import sys
+import time
 
 sys.path.insert(0, sys.argv[1])
 import robosim
@@ -45,6 +47,16 @@ if __name__ == "__main__":
     world.step(100)
     near("a throw, along", ball.position[0], 3 * 0.4, 0.02)
     near("a throw, up", ball.position[2], 10 + 4 * 0.4 - 9.8 * 0.4**2 / 2, 0.03)
+
+    # The sensors of a model that is added later speak, too.
+    world.spawn("<sdf version='1.9'><model name='box'><link name='l'><sensor name='b' type='air_pressure'><topic>baro</topic><update_rate>50</update_rate></sensor></link></model></sdf>", "box", (0, 50, 1))
+    ear = subprocess.Popen(["gz", "topic", "-e", "-t", "/baro", "-n", "1"], stdout=subprocess.PIPE, text=True)
+    until = time.monotonic() + 15
+    while ear.poll() is None and time.monotonic() < until:
+        world.step()
+        time.sleep(0.002)
+    ear.kill()
+    near("a barometer that came later", "pressure" in ear.stdout.read(), 1, 0)
 
     # Small swings of a hanging pole on a cart that is free: w^2 = g / (l * (4/3 - m / (M + m))).
     world.reset()

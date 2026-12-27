@@ -1,0 +1,120 @@
+# Scenarios that test themselves
+
+One file says who flies where; robosim flies it in every wind and weather you name, several at once and faster than real time, without a window,
+and tells what passed. For a mission before the first real flight, for a change in PX4 or in your own program, and for every push in CI.
+
+```bash
+robosim test survey          # comes along; for your own: robosim test my_mission.toml
+```
+
+```
+survey: 3 cases, 3 at once, ~/robosim/tests/survey-20261227-203100
+  PASS  calm               5/5 points, 2.6 m beside the way, lands 0.1 m off at 0.4 m/s  (71 s in 26 s)
+  PASS  cold rain          5/5 points, 2.7 m beside the way, lands 0.1 m off at 0.5 m/s  (72 s in 27 s)
+  PASS  gusts              5/5 points, 2.9 m beside the way, lands 0.1 m off at 0.5 m/s  (77 s in 29 s)
+3 of 3 passed. ~/robosim/tests/survey-20261227-203100/report.html
+```
+
+It ends with 0 when all passed, 1 when one failed, 2 when the file has a mistake. It judges by where the vehicle really was in the simulation, not by
+where PX4 believed it to be: a wrong GNSS is found out.
+
+## The file
+
+[TOML](https://toml.io), metres and degrees, x east, y north, z up. This is the whole of [scenarios/survey.toml](../scenarios/survey.toml):
+
+```toml
+name = "survey"
+world = "airfield"                  # from robosim --list, or an .sdf file
+speed = 3                           # times real time, at most; a busy computer goes slower
+
+[[vehicle]]                         # one or more, each with a PX4 of its own
+type = "x500"                       # from robosim --list
+at = [0, -20, 0.05]                 # x, y, z, and if wanted roll, pitch, yaw
+points = [[0, -20, 12], [40, -20, 12], [40, -32, 12], [0, -32, 12], [0, -20, 12]]
+speed = 6                           # m/s
+
+[limits]
+time = 200
+off_route = 3
+landing = 2
+tilt = 40
+
+[[case]]
+name = "calm"
+
+[[case]]
+name = "gusts"
+wind = {speed = 6, direction = 200, gust = 4}
+
+[[case]]
+name = "cold rain"
+sky = "rain"
+temperature = 3
+wind = {speed = 4, direction = 90}
+```
+
+**A vehicle** also takes `name` (otherwise `x500_0`, `x500_1` ...), `land = false` (it stays at the last point), `reach` (how near to a point counts; 10 m, as PX4
+has it in NAV_ACC_RAD, for aeroplanes 90 m), and `parameters = {MPC_XY_VEL_MAX = 8}` for its PX4. A multicopter lands at its last point, an aeroplane where it took off, in the same direction.
+
+**A case** takes `sky` or `weather = {...}` ([weather](weather.md)), `wind = {...}` ([wind](wind.md), also measured ones: `{record = "mountain_gusts"}`), `temperature`, `parameters`,
+`limits` that differ from the others, `events`, and `repeat = 5`: the same again, each time in another stretch of the wind.
+
+**Events** happen so many seconds after the first mission has begun, in one case, or in all when they stand at the top of the file:
+
+```toml
+[[case]]
+name = "a motor stops"
+events = [{at = 30, set = "motor", to = "model=x500_0 motor=1 speed=0"}]
+
+[[case]]
+name = "jammed"
+events = [{at = 25, set = "sensor", to = "sensor=x500_0/navsat_sensor jamming=30"}, {at = 40, set = "px4", to = "commander mode auto:rtl"}]
+```
+
+`set` is one of the [settings](services.md): `motor`, `sensor`, `battery`, `wind`, `weather`, `temperature`, `radio`; or `px4` for a command of PX4's console, to all vehicles.
+
+## Limits
+
+| | It fails when | Unless given |
+|---|---|---|
+| `time` | not all have landed after so many seconds | 300 |
+| `off_route` | it was farther beside the way between two points, metres. PX4 cuts corners: about 3 m at 6 m/s; a smaller NAV_ACC_RAD makes it go nearer | no limit |
+| `landing` | it stands farther from where it should land | no limit |
+| `touchdown` | it touches the ground faster, m/s downwards | 2.5 |
+| `tilt` | it tilted more in the air, degrees | no limit |
+| `battery` | less is left, %; for vehicles with a battery of their own | no limit |
+| `apart` | two vehicles came nearer in the air, metres | no limit |
+| `hits` | it touched walls, trees, or another vehicle more often | 0 |
+
+A point that was not reached, a PX4 that does not arm, and a vehicle that lies on its side fail always.
+
+## What it leaves
+
+`~/robosim/tests/NAME-TIME`, or the folder after `--out`:
+
+- `report.html`: the table, and each flight from above and from the side; one file that opens anywhere
+- `report.json`: the same for programs; `junit.xml` for CI
+- for each case a folder: the true track of each vehicle (`x500_0.csv`), `events.txt`, and PX4's own logs (`state/robosim/px4/*/log`)
+- with `--record` also a [recording](building.md#recordings): `robosim FOLDER/gusts/recording` shows the flight in the window
+
+`--case gusts` flies only that one, `--jobs 2` two at once. Otherwise as many run as processor and memory bear.
+
+## In CI
+
+It needs no graphics card. A step for GitHub Actions on `ubuntu-24.04`:
+
+```yaml
+- run: |
+    git clone --depth 1 https://github.com/mrecepaskar/robosim && robosim/install.sh
+    ~/.local/bin/robosim test tests/survey.toml --out report
+- uses: actions/upload-artifact@v4
+  if: always()
+  with: {name: flights, path: report}
+```
+
+An AI agent has the tool `test_scenario`, which takes the same file.
+
+## Limits of its own
+
+- The vehicles are those that PX4 flies. Cameras make no pictures here; record the flight and play it for them.
+- A second run is close to the first, but not the same to the last digit: PX4 runs as a program of its own beside the simulation.

@@ -27,6 +27,7 @@ a.add_argument("--far", type=float, default=60)
 a.add_argument("--first", type=int, default=20, help="number of the first PX4")
 a.add_argument("--speed", type=float, default=1, help="times real time")
 a.add_argument("--keep", type=pathlib.Path)
+a.add_argument("--speeds", default="", help="for aeroplanes: circle at each of these airspeeds (m/s, 13,16,20), then glide at them with the motor off, and leave the log for compare_planes.py")
 a.add_argument("vehicles", nargs="+")
 a = a.parse_args()
 package = pathlib.Path(a.package).resolve()
@@ -63,6 +64,7 @@ class Vehicle:
         if self.frame is None:
             self.frame = next(f.name.split("_")[0] for f in pathlib.Path(etc, "init.d-posix/airframes").iterdir() if f.name.endswith(f"_gz_{name}"))
         self.models = folder.parent if ours else package / "px4/models"
+        self.own_battery = ours and "<robosim:battery" in (folder / "model.sdf").read_text()
         self.home = work / f"px4_{number}"
         self.home.mkdir(exist_ok=True)
         self.model = f"{name}_{number}"
@@ -74,6 +76,8 @@ class Vehicle:
                  PX4_SIM_MODEL=f"gz_{self.name}", PX4_GZ_NO_FOLLOW="1", PX4_GZ_MODEL_POSE=f"{self.at[0]},{self.at[1]},0.02", PX4_PARAM_NAV_DLL_ACT="0", PX4_PARAM_COM_RC_IN_MODE="4", PX4_PARAM_FW_LND_USETER="0")
         for key, value in self.parameters.items():
             e.setdefault(f"PX4_PARAM_{key.strip()}", value.strip())
+        if self.own_battery:
+            e["PX4_PARAM_SIM_BAT_DRAIN"] = "0"
         self.log = open(self.home / "px4.log", "w")
         self.process = subprocess.Popen([px4, "-i", str(self.number), "-d", etc], cwd=self.home, env=e, stdin=subprocess.DEVNULL, stdout=self.log, stderr=subprocess.STDOUT)
 
@@ -90,6 +94,8 @@ class Vehicle:
                 self.connected = False
                 raise RuntimeError("PX4 is not ready: " + " | ".join((self.home / "px4.log").read_text(errors="replace").splitlines()[-4:]))
             time.sleep(0.5)
+        if self.own_battery:
+            self.check("cells" in tell("battery", f"model={self.model} px4={self.number}"), "its battery does not answer")
         self.shell("mavlink", "start", "-x", "-u", str(self.port), "-o", str(self.port + 1), "-t", "127.0.0.1", "-m", "onboard", "-r", "60000")
         self.link = mavutil.mavlink_connection(f"udpin:127.0.0.1:{self.port + 1}", source_system=250, source_component=190)
         self.link.wait_heartbeat(timeout=10)
@@ -220,6 +226,8 @@ class Vehicle:
         self.go(150 - 250 * self.lane, 100, max(45, height) + 12 * self.lane)
         self.look(18)
         self.circle()
+        if a.speeds:
+            self.speeds([float(v) for v in a.speeds.split(",")])
         self.mission(self.landing())
         down = self.look(180, lambda r: self.last.get("EXTENDED_SYS_STATE") is not None and self.last["EXTENDED_SYS_STATE"].landed_state == 1)
         self.check(down is not None, f"did not land: {self.track[-1][3]:.0f} m up")
@@ -229,6 +237,37 @@ class Vehicle:
             self.words += f"comes down at {q[4]:.0f} m/s and {-q[5]:.1f} m/s, stops after {math.hypot(self.track[-1][1] - q[1], self.track[-1][2] - q[2]):.0f} m"
             self.check(-q[5] < 3, f"hits the ground with {-q[5]:.1f} m/s")
             self.check(self.track[-1][9] < 45, f"lies at {self.track[-1][9]:.0f} degrees")
+
+    def speeds(self, speeds):
+        """Level flight at each speed, then a glide at each: what compare_planes.py takes the drag and the power from."""
+        north, east, base = 150 - 250 * self.lane, 100, max(110, float(self.parameters.get("MIS_TAKEOFF_ALT", 30)) + 60)
+        # Speed before height, and any speed that is asked for.
+        self.shell("param", "set", "FW_AIRSPD_MIN", str(min(speeds + [float(self.parameters.get("FW_AIRSPD_MIN", 10))]) - 1))
+        self.shell("param", "set", "FW_AIRSPD_MAX", str(max(speeds + [float(self.parameters.get("FW_AIRSPD_MAX", 20))]) + 2))
+        motor = lambda low, high: (self.shell("param", "set", "SIM_GZ_EC_MIN1", low), self.shell("param", "set", "SIM_GZ_EC_MAX1", high))  # both 0: off, and the log tells it
+        fast = lambda v: self.command(M.MAV_CMD_DO_CHANGE_SPEED, 0, v, -1)
+        self.go(north, east, base)
+        self.look(60, lambda r: r[3] > base - 5)
+        for v in speeds:
+            fast(v)
+            self.look(30)
+        for v in speeds:
+            fast(max(v, float(self.parameters.get("FW_AIRSPD_TRIM", 15))))
+            self.go(north, east, base + 130)
+            self.look(90, lambda r: r[3] > base + 120)
+            fast(v)
+            self.look(4)
+            self.go(north, east, base - 60)
+            self.shell("param", "set", "FW_T_SPDWEIGHT", "2")
+            motor("0", "0")
+            self.look(60, lambda r: r[3] < base - 40)
+            motor(self.parameters.get("SIM_GZ_EC_MIN1", "0"), self.parameters.get("SIM_GZ_EC_MAX1", "1000"))
+            self.shell("param", "set", "FW_T_SPDWEIGHT", "1")
+            self.go(north, east, base)
+            fast(max(v, float(self.parameters.get("FW_AIRSPD_TRIM", 15))))
+            self.look(6)
+        fast(float(self.parameters.get("FW_AIRSPD_TRIM", 15)))
+        self.look(8)
 
     def place(self, ahead, left, height):
         """Beside where it started, whose runway lies to the east."""

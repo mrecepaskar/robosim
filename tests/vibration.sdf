@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- Two bodies with a propeller; the second one's IMU is told not to feel it. -->
+<!-- Two bodies with a propeller; the second one's IMU is told not to feel it. And an aeroplane, whose propeller another system turns. -->
 <sdf version="1.9" xmlns:robosim="https://github.com/mrecepaskar/robosim">
   <world name="vibration">
     <physics name="p" type="dart"><max_step_size>0.004</max_step_size></physics>
@@ -40,6 +40,23 @@
         <timeConstantUp>0.01</timeConstantUp><timeConstantDown>0.01</timeConstantDown><motorConstant>1e-08</motorConstant><momentConstant>0.001</momentConstant>
         <commandSubTopic>command/motor_speed</commandSubTopic><motorNumber>0</motorNumber><rotorDragCoefficient>0</rotorDragCoefficient>
         <rollingMomentCoefficient>0</rollingMomentCoefficient><rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim><motorType>velocity</motorType>
+      </plugin>
+    </model>
+    <model name="plane">
+      <pose>6 0 0.1 0 0 0</pose>
+      <link name="body">
+        <inertial><mass>20</mass><inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial>
+        <collision name="c"><geometry><box><size>1 1 0.2</size></box></geometry></collision>
+        <sensor name="imu" type="imu"><topic>/plane/imu</topic><always_on>1</always_on><update_rate>250</update_rate></sensor>
+      </link>
+      <link name="rotor">
+        <pose>0 0 0.2 0 0 0</pose>
+        <inertial><mass>0.01</mass><inertia><ixx>1e-4</ixx><iyy>1e-4</iyy><izz>1e-4</izz></inertia></inertial>
+      </link>
+      <joint name="spin" type="revolute"><parent>body</parent><child>rotor</child><axis><xyz>1 0 0</xyz></axis></joint>
+      <plugin filename="robosim-aircraft" name="robosim::Aircraft">
+        <link_name>body</link_name>
+        <propeller><joint>spin</joint><pose>0 0 0.2 0 0 0</pose><diameter>0.1</diameter><pitch>0.05</pitch><kv>1000</kv><battery_voltage>11.1</battery_voltage><max_command>1000</max_command></propeller>
       </plugin>
     </model>
   </world>

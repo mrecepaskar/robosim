@@ -1,0 +1,29 @@
+# A quadcopter flies a field in three kinds of weather:  robosim test survey.toml
+name = "survey"
+about = "A quadcopter flies four lanes over a field and lands where it started, in calm air, gusts and rain."
+world = "airfield"
+
+[[vehicle]]
+type = "x500"
+at = [0, -20, 0.05]
+points = [[0, -20, 12], [40, -20, 12], [40, -32, 12], [0, -32, 12], [0, -20, 12]]   # x east, y north, z up, metres
+speed = 6
+
+[limits]
+time = 200
+off_route = 3
+landing = 2
+tilt = 40
+
+[[case]]
+name = "calm"
+
+[[case]]
+name = "gusts"
+wind = {speed = 6, direction = 200, gust = 4}
+
+[[case]]
+name = "cold rain"
+sky = "rain"
+temperature = 3
+wind = {speed = 4, direction = 90}

@@ -135,6 +135,26 @@ def glider_1500():
 
 
 @plane
+def talon_1300():
+    """X-UAV Mini Talon: span, length, area with the tail (about 30 dm2) and centre of gravity (55 mm behind the leading edge) from its sellers, weight, battery and speeds of one that
+    flew with PX4 and wrote it down (docs/talon.md); the outline is drawn by eye."""
+    c = Craft()
+    wing = Panel("wing", [(0, 0, 8, 238, 1.5, .115), (0, 70, 8, 236, 1.5, .115), (-8, 330, 11, 212, 1.5, .11), (-32, 540, 14, 168, 1, .105), (-62, 622, 17, 118, .5, .09), (-92, 650, 21, 66, 0, .07)], "clark", .032, main=True, look="foam", controls=[("aileron", .42, .87, .22)],
+                 strips=10, grams=230, tip=.02)
+    tail = Panel("tail", [(-318, 30, 18, 172, -2.5, .085), (-440, 212, 134, 98, -2.5, .075), (-470, 224, 142, 62, -2.5, .06)], look="foam", controls=[("vtail", .2, .9, .3)], strips=6, grams=62, tip=.03)
+    keel = Panel("fin", [(-372, 0, -48, 150, 0, .09), (-432, 0, -112, 84, 0, .08)], both=False, look="foam", strips=2, grams=16, tip=.05)
+    st = hull(c, "foam", [(270, 12, -30, -8, 2), (262, 26, -42, 6, 2.1), (235, 40, -56, 20, 2.3), (170, 50, -66, 32, 2.6), (60, 55, -70, 38, 2.8), (-90, 54, -70, 38, 2.8), (-230, 46, -62, 34, 2.5), (-360, 34, -48, 27, 2.2), (-480, 26, -33, 21, 2), (-540, 23, -28, 18, 2)])
+    cover(c, "foam", st, 205, 60, .62)
+    cover(c, "foam", st, 20, -170, .62)
+    p = Prop((-566, 0, -5), 9, 6, 1000, 14.8, .055, 1.0, 40, pusher=True, motor=(17.5, 24), look="prop_grey", down=0)
+    mount(c, p)
+    lens(c, (268, 0, -19), 9), antenna(c, (-250, 0, 32), 60, 1.4), pitot(c, wing.place(.6, 0) - [6, 0, 0], 60, 1.6), lights(c, wing, size=3)
+    puck(c, (-200, 0, 34), 14)
+    return Plane("X-UAV Mini Talon of 1.3 m", 1500, 1300, 17, [wing, tail, keel], [p], c, [("body", (20, 0, -16), (440, 96, 96)), ("back", (-380, 0, -6), (300, 48, 50)), ("wing", (-95, 0, 14), (190, 1000, 14)), ("keel", (-440, 0, -88), (60, 8, 48))], st,
+                 (400, -20, (130, 44, 34), 4, 4), [("autopilot", 70, (-40, 0, -10), (70, 44, 20))], 210, margin=.12, launch="hand", limit=22, camera=((280, 0, -19), (1280, 720), 90, 5), range=(-20, 0, -73))
+
+
+@plane
 def mapper_1160():
     c = Craft()
     wing = Panel("wing", [(0, 0, 0, 430, 0, .145), (-30, 85, 0, 380, 0, .13), (-95, 150, 1, 275, 0, .11), (-262, 578, 24, 148, -2, .09)], "reflex", .028, main=True, look="foam_grey", controls=[("elevon", .38, .92, .25)], control_look="yellow", strips=9, grams=360, tip=.03,
@@ -291,6 +311,77 @@ def male_12m():
     return Plane("Observer of 12 m span, after the Bayraktar TB2; it carries nothing", 650000, 11840, 38, [wing, tail], [p], c, [("body", (500, 0, 0), (3400, 700, 760)), ("wing", (-430, 0, 60), (700, 11000, 120)), ("left_boom", (-2000, 1000, 20), (3800, 150, 150)), ("right_boom", (-2000, -1000, 20), (3800, 150, 150))], st,
                  (190000, 0, (1000, 600, 500), 95, 900), [("cameras", 45000, (1520, 0, -400), (400, 400, 400)), ("avionics", 55000, (1700, 0, 0), (700, 500, 400))], 95000, wheels=legs, margin=.14, limit=22, servo_speed=3, bodies=[boom], idle=900, camera=((1790, 0, -555), (1280, 720), 35, 20),
                  range=(600, 0, -470), drag=.16, strength=60000, params={"FW_FLAPS_LND_SCL": 1, "FW_FLAPS_TO_SCL": .5, "RWTO_RAMP_TIME": 5, "RWTO_ROT_TIME": 3, "FW_LND_ANG": 4, "FW_LND_FL_TIME": 2.5, "FW_LND_FL_SINK": .6, "NAV_ACC_RAD": 60, "servo_effort": 900})
+
+
+@plane
+def skyhunter_1800():
+    """Span, length, 36 dm2 and up to 3.5 kg, motor and propeller: the sellers of the Skyhunter 1800; the rest by eye."""
+    c = Craft()
+    wing = Panel("wing", [(0, 0, 40, 224, 2, .12), (0, 175, 41, 222, 2, .12), (-10, 520, 48, 204, 1.5, .115), (-46, 860, 62, 140, .5, .10), (-70, 900, 66, 92, 0, .09)], "clark", .032, main=True, look="foam", controls=[("aileron", .5, .93, .25)], control_look="orange", strips=10, grams=560, tip=.02, bands=[("orange", .82, .94)])
+    tail = Panel("tail", [(-775, 0, 178, 150, 0, .075), (-775, 172, 178, 150, 0, .075), (-792, 235, 178, 112, 0, .07)], look="foam", controls=[("elevator", .05, .7, .36)], control_look="orange", strips=5, grams=70, tip=.05)
+    fin = Panel("fin", [(-705, 172, 22, 215, 0, .07), (-770, 172, 176, 156, 0, .07)], look="foam", strips=3, grams=60, tip=.03, bands=[("orange", .7, .9)])
+    st = hull(c, "foam", [(478, 6, -26, -2, 2), (462, 34, -52, 22, 2.3), (390, 62, -74, 48, 2.8), (240, 72, -82, 66, 3.2), (20, 72, -80, 78, 3.2), (-130, 62, -62, 76, 3), (-250, 38, -28, 58, 2.5), (-300, 25, -10, 44, 2.1)], 44)
+    cover(c, "graphite", st, 400, 130, .72)
+    boom = [(-20, 5, 18, 28, 2), (-34, 10, 13, 33, 2), (-900, 9, 14, 32, 2), (-918, 4, 18, 27, 2)]
+    c.both("carbon", body(smooth_stations(boom), 20).moved((0, 172, 0)))
+    p = Prop((-352, 0, 17), 11, 7, 920, 14.8, .045, 1.2, 55, pusher=True, motor=(17.5, 30), look="prop")
+    mount(c, p)
+    c.add("graphite", pill((448, 0, 6), (40, 40, 34), 5)), lens(c, (470, 0, 8), 11), puck(c, (-40, 0, 80), 22), antenna(c, (-180, 0, 70), 90), pitot(c, wing.place(.55, 0) - [6, 0, 0], 70), lights(c, wing, size=4)
+    return Plane("Twin-boom aeroplane of 1.8 m with a pushing motor, after the Skyhunter 1800", 3000, 1800, 15, [wing, tail, fin], [p], c, [("body", (90, 0, -4), (740, 130, 140)), ("booms", (-560, 0, 23), (700, 360, 20)), ("wing", (-110, 0, 50), (190, 1600, 14))], st,
+                 (830, -20, (155, 60, 45), 4, 10), [("autopilot", 120, (0, 0, 20), (80, 45, 20)), ("camera", 90, (430, 0, 4), (50, 45, 40))], 480, margin=.12, launch="hand", limit=25, bodies=[boom], camera=((484, 0, 8), (1280, 720), 90, 5), range=(0, 0, -84))
+
+
+@plane
+def anaconda_2060():
+    """Span, length, 49 dm2, motor and propeller: ReadyMadeRC, who sold the Anaconda; the rest by eye."""
+    c = Craft()
+    wing = Panel("wing", [(0, 0, 62, 262, 2, .125), (0, 215, 64, 260, 2, .125), (-8, 640, 76, 236, 1.5, .12), (-34, 990, 90, 176, 0, .11), (-60, 1030, 93, 110, 0, .09)], "clark", .034, main=True, look="foam_grey", controls=[("flap", .24, .5, .24), ("aileron", .54, .93, .24)], control_look="yellow", strips=11, grams=780, tip=.02, bands=[("yellow", .86, .95)])
+    tail = Panel("tail", [(-792, 0, 262, 150, 0, .08), (-752, 215, 58, 176, 0, .08)], look="foam_grey", controls=[("vtail", .1, .88, .36)], control_look="yellow", strips=6, grams=110, tip=.02)
+    st = hull(c, "foam_grey", [(470, 8, -34, -6, 2), (452, 42, -66, 24, 2.3), (360, 72, -90, 58, 2.8), (180, 80, -96, 82, 3.2), (-60, 80, -92, 98, 3.2), (-200, 64, -62, 88, 2.8), (-300, 36, -22, 58, 2.3), (-326, 26, -10, 46, 2.1)], 44)
+    cover(c, "black", st, 390, 90, .72)
+    boom = [(120, 6, 30, 42, 2), (100, 13, 23, 50, 2.2), (-920, 11, 25, 48, 2.2), (-938, 5, 31, 42, 2)]
+    c.both("carbon", body(smooth_stations(boom), 20).moved((0, 215, 0)))
+    p = Prop((-382, 0, 18), 13, 6.5, 860, 14.8, .035, 1.4, 65, pusher=True, motor=(17.5, 34), look="prop")
+    mount(c, p, "yellow")
+    c.add("graphite", turned([(0, 0), (38, 0), (38, 14), (32, 20), (0, 20)], (270, 0, -112), sides=30)), c.add("dark", turned([(0, -38), (24, -32), (36, -14), (38, 6), (30, 20), (0, 22)], (270, 0, -120), sides=30)), lens(c, (302, 0, -128), 13)
+    puck(c, (0, 0, 98), 24, "dark"), antenna(c, (-150, 0, 90), 100), pitot(c, wing.place(.6, 0) - [6, 0, 0], 80), lights(c, wing)
+    return Plane("Twin-boom aeroplane of 2.06 m with a tail like a roof, after the Anaconda", 4200, 2060, 16, [wing, tail], [p], c, [("body", (70, 0, -8), (780, 150, 160)), ("booms", (-420, 0, 36), (1000, 450, 26)), ("wing", (-130, 0, 76), (220, 1850, 16))], st,
+                 (1250, -20, (170, 70, 60), 4, 15), [("camera", 220, (270, 0, -110), (70, 70, 60)), ("autopilot", 120, (-20, 0, 20), (80, 45, 20))], 620, margin=.12, launch="catapult", limit=25, bodies=[boom], camera=((318, 0, -128), (1280, 720), 60, 20), range=(60, 0, -100))
+
+
+@plane
+def twin_1800():
+    """Span, length, weight at most 4.5 to 5.3 kg, motors and propellers: what sellers wrote of the MyTwinDream; the rest by eye."""
+    c = Craft()
+    wing = Panel("wing", [(0, 0, 78, 252, 2, .125), (0, 250, 80, 250, 2, .125), (-24, 840, 102, 196, .5, .11), (-52, 900, 106, 124, 0, .09)], "clark", .034, main=True, look="foam", controls=[("aileron", .52, .93, .25)], control_look="red", strips=10, grams=620, tip=.02, bands=[("red", .84, .95), ("dark", .82, .835)])
+    tail = Panel("tail", [(-690, 0, 52, 150, 0, .08), (-725, 290, 52, 100, 0, .08)], look="foam", controls=[("elevator", .1, .95, .38)], control_look="red", strips=6, grams=85, tip=.03)
+    fin = Panel("fin", [(-630, 0, 50, 252, 0, .08), (-745, 0, 270, 138, 0, .08)], both=False, look="foam", controls=[("rudder", .2, .94, .42)], control_look="red", strips=5, grams=55, tip=.03)
+    st = hull(c, "foam", [(325, 10, -44, -14, 2), (308, 48, -74, 20, 2.5), (230, 72, -94, 62, 3.2), (80, 76, -98, 88, 3.6), (-220, 74, -88, 94, 3.6), (-420, 54, -44, 82, 3), (-620, 30, 8, 66, 2.6), (-880, 14, 30, 58, 2.2)], 44)
+    cover(c, "graphite", st, 240, 30, .74)
+    props = [Prop((62, side * 262, 72), 9, 6, 1000, 14.8, .055, 1.0, 35, turn=side, motor=(17.5, 28), look="prop_grey", spinner=14) for side in (1, -1)]
+    for p in props:
+        mount(c, p)
+    c.both("foam", body(smooth_stations([(30, 19, 52, 92, 2.2), (14, 24, 46, 98, 2.3), (-100, 27, 46, 100, 2.2), (-210, 8, 64, 82, 2)]), 28).moved((0, 262, 0)))
+    c.add("graphite", pill((306, 0, -8), (44, 60, 44), 5)), lens(c, (330, 0, -8), 14), puck(c, (-60, 0, 96), 22), antenna(c, (-250, 0, 84), 90), pitot(c, wing.place(.62, 0) - [6, 0, 0], 75), lights(c, wing)
+    return Plane("Long-range aeroplane of 1.8 m with two motors, after the MyTwinDream", 3900, 1800, 17, [wing, tail, fin], props, c, [("body", (30, 0, -4), (580, 140, 170)), ("back", (-500, 0, 36), (560, 40, 50)), ("wing", (-120, 0, 90), (200, 1600, 16))], st,
+                 (1300, -30, (175, 75, 60), 4, 16), [("camera", 90, (290, 0, -8), (50, 50, 45)), ("autopilot", 120, (-60, 0, 20), (80, 45, 20))], 560, margin=.2, launch="catapult", limit=25, camera=((344, 0, -8), (1280, 720), 90, 5), range=(0, 0, -102))
+
+
+@plane
+def ranger_2400():
+    """Span, length, motor and propeller: the sellers of the Volantex Ranger 2400; the weight with a camera and a large battery, the wing area and the rest by eye."""
+    c = Craft()
+    wing = Panel("wing", [(0, 0, 70, 232, 2.5, .115), (0, 560, 74, 230, 2.5, .115), (-26, 1120, 118, 158, .5, .10), (-60, 1200, 130, 90, 0, .09)], "clark", .032, main=True, look="gloss_white", controls=[("flap", .1, .45, .24), ("aileron", .52, .92, .24)], strips=12, grams=700, tip=.02, bands=[("blue", .86, .955), ("blue", .47, .5)])
+    tail = Panel("tail", [(-690, 0, 60, 158, 0, .075), (-722, 330, 60, 104, 0, .075)], look="gloss_white", controls=[("elevator", .07, .95, .38)], control_look="blue", strips=6, grams=70, tip=.04)
+    fin = Panel("fin", [(-640, 0, 20, 220, 0, .075), (-735, 0, 262, 118, 0, .075)], both=False, look="gloss_white", controls=[("rudder", .2, .92, .4)], control_look="blue", strips=5, grams=45, tip=.03)
+    st = hull(c, "gloss_white", [(400, 6, -18, 2, 2), (384, 34, -44, 26, 2.3), (290, 56, -62, 54, 2.6), (110, 62, -68, 74, 3), (-110, 56, -56, 74, 2.8), (-240, 34, -26, 54, 2.5), (-420, 20, -6, 36, 2.2), (-830, 12, 4, 30, 2.1)], 44)
+    c.add("glass", body(smooth_stations([(330, 10, 44, 52, 2), (285, 34, 40, 66, 2.3), (200, 42, 50, 78, 2.4), (130, 30, 62, 80, 2.4)]), 32))
+    p = Prop((-268, 0, 124), 10, 8, 1050, 11.1, .04, 1.4, 40, pusher=True, motor=(20, 26), look="prop")
+    c.add("gloss_white", arm([(-90, 0, 66), (-160, 0, 104), (-234, 0, 124)], [(60, 40), (48, 44), (42, 42)], 2.6))
+    mount(c, p, "blue")
+    lens(c, (396, 0, -8), 9), puck(c, (40, 0, 76), 20), antenna(c, (-330, 0, 44), 70), pitot(c, wing.place(.6, 0) - [6, 0, 0], 70), lights(c, wing, size=4)
+    return Plane("Motor glider of 2.4 m that carries cameras, after the Volantex Ranger 2400", 2300, 2400, 13, [wing, tail, fin], [p], c, [("body", (60, 0, -4), (640, 110, 120)), ("back", (-540, 0, 16), (560, 30, 34)), ("wing", (-100, 0, 90), (180, 1900, 14))], st,
+                 (640, -10, (150, 50, 42), 3, 10), [("autopilot", 100, (-60, 0, 20), (80, 45, 20))], 430, margin=.12, launch="hand", limit=25, camera=((404, 0, -8), (1280, 720), 90, 5), range=(0, 0, -70))
 
 
 @plane

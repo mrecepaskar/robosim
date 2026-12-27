@@ -28,7 +28,7 @@ int main(int argc, char **argv) {
   std::mutex mutex;
   std::map<std::string, std::vector<double>> up, rate;
   std::map<std::string, gz::transport::Node::Publisher> motor;
-  for (const std::string name : {"shaken", "still"}) {
+  for (const std::string name : {"shaken", "still", "plane"}) {
     CHECK(node.Subscribe<gz::msgs::IMU>("/" + name + "/imu", [&, name](const gz::msgs::IMU &m) {
       std::lock_guard lock(mutex);
       up[name].push_back(m.linear_acceleration().z()), rate[name].push_back(m.angular_velocity().x());
@@ -45,7 +45,7 @@ int main(int argc, char **argv) {
     s.spread = std::sqrt(s.spread);
     return s;
   };
-  std::map<double, Seen> shaken, turned, still;
+  std::map<double, Seen> shaken, turned, still, plane;
   for (const double speed : {0.0, 400.0, 800.0}) {
     gz::msgs::Actuators command;
     command.add_velocity(speed);
@@ -58,9 +58,9 @@ int main(int argc, char **argv) {
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     std::lock_guard lock(mutex);
     CHECK(up["shaken"].size() > 900 && up["still"].size() > 900);
-    shaken[speed] = look(up["shaken"]), turned[speed] = look(rate["shaken"]), still[speed] = look(up["still"]);
-    std::printf("%4.0f rad/s: up %.3f +- %.3f m/s2, roll rate +- %.4f rad/s; switched off +- %.4f\n", speed, shaken[speed].mean, shaken[speed].spread,
-                turned[speed].spread, still[speed].spread);
+    shaken[speed] = look(up["shaken"]), turned[speed] = look(rate["shaken"]), still[speed] = look(up["still"]), plane[speed] = look(up["plane"]);
+    std::printf("%4.0f rad/s: up %.3f +- %.3f m/s2, roll rate +- %.4f rad/s; switched off +- %.4f; plane +- %.4f\n", speed, shaken[speed].mean, shaken[speed].spread,
+                turned[speed].spread, still[speed].spread, plane[speed].spread);
   }
   CHECK(shaken[0].spread < 0.01 && turned[0].spread < 0.001);
   CHECK(shaken[800].spread > 1 && shaken[800].spread < 4 && turned[800].spread > 0.02 && turned[800].spread < 0.2);
@@ -68,6 +68,7 @@ int main(int argc, char **argv) {
   CHECK(more > 3 && more < 5);  // the square of the speed
   CHECK(std::fabs(shaken[800].mean - 9.8) < 0.08);
   CHECK(still[800].spread < 0.05);
+  CHECK(plane[0].spread < 0.01 && plane[800].spread > 0.5 && plane[800].spread > 2 * plane[400].spread);
   rs_close(w);
   std::puts("vibration: ok");
 }

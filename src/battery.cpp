@@ -9,6 +9,10 @@
 #include <stdexcept>
 #include <vector>
 
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
 #include <gz/msgs/battery_state.pb.h>
 #include <gz/sim/components/Inertial.hh>
 #include <gz/sim/components/Model.hh>
@@ -58,6 +62,42 @@ void Pack::Take(double watts, double seconds, double around) {
   if (charge <= 0) empty_ = true;
 }
 
+// MAVLink's BATTERY_STATUS: PX4 takes it for a battery that measures itself, so that its warnings and its log come from this one.
+class ToPx4 {
+ public:
+  ToPx4() : socket_(::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0)) {}
+  ~ToPx4() { if (socket_ >= 0) ::close(socket_); }
+  ToPx4(const ToPx4 &) = delete;
+  ToPx4 &operator=(const ToPx4 &) = delete;
+
+  /// `instance`: the number of the PX4; it listens there for its camera, and takes this as well.
+  void Send(int instance, const Pack &p) {
+    uint8_t b[12 + 36 + 2] = {0xFD, 36, 0, 0, number_++, static_cast<uint8_t>(instance + 1), 180, 147, 0, 0};
+    uint8_t *at = b + 10;
+    const auto put = [&](long value, int bytes) { for (int i = 0; i < bytes; ++i) *at++ = static_cast<uint8_t>(value >> 8 * i); };
+    const int cells = std::min(p.cells > 0 ? static_cast<int>(std::lround(p.cells)) : 1, 10);  // it has room for ten; of more it gets the sum
+    put(std::lround((1 - p.charge) * p.capacity * 1000), 4), put(-1, 4), put(std::lround((p.kelvin - kZeroCelsius) * 100), 2);
+    for (int i = 0; i < 10; ++i) put(i < cells ? std::lround(std::clamp(p.voltage / cells * 1000, 0.0, 65534.0)) : 65535, 2);
+    put(std::lround(std::min(p.current * 100, 32767.0)), 2);
+    put(0, 1), put(1, 1), put(1, 1), put(p.Empty() ? 0 : std::lround(p.charge * 100), 1);
+    uint16_t crc = 0xFFFF;
+    const auto add = [&](uint8_t c) {
+      uint8_t t = c ^ static_cast<uint8_t>(crc);
+      t ^= static_cast<uint8_t>(t << 4);
+      crc = static_cast<uint16_t>((crc >> 8) ^ (t << 8) ^ (t << 3) ^ (t >> 4));
+    };
+    for (const uint8_t *c = b + 1; c != at; ++c) add(*c);
+    add(154), put(crc, 2);
+    sockaddr_in to{};
+    to.sin_family = AF_INET, to.sin_port = htons(static_cast<uint16_t>(14280 + instance)), to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    [[maybe_unused]] const auto sent = ::sendto(socket_, b, static_cast<size_t>(at - b), 0, reinterpret_cast<const sockaddr *>(&to), sizeof to);
+  }
+
+ private:
+  int socket_;
+  uint8_t number_ = 0;
+};
+
 struct Batteries::Impl {
   struct One {
     gz::sim::Entity model = gz::sim::kNullEntity;
@@ -65,6 +105,7 @@ struct Batteries::Impl {
     Pack pack, full;
     double idle = 5, efficiency = 0.75;
     bool pushes = true;    // the motors feel the voltage
+    int px4 = -1;          // the number of the PX4 that is told of it
     std::vector<Motor> motors;
     double mass = 0;
     gz::math::Vector3d place, velocity;
@@ -77,6 +118,7 @@ struct Batteries::Impl {
   std::map<std::string, gz::sim::Entity> models;  // that could have one
   std::vector<std::string> wishes;                // words for models that have none yet
   gz::transport::Node node;
+  ToPx4 px4;
   double last = -1;
 
   static void Set(One &b, const Word &w) {
@@ -89,6 +131,7 @@ struct Batteries::Impl {
     else if (w.key == "idle") b.idle = w.Number(0, 1e6);
     else if (w.key == "efficiency") b.efficiency = w.Number(0.05, 1);
     else if (w.key == "push") b.pushes = w.Yes();
+    else if (w.key == "px4") b.px4 = w.text == "no" ? -1 : static_cast<int>(w.Number(0, 249));
     else throw std::runtime_error("battery: there is no " + w.key);
   }
   void Begin(const gz::sim::EntityComponentManager &ecm, One &b) {
@@ -201,6 +244,7 @@ void Batteries::PreUpdate(const gz::sim::UpdateInfo &info, gz::sim::EntityCompon
     else ecm.CreateComponent(id, SupplyComponent(supply));
     if (now < b.next) continue;
     b.next = now + 0.1;
+    if (b.px4 >= 0) m.px4.Send(b.px4, b.pack);
     if (!b.to.HasConnections()) continue;
     gz::msgs::BatteryState out;
     SetTime(out.mutable_header(), std::llround(now * 1e9));

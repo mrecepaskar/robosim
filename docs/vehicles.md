@@ -1,6 +1,6 @@
 # Vehicles
 
-Twenty-seven of robosim's own fly with PX4, besides those that PX4 brings along (`x500`, `x500_depth`, `rc_cessna`, `standard_vtol` ...).
+Thirty-six of robosim's own fly with PX4, besides those that PX4 brings along (`x500`, `x500_depth`, `rc_cessna`, `standard_vtol` ...).
 `robosim --list` names them, `robosim airfield --px4 NAME --no-gcs` starts one, `commander takeoff` flies it.
 
 ![All of them](images/vehicles.jpg)
@@ -37,6 +37,11 @@ The speeds are the slowest, the usual and the fastest in level flight; how it st
 | `soarer_3000` | Thermal glider with a folding propeller | 2.1 kg, 3.00 m | 6.5 / 11.0 / 24.9 m/s | hand |
 | `ranger_1900` | Long-range pod and boom, after the Skywalker 1900 | 2.7 kg, 1.90 m | 8.3 / 16.0 / 30.4 m/s | hand |
 | `wing_2120` | Flying wing, after the Skywalker X8 | 3.3 kg, 2.12 m | 9.2 / 20.0 / 33.8 m/s | catapult |
+| `talon_1300` | X-UAV Mini Talon with a V-tail, [compared with 14 real flights](realism.md#aeroplanes) | 1.5 kg, 1.30 m | 8.8 / 17.0 / 34.2 m/s | hand |
+| `skyhunter_1800` | Twin booms and a motor between them, after the Skyhunter 1800 | 3.0 kg, 1.80 m | 10.0 / 15.0 / 33.9 m/s | hand |
+| `anaconda_2060` | Twin booms and a tail like a roof, after ReadyMadeRC's Anaconda | 4.2 kg, 2.06 m | 10.6 / 16.0 / 34.1 m/s | catapult |
+| `twin_1800` | Long range with two motors, after the MyTwinDream | 3.9 kg, 1.80 m | 10.4 / 17.0 / 32 m/s | catapult |
+| `ranger_2400` | Motor glider that carries cameras, after the Volantex Ranger 2400 | 2.3 kg, 2.40 m | 7.7 / 13.0 / 29.4 m/s | hand |
 | `twin_1960` | Survey aeroplane with two motors, after the MakeFlyEasy Believer | 4.3 kg, 1.96 m | 9.6 / 20.0 / 38.0 m/s | catapult |
 | `scan_3100` | Long-endurance observer, after the ScanEagle | 18.5 kg, 3.11 m | 22.9 / 27.0 / 48.4 m/s | catapult |
 | `aero_1500` | Aerobatic aeroplane, after the Extra 300 | 2.45 kg, 1.49 m | 7.2 / 20.0 / 38.0 m/s | runway, 23 m |
@@ -44,6 +49,7 @@ The speeds are the slowest, the usual and the fastest in level flight; how it st
 | `vtol_2500` | Four rotors to lift, one to push | 8.2 kg, 2.49 m | 12.2 / 20.0 / 38.0 m/s | upright |
 | `male_12m` | Observer of 12 m span, after the Bayraktar TB2; it carries nothing | 650 kg, 11.84 m | 26.3 / 38.0 / 60.6 m/s | runway, 540 m |
 | `robosim_talon` | [X-UAV Talon](talon.md), measured part by part | 2.73 kg, 1.72 m | 8.6 / 15 / 36 m/s | runway, 43 m |
+| `talon_red`, `talon_blue`, `talon_yellow`, `talon_grey` | the same in other colours, without marks | | | |
 | `robosim_trainer` | High wing for a first flight on wheels | 2 m | | runway, 33 m |
 
 Planes without wheels are lifted and thrown by the simulator as soon as PX4 is armed: [how](aircraft.md#planes-that-are-thrown).
@@ -55,10 +61,13 @@ Planes without wheels are lifted and thrown by the simulator as soon as PX4 is a
   [Mini 4 Pro](https://www.dji.com/mini-4-pro/specs), [Mavic 3](https://www.dji.com/mavic-3-classic/specs) and [Matrice 350](https://enterprise.dji.com/matrice-350-rtk/specs),
   [Bitcraze](https://www.bitcraze.io/products/crazyflie-2-1/), [ArduPilot on the Believer](https://ardupilot.org/plane/docs/airframe-believer.html),
   [Insitu](https://www.insitu.com), [AgEagle](https://ageagle.com), [Wikipedia on the TB2](https://en.wikipedia.org/wiki/Bayraktar_TB2).
+  Sellers' pages for the [Skyhunter](https://www.getfpv.com/sonicmodell-skyhunter-1800mm-wingspan-fpv-rc-airplane-kit-version.html), the
+  [Anaconda](https://www.readymaderc.com/products/details/rmrc-anaconda-arf-kit-with-motor-esc-servos), the [MyTwinDream](https://fpvplane.blogspot.com/2015/07/mfd-mytwindream-1800mm-fpv-plane.html)
+  and the [Ranger 2400](https://hobbyking.com/volantex-757-9-ranger-2400-pnf-5ch-electric-pusher-fpv-glider-2400mm-94-9.html), whose flying weight is ours.
 - Estimated: airfoils, places of the parts and so the inertia, efficiency of the motors, everything about `glider_1500`, `wing_820`, `bush_2100`, `aero_1500`, `soarer_3000`
   and `vtol_2500`, the wing area of `male_12m` and `scan_3100`. The combustion engines of those two are electric here, with the same power.
 - PX4's gains are computed from the model by `scripts/assets/planes.py` and `copters.py`; they are not the makers' and not for the real vehicle.
-- Only the Talon was compared with a real one in detail.
+- Compared with real ones: `robosim_talon` with photographs, its film and its motor's table ([talon.md](talon.md)), `talon_1300` with 14 flight logs ([realism.md](realism.md#aeroplanes)).
 
 `python3 scripts/vehicle_test.py NAME...` flies any of them with PX4 without a picture: take-off, hovering or circling, a fast leg, landing. All of the above pass.
 

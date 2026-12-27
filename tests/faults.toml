@@ -1,0 +1,17 @@
+# Flown by scripts/scenario_test.sh: every case but the first has to fail, each for its own reason.
+name = "faults"
+[[vehicle]]
+type = "x500"
+at = [0, -20, 0.05]
+points = [[0, -20, 10], [60, -20, 10], [0, -20, 10]]
+[limits]
+time = 120
+off_route = 6
+[[case]]
+name = "good"
+[[case]]
+name = "a motor stops"
+events = [{at = 18, set = "motor", to = "model=x500_0 motor=1 speed=0"}]
+[[case]]
+name = "led astray"
+events = [{at = 14, set = "sensor", to = "sensor=x500_0/navsat_sensor spoof=0,25,0"}]

@@ -20,6 +20,7 @@
 #include <gz/sim/components/Inertial.hh>
 #include <gz/sim/components/JointAxis.hh>
 #include <gz/sim/components/JointPosition.hh>
+#include <gz/sim/components/JointVelocity.hh>
 #include <gz/sim/components/JointVelocityCmd.hh>
 #include <gz/sim/components/LinearVelocity.hh>
 #include <gz/sim/components/Name.hh>
@@ -66,6 +67,8 @@ class Aircraft : public sim::System, public sim::ISystemConfigure, public sim::I
       j.id = model_.JointByName(ecm, joint_name);
       if (j.id == sim::kNullEntity) gzerr << "robosim::Aircraft: " << name_ << " has no joint " << joint_name << "\n";
       else if (!ecm.Component<sim::components::JointPosition>(j.id)) ecm.CreateComponent(j.id, sim::components::JointPosition());
+      // Physics measures it when somebody asks: the IMU feels the propellers by it.
+      if (j.id != sim::kNullEntity && !ecm.Component<sim::components::JointVelocity>(j.id)) ecm.CreateComponent(j.id, sim::components::JointVelocity());
       const auto child = ecm.Component<sim::components::ChildLinkName>(j.id);
       const auto axis = ecm.Component<sim::components::JointAxis>(j.id);
       const auto pose = ecm.Component<sim::components::Pose>(j.id);

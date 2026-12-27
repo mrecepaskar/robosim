@@ -33,6 +33,10 @@ class Failed(Exception):
     """Something the agent should read and can act on."""
 
 
+class NotReady(Failed):
+    """PX4 has not found its attitude and place."""
+
+
 # The running simulator
 
 class Session:
@@ -213,7 +217,7 @@ def text(value):
 
 class Link:
     """A MAVLink 2 link of our own to PX4, beside those of ground stations and other programs."""
-    LOCAL, REMOTE = 14591, 14590
+    LOCAL, REMOTE = 15201, 15200  # and two more for each further vehicle; PX4 itself uses 14280 to 14679
     KINDS = {  # name: (number, checksum seed, layout, fields)
         "HEARTBEAT": (0, 50, "<IBBBBB", "custom_mode type autopilot base_mode system_status version"),
         "SYS_STATUS": (1, 124, "<IIIHHhHHHHHHb", "a b c load voltage current drop e1 e2 e3 e4 e5 battery"),
@@ -473,7 +477,7 @@ def list_library():
 @tool("Opens the simulator with a world and, if wanted, PX4 with a vehicle. Returns when it is ready, or after 100 s with what it is doing. "
       "Only one simulator runs at a time; one that the user has opened is used as it is.",
       world=(string("a name from list_library or the path of an .sdf file; default industrial_yard. airfield has the runway for aeroplanes"), False),
-      vehicle=(string("a PX4 vehicle, such as x500 (multicopter), x500_depth (with cameras), robosim_scout (multicopter with a day and a thermal camera and a battery), robosim_trainer (aeroplane), robosim_talon (X-UAV Talon, V-tail aeroplane with a camera), or one of 24 more from list_library: from nano_27g to hexa_sprayer, from wing_820 to male_12m, vtol_2500; none: no PX4"), False),
+      vehicle=(string("a PX4 vehicle, such as x500 (multicopter), x500_depth (with cameras), robosim_scout (multicopter with a day and a thermal camera and a battery), robosim_trainer (aeroplane), robosim_talon (X-UAV Talon, V-tail aeroplane with a camera), or one of 32 more from list_library: from nano_27g to hexa_sprayer, from wing_820 to male_12m, vtol_2500; none: no PX4"), False),
       view=({"type": "string", "enum": ["window", "offscreen", "headless"],
              "description": "window: the user sees it, too (default when there is a screen); offscreen: pictures without a window; headless: no pictures at all, "
                             "needs no graphics card"}, False),
@@ -615,7 +619,7 @@ def settle(sim, link, timeout=40):
         if good >= 4:
             return
         link.refresh(0.5)
-    raise Failed("PX4 is not ready to fly: " + ("; ".join(link.said[-4:]) or sim.px4("commander", "check")[-600:]))
+    raise NotReady("PX4 is not ready to fly: " + ("; ".join(link.said[-4:]) or sim.px4("commander", "check")[-600:]))
 
 
 def remember_start(sim, spot):
@@ -735,34 +739,40 @@ def fly_to(to, speed=None, yaw=None, wait=45):
 def fly_mission(points, speed=None, land=True, wait=45):
     sim = session()
     with Link(sim) as link:
-        ground = link.landed
-        if ground:
-            settle(sim, link)
-        spot = Map(sim, link)
-        if ground:
-            remember_start(sim, spot)
-        items = []
-        if ground:
-            first = runway(sim)(260, 0, 30) if link.plane else (spot.x, spot.y, max(points[0][2], spot.z + 2))
-            items.append(item(22, spot.home(*first)))
-        if speed:
-            items.append(item(178, p1=1.0, p2=float(speed), p3=-1.0))
-        items += [item(16, spot.home(*p)) for p in points]
-        if link.plane:
-            items += ([] if land else [item(17, spot.home(*points[-1]), p3=80.0)]) + landing(sim, spot)
-        elif land:
-            items.append(item(21, (*spot.flat(*points[-1][:2]), 0.0)))
-        else:
-            items.append(item(17, spot.home(*points[-1])))
-        link.upload(items)
-        plan(sim, items, land or link.plane)
-        link.mode(4, 4)
-        if ground:
-            link.arm()
+        steps = send_mission(sim, link, points, speed, land)
         began = time.monotonic()
         done = follow(sim, link, lambda: time.monotonic() - began > 5 and link.landed and not link.armed, min(wait, 100))
         step = link.last.get("MISSION_CURRENT", {}).get("seq", 0)
-        return ("flown and landed. " if done else f"on its way, step {step + 1} of {len(items)}. ") + flight(sim, link)
+        return ("flown and landed. " if done else f"on its way, step {step + 1} of {steps}. ") + flight(sim, link)
+
+
+def send_mission(sim, link, points, speed=None, land=True, patience=40):
+    """Gives PX4 the mission and starts it; how many steps it has."""
+    ground = link.landed
+    if ground:
+        settle(sim, link, patience)
+    spot = Map(sim, link)
+    if ground:
+        remember_start(sim, spot)
+    items = []
+    if ground:
+        first = runway(sim)(260, 0, 30) if link.plane else (spot.x, spot.y, max(points[0][2], spot.z + 2))
+        items.append(item(22, spot.home(*first)))
+    if speed:
+        items.append(item(178, p1=1.0, p2=float(speed), p3=-1.0))
+    items += [item(16, spot.home(*p)) for p in points]
+    if link.plane:
+        items += ([] if land else [item(17, spot.home(*points[-1]), p3=80.0)]) + landing(sim, spot)
+    elif land:
+        items.append(item(21, (*spot.flat(*points[-1][:2]), 0.0)))
+    else:
+        items.append(item(17, spot.home(*points[-1])))
+    link.upload(items)
+    plan(sim, items, land or link.plane)
+    link.mode(4, 4)
+    if ground:
+        link.arm()
+    return len(items)
 
 
 @tool("Lands: a multicopter where it is, an aeroplane on the runway where it took off (a circuit of about a minute).", wait=(WAIT, False))
@@ -796,7 +806,7 @@ def flight_mode(mode):
         return flight(sim, link)
 
 
-@tool("Brings one more vehicle with a PX4 of its own into the running world, up to ten; or gives a PX4 to a model that stands there already. The flying tools then mean this "
+@tool("Brings one more vehicle with a PX4 of its own into the running world, up to fifty; or gives a PX4 to a model that stands there already. The flying tools then mean this "
       "one, until choose_vehicle.", vehicle=(string("a name from list_library"), True),
       at=({"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 6, "description": "x, y, z in metres, then roll, pitch, yaw in degrees"}, False),
       model=(string("the model in the world that it shall fly"), False))
@@ -1271,6 +1281,46 @@ def save_world(file):
             return "saved " + path
         time.sleep(0.1)
     raise Failed("not saved: " + sim.window_state()["message"][0])
+
+
+@tool("Flies a scenario (vehicles, points, limits) with PX4 in several winds and weathers, without a window and beside a simulator that may be open, and judges each flight by where "
+      "the vehicle really was. The format: read_guide scenarios. Returns the verdict, or after `wait` seconds how far it is; ask again without a scenario.",
+      scenario=(string("a .toml file, or the text of one"), False), wait=(WAIT, False), stop=(flag("ends the one that runs"), False))
+def test_scenario(scenario=None, wait=45, stop=False):
+    log, mark = STATE + "/test.log", STATE + "/test.pid"
+    try:
+        with open(mark) as f:
+            running = int(f.read())
+        running = running if alive(running) else None
+    except (OSError, ValueError):
+        running = None
+    if stop:
+        if running:
+            os.kill(running, signal.SIGINT)
+        return "stopped" if running else "none runs"
+    if scenario:
+        if running:
+            raise Failed("one runs already; ask without a scenario, or stop it")
+        os.makedirs(STATE, exist_ok=True)
+        if "\n" in scenario or "=" in scenario:
+            with open(STATE + "/scenario.toml", "w") as f:
+                f.write(scenario)
+            scenario = STATE + "/scenario.toml"
+        with open(log, "w") as f:
+            running = subprocess.Popen([ROOT + "/robosim", "test", os.path.expanduser(scenario)], stdin=subprocess.DEVNULL, stdout=f, stderr=f, start_new_session=True).pid
+        with open(mark, "w") as f:
+            f.write(str(running))
+    elif not os.path.exists(log):
+        raise Failed("none was started yet; give a scenario")
+    limit = time.monotonic() + min(wait, 100)
+    while running and alive(running) and time.monotonic() < limit:
+        try:
+            os.waitpid(running, os.WNOHANG)
+        except ChildProcessError:
+            pass
+        time.sleep(0.2)
+    with open(log) as f:
+        return ("still flying; ask again\n" if running and alive(running) else "") + f.read()
 
 
 @tool("robosim's own documentation. Without a name: what there is.", name=(string("such as sensors, first_steps, python, dataset, aircraft, ai_agents"), False))
