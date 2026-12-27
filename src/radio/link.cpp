@@ -48,6 +48,36 @@ double dipole_gain(const Antenna& a, double sine) {
   return peak * std::max(pattern * pattern, from_db(a.null_db));
 }
 
+Profile quietest(const Profile& p, const Antenna& a, double metres, double losses_db, double margin_db) {
+  if (p.rates.empty()) return p;
+  const double most = p.power_dbm(a), loss = 20 * std::log10(4 * kPi * std::max(metres, 1.0) * p.frequency_mhz / 299.792458) + losses_db - 2 * a.peak_dbi;
+  Profile best = p;
+  double least = 1e300;
+  for (const auto& r : p.rates) {
+    Profile q = p;
+    q.bit_rate_mbps = r.mbps, q.sensitivity_dbm = r.sensitivity_dbm;
+    q.capture_db = p.capture_db + r.sensitivity_dbm - p.sensitivity_dbm;  // a faster packet needs a clearer signal
+    // Who is near enough to spoil it at the listener has to notice it and wait. The listener may be on that side, and
+    // several may talk at once far away: 5 dB for both, tried with grids of 1000 to 6000 stations.
+    const double noticed = p.access == Access::Csma ? p.sense_dbm + q.capture_db + 5 + loss : p.least_power_dbm;
+    const double needed = std::max({p.least_power_dbm, r.sensitivity_dbm + margin_db + loss, noticed});
+    if (needed > most && &r != &p.rates.front()) continue;
+    q.tx_power_dbm = std::min(needed, most);
+    const double disturbed = (q.airtime(90) + p.gap_us * 1e-6) * from_db(q.tx_power_dbm);  // about the area
+    if (disturbed < least) least = disturbed, best = q;
+  }
+  return best;
+}
+
+Link::Link(const Profile& p, const Environment& e) : profile_(p), env_(e) {
+  const double needed = profile_.sensitivity_dbm - thermal_noise_dbm();  // signal over noise for the reference loss
+  quiet_mw_ = from_db(thermal_noise_dbm() + env_.noise_rise_db);
+  own_weight_ = from_db(profile_.capture_db - needed);
+  // Bit errors fall off exponentially with the signal, scaled so that the data sheet's point is met.
+  const double reference = -std::expm1(std::log1p(-profile_.reference_loss) / (8 * profile_.reference_bytes));
+  steepness_ = std::log(0.5 / reference) * from_db(-needed);
+}
+
 Budget Link::budget(const Pose& tx, const Antenna& ta, const Pose& rx, const Antenna& ra) const {
   Vec3 from = tx.position + tx.attitude.rotate(ta.position), to = rx.position + rx.attitude.rotate(ra.position);
   const Vec3 antennas[2] = {from, to};
@@ -94,7 +124,8 @@ Budget Link::budget(const Pose& tx, const Antenna& ta, const Pose& rx, const Ant
 }
 
 double Link::noise_mw(const Pose& rx, const Antenna& ra) const {
-  double sum = from_db(thermal_noise_dbm() + env_.noise_rise_db);
+  double sum = quiet_mw_;
+  if (env_.interferers.empty() && !env_.moving_interferers) return sum;
   const Vec3 at = rx.position + rx.attitude.rotate(ra.position);
   const auto disturb = [&](const Interferer& i) {
     const double d = std::max((at - i.position).norm(), 0.5);
@@ -110,15 +141,10 @@ double Link::noise_mw(const Pose& rx, const Antenna& ra) const {
   return sum;
 }
 
-double Link::packet_loss(double power_dbm, double noise_mw, double own_mw, int payload_bytes) const {
-  const double needed = profile_.sensitivity_dbm - thermal_noise_dbm();  // signal over noise for the reference loss
-  const double disturbance = noise_mw + own_mw * from_db(profile_.capture_db - needed);
-  const double margin = power_dbm - to_db(disturbance) - needed;
-  // Bit errors fall off exponentially with the signal, scaled so that the data sheet's point is met.
-  const double bits = 8 * (profile_.reference_bytes);
-  const double reference = -std::expm1(std::log1p(-profile_.reference_loss) / bits);
-  const double errors = 0.5 * std::exp(-std::log(0.5 / reference) * from_db(margin));
-  return -std::expm1(8.0 * (payload_bytes + profile_.overhead_bytes) * std::log1p(-errors));
+double Link::packet_loss_mw(double power_mw, double noise_mw, double own_mw, int payload_bytes) const {
+  const double exponent = steepness_ * power_mw / (noise_mw + own_mw * own_weight_);
+  if (exponent > 40) return 0;
+  return -std::expm1(8.0 * (payload_bytes + profile_.overhead_bytes) * std::log1p(-0.5 * std::exp(-exponent)));
 }
 
 }  // namespace radio

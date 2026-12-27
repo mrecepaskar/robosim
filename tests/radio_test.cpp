@@ -121,6 +121,24 @@ int main(int argc, char **argv) {
   std::this_thread::sleep_for(std::chrono::milliseconds(20));
   Run(0.2);
   True("and the answer", recv(program, room, sizeof room, 0) == 4 && room[0] == 'b');
+  // A module that chooses rate and power is told with every datagram how far away it should be heard.
+  for (const char *who : {"a", "b", "c"}) Tell(std::string("radio=") + who + "/radio profile=esp32c5_auto");
+  Tell("radio=ground profile=esp32c5_auto"), Tell("radio=b reach_first=yes");
+  double strength[2], airtime[2];
+  for (const int far : {0, 1}) {
+    const char datagram[] = {far ? char(5000 & 255) : char(10), far ? char(5000 >> 8) : char(0), 'x', 'y', 'z'};
+    sendto(program, datagram, sizeof datagram, 0, reinterpret_cast<sockaddr *>(&at), sizeof at);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    Run(0.2);
+    const std::string way = Tell("from=b to=ground bytes=63");
+    strength[far] = Value(way, "power"), airtime[far] = Value(way, "airtime_ms");
+    if (far) True("its two bytes stay at home", recv(other, room, sizeof room, 0) == 3 && room[0] == 'x');
+    else recv(other, room, sizeof room, MSG_DONTWAIT);  // may be too quiet for the ground
+  }
+  True("quiet and quick for the near ones", strength[0] < strength[1] - 5 && airtime[0] < 0.6 * airtime[1]);
+  Near("as slow as it gets for the far ones, ms", airtime[1], 0.026 + 8 * (63 + 43) / 6e3, 1e-4);
+  for (const char *who : {"a", "b", "c"}) Tell(std::string("radio=") + who + "/radio profile=esp32c5_6m reach_first=no");
+  Tell("radio=ground profile=esp32c5_6m");
   close(program), close(other);
 
   // A jammer beside b, on its frequency and on another one.

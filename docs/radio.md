@@ -49,11 +49,13 @@ While it runs the same goes through the service `radio` ([services.md](services.
 | `airframe` | whether a body around it takes something | yes on a model |
 | `address`, `peer` | its name in messages; to whom goes what comes from its port | the model, all |
 | `listen`, `to` | UDP, see below | |
+| `reach`, `reach_first` | for modules that choose rate and power: how many metres away it should be heard, 0 for as far as they can; whether every datagram begins with it | 30, no |
 | `on` | | yes |
 
 | Profile | |
 |---|---|
 | `esp32c5_1m`, `esp32c5_6m`, `esp32c5_5g_6m`, `esp32c5_6m_tdma` | ESP32-C5 with broadcast frames (ESP-NOW), 2.4 or 5.2 GHz |
+| `esp32c5_auto` | the same module, 2.4 GHz, choosing 6, 9, 12 or 18 Mbit/s and the power for every packet: only as loud as `reach` needs, so that many radios have room beside each other |
 | `microhard_pmddl2450` | Microhard pMDDL2450, 8 MHz wide |
 | `sx1262_lora_sf7` | LoRa at 869.5 MHz: slow and far |
 | `sik_433`, `sik_915` | Holybro SiK telemetry radio, 100 mW, 64 kbit/s |
@@ -70,6 +72,8 @@ the lengths of turns and headers of the SiK family.
   radio is heard (`gz.msgs.Param_V`). `ros_gz_bridge` knows these types.
 - **UDP:** with `listen="14650"` a radio takes datagrams from a program on this computer and sends them; with `to="127.0.0.1:14550"` it hands on what it
   hears. Without `to` it answers to whoever spoke to it last. So MAVLink, or your own protocol, runs through the air without a change.
+- **Rate and power for every packet:** with `reach_first="yes"` the first two bytes of a datagram are for the module, not for the air: the reach in metres, low byte
+  first. A real module gets such a word from its computer too.
 - **PX4 and QGroundControl:** `robosim WORLD --px4 --datalink sik_433` puts a radio on the vehicle and one on the ground and leads MAVLink through them.
 
 ## What it reckons with

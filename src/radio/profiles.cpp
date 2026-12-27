@@ -27,6 +27,13 @@ std::vector<Profile> profiles() {
   p.sense_dbm = -88;
   all.push_back(p);
 
+  // Chooses rate and power for every packet, by how far away it should be heard. 24 to 54 Mbit/s are left out: they need
+  // a signal 14 to 23 dB above all others, so among many radios somebody far away spoils them.
+  Profile q = p;
+  q.name = "esp32c5_auto";
+  q.rates = {{6, -95}, {9, -94}, {12, -93}, {18, -91}};  // data sheet, table 6-4
+  all.push_back(q);
+
   p.name = "esp32c5_5g_6m";  // 5170 to 5250 MHz, the only 5 GHz part that drones may use at 200 mW
   p.frequency_mhz = 5200, p.tx_power_dbm = 18, p.eirp_limit_dbm = 23, p.sensitivity_dbm = -94;
   all.push_back(p);
