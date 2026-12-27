@@ -37,11 +37,12 @@ struct Plane {
     if (!model) std::exit(2);
     for (sdf::ElementPtr e = model->Element()->FindElement("plugin"); e; e = e->GetNextElement("plugin"))
       if (e->Get<std::string>("name") == "robosim::Aircraft") air = ReadAirframe(e->Clone());
+    const auto base = model->LinkByName("base_link")->RawPose();
     std::vector<gz::math::Inertiald> parts;
     for (uint64_t i = 0; i < model->LinkCount(); ++i) {
       const auto *link = model->LinkByIndex(i);
       gz::math::Inertiald one = link->Inertial();
-      one.SetPose(link->RawPose() * one.Pose());
+      one.SetPose(base.Inverse() * link->RawPose() * one.Pose());
       parts.push_back(one), mass += one.MassMatrix().Mass(), centre += one.Pose().Pos() * one.MassMatrix().Mass();
     }
     centre /= mass;

@@ -5,6 +5,8 @@ from pathlib import Path
 
 import numpy as np
 
+from aeroplane import stand
+
 from build import block, lathe
 from gltf import ModelWriter, Part, merge
 from shapes import loft
@@ -235,9 +237,8 @@ plugins += f"""    <plugin filename="robosim-aircraft" name="robosim::Aircraft">
 <!-- Written by scripts/assets/trainer.py. -->
 <sdf version="1.9">
   <model name="{NAME}">
-    <pose>0 0 0.252 0 0 0</pose>
     <self_collide>false</self_collide>
-{text}{plugins}  </model>
+{stand(text, 0.252)}{plugins}  </model>
 </sdf>
 """)
 (w.folder / "model.config").write_text(f'<?xml version="1.0"?>\n<model><name>{NAME}</name><version>1.0</version><sdf version="1.9">model.sdf</sdf>'

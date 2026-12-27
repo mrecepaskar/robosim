@@ -8,6 +8,7 @@ import json
 import math
 import os
 import pathlib
+import re
 import struct
 import subprocess
 import sys
@@ -18,7 +19,12 @@ import numpy as np
 from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-DWELL, FIRST = 1.2, 3.0  # seconds: the light of a new view has to settle
+FIRST = 3.0  # seconds before the first picture
+
+
+def dwell(i):
+    """Seconds that one is looked at: the light of a new view has to settle. No two after another take as long, so that the film can be matched."""
+    return 1.05 + 0.13 * (i * 7 % 4) + 0.05 * (i * 5 % 3)
 
 
 def pose(text):
@@ -64,22 +70,44 @@ def obj(file):
     return np.column_stack([points, np.ones(len(points))])
 
 
+def stl(file):
+    raw = file.read_bytes()
+    count = struct.unpack("<I", raw[80:84])[0]
+    if len(raw) != 84 + 50 * count:  # as text
+        p = np.array([line.split()[1:4] for line in raw.decode(errors="replace").splitlines() if line.strip().startswith("vertex")], float)
+    else:
+        p = np.frombuffer(raw[84:], np.dtype([("n", "<3f4"), ("p", "<9f4"), ("a", "<u2")]))["p"].reshape(-1, 3).astype(float)
+    return np.column_stack([p, np.ones(len(p))])
+
+
+def dae(file):
+    text = file.read_text(errors="replace")
+    unit = float((re.search(r'<unit[^>]*meter="([^"]+)"', text) or [0, "1"])[1])
+    rows = [np.array(m.split(), float).reshape(-1, 3) for m in re.findall(r'<float_array id="[^"]*[Pp]osition[^"]*"[^>]*>([^<]+)<', text)]
+    p = np.concatenate(rows) * unit
+    p = np.column_stack([p[:, 0], -p[:, 2], p[:, 1]]) if "Y_UP" in text else p
+    return np.column_stack([p, np.ones(len(p))])
+
+
+SHELVES = [ROOT / "vehicles", ROOT / "assets/models"]
+
+
 def bounds(folder):
     """The model's own pose, and the box around everything that is drawn."""
     model = ET.parse(folder / "model.sdf").getroot().find("model")
     points = []
 
-    def visit(element, frame):
+    def visit(element, frame, folder=folder):
         for link in element.findall("link"):
             at = frame @ pose(link.findtext("pose"))
             for visual in link.findall("visual"):
                 here, g = at @ pose(visual.findtext("pose")), visual.find("geometry")
                 if (m := g.find("mesh")) is not None:
                     path = m.findtext("uri").replace("model://", "")
-                    file = next((f for f in (folder.parent / path, folder / path, ROOT / "vehicles" / path, ROOT / "assets/models" / path) if f.is_file()), None)
+                    file = next((f for f in (folder.parent / path, folder / path, *(d / path for d in SHELVES)) if f.is_file()), None)
                     if file is None:
                         continue
-                    p = obj(file) if file.suffix == ".obj" else glb(file)
+                    p = {".obj": obj, ".dae": dae, ".stl": stl}.get(file.suffix.lower(), glb)(file)
                     p[:, :3] *= [float(s) for s in (m.findtext("scale") or "1 1 1").split()]
                     places = pathlib.Path(str(file) + ".instances")
                     if places.is_file():
@@ -98,15 +126,21 @@ def bounds(folder):
                 else:
                     continue
                 points.append(p @ here.T)
+        for other in element.findall("include"):
+            name = other.findtext("uri").replace("model://", "")
+            file = next((f for f in (d / name / "model.sdf" for d in (folder.parent, *SHELVES)) if f.is_file()), None)
+            if file is not None:
+                inside = ET.parse(file).getroot().find("model")
+                visit(inside, frame @ pose(other.findtext("pose") or inside.findtext("pose")), file.parent)
         for inner in element.findall("model"):
-            visit(inner, frame @ pose(inner.findtext("pose")))
+            visit(inner, frame @ pose(inner.findtext("pose")), folder)
 
     own = model.findtext("pose") or "0 0 0 0 0 0"
     visit(model, pose(own))
     if not points:
         return None
     p = np.concatenate(points)[:, :3]
-    return own, p.min(0), p.max(0)
+    return own, p[:: max(1, len(p) // 20000)], p.min(0), p.max(0)
 
 
 def main():
@@ -116,37 +150,46 @@ def main():
     a.add_argument("--package", default=str(ROOT / "dist/robosim"))
     a.add_argument("--sheet")
     a.add_argument("--floor", default="0.30 0.31 0.33")
-    a.add_argument("--zoom", type=float, default=1.15)
+    a.add_argument("--zoom", type=float, default=1)
+    a.add_argument("--first", type=float, default=FIRST, help="seconds before the first picture; heavy models take longer to load")
     a.add_argument("out", type=pathlib.Path)
     a.add_argument("models", nargs="+", type=pathlib.Path)
     a = a.parse_args()
+    SHELVES.append(pathlib.Path(a.package) / "px4/models")
     width, height = (int(v) for v in a.size.split("x"))
     turn, up = (math.radians(float(v)) for v in a.view.split(","))
     away = np.array([math.cos(up) * math.cos(turn), math.cos(up) * math.sin(turn), math.sin(up)])
     side = np.array([-math.sin(turn), math.cos(turn), 0])
     top = np.cross(away, side)
     fov = 24.0  # degrees, from left to right
-    models, path, names, x, t = [], [], [], 0.0, FIRST
+    models, path, names, starts, x, t = [], [], [], [], 0.0, a.first
     for folder in a.models:
         found = bounds(folder.resolve()) if (folder / "model.sdf").is_file() else None
         if found is None:
             print("nothing to see:", folder)
             continue
-        own, low, high = found
+        own, p, low, high = found
         middle, size = (low + high) / 2, np.linalg.norm(high - low)
-        corners = box(low, high)[:, :3] - middle
-        # as near as every corner of the box still is in the picture
-        half = math.tan(math.radians(fov / 2)) * min(1, width / height * 9 / 16)  # the middle of a 16:9 film
-        far = max(max(abs(c @ side) / half, abs(c @ top) / (half * height / width)) + c @ away for c in corners) * 1.06 / a.zoom
-        x += size * 3 + far * 0.6
+        # As near as everything still is in the picture, with as much room on the left as on the right.
+        half = np.array([math.tan(math.radians(fov / 2)) * min(1, width / height * 9 / 16)] * 2) * [1, height / width]  # the middle of a 16:9 film
+        aim, far = middle.copy(), size
+        for _ in range(30):
+            c = p - aim
+            deep = far - c @ away
+            seen = np.column_stack([c @ side, c @ top]) / deep[:, None] / half
+            aim = aim + (side * (seen[:, 0].max() + seen[:, 0].min()) * half[0] + top * (seen[:, 1].max() + seen[:, 1].min()) * half[1]) / 2 * far * .7
+            far *= 1 + .7 * (np.abs(seen).max() / (.93 * a.zoom) - 1)
+        middle = aim
+        x += size * 3 + far * 0.8
         v = [float(n) for n in own.split()]
         lift = max(0.0, -low[2])  # stands on the floor
         models.append(f"<include><uri>model://{folder.resolve().name}</uri><name>m{len(names)}</name><static>true</static><pose>{x} {v[1]} {v[2] + lift} {v[3]} {v[4]} {v[5]}</pose></include>")
         at = np.array([x - v[0], 0, lift]) + middle
         path.append(f"{t:.2f} " + " ".join(f"{n:.4f}" for n in (*(at + away * far), *at)) + f" {fov}")
         names.append(folder.resolve().name)
-        t += DWELL
-        x += size * 3 + far * 0.6
+        starts.append(t)
+        t += dwell(len(starts))
+        x += size * 3 + far * 0.8
     path.append(f"{t:.2f} 0 0 60 9 9 60 {fov}")  # and a last cut
     sun = -(away * 0.75 - side * 0.8 + np.array([0, 0, 0.75]))
     world = f"""<?xml version="1.0"?>
@@ -179,9 +222,10 @@ def main():
                     pass
                 try:
                     clock = subprocess.run([a.package + "/bin/gz", "topic", "-e", "-n1", "-t", "/clock", "--json-output"], capture_output=True, text=True, env=environment, timeout=3).stdout
-                except subprocess.TimeoutExpired:
+                    now = float(json.loads(clock)["sim"].get("sec", 0))
+                except (subprocess.TimeoutExpired, ValueError, KeyError):  # not there yet
                     continue
-                if clock.strip() and float(json.loads(clock)["sim"].get("sec", 0)) > t + 1.5:
+                if now > t + 1.5:
                     break
             else:
                 sys.exit("no pictures in time:\n" + "\n".join((work / "log.txt").read_text(errors="replace").splitlines()[-15:]))
@@ -191,11 +235,11 @@ def main():
         # The film begins a little after the world does: the cuts tell how much.
         small = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-vf", "fps=30,scale=64:36", "-f", "rawvideo", "-pix_fmt", "gray", "-"], stdout=subprocess.PIPE, check=True).stdout, np.uint8).reshape(-1, 36, 64).astype(float)
         change = np.append(np.abs(np.diff(small, axis=0)).mean((1, 2)), np.zeros(300))
-        cuts = [int(round((FIRST + DWELL * i) * 30)) for i in range(len(names) + 1)]
-        late = max(range(0, int(FIRST * 30)), key=lambda d: sum(change[max(c - d - 2, 0) : c - d + 2].max() for c in cuts)) / 30
+        cuts = [int(round(c * 30)) for c in (*starts, t)]
+        late = max(range(0, int(a.first * 30)), key=lambda d: sum(change[max(c - d - 2, 0) : c - d + 2].max() for c in cuts)) / 30
         for i, name in enumerate(names):
             big = work / f"{i}.png"
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{FIRST + DWELL * (i + 0.85) - late:.2f}", "-i", str(video), "-frames:v", "1", str(big)], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{([*starts, t][i + 1] - .15) - late:.2f}", "-i", str(video), "-frames:v", "1", str(big)], check=True)
             picture = Image.open(big).convert("RGB")
             wide = min(picture.width, int(picture.height * width / height))
             left = (picture.width - wide) // 2  # the path's field of view is that of the whole width

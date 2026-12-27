@@ -88,6 +88,7 @@
 #include "climate.hpp"
 #include "bare_meshes.hpp"
 #include "battery.hpp"
+#include "launcher.hpp"
 #include "radios.hpp"
 #include "map.hpp"
 #include "model_check.hpp"
@@ -461,6 +462,7 @@ class SceneSystem : public System,
   VideoHub video;  // outlives the cameras
   Batteries batteries;
   Radios radios{[this](const double from[3], const double way[3], double near, double far, bool leaves, const std::set<Entity> &without) { return RadioWay(from, way, near, far, leaves, without); }};
+  Launchers launchers;
   Warmth warmth;
   MotorFaults motor_faults;
   Faults faults{[this](const Vec3 &from, const Vec3 &way) { return LookUp(from, way); }};
@@ -523,6 +525,7 @@ class SceneSystem : public System,
     }
     BlowWind(info, ecm);
     hands.PreUpdate(info, ecm);
+    launchers.PreUpdate(info, ecm);
     control.PreUpdate(info, ecm);
     insight.PreUpdate(ecm);
     if (edit) {
@@ -592,9 +595,8 @@ class SceneSystem : public System,
       if (other && !info.paused) other_drift_ += mean * std::chrono::duration<double>(info.dt).count();
       for (int k = 0; k < 2; ++k) next->environment.wind_drift[k] = now.drift[k] + other_drift_[k];
     }
-    next->poses.reserve(entities_.size());
-    for (const auto &e : entities_)
-      next->poses.push_back({e.id, ToPose(worldPose(e.id, ecm)), 0});
+    Place(ecm);
+    next->poses = places_;
     MoveActors(ecm, next->sim_time_ns * 1e-9, next->poses);
     MoveParticles(ecm, info.paused, next->sim_time_ns);
     if (Thunders(next->environment.weather)) {
@@ -1289,6 +1291,41 @@ class SceneSystem : public System,
     topics_ = std::move(topics);
   }
 
+  // Where everything is. A world has thousands of things that never move: those are looked at again only when their model was
+  // put elsewhere, and one after the other, some in each step, in case that a part of one was.
+  void Place(const EntityComponentManager &ecm) {
+    const auto look = [&](size_t i) { places_[i] = {entities_[i].id, ToPose(worldPose(entities_[i].id, ecm)), 0}; };
+    if (places_.size() != entities_.size()) {
+      places_.assign(entities_.size(), {});
+      for (size_t i = 0; i < entities_.size(); ++i) look(i);
+    }
+    for (const size_t i : restless_) look(i);
+    ++turn_;
+    for (size_t k = 0; k < standing_.size(); ++k) {
+      Standing &s = standing_[k];
+      const auto *pose = ecm.Component<components::Pose>(s.model);
+      if (k % 32 != turn_ % 32 && pose && pose->Data() == s.pose) continue;
+      if (pose) s.pose = pose->Data();
+      for (const size_t i : s.parts) look(i);
+    }
+  }
+
+  void SortStanding(const EntityComponentManager &ecm) {
+    places_.clear(), restless_.clear(), standing_.clear();
+    std::unordered_map<Entity, size_t> known;
+    for (size_t i = 0; i < entities_.size(); ++i) {
+      const Entity top = entities_[i].kind == RS_ACTOR ? kNullEntity : entities_[i].parent ? topLevelModel(entities_[i].id, ecm) : entities_[i].id;
+      const auto *still = top == kNullEntity ? nullptr : ecm.Component<components::Static>(top);
+      if (!still || !still->Data()) {
+        restless_.push_back(i);
+        continue;
+      }
+      const auto [at, fresh] = known.emplace(top, standing_.size());
+      if (fresh) standing_.push_back({top, {}, {}});
+      standing_[at->second].parts.push_back(i);
+    }
+  }
+
   void ReadScene(const EntityComponentManager &ecm) {
     entities_.clear();
     visuals_.clear();
@@ -1358,14 +1395,25 @@ class SceneSystem : public System,
     routes.ReadScene(ecm);
     warmth.ReadScene(ecm);
     radios.ReadScene(ecm);
+    launchers.ReadScene(ecm);
     hearing.ReadScene(ecm);  // before the cameras: their films may have sound
     ReadCameras(ecm);
+    SortStanding(ecm);
     scene_ = std::make_shared<Scene>(Scene{entities_, visuals_, lights_, cameras_, grounds_, ReadRaySensors(ecm)});
     ++version_;
   }
 
   EventManager *events_ = nullptr;
   std::vector<rs_entity> entities_;
+  struct Standing {
+    Entity model;
+    gz::math::Pose3d pose;
+    std::vector<size_t> parts;  // in entities_
+  };
+  std::vector<rs_entity_pose> places_;  // as entities_
+  std::vector<size_t> restless_;        // in entities_
+  std::vector<Standing> standing_;
+  size_t turn_ = 0;
   std::vector<rs_visual> visuals_;
   std::vector<rs_light> lights_;
   std::map<rs_id, Ground> grounds_;
@@ -1574,7 +1622,7 @@ class GzBackend : public Backend {
     Step(0);
     name_ = scene_->world_name;
     // For programs without our interface; see docs/services.md.
-    for (const char *what : {"wind", "weather", "temperature", "video", "camera", "sound", "battery", "sensor", "motor", "map", "route", "radio"}) {
+    for (const char *what : {"wind", "weather", "temperature", "video", "camera", "sound", "battery", "sensor", "motor", "map", "route", "radio", "launch"}) {
       std::function<bool(const gz::msgs::StringMsg &, gz::msgs::StringMsg &)> answer = [this, what](const gz::msgs::StringMsg &ask, gz::msgs::StringMsg &reply) {
         try {
           reply.set_data(Tell(what, ask.data()));
@@ -1830,6 +1878,7 @@ class GzBackend : public Backend {
     if (what == "battery") return scene_->batteries.Tell(text);
     if (what == "sensor") return scene_->faults.Tell(text);
     if (what == "radio") return scene_->radios.Tell(text);
+    if (what == "launch") return scene_->launchers.Tell(text);
     if (what == "sound") return scene_->hearing.Tell(text);
     throw std::runtime_error("there is nothing called " + what);
   }

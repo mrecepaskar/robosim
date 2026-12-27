@@ -22,18 +22,19 @@ int main(int count, char **args) {
   Airframe plane;
   for (sdf::ElementPtr e = model->Element()->FindElement("plugin"); e; e = e->GetNextElement("plugin"))
     if (e->Get<std::string>("name") == "robosim::Aircraft") plane = ReadAirframe(e->Clone());
+  const auto base = model->LinkByName("base_link")->RawPose();
   double mass = 0;
   Vector3d centre;
   for (uint64_t i = 0; i < model->LinkCount(); ++i) {
     auto one = model->LinkByIndex(i)->Inertial();
-    const Vector3d at = (model->LinkByIndex(i)->RawPose() * one.Pose()).Pos();
+    const Vector3d at = (base.Inverse() * model->LinkByIndex(i)->RawPose() * one.Pose()).Pos();
     mass += one.MassMatrix().Mass(), centre += at * one.MassMatrix().Mass();
   }
   centre /= mass;
   gz::math::Matrix3d inertia;
   for (uint64_t i = 0; i < model->LinkCount(); ++i) {
     auto one = model->LinkByIndex(i)->Inertial();
-    one.SetPose(model->LinkByIndex(i)->RawPose() * one.Pose());
+    one.SetPose(base.Inverse() * model->LinkByIndex(i)->RawPose() * one.Pose());
     const Vector3d d = one.Pose().Pos() - centre;
     const double m = one.MassMatrix().Mass();
     inertia = inertia + one.Moi() + gz::math::Matrix3d(d.Y() * d.Y() + d.Z() * d.Z(), -d.X() * d.Y(), -d.X() * d.Z(), -d.X() * d.Y(), d.X() * d.X() + d.Z() * d.Z(), -d.Y() * d.Z(),

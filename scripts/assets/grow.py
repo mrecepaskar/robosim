@@ -26,6 +26,20 @@ SPECIES = {
                      droop=0.0, bark="japanese_hackberry_bark", tile=1.5, leaf=("LeafSet014", 0, 0.085, False, (0.080, 0.118, 0.040)), room=0.36, spray=0.6, leafy=0.75, seed=11),
     "oak": dict(height=14.0, width=13.0, base=2.6, widest=0.34, trunk=0.32, limbs=15, angle=(80, 30), leader=0.74,
                 droop=0.03, bark="jolcham_oak_bark_01", tile=1.0, leaf=("LeafSet016", 0, 0.105, False, (0.068, 0.098, 0.034)), room=0.62, spray=1.0, leafy=0.7, seed=3),
+    "maple_autumn": dict(height=10.5, width=7.8, base=2.4, widest=0.46, trunk=0.17, limbs=13, angle=(58, 22), leader=0.72,
+                         droop=0.02, bark="bark_willow_02", tile=1.3, leaf=("LeafSet010", 0, 0.115, True, (0.330, 0.105, 0.014)), room=0.52, spray=0.85, leafy=0.7, seed=21),
+    "birch": dict(height=13.0, width=5.6, base=3.0, widest=0.34, trunk=0.13, limbs=20, angle=(52, 20), leader=0.90,
+                  droop=0.16, bark="birch", tile=1.0, leaf=("LeafSet024", 0, 0.055, False, (0.092, 0.140, 0.040)), room=0.42, spray=0.65, leafy=0.65, seed=6),
+    "poplar": dict(height=17.0, width=3.2, base=1.4, widest=0.40, trunk=0.20, limbs=34, angle=(28, 12), leader=0.95,
+                   droop=-0.25, bark="bark_brown_01", tile=1.2, leaf=("LeafSet004", 0, 0.070, False, (0.070, 0.118, 0.036)), room=0.34, spray=0.6, leafy=0.75, seed=8),
+    "willow": dict(height=9.5, width=9.5, base=2.0, widest=0.52, trunk=0.28, limbs=14, angle=(62, 30), leader=0.70,
+                   droop=0.55, bark="bark_willow", tile=1.2, leaf=("LeafSet013", 0, 0.095, False, (0.105, 0.148, 0.046)), room=0.42, spray=0.95, leafy=0.8, seed=14),
+    "olive": dict(height=5.2, width=5.2, base=1.1, widest=0.45, trunk=0.20, limbs=9, angle=(62, 28), leader=0.55,
+                  droop=0.0, bark="tree_bark_03", tile=0.9, leaf=("LeafSet013", 0, 0.062, True, (0.118, 0.140, 0.086)), room=0.30, spray=0.5, leafy=0.8, seed=17),
+    "cypress": dict(height=10.0, width=1.9, base=0.35, widest=0.30, trunk=0.13, limbs=40, angle=(24, 10), leader=0.96,
+                    droop=-0.30, bark="chinese_cedar_bark", tile=1.0, leaf=("LeafSet019", 1, 0.16, False, (0.022, 0.046, 0.020)), room=0.26, spray=0.45, leafy=1.0, seed=19),
+    "bush": dict(height=1.7, width=2.2, base=0.12, widest=0.42, trunk=0.03, limbs=12, angle=(72, 30), leader=0.5,
+                 droop=0.0, bark="bark_brown_01", tile=1.0, leaf=("LeafSet014", 0, 0.050, False, (0.062, 0.104, 0.032)), room=0.20, spray=0.32, leafy=0.9, seed=23),
     # Conifers. whorls: metres between them; angle: of the branches to the stem below and on top; leaf: length of a needle, colour.
     "spruce": dict(height=16.0, width=6.4, base=0.9, trunk=0.20, whorls=0.44, angle=(104, 48), room=0, spray=0.80, leafy=0.75,
                    bark="pine_bark", tile=1.4, needle=(0.019, (0.030, 0.052, 0.022)), seed=5),
@@ -484,6 +498,8 @@ def crown(s, p, parent, r, rng, tiles=3):
 
 def bark(name, size="1k"):
     """Colour and relief of a bark of Poly Haven."""
+    if name == "birch":
+        return birch(size)
     folder = CACHE / f"{name}_{size}"
     listing = json.loads(get(API + name, folder / "files.json").read_text())
     maps = {}
@@ -491,6 +507,23 @@ def bark(name, size="1k"):
         url = listing[theirs][size]["jpg"]["url"]
         maps[ours] = get(url, folder / "textures" / url.rsplit("/", 1)[1])
     return maps
+
+
+def birch(size):
+    """White, with dark lines across and black scars: painted on the relief of another bark."""
+    from scipy.ndimage import gaussian_filter
+    maps = bark("sakura_bark", size)
+    file = CACHE / "baked" / "birch_bark.jpg"
+    file.parent.mkdir(exist_ok=True)
+    rng, n = np.random.default_rng(4), 1024
+    grey = np.asarray(Image.open(maps["color"]).convert("L").resize((n, n)), float) / 255
+    base = 0.80 + 0.35 * (grey - grey.mean()) + 0.05 * gaussian_filter(rng.normal(size=(n, n)), (3, 60), mode="wrap") * 12
+    lines = gaussian_filter((rng.random((n, n)) > 0.99955).astype(float), (1.3, 26), mode="wrap")
+    scars = gaussian_filter((rng.random((n, n)) > 0.999985).astype(float), (13, 30), mode="wrap")
+    dark = np.clip(lines / lines.max() * 1.6, 0, 1) * 0.75 + np.clip(scars / scars.max() * 2.2 - 0.3, 0, 1) * 0.95
+    rgb = np.clip(base[..., None] * np.array([0.97, 0.94, 0.88]), 0, 1) * (1 - np.clip(dark, 0, 1)[..., None]) + np.array([0.10, 0.085, 0.075]) * np.clip(dark, 0, 1)[..., None]
+    Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(file, quality=92)
+    return {**maps, "color": file}
 
 
 def grow(name, size=3072):

@@ -2,10 +2,9 @@
 <!-- Written by scripts/assets/copters.py. -->
 <sdf version="1.9" xmlns:robosim="https://robosim.dev">
   <model name="mini_249g">
-    <pose>0 0 0.06768 0 0 0</pose>
     <self_collide>false</self_collide>
     <link name="base_link">
-      <pose>0 0 0 0 0 0</pose>
+      <pose>0 0 0.0676797 0 0 0</pose>
       <inertial><mass>0.243</mass><inertia><ixx>0.001179</ixx><iyy>0.0004426</iyy><izz>0.001558</izz><ixy>0</ixy><ixz>-1.29e-05</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="light_grey"><geometry><mesh><uri>model://mini_249g/meshes/light_grey.obj</uri></mesh></geometry><material><ambient>0.550 0.560 0.570 1</ambient><diffuse>0.550 0.560 0.570 1</diffuse><pbr><metal><roughness>0.42</roughness><metalness>0</metalness></metal></pbr></material></visual>
       <visual name="dark"><geometry><mesh><uri>model://mini_249g/meshes/dark.obj</uri></mesh></geometry><material><ambient>0.045 0.047 0.050 1</ambient><diffuse>0.045 0.047 0.050 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0</metalness></metal></pbr></material></visual>
@@ -125,34 +124,34 @@
       </sensor>
     </link>
     <link name="rotor_0">
-      <pose>0.06956 -0.128 0.0244 0 0 0</pose>
+      <pose>0.06956 -0.128 0.0920797 0 0 0</pose>
       <inertial><mass>0.0015</mass><inertia><ixx>1.473e-06</ixx><iyy>1.473e-06</iyy><izz>2.888e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="ccw_prop_grey"><geometry><mesh><uri>model://mini_249g/meshes/ccw_prop_grey.obj</uri></mesh></geometry><material><ambient>0.240 0.245 0.250 1</ambient><diffuse>0.240 0.245 0.250 1</diffuse><pbr><metal><roughness>0.42</roughness><metalness>0</metalness></metal></pbr></material></visual>
       <visual name="ccw_dark_metal"><geometry><mesh><uri>model://mini_249g/meshes/ccw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
     </link>
     <joint name="rotor_0_joint" type="revolute"><parent>base_link</parent><child>rotor_0</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
     <link name="rotor_1">
-      <pose>-0.06044 0.102 0.0244 0 0 0</pose>
+      <pose>-0.06044 0.102 0.0920797 0 0 0</pose>
       <inertial><mass>0.0015</mass><inertia><ixx>1.473e-06</ixx><iyy>1.473e-06</iyy><izz>2.888e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="ccw_prop_grey"><geometry><mesh><uri>model://mini_249g/meshes/ccw_prop_grey.obj</uri></mesh></geometry><material><ambient>0.240 0.245 0.250 1</ambient><diffuse>0.240 0.245 0.250 1</diffuse><pbr><metal><roughness>0.42</roughness><metalness>0</metalness></metal></pbr></material></visual>
       <visual name="ccw_dark_metal"><geometry><mesh><uri>model://mini_249g/meshes/ccw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
     </link>
     <joint name="rotor_1_joint" type="revolute"><parent>base_link</parent><child>rotor_1</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
     <link name="rotor_2">
-      <pose>0.06956 0.128 0.0244 0 0 0</pose>
+      <pose>0.06956 0.128 0.0920797 0 0 0</pose>
       <inertial><mass>0.0015</mass><inertia><ixx>1.473e-06</ixx><iyy>1.473e-06</iyy><izz>2.888e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="cw_prop_grey"><geometry><mesh><uri>model://mini_249g/meshes/cw_prop_grey.obj</uri></mesh></geometry><material><ambient>0.240 0.245 0.250 1</ambient><diffuse>0.240 0.245 0.250 1</diffuse><pbr><metal><roughness>0.42</roughness><metalness>0</metalness></metal></pbr></material></visual>
       <visual name="cw_dark_metal"><geometry><mesh><uri>model://mini_249g/meshes/cw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
     </link>
     <joint name="rotor_2_joint" type="revolute"><parent>base_link</parent><child>rotor_2</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
     <link name="rotor_3">
-      <pose>-0.06044 -0.102 0.0244 0 0 0</pose>
+      <pose>-0.06044 -0.102 0.0920797 0 0 0</pose>
       <inertial><mass>0.0015</mass><inertia><ixx>1.473e-06</ixx><iyy>1.473e-06</iyy><izz>2.888e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="cw_prop_grey"><geometry><mesh><uri>model://mini_249g/meshes/cw_prop_grey.obj</uri></mesh></geometry><material><ambient>0.240 0.245 0.250 1</ambient><diffuse>0.240 0.245 0.250 1</diffuse><pbr><metal><roughness>0.42</roughness><metalness>0</metalness></metal></pbr></material></visual>
       <visual name="cw_dark_metal"><geometry><mesh><uri>model://mini_249g/meshes/cw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
     </link>
     <joint name="rotor_3_joint" type="revolute"><parent>base_link</parent><child>rotor_3</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
-    <link name="camera_link"><pose>0.10085 0 -0.01928 0 0 0</pose><inertial><mass>0.000249</mass><inertia><ixx>3.49e-07</ixx><iyy>3.49e-07</iyy><izz>3.49e-07</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+    <link name="camera_link"><pose>0.10085 0 0.0483997 0 0 0</pose><inertial><mass>0.000249</mass><inertia><ixx>3.49e-07</ixx><iyy>3.49e-07</iyy><izz>3.49e-07</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <sensor name="camera" type="camera"><update_rate>30</update_rate><camera><horizontal_fov>1.2392</horizontal_fov><image><width>1920</width><height>1080</height></image><clip><near>0.01</near><far>5000</far></clip><robosim:optics vignetting="0.2"/></camera></sensor>
     </link>
     <joint name="camera_joint" type="fixed"><parent>base_link</parent><child>camera_link</child></joint>

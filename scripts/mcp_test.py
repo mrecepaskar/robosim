@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Works `robosim mcp` as an AI agent would: opens a world, looks, builds, flies and closes.
-usage: mcp_test.py PACKAGE_FOLDER OUTPUT_FOLDER [copter|headless|plane|plane_headless]"""
+usage: mcp_test.py PACKAGE_FOLDER OUTPUT_FOLDER [copter|headless|plane|plane_headless|thrown_headless]"""
 import base64
 import json
 import os
@@ -54,7 +54,15 @@ call("status", "no robosim")
 call("fly_to", "no robosim", wrong=True, to=[0, 0, 5])
 call("list_library", "city.*x500.*wooden_crate")
 view = "headless" if "headless" in what else "offscreen"
-if "plane" in what:
+if "thrown" in what:  # one without wheels, which the simulator throws
+    call("start", "^ready", world="airfield", vehicle="glider_1500", view=view)
+    call("takeoff", "^up", height=40, wait=60)
+    call("fly_to", "", to=[200, 120, 45], wait=20)
+    for _ in range(3):
+        if "landed" in call("land", "landed|coming down|ground", wait=100):
+            break
+    call("status", r"on the ground.*x=-?\d+\.\d+ y=-?[0-9]{1,2}\.")
+elif "plane" in what:
     call("start", "^ready", world="airfield", vehicle="robosim_trainer", view=view)
     call("fly_mission", "on its way", points=[[260, 120, 45], [260, 260, 50], [0, 260, 50]], wait=60)
     if view != "headless":
@@ -103,6 +111,8 @@ else:
     call("set_motor", "motors=4 .*motor1=.speed=0.9 thrust=0.8 vibration=5", model=drone, motor=1, speed=0.9, thrust=0.8, vibration=5)
     call("set_motor", "motor3=.speed=1 thrust=1", model=drone, good=True)
     call("set_battery", r"charge=0\.(6|59)\d* .*power=[1-9]\d\d", model=drone, charge=0.6)
+    call("set_radio", "", model=drone, profile="rfd900x")
+    call("set_radio", drone)
     call("set_sound", f"{drone}:rotor")
     call("add_model", "van", model="robosim_van", position=[-10, -9, 0.02], name="van")
     call("set_route", "length=.*state=drives", model="van", points=[[7, -9], [7, 5], [-12, 5], [-12, -9]], speed=5)

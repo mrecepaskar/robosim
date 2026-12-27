@@ -2,11 +2,10 @@
 <!-- Written by scripts/assets/talon.py. -->
 <sdf version="1.9" xmlns:robosim="https://robosim.dev">
   <model name="robosim_talon">
-    <pose>0 0 0.1816 0 0 0</pose>
     <self_collide>false</self_collide>
     <robosim:battery name="battery" cells="5" capacity="13.4" resistance="13" charge="1" idle="11"/>
     <link name="base_link">
-      <pose>0 0 0 0 0 0</pose>
+      <pose>0 0 0.181635 0 0 0</pose>
       <inertial><pose>0.010614 0.0032841 0.001083 0 0 0</pose><mass>2.7282</mass><inertia><ixx>0.09359</ixx><iyy>0.3092</iyy><izz>0.3927</izz><ixy>-6.21e-08</ixy><ixz>0.0175</ixz><iyz>-0.00054</iyz></inertia></inertial>
       <visual name="body"><geometry><mesh><uri>model://robosim_talon/meshes/body.obj</uri></mesh></geometry><material><ambient>0.860 0.865 0.870 1</ambient><diffuse>0.860 0.865 0.870 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness><normal_map>model://robosim_talon/textures/beads_normal.png</normal_map></metal></pbr></material></visual>
       <visual name="arrow"><geometry><mesh><uri>model://robosim_talon/meshes/arrow.obj</uri></mesh></geometry><material><ambient>0.660 0.670 0.680 1</ambient><diffuse>0.660 0.670 0.680 1</diffuse><pbr><metal><roughness>0.6</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
@@ -153,35 +152,35 @@
       </sensor>
     </link>
     <link name="left_aileron">
-      <pose>-0.18653 0.5245 0.052905 0 0 0</pose>
+      <pose>-0.18653 0.5245 0.23454 0 0 0</pose>
       <inertial><pose>-0.018781 -0.016509 -0.0049444 0 0 0</pose><mass>0.0078785</mass><inertia><ixx>6.768e-05</ixx><iyy>1.928e-06</iyy><izz>6.923e-05</izz><ixy>-3.82e-07</ixy><ixz>-1.3e-07</ixz><iyz>3.37e-07</iyz></inertia></inertial>
       <visual name="left_aileron"><geometry><mesh><uri>model://robosim_talon/meshes/left_aileron.obj</uri></mesh></geometry><material><ambient>0.860 0.865 0.870 1</ambient><diffuse>0.860 0.865 0.870 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness><normal_map>model://robosim_talon/textures/beads_normal.png</normal_map></metal></pbr></material></visual>
       <visual name="left_aileron_horn"><geometry><mesh><uri>model://robosim_talon/meshes/left_aileron_horn.obj</uri></mesh></geometry><material><ambient>0.025 0.025 0.028 1</ambient><diffuse>0.025 0.025 0.028 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
     </link>
     <joint name="servo_0" type="revolute"><parent>base_link</parent><child>left_aileron</child><axis><xyz>-0.019838 0.9998 -0.002174</xyz><limit><lower>-0.49</lower><upper>0.49</upper><effort>0.2</effort></limit><dynamics><damping>0.004</damping><friction>0.0</friction></dynamics></axis></joint>
     <link name="right_aileron">
-      <pose>-0.18653 -0.5245 0.052905 0 0 0</pose>
+      <pose>-0.18653 -0.5245 0.23454 0 0 0</pose>
       <inertial><pose>-0.018781 0.016509 -0.0049444 0 0 0</pose><mass>0.0078785</mass><inertia><ixx>6.768e-05</ixx><iyy>1.928e-06</iyy><izz>6.923e-05</izz><ixy>3.82e-07</ixy><ixz>-1.3e-07</ixz><iyz>-3.37e-07</iyz></inertia></inertial>
       <visual name="right_aileron"><geometry><mesh><uri>model://robosim_talon/meshes/right_aileron.obj</uri></mesh></geometry><material><ambient>0.860 0.865 0.870 1</ambient><diffuse>0.860 0.865 0.870 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness><normal_map>model://robosim_talon/textures/beads_normal.png</normal_map></metal></pbr></material></visual>
       <visual name="right_aileron_horn"><geometry><mesh><uri>model://robosim_talon/meshes/right_aileron_horn.obj</uri></mesh></geometry><material><ambient>0.025 0.025 0.028 1</ambient><diffuse>0.025 0.025 0.028 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
     </link>
     <joint name="servo_1" type="revolute"><parent>base_link</parent><child>right_aileron</child><axis><xyz>0.019838 0.9998 0.002174</xyz><limit><lower>-0.49</lower><upper>0.49</upper><effort>0.2</effort></limit><dynamics><damping>0.004</damping><friction>0.0</friction></dynamics></axis></joint>
     <link name="left_ruddervator">
-      <pose>-0.57826 0.16028 0.10437 0 0 0</pose>
+      <pose>-0.57826 0.16028 0.286005 0 0 0</pose>
       <inertial><pose>-0.0070741 -0.0096254 -0.010467 0 0 0</pose><mass>0.0034402</mass><inertia><ixx>6.873e-06</ixx><iyy>3.107e-06</iyy><izz>6.281e-06</izz><ixy>2.19e-06</ixy><ixz>1.35e-06</ixz><iyz>-2.95e-06</iyz></inertia></inertial>
       <visual name="left_ruddervator"><geometry><mesh><uri>model://robosim_talon/meshes/left_ruddervator.obj</uri></mesh></geometry><material><ambient>0.860 0.865 0.870 1</ambient><diffuse>0.860 0.865 0.870 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness><normal_map>model://robosim_talon/textures/beads_normal.png</normal_map></metal></pbr></material></visual>
       <visual name="left_ruddervator_horn"><geometry><mesh><uri>model://robosim_talon/meshes/left_ruddervator_horn.obj</uri></mesh></geometry><material><ambient>0.025 0.025 0.028 1</ambient><diffuse>0.025 0.025 0.028 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
     </link>
     <joint name="servo_2" type="revolute"><parent>base_link</parent><child>left_ruddervator</child><axis><xyz>-0.40379 0.77623 0.48417</xyz><limit><lower>-0.49</lower><upper>0.49</upper><effort>0.2</effort></limit><dynamics><damping>0.004</damping><friction>0.0</friction></dynamics></axis></joint>
     <link name="right_ruddervator">
-      <pose>-0.57826 -0.16028 0.10437 0 0 0</pose>
+      <pose>-0.57826 -0.16028 0.286005 0 0 0</pose>
       <inertial><pose>-0.0070741 0.0096254 -0.010467 0 0 0</pose><mass>0.0034402</mass><inertia><ixx>6.873e-06</ixx><iyy>3.107e-06</iyy><izz>6.281e-06</izz><ixy>-2.19e-06</ixy><ixz>1.35e-06</ixz><iyz>2.95e-06</iyz></inertia></inertial>
       <visual name="right_ruddervator"><geometry><mesh><uri>model://robosim_talon/meshes/right_ruddervator.obj</uri></mesh></geometry><material><ambient>0.860 0.865 0.870 1</ambient><diffuse>0.860 0.865 0.870 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness><normal_map>model://robosim_talon/textures/beads_normal.png</normal_map></metal></pbr></material></visual>
       <visual name="right_ruddervator_horn"><geometry><mesh><uri>model://robosim_talon/meshes/right_ruddervator_horn.obj</uri></mesh></geometry><material><ambient>0.025 0.025 0.028 1</ambient><diffuse>0.025 0.025 0.028 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
     </link>
     <joint name="servo_3" type="revolute"><parent>base_link</parent><child>right_ruddervator</child><axis><xyz>0.40379 0.77623 -0.48417</xyz><limit><lower>-0.49</lower><upper>0.49</upper><effort>0.2</effort></limit><dynamics><damping>0.004</damping><friction>0.0</friction></dynamics></axis></joint>
     <link name="propeller">
-      <pose>-0.701 0 0.014365 0 0 0</pose>
+      <pose>-0.701 0 0.196 0 0 0</pose>
       <inertial><mass>0.037</mass><inertia><ixx>0.000162</ixx><iyy>0.0001612</iyy><izz>2.638e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="blades"><geometry><mesh><uri>model://robosim_talon/meshes/blades.obj</uri></mesh></geometry><material><ambient>0.200 0.205 0.210 1</ambient><diffuse>0.200 0.205 0.210 1</diffuse><pbr><metal><roughness>0.42</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
       <visual name="nut"><geometry><mesh><uri>model://robosim_talon/meshes/nut.obj</uri></mesh></geometry><material><ambient>0.050 0.050 0.055 1</ambient><diffuse>0.050 0.050 0.055 1</diffuse><pbr><metal><roughness>0.3</roughness><metalness>0.8</metalness></metal></pbr></material></visual>
@@ -190,7 +189,7 @@
     </link>
     <joint name="propeller_joint" type="revolute"><parent>base_link</parent><child>propeller</child><axis><xyz>1 0 0</xyz><dynamics><damping>0.0005</damping><friction>0.0</friction></dynamics></axis></joint>
     <link name="left_wheel">
-      <pose>-0.157 0.417 -0.16063 0 0 0</pose>
+      <pose>-0.157 0.417 0.0210048 0 0 0</pose>
       <inertial><mass>0.007</mass><inertia><ixx>2e-06</ixx><iyy>2e-06</iyy><izz>2e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="wing_tyre"><geometry><mesh><uri>model://robosim_talon/meshes/wing_tyre.obj</uri></mesh></geometry><material><ambient>0.025 0.025 0.028 1</ambient><diffuse>0.025 0.025 0.028 1</diffuse><pbr><metal><roughness>0.85</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
       <visual name="wing_rim"><geometry><mesh><uri>model://robosim_talon/meshes/wing_rim.obj</uri></mesh></geometry><material><ambient>0.060 0.060 0.060 1</ambient><diffuse>0.060 0.060 0.060 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
@@ -198,7 +197,7 @@
     </link>
     <joint name="left_wheel_joint" type="revolute"><parent>base_link</parent><child>left_wheel</child><axis><xyz>0 1 0</xyz><dynamics><damping>2e-05</damping><friction>0.0012</friction></dynamics></axis></joint>
     <link name="right_wheel">
-      <pose>-0.157 -0.417 -0.16063 0 0 0</pose>
+      <pose>-0.157 -0.417 0.0210048 0 0 0</pose>
       <inertial><mass>0.007</mass><inertia><ixx>2e-06</ixx><iyy>2e-06</iyy><izz>2e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="wing_tyre"><geometry><mesh><uri>model://robosim_talon/meshes/wing_tyre.obj</uri></mesh></geometry><material><ambient>0.025 0.025 0.028 1</ambient><diffuse>0.025 0.025 0.028 1</diffuse><pbr><metal><roughness>0.85</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
       <visual name="wing_rim"><geometry><mesh><uri>model://robosim_talon/meshes/wing_rim.obj</uri></mesh></geometry><material><ambient>0.060 0.060 0.060 1</ambient><diffuse>0.060 0.060 0.060 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
@@ -206,14 +205,14 @@
     </link>
     <joint name="right_wheel_joint" type="revolute"><parent>base_link</parent><child>right_wheel</child><axis><xyz>0 1 0</xyz><dynamics><damping>2e-05</damping><friction>0.0012</friction></dynamics></axis></joint>
     <link name="nose_wheel">
-      <pose>0.295 0 -0.11963 0 0 0</pose>
+      <pose>0.295 0 0.0620048 0 0 0</pose>
       <inertial><mass>0.022</mass><inertia><ixx>7.6e-06</ixx><iyy>1.289e-05</iyy><izz>7.6e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="nose_tyre"><geometry><mesh><uri>model://robosim_talon/meshes/nose_tyre.obj</uri></mesh></geometry><material><ambient>0.025 0.025 0.028 1</ambient><diffuse>0.025 0.025 0.028 1</diffuse><pbr><metal><roughness>0.85</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
       <visual name="nose_rim"><geometry><mesh><uri>model://robosim_talon/meshes/nose_rim.obj</uri></mesh></geometry><material><ambient>0.050 0.050 0.050 1</ambient><diffuse>0.050 0.050 0.050 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
       <collision name="wheel"><pose>0 0 0 1.5708 0 0</pose><geometry><cylinder><radius>0.031</radius><length>0.023</length></cylinder></geometry><surface><friction><ode><mu>0.9</mu><mu2>0.9</mu2></ode></friction><contact><ode><kp>30000</kp><kd>60</kd><max_vel>1</max_vel><min_depth>0.001</min_depth></ode></contact></surface></collision>
     </link>
     <joint name="nose_wheel_joint" type="revolute"><parent>base_link</parent><child>nose_wheel</child><axis><xyz>0 1 0</xyz><dynamics><damping>2e-05</damping><friction>0.003</friction></dynamics></axis></joint>
-    <link name="lidar_sensor_link"><pose>0.1270 0 -0.0686 0 1.5708 0</pose><inertial><mass>0.001</mass><inertia><ixx>1e-06</ixx><iyy>1e-06</iyy><izz>1e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+    <link name="lidar_sensor_link"><pose>0.1270 0 0.113035 0 1.5708 0</pose><inertial><mass>0.001</mass><inertia><ixx>1e-06</ixx><iyy>1e-06</iyy><izz>1e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <sensor name='lidar' type='gpu_lidar'>
         <gz_frame_id>lidar_sensor_link</gz_frame_id>
         <pose>0 0 0 3.14 0 0</pose>
@@ -245,7 +244,7 @@
     </link>
     <joint name="lidar_joint" type="fixed"><parent>base_link</parent><child>lidar_sensor_link</child></joint>
     <link name="airspeed_link">
-      <pose>0.13062 0.64 0.061365 0 0 0</pose>
+      <pose>0.13062 0.64 0.243 0 0 0</pose>
       <inertial><mass>0.001</mass><inertia><ixx>1e-06</ixx><iyy>1e-06</iyy><izz>1e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <sensor name="air_speed" type="air_speed"><gz_frame_id>airspeed_link</gz_frame_id><update_rate>5</update_rate><always_on>1</always_on></sensor>
     </link>

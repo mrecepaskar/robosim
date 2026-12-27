@@ -1,4 +1,5 @@
 """What the makers of aeroplanes share: weighing, small parts, and the pieces of the SDF. Millimetres and grams until `Frame` turns them into SI."""
+import re
 from pathlib import Path
 
 import numpy as np
@@ -213,14 +214,18 @@ def range_finder():
     return text[at:text.index("</link>", at)].rstrip()
 
 
+def stand(body, height):
+    """Lifts links so that the model's own origin lies on the ground under it: whoever places a model, as PX4 does, tells where that goes."""
+    return re.sub(r'(<(?:link name="[^"]+"|include)>(?:(?!<pose|</include|</link).)*?<pose>\S+ \S+ )(\S+)', lambda m: f"{m[1]}{float(m[2]) + height:.6g}", body, flags=re.S)
+
+
 def model(folder, name, script, description, body, height):
     (folder / "model.sdf").write_text(f"""<?xml version="1.0"?>
 <!-- Written by scripts/assets/{script}. -->
 <sdf version="1.9" xmlns:robosim="https://robosim.dev">
   <model name="{name}">
-    <pose>0 0 {height:.4g} 0 0 0</pose>
     <self_collide>false</self_collide>
-{body}  </model>
+{stand(body, height)}  </model>
 </sdf>
 """)
     (folder / "model.config").write_text(f'<?xml version="1.0"?>\n<model><name>{name}</name><version>1.0</version><sdf version="1.9">model.sdf</sdf><description>{description}</description></model>\n')

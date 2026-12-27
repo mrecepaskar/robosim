@@ -2,10 +2,9 @@
 <!-- Written by scripts/assets/trainer.py. -->
 <sdf version="1.9">
   <model name="robosim_trainer">
-    <pose>0 0 0.252 0 0 0</pose>
     <self_collide>false</self_collide>
     <link name="base_link">
-      <pose>0 0 0 0 0 0</pose>
+      <pose>0 0 0.252 0 0 0</pose>
       <inertial><mass>2.55</mass><inertia><ixx>0.155</ixx><iyy>0.19</iyy><izz>0.325</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="body"><geometry><mesh><uri>model://robosim_trainer/meshes/body.obj</uri></mesh></geometry><material><ambient>0.860 0.860 0.840 1</ambient><diffuse>0.860 0.860 0.840 1</diffuse><pbr><metal><roughness>0.28</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
       <visual name="glass"><geometry><mesh><uri>model://robosim_trainer/meshes/glass.obj</uri></mesh></geometry><material><ambient>0.020 0.030 0.040 1</ambient><diffuse>0.020 0.030 0.040 1</diffuse><pbr><metal><roughness>0.05</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
@@ -120,50 +119,50 @@
       </sensor>
     </link>
     <link name="left_flap">
-      <pose>-0.1193 0.2975 0.11632 0 0 0</pose>
+      <pose>-0.1193 0.2975 0.36832 0 0 0</pose>
       <inertial><mass>0.01</mass><inertia><ixx>0.0002</ixx><iyy>0.0002</iyy><izz>0.0002</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="left_flap"><geometry><mesh><uri>model://robosim_trainer/meshes/left_flap.obj</uri></mesh></geometry><material><ambient>0.860 0.860 0.840 1</ambient><diffuse>0.860 0.860 0.840 1</diffuse><pbr><metal><roughness>0.3</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
     </link>
     <joint name="servo_4" type="revolute"><parent>base_link</parent><child>left_flap</child><axis><xyz>0 -1 0</xyz><limit><lower>-0.6</lower><upper>0.6</upper><effort>4</effort></limit><dynamics><damping>0.02</damping><friction>0.0</friction></dynamics></axis></joint>
     <link name="left_aileron">
-      <pose>-0.1193 0.7325 0.13896 0 0 0</pose>
+      <pose>-0.1193 0.7325 0.39096 0 0 0</pose>
       <inertial><mass>0.01</mass><inertia><ixx>0.0002</ixx><iyy>0.0002</iyy><izz>0.0002</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="left_aileron"><geometry><mesh><uri>model://robosim_trainer/meshes/left_aileron.obj</uri></mesh></geometry><material><ambient>0.620 0.030 0.030 1</ambient><diffuse>0.620 0.030 0.030 1</diffuse><pbr><metal><roughness>0.3</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
     </link>
     <joint name="servo_0" type="revolute"><parent>base_link</parent><child>left_aileron</child><axis><xyz>0 1 0</xyz><limit><lower>-0.44</lower><upper>0.44</upper><effort>4</effort></limit><dynamics><damping>0.02</damping><friction>0.0</friction></dynamics></axis></joint>
     <link name="right_flap">
-      <pose>-0.1193 -0.2975 0.11632 0 0 0</pose>
+      <pose>-0.1193 -0.2975 0.36832 0 0 0</pose>
       <inertial><mass>0.01</mass><inertia><ixx>0.0002</ixx><iyy>0.0002</iyy><izz>0.0002</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="right_flap"><geometry><mesh><uri>model://robosim_trainer/meshes/right_flap.obj</uri></mesh></geometry><material><ambient>0.860 0.860 0.840 1</ambient><diffuse>0.860 0.860 0.840 1</diffuse><pbr><metal><roughness>0.3</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
     </link>
     <joint name="servo_5" type="revolute"><parent>base_link</parent><child>right_flap</child><axis><xyz>0 -1 0</xyz><limit><lower>-0.6</lower><upper>0.6</upper><effort>4</effort></limit><dynamics><damping>0.02</damping><friction>0.0</friction></dynamics></axis></joint>
     <link name="right_aileron">
-      <pose>-0.1193 -0.7325 0.13896 0 0 0</pose>
+      <pose>-0.1193 -0.7325 0.39096 0 0 0</pose>
       <inertial><mass>0.01</mass><inertia><ixx>0.0002</ixx><iyy>0.0002</iyy><izz>0.0002</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="right_aileron"><geometry><mesh><uri>model://robosim_trainer/meshes/right_aileron.obj</uri></mesh></geometry><material><ambient>0.620 0.030 0.030 1</ambient><diffuse>0.620 0.030 0.030 1</diffuse><pbr><metal><roughness>0.3</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
     </link>
     <joint name="servo_1" type="revolute"><parent>base_link</parent><child>right_aileron</child><axis><xyz>0 1 0</xyz><limit><lower>-0.44</lower><upper>0.44</upper><effort>4</effort></limit><dynamics><damping>0.02</damping><friction>0.0</friction></dynamics></axis></joint>
     <link name="elevator">
-      <pose>-0.9066 0 0.05 0 0 0</pose>
+      <pose>-0.9066 0 0.302 0 0 0</pose>
       <inertial><mass>0.01</mass><inertia><ixx>0.0002</ixx><iyy>0.0002</iyy><izz>0.0002</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="elevator"><geometry><mesh><uri>model://robosim_trainer/meshes/elevator.obj</uri></mesh></geometry><material><ambient>0.620 0.030 0.030 1</ambient><diffuse>0.620 0.030 0.030 1</diffuse><pbr><metal><roughness>0.3</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
     </link>
     <joint name="servo_2" type="revolute"><parent>base_link</parent><child>elevator</child><axis><xyz>0 1 0</xyz><limit><lower>-0.44</lower><upper>0.44</upper><effort>4</effort></limit><dynamics><damping>0.02</damping><friction>0.0</friction></dynamics></axis></joint>
     <link name="rudder">
-      <pose>-0.9065 0 0.05 0 0 0</pose>
+      <pose>-0.9065 0 0.302 0 0 0</pose>
       <inertial><mass>0.01</mass><inertia><ixx>0.0002</ixx><iyy>0.0002</iyy><izz>0.0002</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="rudder"><geometry><mesh><uri>model://robosim_trainer/meshes/rudder.obj</uri></mesh></geometry><material><ambient>0.860 0.860 0.840 1</ambient><diffuse>0.860 0.860 0.840 1</diffuse><pbr><metal><roughness>0.3</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
     </link>
     <joint name="servo_3" type="revolute"><parent>base_link</parent><child>rudder</child><axis><xyz>0 0 1</xyz><limit><lower>-0.44</lower><upper>0.44</upper><effort>4</effort></limit><dynamics><damping>0.02</damping><friction>0.0</friction></dynamics></axis></joint>
     <link name="propeller">
-      <pose>0.418 0 0.004 0 0 0</pose>
+      <pose>0.418 0 0.256 0 0 0</pose>
       <inertial><mass>0.03</mass><inertia><ixx>4e-05</ixx><iyy>2e-05</iyy><izz>2e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="blades"><geometry><mesh><uri>model://robosim_trainer/meshes/blades.obj</uri></mesh></geometry><material><ambient>0.050 0.050 0.055 1</ambient><diffuse>0.050 0.050 0.055 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
       <visual name="spinner"><geometry><mesh><uri>model://robosim_trainer/meshes/spinner.obj</uri></mesh></geometry><material><ambient>0.620 0.030 0.030 1</ambient><diffuse>0.620 0.030 0.030 1</diffuse><pbr><metal><roughness>0.2</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
     </link>
     <joint name="propeller_joint" type="revolute"><parent>base_link</parent><child>propeller</child><axis><xyz>1 0 0</xyz><dynamics><damping>0.0005</damping><friction>0.0</friction></dynamics></axis></joint>
     <link name="left_wheel">
-      <pose>-0.075 0.215 -0.205 0 0 0</pose>
+      <pose>-0.075 0.215 0.047 0 0 0</pose>
       <inertial><mass>0.04</mass><inertia><ixx>3e-05</ixx><iyy>4e-05</iyy><izz>3e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="tyre"><geometry><mesh><uri>model://robosim_trainer/meshes/tyre.obj</uri></mesh></geometry><material><ambient>0.030 0.030 0.035 1</ambient><diffuse>0.030 0.030 0.035 1</diffuse><pbr><metal><roughness>0.9</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
       <visual name="rim"><geometry><mesh><uri>model://robosim_trainer/meshes/rim.obj</uri></mesh></geometry><material><ambient>0.700 0.700 0.700 1</ambient><diffuse>0.700 0.700 0.700 1</diffuse><pbr><metal><roughness>0.3</roughness><metalness>0.7</metalness></metal></pbr></material></visual>
@@ -171,7 +170,7 @@
     </link>
     <joint name="left_wheel_joint" type="revolute"><parent>base_link</parent><child>left_wheel</child><axis><xyz>0 1 0</xyz><dynamics><damping>0.0002</damping><friction>0.013</friction></dynamics></axis></joint>
     <link name="right_wheel">
-      <pose>-0.075 -0.215 -0.205 0 0 0</pose>
+      <pose>-0.075 -0.215 0.047 0 0 0</pose>
       <inertial><mass>0.04</mass><inertia><ixx>3e-05</ixx><iyy>4e-05</iyy><izz>3e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="tyre"><geometry><mesh><uri>model://robosim_trainer/meshes/tyre.obj</uri></mesh></geometry><material><ambient>0.030 0.030 0.035 1</ambient><diffuse>0.030 0.030 0.035 1</diffuse><pbr><metal><roughness>0.9</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
       <visual name="rim"><geometry><mesh><uri>model://robosim_trainer/meshes/rim.obj</uri></mesh></geometry><material><ambient>0.700 0.700 0.700 1</ambient><diffuse>0.700 0.700 0.700 1</diffuse><pbr><metal><roughness>0.3</roughness><metalness>0.7</metalness></metal></pbr></material></visual>
@@ -179,20 +178,20 @@
     </link>
     <joint name="right_wheel_joint" type="revolute"><parent>base_link</parent><child>right_wheel</child><axis><xyz>0 1 0</xyz><dynamics><damping>0.0002</damping><friction>0.013</friction></dynamics></axis></joint>
     <link name="fork">
-      <pose>0.265 0 -0.205 0 0 0</pose>
+      <pose>0.265 0 0.047 0 0 0</pose>
       <inertial><mass>0.03</mass><inertia><ixx>3e-05</ixx><iyy>3e-05</iyy><izz>3e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="fork"><geometry><mesh><uri>model://robosim_trainer/meshes/fork.obj</uri></mesh></geometry><material><ambient>0.550 0.560 0.580 1</ambient><diffuse>0.550 0.560 0.580 1</diffuse><pbr><metal><roughness>0.3</roughness><metalness>0.8</metalness></metal></pbr></material></visual>
     </link>
     <joint name="steering_joint" type="revolute"><parent>base_link</parent><child>fork</child><axis><xyz>0 0 -1</xyz><limit><lower>-0.35</lower><upper>0.35</upper><effort>4</effort></limit><dynamics><damping>0.02</damping><friction>0.0</friction></dynamics></axis></joint>
     <link name="nose_wheel">
-      <pose>0.265 0 -0.205 0 0 0</pose>
+      <pose>0.265 0 0.047 0 0 0</pose>
       <inertial><mass>0.04</mass><inertia><ixx>3e-05</ixx><iyy>4e-05</iyy><izz>3e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="tyre"><geometry><mesh><uri>model://robosim_trainer/meshes/tyre.obj</uri></mesh></geometry><material><ambient>0.030 0.030 0.035 1</ambient><diffuse>0.030 0.030 0.035 1</diffuse><pbr><metal><roughness>0.9</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
       <visual name="rim"><geometry><mesh><uri>model://robosim_trainer/meshes/rim.obj</uri></mesh></geometry><material><ambient>0.700 0.700 0.700 1</ambient><diffuse>0.700 0.700 0.700 1</diffuse><pbr><metal><roughness>0.3</roughness><metalness>0.7</metalness></metal></pbr></material></visual>
       <collision name="wheel"><pose>0 0 0 1.5708 0 0</pose><geometry><cylinder><radius>0.045</radius><length>0.022</length></cylinder></geometry><surface><friction><ode><mu>0.9</mu><mu2>0.9</mu2></ode></friction><contact><ode><kp>30000</kp><kd>60</kd><max_vel>1</max_vel><min_depth>0.001</min_depth></ode></contact></surface></collision>
     </link>
     <joint name="nose_wheel_joint" type="revolute"><parent>fork</parent><child>nose_wheel</child><axis><xyz>0 1 0</xyz><dynamics><damping>0.0002</damping><friction>0.013</friction></dynamics></axis></joint>
-    <link name="lidar_sensor_link"><pose>-0.16 0 -0.0980 0 1.5708 0</pose><inertial><mass>0.001</mass><inertia><ixx>1e-5</ixx><iyy>1e-5</iyy><izz>1e-5</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+    <link name="lidar_sensor_link"><pose>-0.16 0 0.154 0 1.5708 0</pose><inertial><mass>0.001</mass><inertia><ixx>1e-5</ixx><iyy>1e-5</iyy><izz>1e-5</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <sensor name='lidar' type='gpu_lidar'>
         <gz_frame_id>lidar_sensor_link</gz_frame_id>
         <pose>0 0 0 3.14 0 0</pose>

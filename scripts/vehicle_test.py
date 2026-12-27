@@ -133,7 +133,7 @@ class Vehicle:
     def fly(self):
         try:
             self.connect()
-            self.aeroplane() if self.frame == "4003" else self.copter()
+            {"4003": self.aeroplane, "4004": self.convertible}.get(self.frame, self.copter)()
             self.ok = not self.notes
         except Exception as error:  # noqa: BLE001: one that fails must not stop the others
             self.notes.append(f"{type(error).__name__}: {error}")
@@ -142,9 +142,18 @@ class Vehicle:
         if not true:
             self.notes.append(words)
 
+    def leave(self):
+        for _ in range(12):  # its filter needs a while after the start; until then PX4 refuses
+            self.shell("commander", "takeoff")
+            self.look(1)
+            if self.last["HEARTBEAT"].base_mode & 128:
+                return
+            self.look(4)
+        raise RuntimeError("PX4 does not arm: " + (self.home / "px4.log").read_text(errors="replace").strip().splitlines()[-1])
+
     def copter(self):
         self.shell("param", "set", "MIS_TAKEOFF_ALT", str(a.height))
-        self.shell("commander", "takeoff")
+        self.leave()
         climbed = self.look(40, lambda r: r[3] > a.height - 0.5)
         if climbed is None:
             self.notes.append(f"did not climb: {self.track[-1][3]:.1f} m")
@@ -180,6 +189,107 @@ class Vehicle:
         self.check(self.sag < 2.5, f"sank {self.sag:.1f} m")
         self.check(self.track[-1][9] < 15, f"lies at {self.track[-1][9]:.0f} degrees")
 
+    def sum(self, rows, k):
+        return sum(r[k] for r in rows) / len(rows)
+
+    def circle(self, seconds=25):
+        """How well it keeps its height, speed and attitude on its way."""
+        rows = self.look(seconds)
+        heights = [r[3] for r in rows]
+        self.words += f"flies {self.sum(rows, 4):4.1f} m/s at {self.sum(rows, 8):3.0f} % within {max(heights) - min(heights):.1f} m of height; "
+        rate = [math.degrees(math.hypot(b[6] - a_[6], b[7] - a_[7])) / max(b[0] - a_[0], 1e-3) for a_, b in zip(rows, rows[1:])]
+        rough = math.sqrt(sum(r * r for r in rate) / len(rate))
+        self.words += f"turns at {rough:.1f} deg/s rms; "
+        self.check(max(heights) - min(heights) < 14, f"height goes up and down by {max(heights) - min(heights):.0f} m")
+        self.check(rough < 12, f"shakes: {rough:.0f} deg/s")
+        return rows
+
+    def aeroplane(self):
+        self.words = ""
+        self.leave()
+        height = float(self.parameters.get("MIS_TAKEOFF_ALT", 30))
+        first = self.track[-1]
+        up = self.look(120, lambda r: r[3] > height * .8)
+        if up is None:
+            self.notes.append(f"did not climb: {self.track[-1][3]:.1f} m, {math.hypot(self.track[-1][1] - first[1], self.track[-1][2] - first[2]):.0f} m away, {self.track[-1][9]:.0f} degrees")
+            return
+        air = next(r for r in self.track if r[3] > first[3] + 5)
+        self.words += f"5 m up after {math.hypot(air[1] - first[1], air[2] - first[2]):.0f} m; "
+        self.look(12)
+        # A circle beside the field; `go` counts north and east, the runway lies to the east.
+        self.go(150 - 250 * self.lane, 100, max(45, height) + 12 * self.lane)
+        self.look(18)
+        self.circle()
+        self.mission(self.landing())
+        down = self.look(180, lambda r: self.last.get("EXTENDED_SYS_STATE") is not None and self.last["EXTENDED_SYS_STATE"].landed_state == 1)
+        self.check(down is not None, f"did not land: {self.track[-1][3]:.0f} m up")
+        if down:
+            touch = next((k for k in range(len(self.track) - 1, 0, -1) if self.track[k][3] > first[3] + 1.0), 0)
+            q = self.track[touch]
+            self.words += f"comes down at {q[4]:.0f} m/s and {-q[5]:.1f} m/s, stops after {math.hypot(self.track[-1][1] - q[1], self.track[-1][2] - q[2]):.0f} m"
+            self.check(-q[5] < 3, f"hits the ground with {-q[5]:.1f} m/s")
+            self.check(self.track[-1][9] < 45, f"lies at {self.track[-1][9]:.0f} degrees")
+
+    def place(self, ahead, left, height):
+        """Beside where it started, whose runway lies to the east."""
+        return (int(self.start_at[0] + left / 6371000 * 180 / math.pi * 1e7), int(self.start_at[1] + ahead / 6371000 / math.cos(math.radians(self.start_at[0] / 1e7)) * 180 / math.pi * 1e7), height)
+
+    def landing(self):
+        """In line with the runway and down, as the tool `land` of the MCP server does it."""
+        slope = math.tan(math.radians(float(self.parameters.get("FW_LND_ANG", 5))))
+        height = 25
+        out = height / slope
+        return [(M.MAV_CMD_DO_LAND_START, None), (M.MAV_CMD_NAV_WAYPOINT, self.place(-out - 170, 130, height + 8)), (M.MAV_CMD_NAV_WAYPOINT, self.place(-out, 0, height)), (M.MAV_CMD_NAV_LAND, self.place(0, 0, 0))]
+
+    def mission(self, items):
+        to = (self.number + 1, 1)
+        self.link.mav.mission_count_send(*to, len(items), M.MAV_MISSION_TYPE_MISSION)
+        end = time.time() + 15
+        while time.time() < end:
+            m = self.link.recv_match(type=["MISSION_REQUEST", "MISSION_REQUEST_INT", "MISSION_ACK"], blocking=True, timeout=1)
+            if m is None:
+                self.link.mav.mission_count_send(*to, len(items), M.MAV_MISSION_TYPE_MISSION)
+            elif m.get_type() == "MISSION_ACK":
+                if m.type != 0:
+                    raise RuntimeError(f"PX4 does not take the mission: {m.type}")
+                break
+            else:
+                number, place = items[m.seq]
+                frame = M.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT if place else M.MAV_FRAME_MISSION
+                self.link.mav.mission_item_int_send(*to, m.seq, frame, number, m.seq == 0, 1, 0, 0, 0, 0 if place is None else math.nan, *(place or (0, 0, 0)), M.MAV_MISSION_TYPE_MISSION)
+        else:
+            raise RuntimeError("PX4 did not ask for the mission")
+        for _ in range(8):  # it checks the mission for a moment before it takes the mode
+            self.shell("commander", "mode", "auto:mission")
+            self.look(1.5)
+            if self.last["HEARTBEAT"].custom_mode >> 16 & 0xffff == 4 | 4 << 8:
+                return
+        raise RuntimeError("PX4 does not fly the mission")
+
+    def convertible(self):
+        self.words = ""
+        self.leave()
+        up = self.look(60, lambda r: r[3] > float(self.parameters.get("MIS_TAKEOFF_ALT", 10)) * .9)
+        if up is None:
+            self.notes.append(f"did not climb: {self.track[-1][3]:.1f} m")
+            return
+        rows = self.look(8)
+        self.words += f"hovers at {self.sum(rows, 8):.0f} % within {max(math.dist(r[1:4], rows[0][1:4]) for r in rows):.1f} m; "
+        low = min(r[3] for r in rows)
+        self.shell("commander", "transition")
+        fast = self.look(40, lambda r: self.last.get("EXTENDED_SYS_STATE") is not None and self.last["EXTENDED_SYS_STATE"].vtol_state == 4)
+        if fast is None:
+            self.notes.append("does not become an aeroplane")
+            return
+        self.words += f"an aeroplane after {fast[-1][0] - rows[-1][0]:.0f} s, {low - min(r[3] for r in fast):.1f} m lower; "
+        self.go(0, 150, 50)
+        self.look(20)
+        self.circle(20)
+        self.shell("commander", "land")
+        down = self.look(200, lambda r: self.last["EXTENDED_SYS_STATE"].landed_state == 1)
+        self.check(down is not None, f"did not land: {self.track[-1][3]:.0f} m up")
+        self.check(self.track[-1][9] < 15, f"lies at {self.track[-1][9]:.0f} degrees")
+
     def report(self):
         words = f"{self.name:18s} {'PASS' if self.ok else 'FAIL'}"
         if hasattr(self, "over"):
@@ -191,6 +301,10 @@ class Vehicle:
 
 simulator = subprocess.Popen([f"{package}/robosim", a.world, "--headless"], env=environment, stdin=subprocess.DEVNULL, stdout=open(work / "simulator.log", "w"), stderr=subprocess.STDOUT)
 vehicles = [Vehicle(v, a.first + i, -40 * (len(a.vehicles) - 1) / 2 + 40 * i, 0) for i, v in enumerate(a.vehicles)]
+for i, v in enumerate(vehicles):
+    v.lane = i
+    if v.frame == "4003":  # side by side at the beginning of the runway, which lies along x
+        v.at = (0, -45 * i)
 try:
     for _ in range(60):
         if "sim_time" in gz("topic", "-e", "-t", f"/world/{a.world}/stats", "-n", "1", timeout=2):

@@ -16,6 +16,7 @@ Without words it only answers. A mistake comes back as `error: ` and what is wro
 | `sensor`, `battery` | [sensors.md](sensors.md) |
 | `map` | [below](#a-map-for-nav2) |
 | `motor` | [aircraft.md](aircraft.md#motors-that-fail) |
+| `launch` | [aircraft.md](aircraft.md#planes-that-are-thrown) |
 | `route` | [routes.md](routes.md) |
 | `radio` | [radio.md](radio.md) |
 

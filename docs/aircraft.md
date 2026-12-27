@@ -109,6 +109,19 @@ Two more by hand, with other programs that are not part of robosim (`scripts/aer
 Not modelled: flutter and bending wings, the heat of motor and speed controller, blade tips near the speed of sound, air that moves along with the
 plane (added mass), a pusher propeller in the wake of the wing. A full spin is not compared with anything.
 
+## Planes that are thrown
+
+```xml
+<model name="glider">
+  <robosim:launch speed="10.4" pitch="15" height="1.7" length="1.6"/>
+```
+
+A model with this line, and `xmlns:robosim="https://robosim.dev"` in its `<sdf>`, takes off as from a hand or a catapult. One second after one of its motors
+is told to turn, it is lifted `height` metres, held with its nose `pitch` degrees up, and thrown forwards: `speed` m/s after `length` metres. Then it is on its own.
+PX4 has to idle when it is armed (`FW_THR_IDLE=0.06`) and to wait for the throw (`FW_LAUN_DETCN_ON=1`, `RWTO_TKOFF=0`).
+
+The service `launch` ([services.md](services.md)) tells how it stands (`waits`, `lifted`, `held`, `thrown`, `flies`) and changes it: `model=glider speed=12`, `model=glider now`, `model=glider auto=no`.
+
 ## Motors that fail
 
 The service `motor` ([services.md](services.md)), or `set_motor` of AI agents, breaks motors of multicopters and aeroplanes while they fly:

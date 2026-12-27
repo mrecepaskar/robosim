@@ -2,10 +2,9 @@
 <!-- Written by scripts/assets/copters.py. -->
 <sdf version="1.9" xmlns:robosim="https://robosim.dev">
   <model name="octo_1000">
-    <pose>0 0 0.3441 0 0 0</pose>
     <self_collide>false</self_collide>
     <link name="base_link">
-      <pose>0 0 0 0 0 0</pose>
+      <pose>0 0 0.344059 0 0 0</pose>
       <inertial><mass>9.3104</mass><inertia><ixx>0.5166</ixx><iyy>0.5168</iyy><izz>0.8645</izz><ixy>1.86e-18</ixy><ixz>0.00909</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="carbon"><geometry><mesh><uri>model://octo_1000/meshes/carbon.obj</uri></mesh></geometry><material><ambient>0.028 0.029 0.031 1</ambient><diffuse>0.028 0.029 0.031 1</diffuse><pbr><metal><roughness>0.32</roughness><metalness>0</metalness></metal></pbr></material></visual>
       <visual name="red"><geometry><mesh><uri>model://octo_1000/meshes/red.obj</uri></mesh></geometry><material><ambient>0.550 0.020 0.020 1</ambient><diffuse>0.550 0.020 0.020 1</diffuse><pbr><metal><roughness>0.35</roughness><metalness>0</metalness></metal></pbr></material></visual>
@@ -130,62 +129,62 @@
       </sensor>
     </link>
     <link name="rotor_0">
-      <pose>0.479 -0.19995 0.089741 0 0 0</pose>
+      <pose>0.479 -0.19995 0.4338 0 0 0</pose>
       <inertial><mass>0.0237</mass><inertia><ixx>0.0001462</ixx><iyy>0.0001462</iyy><izz>0.0002867</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="cw_prop"><geometry><mesh><uri>model://octo_1000/meshes/cw_prop.obj</uri></mesh></geometry><material><ambient>0.050 0.052 0.055 1</ambient><diffuse>0.050 0.052 0.055 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0</metalness></metal></pbr></material></visual>
       <visual name="cw_dark_metal"><geometry><mesh><uri>model://octo_1000/meshes/cw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
     </link>
     <joint name="rotor_0_joint" type="revolute"><parent>base_link</parent><child>rotor_0</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
     <link name="rotor_1">
-      <pose>-0.48645 0.19995 0.089741 0 0 0</pose>
+      <pose>-0.48645 0.19995 0.4338 0 0 0</pose>
       <inertial><mass>0.0237</mass><inertia><ixx>0.0001462</ixx><iyy>0.0001462</iyy><izz>0.0002867</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="cw_prop"><geometry><mesh><uri>model://octo_1000/meshes/cw_prop.obj</uri></mesh></geometry><material><ambient>0.050 0.052 0.055 1</ambient><diffuse>0.050 0.052 0.055 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0</metalness></metal></pbr></material></visual>
       <visual name="cw_dark_metal"><geometry><mesh><uri>model://octo_1000/meshes/cw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
     </link>
     <joint name="rotor_1_joint" type="revolute"><parent>base_link</parent><child>rotor_1</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
     <link name="rotor_2">
-      <pose>0.19623 -0.48273 0.089741 0 0 0</pose>
+      <pose>0.19623 -0.48273 0.4338 0 0 0</pose>
       <inertial><mass>0.0237</mass><inertia><ixx>0.0001462</ixx><iyy>0.0001462</iyy><izz>0.0002867</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="ccw_prop"><geometry><mesh><uri>model://octo_1000/meshes/ccw_prop.obj</uri></mesh></geometry><material><ambient>0.050 0.052 0.055 1</ambient><diffuse>0.050 0.052 0.055 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0</metalness></metal></pbr></material></visual>
       <visual name="ccw_dark_metal"><geometry><mesh><uri>model://octo_1000/meshes/ccw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
     </link>
     <joint name="rotor_2_joint" type="revolute"><parent>base_link</parent><child>rotor_2</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
     <link name="rotor_3">
-      <pose>-0.48645 -0.19995 0.089741 0 0 0</pose>
+      <pose>-0.48645 -0.19995 0.4338 0 0 0</pose>
       <inertial><mass>0.0237</mass><inertia><ixx>0.0001462</ixx><iyy>0.0001462</iyy><izz>0.0002867</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="ccw_prop"><geometry><mesh><uri>model://octo_1000/meshes/ccw_prop.obj</uri></mesh></geometry><material><ambient>0.050 0.052 0.055 1</ambient><diffuse>0.050 0.052 0.055 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0</metalness></metal></pbr></material></visual>
       <visual name="ccw_dark_metal"><geometry><mesh><uri>model://octo_1000/meshes/ccw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
     </link>
     <joint name="rotor_3_joint" type="revolute"><parent>base_link</parent><child>rotor_3</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
     <link name="rotor_4">
-      <pose>0.479 0.19995 0.089741 0 0 0</pose>
+      <pose>0.479 0.19995 0.4338 0 0 0</pose>
       <inertial><mass>0.0237</mass><inertia><ixx>0.0001462</ixx><iyy>0.0001462</iyy><izz>0.0002867</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="ccw_prop"><geometry><mesh><uri>model://octo_1000/meshes/ccw_prop.obj</uri></mesh></geometry><material><ambient>0.050 0.052 0.055 1</ambient><diffuse>0.050 0.052 0.055 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0</metalness></metal></pbr></material></visual>
       <visual name="ccw_dark_metal"><geometry><mesh><uri>model://octo_1000/meshes/ccw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
     </link>
     <joint name="rotor_4_joint" type="revolute"><parent>base_link</parent><child>rotor_4</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
     <link name="rotor_5">
-      <pose>-0.20368 0.48273 0.089741 0 0 0</pose>
+      <pose>-0.20368 0.48273 0.4338 0 0 0</pose>
       <inertial><mass>0.0237</mass><inertia><ixx>0.0001462</ixx><iyy>0.0001462</iyy><izz>0.0002867</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="ccw_prop"><geometry><mesh><uri>model://octo_1000/meshes/ccw_prop.obj</uri></mesh></geometry><material><ambient>0.050 0.052 0.055 1</ambient><diffuse>0.050 0.052 0.055 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0</metalness></metal></pbr></material></visual>
       <visual name="ccw_dark_metal"><geometry><mesh><uri>model://octo_1000/meshes/ccw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
     </link>
     <joint name="rotor_5_joint" type="revolute"><parent>base_link</parent><child>rotor_5</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
     <link name="rotor_6">
-      <pose>0.19623 0.48273 0.089741 0 0 0</pose>
+      <pose>0.19623 0.48273 0.4338 0 0 0</pose>
       <inertial><mass>0.0237</mass><inertia><ixx>0.0001462</ixx><iyy>0.0001462</iyy><izz>0.0002867</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="cw_prop"><geometry><mesh><uri>model://octo_1000/meshes/cw_prop.obj</uri></mesh></geometry><material><ambient>0.050 0.052 0.055 1</ambient><diffuse>0.050 0.052 0.055 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0</metalness></metal></pbr></material></visual>
       <visual name="cw_dark_metal"><geometry><mesh><uri>model://octo_1000/meshes/cw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
     </link>
     <joint name="rotor_6_joint" type="revolute"><parent>base_link</parent><child>rotor_6</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
     <link name="rotor_7">
-      <pose>-0.20368 -0.48273 0.089741 0 0 0</pose>
+      <pose>-0.20368 -0.48273 0.4338 0 0 0</pose>
       <inertial><mass>0.0237</mass><inertia><ixx>0.0001462</ixx><iyy>0.0001462</iyy><izz>0.0002867</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <visual name="cw_prop"><geometry><mesh><uri>model://octo_1000/meshes/cw_prop.obj</uri></mesh></geometry><material><ambient>0.050 0.052 0.055 1</ambient><diffuse>0.050 0.052 0.055 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0</metalness></metal></pbr></material></visual>
       <visual name="cw_dark_metal"><geometry><mesh><uri>model://octo_1000/meshes/cw_dark_metal.obj</uri></mesh></geometry><material><ambient>0.120 0.120 0.130 1</ambient><diffuse>0.120 0.120 0.130 1</diffuse><pbr><metal><roughness>0.38</roughness><metalness>0.9</metalness></metal></pbr></material></visual>
     </link>
     <joint name="rotor_7_joint" type="revolute"><parent>base_link</parent><child>rotor_7</child><axis><xyz>0 0 1</xyz><limit><lower>-1e+16</lower><upper>1e+16</upper></limit></axis></joint>
-    <link name="camera_link"><pose>0.14227 0 -0.16406 0 0 0</pose><inertial><mass>0.0095</mass><inertia><ixx>9.6e-06</ixx><iyy>9.6e-06</iyy><izz>9.6e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+    <link name="camera_link"><pose>0.14227 0 0.179999 0 0 0</pose><inertial><mass>0.0095</mass><inertia><ixx>9.6e-06</ixx><iyy>9.6e-06</iyy><izz>9.6e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <sensor name="camera" type="camera"><update_rate>30</update_rate><camera><horizontal_fov>0.9425</horizontal_fov><image><width>1920</width><height>1080</height></image><clip><near>0.01524</near><far>5000</far></clip><robosim:optics vignetting="0.2"/></camera></sensor>
     </link>
     <joint name="camera_joint" type="fixed"><parent>base_link</parent><child>camera_link</child></joint>

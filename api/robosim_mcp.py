@@ -338,6 +338,11 @@ class Link:
         self.command(176, 1, main, sub)
 
     def arm(self):
+        """Right after the start PX4 refuses for some seconds, until its sensors have settled."""
+        for _ in range(20):
+            if self.command(400, 1, must=False) == 0:
+                return
+            self.wait(["COMMAND_LONG"], lambda f: False, 1.0)
         self.command(400, 1)
 
     @property
@@ -459,7 +464,7 @@ def list_library():
 @tool("Opens the simulator with a world and, if wanted, PX4 with a vehicle. Returns when it is ready, or after 100 s with what it is doing. "
       "Only one simulator runs at a time; one that the user has opened is used as it is.",
       world=(string("a name from list_library or the path of an .sdf file; default industrial_yard. airfield has the runway for aeroplanes"), False),
-      vehicle=(string("a PX4 vehicle, such as x500 (multicopter), x500_depth (with cameras), robosim_scout (multicopter with a day and a thermal camera and a battery), robosim_trainer (aeroplane), robosim_talon (X-UAV Talon, V-tail aeroplane with a camera); none: no PX4"), False),
+      vehicle=(string("a PX4 vehicle, such as x500 (multicopter), x500_depth (with cameras), robosim_scout (multicopter with a day and a thermal camera and a battery), robosim_trainer (aeroplane), robosim_talon (X-UAV Talon, V-tail aeroplane with a camera), or one of 24 more from list_library: from nano_27g to hexa_sprayer, from wing_820 to male_12m, vtol_2500; none: no PX4"), False),
       view=({"type": "string", "enum": ["window", "offscreen", "headless"],
              "description": "window: the user sees it, too (default when there is a screen); offscreen: pictures without a window; headless: no pictures at all, "
                             "needs no graphics card"}, False),
@@ -626,10 +631,20 @@ def item(command, place=None, **more):
     return dict(command=command, frame=6, x=place[0], y=place[1], z=place[2], **{"p4": NAN, **more})
 
 
+def glide(sim):
+    """The angle at which this aeroplane comes down to land, from its px4.params; PX4 refuses a steeper way."""
+    try:
+        with open(f"{ROOT}/vehicles/{sim.vehicle}/px4.params") as f:
+            return next(float(line.split("=")[1].split("#")[0]) for line in f if line.startswith("FW_LND_ANG="))
+    except (OSError, StopIteration, ValueError):
+        return 6.0
+
+
 def landing(sim, spot):
     """Beside the runway, in line with it, down."""
-    on = runway(sim)
-    return [item(189), item(16, spot.home(*on(-430, 130, 38))), item(16, spot.home(*on(-300, 0, 30))), item(21, spot.home(*on(0, 0, 0)))]
+    on, height = runway(sim), 28
+    out = height / math.tan(math.radians(glide(sim) * 0.97))
+    return [item(189), item(16, spot.home(*on(-out - 150, 130, height + 8))), item(16, spot.home(*on(-out, 0, height))), item(21, spot.home(*on(0, 0, 0)))]
 
 
 def plan(sim, items=None, lands=False):
@@ -1084,7 +1099,7 @@ def set_battery(model=None, **wanted):
       model=(string("its name"), False), radio=(string("name of one radio, such as x500_0/radio, or of one on the ground"), False), place=(string("x,y,z of a radio on the ground"), False),
       profile=(string("the module, such as esp32c5_6m, sik_433, rfd900x, sx1262_lora_sf7"), False), settings=({"type": "object", "description": "such as {\"power\": 10, \"antenna\": \"all\"}"}, False),
       sender=(string("a radio or model"), False), receiver=(string("a radio or model"), False), air=({"type": "object", "description": "for all links, such as {\"noise\": 10, \"wall_loss\": 12}"}, False),
-      jammer=(string("name of a jammer, with settings such as {\"at\": \"50,0,2\", \"power\": 30}"), False), links=(boolean("all links, short"), False))
+      jammer=(string("name of a jammer, with settings such as {\"at\": \"50,0,2\", \"power\": 30}"), False), links=(flag("all links, short"), False))
 def set_radio(model=None, radio=None, place=None, profile=None, settings=None, sender=None, receiver=None, air=None, jammer=None, links=False):
     sim = session()
     if links:

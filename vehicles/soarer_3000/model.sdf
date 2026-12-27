@@ -1,0 +1,285 @@
+<?xml version="1.0"?>
+<!-- Written by scripts/assets/planes.py. -->
+<sdf version="1.9" xmlns:robosim="https://robosim.dev">
+  <model name="soarer_3000">
+    <self_collide>false</self_collide>
+    <link name="base_link">
+      <pose>0 0 0.0621733 0 0 0</pose>
+      <inertial><pose>0.010674 3.5037e-10 -0.0028911 0 0 0</pose><mass>1.9763</mass><inertia><ixx>0.401</ixx><iyy>0.2855</iyy><izz>0.6819</izz><ixy>6.77e-10</ixy><ixz>0.00523</ixz><iyz>8.42e-10</iyz></inertia></inertial>
+      <visual name="gloss_white"><geometry><mesh><uri>model://soarer_3000/meshes/gloss_white.obj</uri></mesh></geometry><material><ambient>0.860 0.860 0.850 1</ambient><diffuse>0.860 0.860 0.850 1</diffuse><pbr><metal><roughness>0.16</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="glass"><geometry><mesh><uri>model://soarer_3000/meshes/glass.obj</uri></mesh></geometry><material><ambient>0.010 0.012 0.016 1</ambient><diffuse>0.010 0.012 0.016 1</diffuse><pbr><metal><roughness>0.04</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="red_light"><geometry><mesh><uri>model://soarer_3000/meshes/red_light.obj</uri></mesh></geometry><material><ambient>0.900 0.020 0.010 1</ambient><diffuse>0.900 0.020 0.010 1</diffuse><pbr><metal><roughness>0.3</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="green_light"><geometry><mesh><uri>model://soarer_3000/meshes/green_light.obj</uri></mesh></geometry><material><ambient>0.010 0.800 0.050 1</ambient><diffuse>0.010 0.800 0.050 1</diffuse><pbr><metal><roughness>0.3</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="metal"><geometry><mesh><uri>model://soarer_3000/meshes/metal.obj</uri></mesh></geometry><material><ambient>0.620 0.630 0.650 1</ambient><diffuse>0.620 0.630 0.650 1</diffuse><pbr><metal><roughness>0.32</roughness><metalness>1</metalness></metal></pbr></material></visual>
+      <visual name="red"><geometry><mesh><uri>model://soarer_3000/meshes/red.obj</uri></mesh></geometry><material><ambient>0.550 0.020 0.020 1</ambient><diffuse>0.550 0.020 0.020 1</diffuse><pbr><metal><roughness>0.35</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <sensor name="camera" type="camera"><pose>0.4888 0 -0.053173 0 0.1745 0</pose><update_rate>30</update_rate><camera><horizontal_fov>1.3963</horizontal_fov><image><width>1280</width><height>720</height></image><clip><near>0.030</near><far>12000</far></clip><robosim:optics vignetting="0.2"/></camera></sensor>
+      <collision name="body"><pose>0.2088 0 -0.02517 0 0 0</pose><geometry><box><size>0.54 0.06 0.068</size></box></geometry></collision>
+      <collision name="boom"><pose>-0.5512 0 -0.02317 0 0 0</pose><geometry><box><size>0.78 0.018 0.018</size></box></geometry></collision>
+      <collision name="wing"><pose>-0.001204 0 0.02083 0 0 0</pose><geometry><box><size>0.18 2 0.014</size></box></geometry></collision>
+      <sensor name="imu_sensor" type="imu">
+        <gz_frame_id>base_link</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>250</update_rate>
+        <imu>
+          <angular_velocity>
+            <x>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.0003394</stddev>
+                <dynamic_bias_stddev>3.8785e-05</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>1000</dynamic_bias_correlation_time>
+              </noise>
+            </x>
+            <y>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.0003394</stddev>
+                <dynamic_bias_stddev>3.8785e-05</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>1000</dynamic_bias_correlation_time>
+              </noise>
+            </y>
+            <z>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.0003394</stddev>
+                <dynamic_bias_stddev>3.8785e-05</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>1000</dynamic_bias_correlation_time>
+              </noise>
+            </z>
+          </angular_velocity>
+          <linear_acceleration>
+            <x>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.004</stddev>
+                <dynamic_bias_stddev>0.006</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>300</dynamic_bias_correlation_time>
+              </noise>
+            </x>
+            <y>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.004</stddev>
+                <dynamic_bias_stddev>0.006</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>300</dynamic_bias_correlation_time>
+              </noise>
+            </y>
+            <z>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.004</stddev>
+                <dynamic_bias_stddev>0.006</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>300</dynamic_bias_correlation_time>
+              </noise>
+            </z>
+          </linear_acceleration>
+        </imu>
+      </sensor>
+      <sensor name="navsat_sensor" type="navsat">
+        <gz_frame_id>base_link</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>30</update_rate>
+      </sensor>
+      <sensor name="air_pressure_sensor" type="air_pressure">
+        <gz_frame_id>base_link</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>50</update_rate>
+        <air_pressure>
+          <pressure>
+            <noise type="gaussian">
+              <mean>0</mean>
+              <stddev>0.01</stddev>
+            </noise>
+          </pressure>
+        </air_pressure>
+      </sensor>
+      <sensor name="magnetometer_sensor" type="magnetometer">
+        <gz_frame_id>base_link</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>100</update_rate>
+        <magnetometer>
+          <!-- 3mgauss RMS = 3e-7 tesla, noise modeled after IIS2MDC -->
+          <!-- Noise is in the units of the field: tesla with use_units_gauss=false (PX4 gz_bridge server.config),
+               gauss with the gz-sim default -->
+          <x>
+            <noise type="gaussian">
+              <stddev>3e-7</stddev>
+            </noise>
+          </x>
+          <y>
+            <noise type="gaussian">
+              <stddev>3e-7</stddev>
+            </noise>
+          </y>
+          <z>
+            <noise type="gaussian">
+              <stddev>3e-7</stddev>
+            </noise>
+          </z>
+        </magnetometer>
+      </sensor>
+    </link>
+    <link name="left_aileron">
+      <pose>-0.084356 1.089 0.115488 0 0 0</pose>
+      <inertial><pose>-0.016579 -0.056009 -0.0081886 0 0 0</pose><mass>0.03762</mass><inertia><ixx>0.001249</ixx><iyy>1.886e-05</iyy><izz>0.001242</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <visual name="left_aileron_gloss_white"><geometry><mesh><uri>model://soarer_3000/meshes/left_aileron_gloss_white.obj</uri></mesh></geometry><material><ambient>0.860 0.860 0.850 1</ambient><diffuse>0.860 0.860 0.850 1</diffuse><pbr><metal><roughness>0.16</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="left_aileron_dark"><geometry><mesh><uri>model://soarer_3000/meshes/left_aileron_dark.obj</uri></mesh></geometry><material><ambient>0.045 0.047 0.050 1</ambient><diffuse>0.045 0.047 0.050 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0</metalness></metal></pbr></material></visual>
+    </link>
+    <joint name="servo_0" type="revolute"><parent>base_link</parent><child>left_aileron</child><axis><xyz>0.019372 0.99388 0.10877</xyz><limit><lower>-0.384</lower><upper>0.384</upper><effort>0.3</effort></limit><dynamics><damping>0.001881</damping><friction>0.0</friction></dynamics></axis></joint>
+    <link name="right_aileron">
+      <pose>-0.084356 -1.089 0.115488 0 0 0</pose>
+      <inertial><pose>-0.016579 0.056009 -0.0081886 0 0 0</pose><mass>0.03762</mass><inertia><ixx>0.001249</ixx><iyy>1.886e-05</iyy><izz>0.001242</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <visual name="right_aileron_gloss_white"><geometry><mesh><uri>model://soarer_3000/meshes/right_aileron_gloss_white.obj</uri></mesh></geometry><material><ambient>0.860 0.860 0.850 1</ambient><diffuse>0.860 0.860 0.850 1</diffuse><pbr><metal><roughness>0.16</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="right_aileron_dark"><geometry><mesh><uri>model://soarer_3000/meshes/right_aileron_dark.obj</uri></mesh></geometry><material><ambient>0.045 0.047 0.050 1</ambient><diffuse>0.045 0.047 0.050 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0</metalness></metal></pbr></material></visual>
+    </link>
+    <joint name="servo_1" type="revolute"><parent>base_link</parent><child>right_aileron</child><axis><xyz>-0.019372 0.99388 -0.10877</xyz><limit><lower>-0.384</lower><upper>0.384</upper><effort>0.3</effort></limit><dynamics><damping>0.001881</damping><friction>0.0</friction></dynamics></axis></joint>
+    <link name="left_elevator">
+      <pose>-0.88511 0.14535 0.129 0 0 0</pose>
+      <inertial><pose>-0.011599 -0.019611 1.8488e-14 0 0 0</pose><mass>0.0073416</mass><inertia><ixx>3.896e-05</ixx><iyy>7.247e-07</iyy><izz>3.959e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <visual name="left_elevator_gloss_white"><geometry><mesh><uri>model://soarer_3000/meshes/left_elevator_gloss_white.obj</uri></mesh></geometry><material><ambient>0.860 0.860 0.850 1</ambient><diffuse>0.860 0.860 0.850 1</diffuse><pbr><metal><roughness>0.16</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="left_elevator_dark"><geometry><mesh><uri>model://soarer_3000/meshes/left_elevator_dark.obj</uri></mesh></geometry><material><ambient>0.045 0.047 0.050 1</ambient><diffuse>0.045 0.047 0.050 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0</metalness></metal></pbr></material></visual>
+    </link>
+    <joint name="servo_2" type="revolute"><parent>base_link</parent><child>left_elevator</child><axis><xyz>0.0036491 0.99999 0</xyz><limit><lower>-0.384</lower><upper>0.384</upper><effort>0.3</effort></limit><dynamics><damping>0.0005</damping><friction>0.0</friction></dynamics></axis></joint>
+    <link name="right_elevator">
+      <pose>-0.88511 -0.14535 0.129 0 0 0</pose>
+      <inertial><pose>-0.011599 0.019611 -4.6185e-15 0 0 0</pose><mass>0.0073416</mass><inertia><ixx>3.896e-05</ixx><iyy>7.247e-07</iyy><izz>3.959e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <visual name="right_elevator_gloss_white"><geometry><mesh><uri>model://soarer_3000/meshes/right_elevator_gloss_white.obj</uri></mesh></geometry><material><ambient>0.860 0.860 0.850 1</ambient><diffuse>0.860 0.860 0.850 1</diffuse><pbr><metal><roughness>0.16</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="right_elevator_dark"><geometry><mesh><uri>model://soarer_3000/meshes/right_elevator_dark.obj</uri></mesh></geometry><material><ambient>0.045 0.047 0.050 1</ambient><diffuse>0.045 0.047 0.050 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0</metalness></metal></pbr></material></visual>
+    </link>
+    <joint name="servo_3" type="revolute"><parent>base_link</parent><child>right_elevator</child><axis><xyz>-0.0036491 0.99999 -0</xyz><limit><lower>-0.384</lower><upper>0.384</upper><effort>0.3</effort></limit><dynamics><damping>0.0005</damping><friction>0.0</friction></dynamics></axis></joint>
+    <link name="rudder">
+      <pose>-0.89163 0 0.169313 0 0 0</pose>
+      <inertial><pose>-0.020814 -6.2474e-19 -0.028053 0 0 0</pose><mass>0.01223</mass><inertia><ixx>4.89e-05</ixx><iyy>5.29e-05</iyy><izz>4.217e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <visual name="rudder_red"><geometry><mesh><uri>model://soarer_3000/meshes/rudder_red.obj</uri></mesh></geometry><material><ambient>0.550 0.020 0.020 1</ambient><diffuse>0.550 0.020 0.020 1</diffuse><pbr><metal><roughness>0.35</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="rudder_dark"><geometry><mesh><uri>model://soarer_3000/meshes/rudder_dark.obj</uri></mesh></geometry><material><ambient>0.045 0.047 0.050 1</ambient><diffuse>0.045 0.047 0.050 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0</metalness></metal></pbr></material></visual>
+    </link>
+    <joint name="servo_4" type="revolute"><parent>base_link</parent><child>rudder</child><axis><xyz>-0.12016 0 0.99275</xyz><limit><lower>-0.384</lower><upper>0.384</upper><effort>0.3</effort></limit><dynamics><damping>0.0006115199999999999</damping><friction>0.0</friction></dynamics></axis></joint>
+    <link name="propeller_0">
+      <pose>0.5128 0 0.0370003 0 0 0</pose>
+      <inertial><mass>0.021586</mass><inertia><ixx>0.00021</ixx><iyy>0.0001092</iyy><izz>0.0001092</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <visual name="propeller_0_carbon"><geometry><mesh><uri>model://soarer_3000/meshes/propeller_0_carbon.obj</uri></mesh></geometry><material><ambient>0.028 0.029 0.031 1</ambient><diffuse>0.028 0.029 0.031 1</diffuse><pbr><metal><roughness>0.32</roughness><metalness>0</metalness></metal></pbr></material></visual>
+      <visual name="propeller_0_metal"><geometry><mesh><uri>model://soarer_3000/meshes/propeller_0_metal.obj</uri></mesh></geometry><material><ambient>0.620 0.630 0.650 1</ambient><diffuse>0.620 0.630 0.650 1</diffuse><pbr><metal><roughness>0.32</roughness><metalness>1</metalness></metal></pbr></material></visual>
+    </link>
+    <joint name="propeller_0_joint" type="revolute"><parent>base_link</parent><child>propeller_0</child><axis><xyz>1 0 0</xyz><dynamics><damping>0.0005</damping><friction>0.0</friction></dynamics></axis></joint>
+    <link name="lidar_sensor_link"><pose>0.0888 0 -0.0010267 0 1.5708 0</pose><inertial><mass>0.001</mass><inertia><ixx>1e-06</ixx><iyy>1e-06</iyy><izz>1e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <sensor name='lidar' type='gpu_lidar'>
+        <gz_frame_id>lidar_sensor_link</gz_frame_id>
+        <pose>0 0 0 3.14 0 0</pose>
+        <update_rate>50</update_rate>
+        <ray>
+          <scan>
+            <horizontal>
+              <samples>1</samples>
+              <resolution>1</resolution>
+              <min_angle>0</min_angle>
+              <max_angle>0</max_angle>
+            </horizontal>
+            <vertical>
+              <samples>1</samples>
+              <resolution>1</resolution>
+              <min_angle>0</min_angle>
+              <max_angle>0</max_angle>
+            </vertical>
+          </scan>
+          <range>
+            <min>0.1</min>
+            <max>100.0</max>
+            <resolution>0.01</resolution>
+          </range>
+        </ray>
+        <always_on>1</always_on>
+        <visualize>true</visualize>
+      </sensor>
+    </link>
+    <joint name="lidar_joint" type="fixed"><parent>base_link</parent><child>lidar_sensor_link</child></joint>
+    <link name="airspeed_link">
+      <pose>0.095251 0.902 0.0963413 0 0 0</pose>
+      <inertial><mass>0.001</mass><inertia><ixx>1e-06</ixx><iyy>1e-06</iyy><izz>1e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <sensor name="air_speed" type="air_speed"><gz_frame_id>airspeed_link</gz_frame_id><update_rate>5</update_rate><always_on>1</always_on></sensor>
+    </link>
+    <joint name="airspeed_joint" type="fixed"><parent>base_link</parent><child>airspeed_link</child></joint>
+    <robosim:battery name="battery" cells="4" capacity="3.3" charge="1" idle="6.15"/>
+    <robosim:launch speed="8.8" pitch="15" height="1.7" length="1.6"/>
+    <plugin filename="robosim-aircraft" name="robosim::Aircraft">
+      <link_name>base_link</link_name>
+      <surface><name>wing_l0.04</name><main>true</main><pose>0.029889 0.062702 0.013006 0.0029 -0.0262 0</pose><span>0.1254</span><chord>0.2342</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment></surface>
+      <surface><name>wing_l0.12</name><main>true</main><pose>0.029575 0.18811 0.013364 0.0029 -0.0262 0</pose><span>0.1254</span><chord>0.2326</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment></surface>
+      <surface><name>wing_l0.21</name><main>true</main><pose>0.029262 0.31351 0.013722 0.0029 -0.0262 0</pose><span>0.1254</span><chord>0.2310</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment></surface>
+      <surface><name>wing_l0.29</name><main>true</main><pose>0.028948 0.43892 0.014081 0.0029 -0.0262 0</pose><span>0.1254</span><chord>0.2294</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment></surface>
+      <surface><name>wing_l0.38</name><main>true</main><pose>0.028635 0.56432 0.014439 0.0029 -0.0262 0</pose><span>0.1254</span><chord>0.2277</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment></surface>
+      <surface><name>wing_l0.46</name><main>true</main><pose>0.028321 0.68973 0.014797 0.0029 -0.0262 0</pose><span>0.1254</span><chord>0.2261</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment></surface>
+      <surface><name>wing_l0.54</name><main>true</main><pose>0.024826 0.80844 0.024369 0.0878 -0.0235 0</pose><span>0.1129</span><chord>0.2173</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment><control><joint>servo_0</joint><chord_share>0.22</chord_share><gain>-1</gain></control></surface>
+      <surface><name>wing_l0.61</name><main>true</main><pose>0.021228 0.92087 0.034263 0.0878 -0.0208 0</pose><span>0.1129</span><chord>0.2083</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment><control><joint>servo_0</joint><chord_share>0.22</chord_share><gain>-1</gain></control></surface>
+      <surface><name>wing_l0.69</name><main>true</main><pose>0.01763 1.0333 0.044157 0.0878 -0.0180 0</pose><span>0.1129</span><chord>0.1993</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment><control><joint>servo_0</joint><chord_share>0.22</chord_share><gain>-1</gain></control></surface>
+      <surface><name>wing_l0.76</name><main>true</main><pose>0.014032 1.1457 0.054051 0.0878 -0.0153 0</pose><span>0.1129</span><chord>0.1903</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment><control><joint>servo_0</joint><chord_share>0.22</chord_share><gain>-1</gain></control></surface>
+      <surface><name>wing_l0.84</name><main>true</main><pose>0.0048752 1.2578 0.066922 0.1391 -0.0113 0</pose><span>0.1129</span><chord>0.1679</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment><control><joint>servo_0</joint><chord_share>0.22</chord_share><gain>-1</gain></control></surface>
+      <surface><name>wing_l0.91</name><main>true</main><pose>-0.0094692 1.3696 0.08257 0.1391 -0.0061 0</pose><span>0.1129</span><chord>0.1329</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment><control><joint>servo_0</joint><chord_share>0.22</chord_share><gain>-1</gain></control></surface>
+      <surface><name>wing_l0.97</name><main>true</main><pose>-0.021423 1.4627 0.095611 0.1391 -0.0017 0</pose><span>0.0752</span><chord>0.1037</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment></surface>
+      <surface><name>wing_r0.04</name><main>true</main><pose>0.029889 -0.062702 0.013006 -0.0029 -0.0262 0</pose><span>0.1254</span><chord>0.2342</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment></surface>
+      <surface><name>wing_r0.12</name><main>true</main><pose>0.029575 -0.18811 0.013364 -0.0029 -0.0262 0</pose><span>0.1254</span><chord>0.2326</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment></surface>
+      <surface><name>wing_r0.21</name><main>true</main><pose>0.029262 -0.31351 0.013722 -0.0029 -0.0262 0</pose><span>0.1254</span><chord>0.2310</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment></surface>
+      <surface><name>wing_r0.29</name><main>true</main><pose>0.028948 -0.43892 0.014081 -0.0029 -0.0262 0</pose><span>0.1254</span><chord>0.2294</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment></surface>
+      <surface><name>wing_r0.38</name><main>true</main><pose>0.028635 -0.56432 0.014439 -0.0029 -0.0262 0</pose><span>0.1254</span><chord>0.2277</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment></surface>
+      <surface><name>wing_r0.46</name><main>true</main><pose>0.028321 -0.68973 0.014797 -0.0029 -0.0262 0</pose><span>0.1254</span><chord>0.2261</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment></surface>
+      <surface><name>wing_r0.54</name><main>true</main><pose>0.024826 -0.80844 0.024369 -0.0878 -0.0235 0</pose><span>0.1129</span><chord>0.2173</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment><control><joint>servo_1</joint><chord_share>0.22</chord_share><gain>-1</gain></control></surface>
+      <surface><name>wing_r0.61</name><main>true</main><pose>0.021228 -0.92087 0.034263 -0.0878 -0.0208 0</pose><span>0.1129</span><chord>0.2083</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment><control><joint>servo_1</joint><chord_share>0.22</chord_share><gain>-1</gain></control></surface>
+      <surface><name>wing_r0.69</name><main>true</main><pose>0.01763 -1.0333 0.044157 -0.0878 -0.0180 0</pose><span>0.1129</span><chord>0.1993</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment><control><joint>servo_1</joint><chord_share>0.22</chord_share><gain>-1</gain></control></surface>
+      <surface><name>wing_r0.76</name><main>true</main><pose>0.014032 -1.1457 0.054051 -0.0878 -0.0153 0</pose><span>0.1129</span><chord>0.1903</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment><control><joint>servo_1</joint><chord_share>0.22</chord_share><gain>-1</gain></control></surface>
+      <surface><name>wing_r0.84</name><main>true</main><pose>0.0048752 -1.2578 0.066922 -0.1391 -0.0113 0</pose><span>0.1129</span><chord>0.1679</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment><control><joint>servo_1</joint><chord_share>0.22</chord_share><gain>-1</gain></control></surface>
+      <surface><name>wing_r0.91</name><main>true</main><pose>-0.0094692 -1.3696 0.08257 -0.1391 -0.0061 0</pose><span>0.1129</span><chord>0.1329</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment><control><joint>servo_1</joint><chord_share>0.22</chord_share><gain>-1</gain></control></surface>
+      <surface><name>wing_r0.97</name><main>true</main><pose>-0.021423 -1.4627 0.095611 -0.1391 -0.0017 0</pose><span>0.0752</span><chord>0.1037</chord><aspect_ratio>14.70</aspect_ratio><strips>1</strips><slope>6.0</slope><zero_lift_angle>-0.045</zero_lift_angle><highest_lift>1.25</highest_lift><lowest_lift>0.75</lowest_lift><stall_angle>0.24</stall_angle><low_stall_angle>0.17</low_stall_angle><drag>0.0085</drag><reynolds>200000</reynolds><moment>-0.06</moment></surface>
+      <surface><name>tail_l0.03</name><main>false</main><pose>-0.84457 0.007125 0.066827 0.0000 -0.0000 0</pose><span>0.0143</span><chord>0.1110</chord><aspect_ratio>6.26</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment></surface>
+      <surface><name>tail_l0.13</name><main>false</main><pose>-0.84604 0.0361 0.066827 0.0000 -0.0000 0</pose><span>0.0437</span><chord>0.1067</chord><aspect_ratio>6.26</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment><control><joint>servo_2</joint><chord_share>0.38</chord_share><gain>-1</gain></control></surface>
+      <surface><name>tail_l0.28</name><main>false</main><pose>-0.84826 0.0798 0.066827 0.0000 -0.0000 0</pose><span>0.0437</span><chord>0.1002</chord><aspect_ratio>6.26</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment><control><joint>servo_2</joint><chord_share>0.38</chord_share><gain>-1</gain></control></surface>
+      <surface><name>tail_l0.43</name><main>false</main><pose>-0.85049 0.1235 0.066827 0.0000 -0.0000 0</pose><span>0.0437</span><chord>0.0938</chord><aspect_ratio>6.26</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment><control><joint>servo_2</joint><chord_share>0.38</chord_share><gain>-1</gain></control></surface>
+      <surface><name>tail_l0.59</name><main>false</main><pose>-0.85271 0.1672 0.066827 0.0000 -0.0000 0</pose><span>0.0437</span><chord>0.0874</chord><aspect_ratio>6.26</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment><control><joint>servo_2</joint><chord_share>0.38</chord_share><gain>-1</gain></control></surface>
+      <surface><name>tail_l0.74</name><main>false</main><pose>-0.85493 0.2109 0.066827 0.0000 -0.0000 0</pose><span>0.0437</span><chord>0.0809</chord><aspect_ratio>6.26</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment><control><joint>servo_2</joint><chord_share>0.38</chord_share><gain>-1</gain></control></surface>
+      <surface><name>tail_l0.89</name><main>false</main><pose>-0.85716 0.2546 0.066827 0.0000 -0.0000 0</pose><span>0.0437</span><chord>0.0745</chord><aspect_ratio>6.26</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment><control><joint>servo_2</joint><chord_share>0.38</chord_share><gain>-1</gain></control></surface>
+      <surface><name>tail_l0.98</name><main>false</main><pose>-0.85849 0.28073 0.066827 0.0000 -0.0000 0</pose><span>0.0086</span><chord>0.0706</chord><aspect_ratio>6.26</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment></surface>
+      <surface><name>tail_r0.03</name><main>false</main><pose>-0.84457 -0.007125 0.066827 -0.0000 -0.0000 0</pose><span>0.0143</span><chord>0.1110</chord><aspect_ratio>6.26</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment></surface>
+      <surface><name>tail_r0.13</name><main>false</main><pose>-0.84604 -0.0361 0.066827 -0.0000 -0.0000 0</pose><span>0.0437</span><chord>0.1067</chord><aspect_ratio>6.26</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment><control><joint>servo_3</joint><chord_share>0.38</chord_share><gain>-1</gain></control></surface>
+      <surface><name>tail_r0.28</name><main>false</main><pose>-0.84826 -0.0798 0.066827 -0.0000 -0.0000 0</pose><span>0.0437</span><chord>0.1002</chord><aspect_ratio>6.26</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment><control><joint>servo_3</joint><chord_share>0.38</chord_share><gain>-1</gain></control></surface>
+      <surface><name>tail_r0.43</name><main>false</main><pose>-0.85049 -0.1235 0.066827 -0.0000 -0.0000 0</pose><span>0.0437</span><chord>0.0938</chord><aspect_ratio>6.26</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment><control><joint>servo_3</joint><chord_share>0.38</chord_share><gain>-1</gain></control></surface>
+      <surface><name>tail_r0.59</name><main>false</main><pose>-0.85271 -0.1672 0.066827 -0.0000 -0.0000 0</pose><span>0.0437</span><chord>0.0874</chord><aspect_ratio>6.26</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment><control><joint>servo_3</joint><chord_share>0.38</chord_share><gain>-1</gain></control></surface>
+      <surface><name>tail_r0.74</name><main>false</main><pose>-0.85493 -0.2109 0.066827 -0.0000 -0.0000 0</pose><span>0.0437</span><chord>0.0809</chord><aspect_ratio>6.26</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment><control><joint>servo_3</joint><chord_share>0.38</chord_share><gain>-1</gain></control></surface>
+      <surface><name>tail_r0.89</name><main>false</main><pose>-0.85716 -0.2546 0.066827 -0.0000 -0.0000 0</pose><span>0.0437</span><chord>0.0745</chord><aspect_ratio>6.26</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment><control><joint>servo_3</joint><chord_share>0.38</chord_share><gain>-1</gain></control></surface>
+      <surface><name>tail_r0.98</name><main>false</main><pose>-0.85849 -0.28073 0.066827 -0.0000 -0.0000 0</pose><span>0.0086</span><chord>0.0706</chord><aspect_ratio>6.26</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment></surface>
+      <surface><name>fin_l0.03</name><main>false</main><pose>-0.80939 0 -0.018623 1.5708 -0.0000 0</pose><span>0.0131</span><chord>0.2022</chord><aspect_ratio>3.56</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment></surface>
+      <surface><name>fin_l0.14</name><main>false</main><pose>-0.81835 0 0.011769 1.5708 -0.0000 0</pose><span>0.0477</span><chord>0.1895</chord><aspect_ratio>3.56</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment><control><joint>servo_4</joint><chord_share>0.42</chord_share><gain>-1</gain></control></surface>
+      <surface><name>fin_l0.32</name><main>false</main><pose>-0.83242 0 0.059453 1.5708 -0.0000 0</pose><span>0.0477</span><chord>0.1695</chord><aspect_ratio>3.56</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment><control><joint>servo_4</joint><chord_share>0.42</chord_share><gain>-1</gain></control></surface>
+      <surface><name>fin_l0.51</name><main>false</main><pose>-0.84649 0 0.10714 1.5708 -0.0000 0</pose><span>0.0477</span><chord>0.1494</chord><aspect_ratio>3.56</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment><control><joint>servo_4</joint><chord_share>0.42</chord_share><gain>-1</gain></control></surface>
+      <surface><name>fin_l0.69</name><main>false</main><pose>-0.8592 0 0.15482 1.5708 -0.0000 0</pose><span>0.0477</span><chord>0.1259</chord><aspect_ratio>3.56</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment><control><joint>servo_4</joint><chord_share>0.42</chord_share><gain>-1</gain></control></surface>
+      <surface><name>fin_l0.87</name><main>false</main><pose>-0.87112 0 0.2025 1.5708 -0.0000 0</pose><span>0.0477</span><chord>0.1004</chord><aspect_ratio>3.56</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment><control><joint>servo_4</joint><chord_share>0.42</chord_share><gain>-1</gain></control></surface>
+      <surface><name>fin_l0.98</name><main>false</main><pose>-0.87839 0 0.23159 1.5708 -0.0000 0</pose><span>0.0105</span><chord>0.0848</chord><aspect_ratio>3.56</aspect_ratio><strips>1</strips><slope>6.2</slope><zero_lift_angle>0</zero_lift_angle><highest_lift>1.0</highest_lift><lowest_lift>1.0</lowest_lift><stall_angle>0.21</stall_angle><low_stall_angle>0.21</low_stall_angle><drag>0.012</drag><reynolds>200000</reynolds><moment>0</moment></surface>
+      <body_station><at>0.4838 0 -0.0252</at><side>0.000877</side><top>0.000774</top></body_station>
+      <body_station><at>0.4245 0 -0.0254</at><side>0.003517</side><top>0.002983</top></body_station>
+      <body_station><at>0.3695 0 -0.0254</at><side>0.000986</side><top>0.000834</top></body_station>
+      <body_station><at>0.3087 0 -0.0237</at><side>0.004878</side><top>0.004105</top></body_station>
+      <body_station><at>0.2187 0 -0.0217</at><side>0.004096</side><top>0.003415</top></body_station>
+      <body_station><at>0.1578 0 -0.0209</at><side>0.002163</side><top>0.001801</top></body_station>
+      <body_station><at>0.0761 0 -0.0185</at><side>0.005788</side><top>0.004906</top></body_station>
+      <body_station><at>-0.0029 0 -0.0158</at><side>0.001564</side><top>0.001352</top></body_station>
+      <body_station><at>-0.0630 0 -0.0160</at><side>0.002954</side><top>0.002586</top></body_station>
+      <body_station><at>-0.1380 0 -0.0180</at><side>0.001658</side><top>0.001498</top></body_station>
+      <body_station><at>-0.1982 0 -0.0195</at><side>0.001080</side><top>0.000997</top></body_station>
+      <body_station><at>-0.2861 0 -0.0205</at><side>0.002174</side><top>0.002008</top></body_station>
+      <body_station><at>-0.4080 0 -0.0216</at><side>0.001913</side><top>0.001767</top></body_station>
+      <body_station><at>-0.4901 0 -0.0221</at><side>0.000614</side><top>0.000567</top></body_station>
+      <body_station><at>-0.5510 0 -0.0223</at><side>0.001104</side><top>0.001019</top></body_station>
+      <body_station><at>-0.6517 0 -0.0226</at><side>0.001571</side><top>0.001448</top></body_station>
+      <body_station><at>-0.7735 0 -0.0228</at><side>0.001446</side><top>0.001334</top></body_station>
+      <body_station><at>-0.8953 0 -0.0231</at><side>0.001327</side><top>0.001225</top></body_station>
+      <propeller><joint>propeller_0_joint</joint><pose>0.5128 0 -0.025173 0 0.0000 0</pose><turning_direction>cw</turning_direction><diameter>0.3556</diameter><pitch>0.2032</pitch><blades>2</blades><chord>0.88</chord><motor_number>0</motor_number><max_command>1000</max_command><kv>560</kv><resistance>0.035</resistance><idle_current>1.0</idle_current><highest_current>55</highest_current><ramp>0.15</ramp><battery_voltage>14.8</battery_voltage><inertia>0.00022</inertia></propeller>
+      <body_drag>0.00187 0 0</body_drag>
+      <body_centre>-0.0193 0 -0.0220</body_centre>
+      <body_volume>0.00257</body_volume>
+      <wing_strength>120</wing_strength><wing_mass>0.366</wing_mass>
+      <turbulence>0</turbulence>
+    </plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController"><joint_name>servo_0</joint_name><sub_topic>servo_0</sub_topic><use_velocity_commands>true</use_velocity_commands><cmd_max>8</cmd_max><cmd_min>-8</cmd_min></plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController"><joint_name>servo_1</joint_name><sub_topic>servo_1</sub_topic><use_velocity_commands>true</use_velocity_commands><cmd_max>8</cmd_max><cmd_min>-8</cmd_min></plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController"><joint_name>servo_2</joint_name><sub_topic>servo_2</sub_topic><use_velocity_commands>true</use_velocity_commands><cmd_max>8</cmd_max><cmd_min>-8</cmd_min></plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController"><joint_name>servo_3</joint_name><sub_topic>servo_3</sub_topic><use_velocity_commands>true</use_velocity_commands><cmd_max>8</cmd_max><cmd_min>-8</cmd_min></plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController"><joint_name>servo_4</joint_name><sub_topic>servo_4</sub_topic><use_velocity_commands>true</use_velocity_commands><cmd_max>8</cmd_max><cmd_min>-8</cmd_min></plugin>
+  </model>
+</sdf>
