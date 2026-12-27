@@ -127,6 +127,25 @@ int main(int argc, char **argv) {
   for (const auto &f : frames) shapes += f.kind == RS_FRAME_COLLISION && f.shape == RS_SHAPE_CYLINDER && f.size[0] == 0.1 && f.size[1] == 0.3;
   CHECK(shapes > 0);
 
+  // What only this simulator knows stays in the text of a model, also after a change and in a copy of the copy.
+  const rs_pose aside{{20, 0, 1}, {1, 0, 0, 0}};
+  rs_id packed = rs_spawn(w, "<sdf version='1.9'><model name='packed'><link name='l'><sensor name='eye' type='camera'><camera><image><width>32</width><height>24</height></image></camera>"
+    "<robosim:optics f_number='2.8' iso='320'/></sensor></link><robosim:battery cells='7' capacity='5'/><robosim:radio profile='esp32c5_6m'/></model></sdf>",
+    nullptr, &aside, err, sizeof err);
+  CHECK(packed);
+  for (const char *name : {"packed_a", "packed_b"}) {
+    text = Made([&](char *o, size_t n) { return rs_model_sdf(w, packed, o, n, err, sizeof err); });
+    for (const char *kept : {"<robosim:battery", "<robosim:radio", "<robosim:optics", "2.8", "320"}) CHECK(text.find(kept) != std::string::npos);
+    parts = Parts(text);
+    text = Add(With(text, Find(parts, "link", "l")->path, "inertial.mass", "2"), Find(parts, "link", "l")->path, "<visual name='ball'><geometry><sphere/></geometry></visual>");
+    CHECK(!text.empty());
+    packed = rs_spawn(w, text.c_str(), name, &aside, err, sizeof err);
+    CHECK(packed);
+    rs_step(w, 5);
+    char pack[2048];
+    CHECK(rs_tell(w, "battery", (std::string("model=") + name).c_str(), pack, sizeof pack) == 0 && std::strstr(pack, "cells=7"));
+  }
+
   // A push: a kilogram, ten newtons for a second.
   const rs_pose up{{50, 0, 30}, {1, 0, 0, 0}};
   const rs_id ball_model = rs_spawn(w, "<sdf version='1.9'><model name='pushed'><link name='l'><gravity>false</gravity><inertial><pose>0.3 0 0 0 0 0</pose><mass>1</mass>"

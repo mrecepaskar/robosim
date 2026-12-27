@@ -1784,9 +1784,10 @@ class GzBackend : public Backend {
       RequireTopLevelModel(ecm, model);
       const auto *source = ecm.Component<components::ModelSdf>(model);
       if (!source) throw std::runtime_error("the model has no SDF description");
-      sdf::Model copy = source->Data();
-      copy.SetName(ecm.ComponentData<components::Name>(model).value_or(copy.Name()));
-      text = "<sdf version='" SDF_PROTOCOL_VERSION "'>" + copy.ToElement()->ToString("") + "</sdf>";
+      // As it was written: sdformat's own way from the model back to a text would leave out our batteries, radios, lenses and routes.
+      const auto written = source->Data().Element() ? source->Data().Element()->Clone() : source->Data().ToElement();
+      written->GetAttribute("name")->Set(ecm.ComponentData<components::Name>(model).value_or(source->Data().Name()));
+      text = "<sdf version='" SDF_PROTOCOL_VERSION "'>" + written->ToString("") + "</sdf>";
     });
     return text;
   }
