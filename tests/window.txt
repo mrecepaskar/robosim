@@ -76,6 +76,12 @@ wait 0.5
 shot OUT/8_through.png
 menu lower
 wait 0.3
+click @Menu_Wireframe
+expect wire lower
+wait 0.5
+shot OUT/8_wire.png
+menu lower
+wait 0.3
 click @Menu_Solid_again
 expect solid lower
 

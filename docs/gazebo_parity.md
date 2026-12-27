@@ -87,7 +87,7 @@ an IMU that feels the propellers. Also from Jetty, in the place of Harmonic's or
 | Video recorder, screenshot, tape measure, camera tracking | Rec on a view, `P`, `M`, `V` |
 | NavSat map | "Map" (`N`): the world itself from above, north at the top, with vehicles, their ways and radio links; a right click sends a drone there. Latitude and longitude of the mouse, of the camera and of the selected model. No street maps from the internet |
 | Environment loader and visualization, global illumination | wind arrows in the menu "View"; the environment's data come along, without a picture; light bounces by Unreal's Lumen |
-| See-through and wireframe of a model | right click, "See through it"; **no wireframe**, "Collisions" draws the outlines of the shapes that touch |
+| See-through and wireframe of a model | right click, "See through it" or "Wireframe"; "Collisions" draws the outlines of the shapes that touch |
 | Banana for scale | no |
 
 ## What only robosim has

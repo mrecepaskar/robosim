@@ -779,8 +779,10 @@ TSharedRef<SWidget> SRobosimEditor::ContextMenu()
 	Row(TEXT("target"), LOCTEXT("MenuFocus", "Look at it"), TEXT("F"), [E] { E->Focus(); }, Model);
 	Row(TEXT("video"), LOCTEXT("MenuFollow", "Follow it"), TEXT("V"), [E] { E->ToggleFollow(); }, Model);
 	Row(TEXT("settings-2"), LOCTEXT("MenuSettings", "Parts and settings"), TEXT(""), [E] { E->OpenSettings(E->ContextOf); }, Model);
-	Row(TEXT("eye"), LOCTEXT("MenuThrough", "See through it"), TEXT(""), [E] { E->World()->SeeThrough(E->ContextOf, true); }, [E] { return !E->ContextOf.IsEmpty() && !E->World()->IsSeenThrough(E->ContextOf); });
-	Row(TEXT("eye-off"), LOCTEXT("MenuSolid", "Solid again"), TEXT(""), [E] { E->World()->SeeThrough(E->ContextOf, false); }, [E] { return !E->ContextOf.IsEmpty() && E->World()->IsSeenThrough(E->ContextOf); });
+	const auto Dressed = [E](ARobosimWorld::EDress As) { return [E, As] { return !E->ContextOf.IsEmpty() && E->World()->DressOf(E->ContextOf) != As; }; }; // what it is not yet
+	Row(TEXT("eye"), LOCTEXT("MenuThrough", "See through it"), TEXT(""), [E] { E->World()->Dress(E->ContextOf, ARobosimWorld::EDress::Glass); }, Dressed(ARobosimWorld::EDress::Glass));
+	Row(TEXT("cuboid"), LOCTEXT("MenuWire", "Wireframe"), TEXT(""), [E] { E->World()->Dress(E->ContextOf, ARobosimWorld::EDress::Wire); }, Dressed(ARobosimWorld::EDress::Wire));
+	Row(TEXT("eye-off"), LOCTEXT("MenuSolid", "Solid again"), TEXT(""), [E] { E->World()->Dress(E->ContextOf, ARobosimWorld::EDress::Solid); }, Dressed(ARobosimWorld::EDress::Solid));
 	Row(TEXT("copy"), LOCTEXT("MenuCopy", "Copy"), TEXT("Ctrl+C"), [E] { E->Copy(); }, Model);
 	Row(TEXT("plus"), LOCTEXT("MenuDuplicate", "Second one beside it"), TEXT("Ctrl+D"), [E] { E->Duplicate(); }, Model);
 	Row(TEXT("arrow-down"), LOCTEXT("MenuGround", "Put on the ground"), TEXT("B"), [E] { E->ToGround(); }, Model);

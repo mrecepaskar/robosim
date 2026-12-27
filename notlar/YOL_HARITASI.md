@@ -26,7 +26,7 @@ radyo bağı ayarları (sürü projesindeki model); sağ tık menüsü, itme, hi
 | 2.5 | Parça kütüphanesi var; duvar, kapı ve pencere çizerek oda kurma aracı yok | Günlük kullanımda en çok bu aranır |
 | 2.6 | 27 hava aracı var; kara robotu, robot kolu ve su altı aracı yok | Kara robotu ve robot kolu kullananlar için örnek yok |
 | 2.7 | Görsel: sis odalara da giriyor, karda iz kalmıyor, dünyalarımızda insan yok | Film ve eğitim verisi için |
-| 2.8 | Pencerede tel kafes görünümü yok; harita internetten sokak haritası çekmiyor, dünyanın kendisini yukarıdan gösteriyor | Gazebo'nun penceresinde olup bizde olmayan son şey |
+| 2.8 | Harita internetten sokak haritası çekmiyor, dünyanın kendisini yukarıdan gösteriyor | Gazebo'nun penceresinde olup bizde olmayan son şey |
 | 2.9 | Hazır araçların uçuş değerleri ölçülmüş uçuşla karşılaştırılmadı | Sayılar boyut ve ağırlıktan hesaplandı |
 | 2.10 | Ad | Depoyu herkese açmadan önce gerekli |
 

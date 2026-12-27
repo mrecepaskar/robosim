@@ -661,6 +661,18 @@ def glow():
     finish(m)
 
 
+def wire():
+    """Only the edges of the triangles, as bright by day as by night."""
+    m = new_material("M_Wire")
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("wireframe", True)
+    m.set_editor_property("two_sided", True)
+    color = node(m, "VectorParameter", -700, 0, parameter_name="Color", default_value=unreal.LinearColor(0, 0.35, 1, 1))
+    shown = custom(m, "return C.rgb * ResolvedView.OneOverPreExposure;", {"C": (color, "RGBA")}, "FLOAT3", -300, 0)
+    lib.connect_material_property(shown, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(m)
+
+
 FACE = """
 float3 flat = float3((U.x - 0.5) * S.x, (U.y - 0.5) * S.y, 0);
 float3 look = normalize(Eye - (P - flat));
@@ -730,6 +742,7 @@ def puff():
 
 puff()
 glow()
+wire()
 marker("M_Marker", False)
 marker("M_MarkerClear", True)
 rain()

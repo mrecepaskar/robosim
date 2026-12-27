@@ -20,10 +20,13 @@ $R/robosim $WORLD --px4 $VEHICLE --no-gcs "$@" </dev/null >/out/px4.log 2>&1 & P
 wait_for() { for _ in $(seq $2); do grep -q "$1" /out/px4.log && return; kill -0 $P 2>/dev/null || break; sleep 0.5; done; echo "never saw: $1"; tail -5 /out/px4.log; exit 1; }
 wait_for "Ready for takeoff" 360
 sleep 20  # PX4 aligns its barometer with GNSS a few seconds after start.
-timeout 60 $R/bin/gz topic -e -t /world/$WORLD/pose/info --json-output >/out/pose.jsonl 2>/dev/null &
+timeout 240 $R/bin/gz topic -e -t /world/$WORLD/pose/info --json-output 2>/dev/null | awk 'NR % 10 == 1 {print; fflush()}' >/out/pose.jsonl & # each tenth: the village's are 250 kB each
 sleep 1
-$R/px4/bin/px4-commander takeoff; sleep 14; $R/px4/bin/px4-commander land
-wait_for Disarmed 80
+# By the simulated clock: a busy computer is slower than real time.
+now() { tail -n 1 /out/pose.jsonl | head -c 100 | grep -o '"sec":"[0-9]*"' | tr -dc 0-9; }
+T=$(now); $R/px4/bin/px4-commander takeoff
+for _ in $(seq 120); do [ $(($(now) - ${T:-0})) -ge 14 ] && break; sleep 0.5; done; $R/px4/bin/px4-commander land
+wait_for Disarmed 240
 kill $P; wait $P
 sleep 1; pgrep -l 'px4|robosim|Robosim' && echo "left running after closing"
 grep -aE "^Signal [0-9]+ caught|free\(\): |Segmentation" "$HOME"/.local/state/robosim/simulator.log && echo "crashed while closing"

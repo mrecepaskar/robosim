@@ -66,6 +66,7 @@ void ARobosimWorld::BeginPlay()
 	Super::BeginPlay();
 	PaintMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Paint.M_Paint"));
 	GlassMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Glass.M_Glass"));
+	WireMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Wire.M_Wire"));
 	SurfaceMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Surface.M_Surface"));
 	FoliageMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Foliage.M_Foliage"));
 	TerrainMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Terrain.M_Terrain"));
@@ -221,7 +222,7 @@ FBox ARobosimWorld::ModelBox(const FString& Name) const
 	return Box;
 }
 
-void ARobosimWorld::SeeThrough(const FString& Name, bool bOn)
+void ARobosimWorld::Dress(const FString& Name, EDress As)
 {
 	const rs_id* Id = Models.Find(Name);
 	if (!Id) return;
@@ -229,32 +230,37 @@ void ARobosimWorld::SeeThrough(const FString& Name, bool bOn)
 	{
 		const TObjectPtr<USceneComponent>* Found = Model == *Id ? Parts.Find(Visual) : nullptr;
 		UMeshComponent* Part = Found ? Cast<UMeshComponent>(Found->Get()) : nullptr;
-		if (!Part || !Part->GetNumMaterials()) continue;
-		if (const TObjectPtr<UMaterialInterface>* Was = Solid.Find(Visual))
+		if (!Part || !Part->GetNumMaterials() || (As == EDress::Solid && !Solid.Contains(Visual))) continue;
+		if (!Solid.Contains(Visual)) Solid.Add(Visual, Part->GetMaterial(0));
+		UMaterialInterface* Look = Solid[Visual];
+		if (As == EDress::Glass)
 		{
-			for (int32 I = 0; !bOn && I < Part->GetNumMaterials(); ++I) Part->SetMaterial(I, *Was);
-			if (!bOn) Solid.Remove(Visual);
-			continue;
+			UMaterialInstanceDynamic* Thin = UMaterialInstanceDynamic::Create(GlassMaterial, this);
+			FLinearColor Color(0.6f, 0.65f, 0.7f);
+			if (const UMaterialInstanceDynamic* Day = Cast<UMaterialInstanceDynamic>(Look)) Day->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColor")), Color);
+			Thin->SetVectorParameterValue(TEXT("BaseColor"), Color);
+			Thin->SetScalarParameterValue(TEXT("Hidden"), 0.18f);
+			Thin->SetScalarParameterValue(TEXT("Roughness"), 0.4f);
+			Look = Thin;
 		}
-		if (!bOn) continue;
-		Solid.Add(Visual, Part->GetMaterial(0));
-		UMaterialInstanceDynamic* Thin = UMaterialInstanceDynamic::Create(GlassMaterial, this);
-		FLinearColor Color(0.6f, 0.65f, 0.7f);
-		if (const UMaterialInstanceDynamic* Day = Cast<UMaterialInstanceDynamic>(Part->GetMaterial(0))) Day->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColor")), Color);
-		Thin->SetVectorParameterValue(TEXT("BaseColor"), Color);
-		Thin->SetScalarParameterValue(TEXT("Hidden"), 0.18f);
-		Thin->SetScalarParameterValue(TEXT("Roughness"), 0.4f);
-		for (int32 I = 0; I < Part->GetNumMaterials(); ++I) Part->SetMaterial(I, Thin);
+		else if (As == EDress::Wire) Look = WireMaterial;
+		else Solid.Remove(Visual);
+		for (int32 I = 0; I < Part->GetNumMaterials(); ++I) Part->SetMaterial(I, Look);
 	}
 }
 
-bool ARobosimWorld::IsSeenThrough(const FString& Name) const
+ARobosimWorld::EDress ARobosimWorld::DressOf(const FString& Name) const
 {
 	const rs_id* Id = Solid.Num() ? Models.Find(Name) : nullptr;
 	if (Id)
 		for (const auto& [Visual, Was] : Solid)
-			if (const rs_id* Model = ModelOf.Find(Visual); Model && *Model == *Id) return true;
-	return false;
+			if (const rs_id* Model = ModelOf.Find(Visual); Model && *Model == *Id)
+			{
+				const TObjectPtr<USceneComponent>* Found = Parts.Find(Visual);
+				const UMeshComponent* Part = Found ? Cast<UMeshComponent>(Found->Get()) : nullptr;
+				return Part && Part->GetMaterial(0) == WireMaterial ? EDress::Wire : EDress::Glass;
+			}
+	return EDress::Solid;
 }
 
 void ARobosimWorld::EndPlay(const EEndPlayReason::Type Reason)

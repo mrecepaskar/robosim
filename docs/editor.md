@@ -28,6 +28,7 @@ the radio, and press Start. `robosim WORLD` opens that world at once (in a sourc
 | View | A menu of what is drawn over the picture: frames, collision shapes, trails, contacts, names, grid, wind arrows, and radio links with distance, strength and loss |
 | Map (`N`) | The world from above, north at the top, with the vehicles, their ways, and where the camera looks. Click selects, a double click goes there, the wheel zooms, dragging shifts; a right click sends the selected drone there |
 | See through it | In the menu of the right mouse button: the model like thin glass. The robots' cameras see it so, too |
+| Wireframe | In the same menu: only the edges of its triangles. "Solid again" brings it back |
 | Menu | A right click without moving opens the menu of a model, or of a place: a shape here, paste here, fly here, measure from here |
 | Line up | With several models selected: their lower ends, middles or upper ends on one line. `B` puts them on the ground |
 | Push | Newtons and newton metres on the selected model, for so many seconds |

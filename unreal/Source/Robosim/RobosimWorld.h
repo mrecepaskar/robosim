@@ -46,9 +46,10 @@ public:
 	const TArray<FString>& ModelNames() const { return Names; }
 	/** Box around all parts of a model, in the model's frame. Not valid for a ground. */
 	FBox ModelBox(const FString& Name) const;
-	/** Draws a model like thin glass, for a look at what is inside; robots' cameras see it so, too. */
-	void SeeThrough(const FString& Name, bool bOn);
-	bool IsSeenThrough(const FString& Name) const;
+	/** Draws a model like thin glass or as the edges of its triangles, for a look at what is inside; robots' cameras see it so, too. */
+	enum class EDress { Solid, Glass, Wire };
+	void Dress(const FString& Name, EDress As);
+	EDress DressOf(const FString& Name) const;
 
 	/** Where anything with an id is now. */
 	const FTransform* PoseOfId(rs_id Id) const { return PoseOf.Find(Id); }
@@ -189,7 +190,7 @@ private:
 
 	UPROPERTY() TArray<TObjectPtr<URobosimCapture>> Captures;
 	UPROPERTY() TMap<uint64, TObjectPtr<USceneComponent>> Parts;
-	UPROPERTY() TMap<uint64, TObjectPtr<UMaterialInterface>> Solid; // of the visuals that are seen through
+	UPROPERTY() TMap<uint64, TObjectPtr<UMaterialInterface>> Solid; // of the visuals that are drawn as glass or wire
 	UPROPERTY() TMap<FString, TObjectPtr<UStaticMesh>> Meshes;
 	UPROPERTY() TMap<FString, TObjectPtr<UTexture2D>> Textures;
 	/** Same look, same material: Unreal then draws equal parts in one go. */
@@ -198,6 +199,7 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> SurfaceMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> PaintMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GlassMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> WireMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> FoliageMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> TerrainMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GroundMaterial;

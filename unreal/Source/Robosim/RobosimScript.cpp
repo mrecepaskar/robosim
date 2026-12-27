@@ -301,7 +301,9 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 	if (What == TEXT("asset")) return Editor.Library().ContainsByPredicate([&](const auto& A) { return A->Name == Name; });
 	if (What == TEXT("part") || What == TEXT("nopart")) return (What == TEXT("part")) == Editor.Parts.ContainsByPredicate([&](const auto& P) { return P->Name == Name; }); // of the model whose window is open
 	if (What == TEXT("flight")) return Editor.FlightOf(Name) && Editor.FlightOf(Name)->bReady;
-	if (What == TEXT("through") || What == TEXT("solid")) return World.IsSeenThrough(Name) == (What == TEXT("through"));
+	using EDress = ARobosimWorld::EDress;
+	if (What == TEXT("through") || What == TEXT("wire") || What == TEXT("solid"))
+		return World.DressOf(Name) == (What == TEXT("through") ? EDress::Glass : What == TEXT("wire") ? EDress::Wire : EDress::Solid);
 	if (What == TEXT("map") || What == TEXT("nomap")) return Editor.bMap == (What == TEXT("map"));
 	if (What == TEXT("higher") || What == TEXT("lower")) // model, metres above z = 0
 	{

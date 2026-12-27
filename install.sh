@@ -49,7 +49,7 @@ if [ -f "$ICON" ]; then
   mkdir -p "$SHARE/applications" "$SHARE/icons/hicolor/256x256/apps"
   cp "$ICON" "$SHARE/icons/hicolor/256x256/apps/robosim.png"
   printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=robosim' 'Comment=Robot simulator with PX4, Gazebo and ROS 2' 'Comment[tr]=PX4, Gazebo ve ROS 2 ile robot simülatörü' \
-    "Exec=\"$TO/robosim\"" 'Icon=robosim' 'Terminal=false' 'Categories=Development;Science;Robotics;' 'StartupWMClass=robosim' >"$SHARE/applications/robosim.desktop"
+    "Exec=\"$TO/robosim\"" 'Icon=robosim' 'Terminal=false' 'Categories=Science;Robotics;' 'StartupWMClass=robosim' >"$SHARE/applications/robosim.desktop"
   ! command -v update-desktop-database >/dev/null || update-desktop-database -q "$SHARE/applications" || true
 fi
 echo "install: ok, $TO, started with $HOME/.local/bin/robosim, or from the programs of the desktop"
