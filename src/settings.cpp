@@ -162,7 +162,11 @@ std::string SetSetting(const std::string &sdf, const std::string &path, const st
     if (!(now > 0) || !std::isfinite(now)) throw std::runtime_error("a mass has to be more than 0");
     // The same body, only heavier.
     if (const auto inertia = up->FindElement("inertia"); inertia && before > 0)
-      for (auto i = inertia->GetFirstElement(); i; i = i->GetNextElement()) i->Set(i->Get<double>() * now / before);
+      for (auto i = inertia->GetFirstElement(); i; i = i->GetNextElement()) {
+        char few[32];  // somebody will read it: not seventeen digits
+        std::snprintf(few, sizeof few, "%.7g", i->Get<double>() * now / before);
+        i->Set(std::strtod(few, nullptr));
+      }
   }
   return text.Written();
 }
