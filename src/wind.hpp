@@ -48,29 +48,31 @@ inline double WindProfile(double z, double height, double roughness) {
   return std::log((std::clamp(z, 0.0, 300.0) + roughness) / roughness) / std::log((height + roughness) / roughness);
 }
 
-/// Waves whose cosines are added up four at a time.
+/// Waves whose cosines are added up eight at a time.
 struct Waves {
   static constexpr int kCount = 48;
-  alignas(32) double k[3][kCount], phase[kCount], size[kCount];
+  alignas(64) double k[3][kCount], phase[kCount], size[kCount];
 };
 
 /// The sum of size * cos(k * place + phase), to 1e-9 of the size. A wing asks for it at each of its slices in every step.
-__attribute__((target_clones("arch=haswell", "default"), unused)) static double Sum(const Waves &w, double x, double y, double z) {
-  using Four = double __attribute__((vector_size(32)));
-  using Bits = long long __attribute__((vector_size(32)));
+__attribute__((target_clones("arch=x86-64-v4", "arch=haswell", "default"), unused)) static double Sum(const Waves &w, double x, double y, double z) {
+  using Eight = double __attribute__((vector_size(64)));
+  using Bits = long long __attribute__((vector_size(64)));
   constexpr double kTurn = 2 * M_PI, kRound = 6755399441055744.0;  // adding 1.5 * 2^52 leaves no digits after the point
-  Four sum = {0, 0, 0, 0};
-  for (int i = 0; i < Waves::kCount; i += 4) {
-    Four k[3], phase, size;
-    for (int axis = 0; axis < 3; ++axis) __builtin_memcpy(&k[axis], &w.k[axis][i], sizeof(Four));
-    __builtin_memcpy(&phase, &w.phase[i], sizeof(Four)), __builtin_memcpy(&size, &w.size[i], sizeof(Four));
-    Four turns = (k[0] * x + k[1] * y + k[2] * z + phase) * (1 / kTurn);
+  Eight sum = {};
+  for (int i = 0; i < Waves::kCount; i += 8) {
+    Eight k[3], phase, size;
+    for (int axis = 0; axis < 3; ++axis) __builtin_memcpy(&k[axis], &w.k[axis][i], sizeof(Eight));
+    __builtin_memcpy(&phase, &w.phase[i], sizeof(Eight)), __builtin_memcpy(&size, &w.size[i], sizeof(Eight));
+    Eight turns = (k[0] * x + k[1] * y + k[2] * z + phase) * (1 / kTurn);
     turns -= (turns + kRound) - kRound;  // -0.5 to 0.5
-    const Four far = (Four)((Bits)turns & 0x7fffffffffffffffLL);
-    const Four a = (0.25 - far) * kTurn, b = a * a;  // cos(turns) = sin(a), a from -pi/2 to pi/2
+    const Eight far = (Eight)((Bits)turns & 0x7fffffffffffffffLL);
+    const Eight a = (0.25 - far) * kTurn, b = a * a;  // cos(turns) = sin(a), a from -pi/2 to pi/2
     sum += size * a * (1 + b * (-1.0 / 6 + b * (1.0 / 120 + b * (-1.0 / 5040 + b * (1.0 / 362880 + b * (-1.0 / 39916800 + b * (1.0 / 6227020800)))))));
   }
-  return sum[0] + sum[1] + sum[2] + sum[3];
+  double all = 0;
+  for (int i = 0; i < 8; ++i) all += sum[i];
+  return all;
 }
 
 class WindField {
