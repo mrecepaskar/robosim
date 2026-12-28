@@ -39,6 +39,7 @@ END
 airframes() { for f in "$HERE"/vehicles/*/px4.params; do f="${f%/px4.params}"; echo "${f##*/}"; done
   for f in "$PX4_ETC"/init.d-posix/airframes/*_gz_*; do f="${f##*/}"; [[ $f == *.post ]] || echo "${f#*_gz_}"; done | sort; }
 fail() { echo "robosim: $*" >&2; exit 1; }
+case "${1:-}" in mcp|do|test|show) command -v python3 >/dev/null || fail "\"$1\" needs python3: sudo apt install python3" ;; esac
 [ "${1:-}" = mcp ] && exec python3 "$HERE/api/robosim_mcp.py"
 [ "${1:-}" = do ] && { shift; exec python3 "$HERE/api/robosim_mcp.py" --do "$@"; }
 [ "${1:-}" = test ] && { shift; exec python3 -B "$HERE/api/robosim_test.py" "$@"; }
