@@ -50,6 +50,7 @@ check("beside a way", abs(t.beside((5, 3, 0), (0, 0, 0), (10, 0, 0)) - 3) < 1e-9
 import robosim_show as show
 eye, aim = show.view([{"at": [0, 0, 0, 0, 0, 0], "points": [[100, 40, 20]]}])
 check("one looks at the middle of all, from above and outside", aim == [50, 20, 10] and eye[2] > 20 and (eye[0] < 0 or eye[1] < 0))
+check("or at the starts, where they only stand", show.view([{"at": [0, 0, 0, 0, 0, 0], "points": [[100, 40, 20]]}], True)[1] == [0, 0, 0])
 
 import robosim_mcp as agent
 heard = {}

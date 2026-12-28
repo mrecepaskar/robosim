@@ -226,6 +226,17 @@ class Pilot(agent.Session):
         except Exception as e:  # noqa: BLE001: it belongs into the report
             self.problem, self.state = f"{type(e).__name__}: {e}", "failed"
 
+    def reach(self, over):
+        """On a busy computer PX4 may take longer to answer than an agent would wait."""
+        for _ in range(4):
+            try:
+                return agent.Link(self)
+            except agent.Failed as e:
+                problem = e
+                if over.is_set():
+                    break
+        raise problem
+
     def fly(self, over, start, patience):
         self.state = "starting"
         start(self)
@@ -238,7 +249,7 @@ class Pilot(agent.Session):
             if time.monotonic() > limit or over.is_set():
                 raise agent.NotReady("PX4 did not get ready, see " + os.path.basename(log))
             time.sleep(0.3)
-        with agent.Link(self) as link:
+        with self.reach(over) as link:
             self.said, self.plane = link.said, link.plane
             for name, value in self.asked["parameters"].items():
                 self.px4("param", "set", name, str(value))

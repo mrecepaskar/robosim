@@ -30,7 +30,8 @@ sed 's/fleet\.py/missing.py/' "$OUT/own/fleet.toml" >"$OUT/own/missing.toml"
 "$PKG/robosim" show "$OUT/own/fleet.toml" --headless --ready >"$OUT/ready.txt" 2>&1 & READY=$!
 for _ in $(seq 60); do grep -q "same for programs" "$OUT/ready.txt" && break; sleep 1; done
 ROBOSIM_VEHICLES="$OUT/state/robosim/vehicles.json" timeout 200 python3 "$OUT/own/fleet.py" || { echo "FAIL: --ready"; cat "$OUT/ready.txt"; BAD=1; }
-kill $READY; wait $READY; [ ! -e "$OUT/state/robosim/vehicles.json" ] || { echo "FAIL: --ready left its list behind"; BAD=1; }
+kill $READY; sleep 0.3; kill $READY  # twice, as an impatient one does
+wait $READY; [ ! -e "$OUT/state/robosim/vehicles.json" ] || { echo "FAIL: --ready left its list behind"; BAD=1; }
 [ -z "$(ls "$OUT/state/robosim/sessions")" ] || { echo "FAIL: show left its session behind"; BAD=1; }
 [ $BAD = 0 ] && { echo PASS; rm -rf "$OUT"; } || echo "FAIL, see $OUT"
 exit $BAD

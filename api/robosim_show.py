@@ -23,9 +23,9 @@ import robosim_mcp as agent  # noqa: E402
 import robosim_test as test  # noqa: E402
 
 
-def view(vehicles):
-    """Eye and aim, so that the starts and all points are in the picture."""
-    places = [p[:3] for v in vehicles for p in [v["at"], *v["points"]]]
+def view(vehicles, ready=False):
+    """Eye and aim, so that the starts and, unless they only stand there, all points are in the picture."""
+    places = [p[:3] for v in vehicles for p in [v["at"], *([] if ready else v["points"])]]
     low, high = ([f(p[i] for p in places) for i in range(3)] for f in (min, max))
     middle = [(a + b) / 2 for a, b in zip(low, high)]
     size = max(math.dist(low, high), 12)
@@ -93,7 +93,7 @@ class Show:
             if time.monotonic() > limit:
                 raise agent.Failed("these did not come into the world: " + ", ".join(p.name for p in self.pilots if not p.pose))
         if not self.headless:
-            eye, aim = view(self.scenario["vehicle"])
+            eye, aim = view(self.scenario["vehicle"], self.ready)
             self.sim.window("look", *eye, *aim)
             for what in ("trails", "names"):
                 self.sim.window("show", what, 1)
@@ -185,6 +185,8 @@ class Show:
                 os.killpg(p.pid, signal.SIGKILL)
 
     def close(self):
+        for impatient in (signal.SIGINT, signal.SIGTERM):  # a second Ctrl+C would leave the simulator running
+            signal.signal(impatient, signal.SIG_IGN)
         self.over.set()
         if self.program:
             self.program.end()
