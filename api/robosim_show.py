@@ -3,6 +3,7 @@
 
     robosim show twenty                    one that came along: twenty aeroplanes at once
     robosim show survey.toml --case gusts  with the wind and weather of this case
+    robosim show twenty --ready            the vehicles stand there, each with its PX4, and wait for a program of yours
 
 The same file as for `robosim test` (docs/scenarios.md), to look on instead of judging. The window stays open afterwards, Ctrl+C ends all.
 Needs Python 3.12 and nothing else."""
@@ -37,8 +38,9 @@ def free_memory():
 
 
 class Show:
-    def __init__(self, scenario, case, headless, more):
-        self.scenario, self.case, self.headless, self.more = scenario, case, headless, more
+    def __init__(self, scenario, case, headless, more, ready=False, folder="."):
+        self.scenario, self.case, self.headless, self.more, self.ready = scenario, case, headless, more, ready
+        self.program = test.Program(scenario["program"], folder, 1) if scenario["program"] and not ready else None
         self.over, self.px4s, self.pilots, self.time, self.first = threading.Event(), {}, [], 0.0, None
         self.simulator = self.sim = None
 
@@ -83,7 +85,7 @@ class Show:
             self.sim.service("create", "EntityFactory", f"sdf_filename: {agent.text(home + '/model.sdf')} name: {agent.text(v['name'])} "
                                                         f"pose {{{agent.pose_text(v['at'][:3], v['at'][3:])}}}")
             pilot = test.Pilot(self.sim.folder, {**v, "parameters": {**c["parameters"], **v.get("parameters", {})}}, block + i, agent.ROOT + "/px4/bin")
-            pilot.first, pilot.now = (lambda: self.first), 0.0
+            pilot.first, pilot.now, pilot.led = (lambda: self.first), 0.0, bool(self.ready or self.program)
             self.pilots.append(pilot)
         limit = time.monotonic() + 60
         while not all(p.pose for p in self.pilots):
@@ -132,6 +134,16 @@ class Show:
                     if p.state in ("in the air", "landed", "failed"):
                         up = sum(q.state == "in the air" for q in self.pilots)
                         self.say(f"{p.name}: {p.problem or p.state}   ({up} in the air)")
+            if self.pilots and all(p.state in ("ready", "failed") for p in self.pilots):
+                if self.ready:
+                    return self.stand()
+                self.program.start(self.pilots, self.sim.folder)
+                self.say(f"the program starts: {self.program.command}")
+                for p in self.pilots:
+                    p.state = "flying" if p.state == "ready" else p.state
+            if self.program and (code := self.program.ended()) and not any(p.state == "in the air" for p in self.pilots):
+                with open(self.sim.folder + "/program.txt", errors="replace") as f:
+                    raise agent.Failed(f"the program ended with {code}:\n" + "".join(f.readlines()[-10:]))
             if self.first is None and any(p.state in ("flying", "in the air") for p in self.pilots):
                 self.first = self.time
             while events and self.first is not None and self.time >= self.first + events[0]["at"]:
@@ -150,6 +162,17 @@ class Show:
             time.sleep(0.2)
         raise agent.Failed("the simulator was closed")
 
+    def stand(self):
+        """Says where the vehicles listen, for people and for programs."""
+        path = agent.STATE + "/vehicles.json"
+        test.Program.tell(self.pilots, path)
+        wide = max(len(p.name) for p in self.pilots)
+        print(f"\n{'vehicle':{wide}}  MAVLink system  connection               topics in ROS 2")
+        for p in self.pilots:
+            print(f"{p.name:{wide}}  {p.door['system']:14}  {p.door['mavlink']:23}  {p.door['ros']}/fmu/..." if p.door else f"{p.name:{wide}}  {p.problem or p.state}")
+        print(f"\nThe same for programs: {path}", flush=True)
+        return all(p.door for p in self.pilots)
+
     @staticmethod
     def end(processes):
         for p in processes:
@@ -163,6 +186,10 @@ class Show:
 
     def close(self):
         self.over.set()
+        if self.program:
+            self.program.end()
+        if self.ready and os.path.exists(agent.STATE + "/vehicles.json"):
+            os.remove(agent.STATE + "/vehicles.json")
         self.end(list(self.px4s.values()))
         if self.simulator:
             self.end([self.simulator])
@@ -175,6 +202,7 @@ def main():
     a.add_argument("scenario")
     a.add_argument("--case", help="its wind and weather (default: the first)")
     a.add_argument("--headless", action="store_true", help="without a window")
+    a.add_argument("--ready", action="store_true", help="fly no mission: wait for a program of yours, and say where each vehicle listens")
     a.add_argument("--close", action="store_true", help="close all when the last one has landed; ends with 0 when all have flown")
     mine, more = sys.argv[1:], []
     if "--" in mine:  # after it: arguments for Unreal
@@ -183,21 +211,23 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     show = None
     try:
-        scenario = test.check(test.find(a.scenario))
+        file = test.find(a.scenario)
+        scenario = test.check(file, a.ready)
         case = next((c for c in scenario["case"] if c["name"] == (a.case or c["name"])), None)
         if not case:
             raise test.Wrong(f"no case {a.case}; there are: {', '.join(c['name'] for c in scenario['case'])}")
         many = len(scenario["vehicle"])
         if (need := (0.5 if a.headless else 4) + 0.1 * many) > free_memory():
             print(f"robosim show: {many} vehicles take about {need:.0f} GB of memory, {free_memory():.1f} GB are free; close other programs when it gets slow", file=sys.stderr)
-        show = Show(scenario, case, a.headless, more)
+        show = Show(scenario, case, a.headless, more, a.ready, os.path.dirname(os.path.abspath(file)))
         print(f"{scenario['name']}, {case['name']}: {many} vehicles in {scenario['world']}. Ctrl+C ends it.", flush=True)
         show.open()
         show.prepare()
         good = show.fly()
-        show.say("all have flown" if good else "not all have flown")
-        if not a.close:
-            print("The window stays open. Ctrl+C ends all.", flush=True)
+        if not a.ready:
+            show.say("all have flown" if good else "not all have flown")
+        if a.ready or not a.close:
+            print("Ctrl+C ends all." if a.headless or a.ready else "The window stays open. Ctrl+C ends all.", flush=True)
             while show.simulator.poll() is None:
                 time.sleep(0.5)
         return 0 if good else 1

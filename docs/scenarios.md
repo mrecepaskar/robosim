@@ -97,6 +97,30 @@ A point that was not reached, a PX4 that does not arm, and a vehicle that lies o
 gives each a PX4, and draws the way each has flown in a colour of its own. It judges nothing. The window stays open afterwards, and a click on a vehicle works as always;
 Ctrl+C in the terminal ends all. `--headless` flies without a window, `--close` ends by itself when all have landed.
 
+## With a program of your own
+
+Your program can fly the vehicles instead of PX4's missions: name it in the scenario, and it is started in every case and judged like a mission.
+
+```toml
+program = "python3 my_program.py"   # started in the folder of the scenario
+```
+
+It starts when all PX4s are ready to fly. The environment variable `ROBOSIM_VEHICLES` names a JSON file with a list of the vehicles, each with
+
+| | |
+|---|---|
+| `name`, `type`, `at`, `points` | as in the scenario; points are not needed then, but without them there is no `off_route` |
+| `mavlink` | where to listen, `udpin:127.0.0.1:14720`: a connection of its own for each vehicle, also beyond the tenth, where PX4 puts all on one port. For MAVSDK `udpin://127.0.0.1:14720` |
+| `system` | its MAVLink system id |
+| `ros` | before its topics in ROS 2 when a Micro XRCE-DDS agent runs on port 8888: `/px4_20/fmu/out/...` |
+
+A case ends when every vehicle has landed and switched off, or the program ends with an error, which fails the case. What it prints stands in `program.txt`.
+`speed` is 1 then unless you set it, as most programs go by the clock on the wall; `ROBOSIM_SPEED` tells it.
+[fleet.toml](../api/examples/fleet.toml) and [fleet.py](../api/examples/fleet.py) fly three multicopters at once, with pymavlink.
+
+`robosim show FILE --ready` puts the vehicles there with their PX4s, flies nothing, and prints where each listens; the same list is in `~/.local/state/robosim/vehicles.json`.
+Then start your program, by hand and as often as you like. `robosim show twenty --ready`: twenty aeroplanes that wait for you.
+
 ## What it leaves
 
 `~/robosim/tests/NAME-TIME`, or the folder after `--out`:

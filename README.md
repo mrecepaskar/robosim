@@ -110,14 +110,14 @@ source /opt/ros/jazzy/setup.bash; export GZ_IP=127.0.0.1        # needs ros-jazz
 ros2 run ros_gz_bridge parameter_bridge /depth_camera@sensor_msgs/msg/Image[gz.msgs.Image     # of x500_depth
 ```
 
-`robosim test survey` flies a mission in several winds and weathers and tells what passed ([scenarios](docs/scenarios.md)).
+`robosim test survey` flies a mission in several winds and weathers and tells what passed; a program of your own can do the flying, also of [many vehicles at once](docs/scenarios.md#with-a-program-of-your-own).
 `import robosim` steps worlds from [Python](docs/python.md), without a window and faster than real time.
 
 ## Good to know
 
 - Ubuntu 22.04 does not work: the package needs glibc 2.39. Windows and macOS do not work either.
 - Physics is Gazebo's: DART, or [MuJoCo, Jolt and Bullet](docs/physics.md). Twenty aeroplanes, each with its PX4, share a sky in
-  `robosim test twenty`, or live in the window: `robosim show twenty`.
+  `robosim test twenty`, or live in the window: `robosim show twenty`. With `--ready` they wait for your program, each on a port of its own.
 - It has crashed twice for a reason not found yet. Please send `simulator.log` and `crash.log` from `~/.local/state/robosim`.
 - How close it comes to real flights: [realism](docs/realism.md). What is planned: [roadmap](docs/roadmap.md).
 - Remove it: delete `~/.local/share/robosim`, `~/.local/bin/robosim` and `~/.local/share/applications/robosim.desktop`.

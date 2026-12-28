@@ -108,7 +108,7 @@ def page(scenario, rows, out):
         for v in r["vehicles"] or [{}]:
             bad = v.get("wrong") if v else r["wrong"]
             cell = lambda k: "–" if v.get(k) is None else f"{v[k]:g}"
-            body.append(f"<tr><td>{e(r['case'])}</td><td>{e(v.get('vehicle', '–'))}</td><td class=\"{'bad' if bad else 'good'}\">{'✗ failed' if bad else '✓ passed'}</td><td>{v.get('reached', '–')}/{v.get('points', '–')}</td>"
+            body.append(f"<tr><td>{e(r['case'])}</td><td>{e(v.get('vehicle', '–'))}</td><td class=\"{'bad' if bad else 'good'}\">{'✗ failed' if bad else '✓ passed'}</td><td>{f"{v['reached']}/{v['points']}" if v.get('points') else '–'}</td>"
                         + "".join(f"<td>{cell(k)}</td>" for k in ("off_route", "tilt", "touchdown", "landing", "metres", "battery")) + "</tr>")
     body.append("</table></div>")
     for r in rows:

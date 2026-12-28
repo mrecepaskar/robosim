@@ -57,6 +57,8 @@ agent.answer = lambda request: heard.update(request["params"]["arguments"]) or {
 agent.do(["list_models", "filter=1500"]), agent.do(["takeoff", "height=10"])
 check("robosim do: words stay words, numbers are numbers", heard == {"filter": "1500", "height": 10})
 
+own = read('program="python3 a.py"\n[[vehicle]]\ntype="x500"\n')
+check("a program of one's own needs no points and goes at the pace of a clock", own["vehicle"][0]["points"] == [] and own["speed"] == 1 and s["speed"] == 3)
 row = {"case": 'wind & "rain" <1>', "pass": False, "wrong": ["tilt 50 > 40"], "took": 3.0, "folder": "x", "vehicles": []}
 suite = xml.etree.ElementTree.fromstring(t.junit(s, [row]).split("\n", 1)[1])
 check("junit.xml can be read", suite.get("failures") == "1" and suite[0].get("name") == row["case"])

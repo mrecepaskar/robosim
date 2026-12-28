@@ -6,5 +6,5 @@ if [ "${1:-robosim}" = gazebo ]; then GZ_SIM_SERVER_CONFIG_PATH="$ROOT/config/se
 else "$ROOT/build/robosim-headless" "$ROOT/tests/drop.sdf" --config "$ROOT/config/server.config" >"$ROOT/logs/services_sim.log" 2>&1 & A=$!; fi
 source /opt/ros/jazzy/setup.bash
 python3 "$ROOT/ros/simulator_services.py" >"$ROOT/logs/services.log" 2>&1 & B=$!
-trap 'kill $A $B 2>/dev/null' EXIT
+trap 'kill $A $B 2>/dev/null; sleep 1; kill -9 $B 2>/dev/null' EXIT  # rclpy does not always let go
 timeout 120 python3 "$ROOT/scripts/check_services.py" || { tail -15 "$ROOT/logs/services.log"; exit 1; }

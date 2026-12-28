@@ -13,6 +13,7 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -42,8 +43,8 @@ class Wrong(Exception):
     """In the scenario."""
 
 
-def read(path):
-    """The scenario with everything filled in and checked, so that a mistake is told before minutes of flight."""
+def read(path, own=False):
+    """own: a program flies, so points are not needed. The scenario with everything filled in and checked, so that a mistake is told before minutes of flight."""
     try:
         with open(path, "rb") as f:
             s = tomllib.load(f)
@@ -58,15 +59,17 @@ def read(path):
         if set(table) - set(names):
             raise Wrong(f"{what} has no {', '.join(sorted(set(table) - set(names)))}; there are: {', '.join(sorted(names))}")
 
-    only("a scenario", s, {"name", "about", "world", "speed", "vehicle", "case", "limits", "events", "parameters", "physics"})
+    only("a scenario", s, {"name", "about", "world", "speed", "vehicle", "case", "limits", "events", "parameters", "physics", "program"})
     s.setdefault("name", os.path.splitext(os.path.basename(path))[0])
     s.setdefault("world", "airfield")
-    s.setdefault("speed", 3)
+    if not isinstance(s.setdefault("program", ""), str):
+        raise Wrong('program is a command, such as "python3 my_mission.py"')
+    s.setdefault("speed", 1 if s["program"] else 3)  # a program of one's own mostly goes by the clock on the wall
     if not isinstance(s["speed"], (int, float)) or not 0 < s["speed"] <= 20:
         raise Wrong("speed is the pace in times real time, above 0 and at most 20")
     if not s.get("vehicle"):
         raise Wrong("there is no [[vehicle]]")
-    count = {}
+    count, own = {}, own or s["program"]
     for v in s["vehicle"]:
         only("a vehicle", v, VEHICLE)
         if "type" not in v:
@@ -78,8 +81,9 @@ def read(path):
             raise Wrong(f"{v['name']}: at is x, y, z in metres and roll, pitch, yaw in degrees")
         v["at"] = [float(x) for x in at] + [0.0] * (6 - len(at))
         points = v.get("points") or []
-        if not points or any(len(p) != 3 for p in points):
+        if not points and not own or any(len(p) != 3 for p in points):
             raise Wrong(f"{v['name']} needs points = [[x, y, z], ...] to fly to")
+        v["points"] = points
     if len({v["name"] for v in s["vehicle"]}) < len(s["vehicle"]):
         raise Wrong("two vehicles have the same name")
     for c in s.setdefault("case", [{"name": "calm"}]):
@@ -111,9 +115,9 @@ def find(scenario):
     return along if not os.path.exists(scenario) and os.path.isfile(along) else scenario
 
 
-def check(path):
+def check(path, own=False):
     """As read(), and there are such vehicles and such a world."""
-    scenario = read(path)
+    scenario = read(path, own)
     known = subprocess.run([agent.ROOT + "/robosim", "--list"], capture_output=True, text=True).stdout.split("vehicles:")
     for v in scenario["vehicle"]:
         if v["type"] not in known[1].split():
@@ -152,6 +156,47 @@ class Pace:
 
 # One case, in a process of its own
 
+class Program:
+    """The user's program, which flies the vehicles instead of our missions. It learns from the file in ROBOSIM_VEHICLES where they listen."""
+    PORT, PX4 = 14700, 14900  # and the number of the PX4; its own ports are 14280 to 14679, all beyond the tenth share one
+
+    def __init__(self, command, folder, speed):
+        self.command, self.folder, self.speed, self.process = command, folder, speed, None
+
+    @classmethod
+    def door(cls, pilot):
+        """Opens a MAVLink connection of its own for this vehicle; what a program has to know of it."""
+        port = cls.PORT + pilot.number
+        pilot.px4("mavlink", "start", "-x", "-u", str(cls.PX4 + pilot.number), "-o", str(port), "-t", "127.0.0.1", "-m", "onboard", "-r", "4000000")
+        return {"name": pilot.name, "type": pilot.vehicle, "mavlink": f"udpin:127.0.0.1:{port}", "port": port, "system": pilot.number + 1, "ros": f"/px4_{pilot.number}",
+                "at": pilot.asked["at"][:3], "points": pilot.asked["points"]}
+
+    @staticmethod
+    def tell(pilots, path):
+        """The file for programs, whole or not at all."""
+        with open(path + ".new", "w") as f:
+            json.dump([p.door for p in pilots if p.door], f, indent=1)
+        os.replace(path + ".new", path)
+
+    def start(self, pilots, out):
+        self.tell(pilots, out + "/vehicles.json")
+        with open(out + "/program.txt", "w") as f:
+            self.process = subprocess.Popen(shlex.split(self.command), cwd=self.folder, stdin=subprocess.DEVNULL, stdout=f, stderr=f, start_new_session=True,
+                                            env=dict(os.environ, ROBOSIM_VEHICLES=out + "/vehicles.json", ROBOSIM_SPEED=str(self.speed), PYTHONUNBUFFERED="1"))
+
+    def ended(self):
+        """What it ended with, or None while it runs."""
+        return self.process.poll() if self.process else None
+
+    def end(self):
+        if self.process and self.process.poll() is None:
+            os.killpg(self.process.pid, signal.SIGTERM)
+            try:
+                self.process.wait(3)
+            except subprocess.TimeoutExpired:
+                os.killpg(self.process.pid, signal.SIGKILL)
+
+
 class Pilot(agent.Session):
     """What the flying part of the MCP server wants to know of a simulator; here it is this process."""
 
@@ -159,6 +204,7 @@ class Pilot(agent.Session):
         self.folder, self.name, self.vehicle, self.number, self.headless, self.info = folder, vehicle["name"], vehicle["type"], number, True, {"px4_bin": px4}
         self.pid, self.asked, self.pose, self.state, self.problem = os.getpid(), vehicle, None, "starting", None
         self.said, self.battery, self.reached, self.plane, self.again = [], None, 0, False, False
+        self.led, self.door = False, None  # by a program of the user; what that has to know
 
     def model(self, name):
         return self.pose
@@ -197,14 +243,20 @@ class Pilot(agent.Session):
             for name, value in self.asked["parameters"].items():
                 self.px4("param", "set", name, str(value))
             self.state = "waiting"
-            if self.asked.get("after"):
+            if self.asked.get("after") and not self.led:
                 while not over.is_set() and (self.first() is None or self.now < self.first() + self.asked["after"]):
                     link.refresh(0.1)
-            agent.send_mission(self, link, self.asked["points"], self.asked.get("speed"), self.asked.get("land", True), patience)
+            if self.led:
+                self.door = Program.door(self)
+                self.state = "ready"
+                while self.state == "ready" and not over.is_set():
+                    link.refresh(0.3)
+            else:
+                agent.send_mission(self, link, self.asked["points"], self.asked.get("speed"), self.asked.get("land", True), patience)
             self.state, told, stood = "flying", self.now, self.pose[0]
             while not over.is_set():
                 link.refresh(0.3)
-                if self.state == "flying" and not self.again and (self.now > told + 30 and math.dist(self.pose[0], stood) < 1 or self.now > told + 90):
+                if self.state == "flying" and not self.again and not self.led and (self.now > told + 30 and math.dist(self.pose[0], stood) < 1 or self.now > told + 90):
                     # Seen once in eighty starts, on a computer with too much to do: what PX4 tells the motors never came here.
                     raise agent.NotReady("it was told to fly and did not take off")
                 self.battery = link.last.get("SYS_STATUS", {}).get("battery", -1)
@@ -255,7 +307,7 @@ def fly(scenario, case, out, first, record):
         model = world.spawn(home + "/model.sdf", v["name"], v["at"][:3], robosim.turn(*map(math.radians, v["at"][3:])))
         pilot = Pilot(folder, {**v, "parameters": {**case["parameters"], **v.get("parameters", {})}}, first + i, px4)
         pilot.body, pilot.track, pilot.off, pilot.steepest, pilot.touch, pilot.own, pilot.up, pilot.grounds = model, [], 0.0, 0.0, None, own, False, set()
-        pilot.first = lambda: flights
+        pilot.first, pilot.led = lambda: flights, bool(scenario["program"])
         pilots.append(pilot)
     names = {m.id: m.name for m in world.models.values()}
     ours = {p.name for p in pilots}
@@ -284,8 +336,9 @@ def fly(scenario, case, out, first, record):
             starters[p.name] = subprocess.Popen([agent.ROOT + "/robosim", "--join", p.vehicle, "--model", p.name, "--no-gcs"], stdin=subprocess.DEVNULL, stdout=f, stderr=f, start_new_session=True,
                                                 env=dict(environment, ROBOSIM_SESSION=folder, ROBOSIM_NUMBER=str(p.number), XDG_STATE_HOME=f"{out}/state"))
 
+    program = Program(scenario["program"], os.environ.get("ROBOSIM_SCENARIO_FOLDER", os.getcwd()), scenario["speed"]) if scenario["program"] else None
     try:
-        ticks = begun = 0
+        ticks, begun, code = 0, 0, None
         pace, due, before, busy = Pace(scenario["speed"]), clock, 0, False
         while True:
             if begun < len(pilots) and time.monotonic() > clock + 0.15 * begun:  # not all PX4s in the same moment
@@ -366,9 +419,18 @@ def fly(scenario, case, out, first, record):
                 except Exception as problem:  # noqa: BLE001
                     note(f"event {e['set']} failed: {problem}")
                     pilots[0].problem = pilots[0].problem or f"event {e['set']}: {problem}"
+            if program and not program.process and all(p.state in ("ready", "failed") for p in pilots):
+                program.start(pilots, out)
+                for p in pilots:
+                    p.state = "flying" if p.state == "ready" else p.state
+                note(f"the program starts: {program.command}")
             if flights is None and any(p.state in ("flying", "in the air") for p in pilots):
                 flights = now
-                note("the first mission begins")
+                note("the first mission begins") if not program else None
+            if program and code is None and (code := program.ended()) is not None:
+                note(f"the program ends with {code}")
+                if code or not any(p.state == "in the air" for p in pilots):
+                    break  # it gave up, or all is done
             if all(p.state in ("landed", "there", "failed", "crashed") for p in pilots):
                 break
             if flights is not None and now > flights + case["limits"]["time"] or flights is None and time.monotonic() > clock + 240:
@@ -386,6 +448,8 @@ def fly(scenario, case, out, first, record):
                 due -= wait  # it does not run after lost time
     finally:
         over.set()
+        if program:
+            program.end()
         for process in list(starters.values()):
             process.send_signal(signal.SIGTERM)
         for process in list(starters.values()):
@@ -393,7 +457,7 @@ def fly(scenario, case, out, first, record):
     limits, rows, spent = case["limits"], [], world.time - start
     for p in pilots:
         v, wrong = p.asked, []
-        last = v["points"][-1]
+        last = (v["points"] or [v["at"]])[-1]
         target = v["at"][:2] if p.plane else last[:2]
         lands = v.get("land", True)
         row = {"vehicle": p.name, "reached": p.reached, "points": len(v["points"]), "seconds": round((p.touch or p.last)[0] - (flights or 0), 1), "off_route": round(p.off, 2), "tilt": round(p.steepest, 1),
@@ -407,6 +471,8 @@ def fly(scenario, case, out, first, record):
             wrong.append(f"reached {p.reached} of {len(v['points'])} points")
         if p.state == "crashed":
             wrong.append(f"crashed after {p.lies - (flights or 0):.0f} s")
+        elif p.touch is None and not p.up and not p.problem:
+            wrong.append("never took off")
         elif lands and p.state != "landed" and not p.problem:
             wrong.append(f"did not land in {limits['time']} s" if p.touch is None else "did not switch its motors off after it touched the ground")
         for name in ("off_route", "tilt", "touchdown", "landing"):
@@ -426,6 +492,9 @@ def fly(scenario, case, out, first, record):
             table.writerow("time x y z vx vy vz tilt".split())
             table.writerows([round(x, 3) for x in r] for r in p.track)
     wrong = [f"{r['vehicle']}: {w}" for r in rows for w in r["wrong"]]
+    if code:
+        with open(out + "/program.txt", errors="replace") as f:
+            wrong.insert(0, f"the program ended with {code}: " + " ".join(f.read().strip().splitlines()[-1:])[:300])
     if least < math.inf and limits["apart"] is not None and least < limits["apart"]:
         wrong.append(f"{nearest} were {least:.1f} m apart, limit {limits['apart']:g}")
     with open(f"{out}/events.txt", "w") as f:
@@ -530,6 +599,7 @@ def main():
         return 2
     os.makedirs(out, exist_ok=True)
     shutil.copy(a.scenario, out + "/scenario.toml")
+    os.environ["ROBOSIM_SCENARIO_FOLDER"] = os.path.dirname(os.path.abspath(a.scenario))  # a program is found from there
     many = len(scenario["vehicle"])
     with open("/proc/meminfo") as f:
         free = int(re.search(r"MemAvailable:\s+(\d+)", f.read())[1]) / 1e6
@@ -584,7 +654,7 @@ def main():
 def line(r):
     words = []
     for v in r["vehicles"][:3]:
-        words.append((v["vehicle"] + ": " if len(r["vehicles"]) > 1 else "") + f"{v['reached']}/{v['points']} points, {v['off_route']:.1f} m beside the way"
+        words.append((v["vehicle"] + ": " if len(r["vehicles"]) > 1 else "") + (f"{v['reached']}/{v['points']} points, {v['off_route']:.1f} m beside the way" if v["points"] else f"{v['metres']} m flown")
                      + (f", lands {v['landing']:.1f} m off at {v['touchdown']:.1f} m/s" if "landing" in v else ""))
     return f"  {'PASS' if r['pass'] else 'FAIL'}  {r['case']:18} {'; '.join(words)}{' ...' if len(r['vehicles']) > 3 else ''}  ({r['simulated']:.0f} s in {r['took']:.0f} s)" + "".join(f"\n        {w}" for w in r["wrong"])
 

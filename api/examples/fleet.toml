@@ -1,0 +1,31 @@
+# Three multicopters that a program of your own flies, in two winds:  robosim test fleet.toml
+name = "fleet"
+world = "airfield"
+program = "python3 fleet.py"        # started in the folder of this file
+
+[limits]
+time = 150
+off_route = 3
+landing = 3
+
+[[case]]
+name = "calm"
+
+[[case]]
+name = "gusts"
+wind = {speed = 5, direction = 270, gust = 3}
+
+[[vehicle]]
+type = "x500"
+at = [0, 20, 0.1]
+points = [[0, 20, 8], [30, 20, 8], [30, 40, 8]]
+
+[[vehicle]]
+type = "x500"
+at = [0, 50, 0.1]
+points = [[0, 50, 8], [30, 50, 8], [30, 70, 8]]
+
+[[vehicle]]
+type = "robosim_scout"
+at = [0, 80, 0.1]
+points = [[0, 80, 8], [30, 80, 8], [30, 100, 8]]

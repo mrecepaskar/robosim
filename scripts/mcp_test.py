@@ -102,7 +102,8 @@ elif "plane" in what:
     call("fly_to", "", to=[300, 200, 45], wait=25)
     call("land", "landed|coming down", wait=100)
     call("land", "landed|on the ground", wait=60)
-    call("status", r"on the ground.*x=-?\d+\.\d+ y=-?[0-9]\.")
+    # It took off as it stood after the first landing, up to 13 degrees askew: PX4 holds no heading while it rolls out.
+    call("status", r"on the ground.*x=-?\d+\.\d+ y=-?[0-9]{1,2}\.")
 else:
     call("start", "^ready", world="industrial_yard", vehicle="x500_depth" if view != "headless" else "robosim_scout", view=view)
     drone = "x500_depth_0" if view != "headless" else "robosim_scout_0"
