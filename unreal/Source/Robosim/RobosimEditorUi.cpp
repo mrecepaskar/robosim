@@ -514,7 +514,9 @@ private:
 			for (const FString& Name : Ed.World()->ModelNames())
 			{
 				FTransform At;
-				if (!Ed.Pose(Name, At) || (FVector::Dist(At.GetLocation(), Ed.EyePlace()) > 15000 && !(Show.bTrail && Ed.Trails.Contains(Name)))) continue;
+				if (!Ed.Pose(Name, At)) continue;
+				if (FVector::Dist(At.GetLocation(), Ed.EyePlace()) > 15000 && !(Show.bTrail && Ed.Trails.Contains(Name)))
+					if (const auto Asset = Ed.AssetOf(Name); !Asset || !Asset->bFlies) continue; // from afar one still wants to know where the vehicles are
 				const FBox Box = Ed.World()->ModelBox(Name);
 				if (Box.IsValid) Say(At.TransformPosition(FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Max.Z)), Name, Show.bTrail && Ed.Trails.Num() > 1 && Ed.Trails.Contains(Name) ? Ed.TrailColor(Name) : FLinearColor::White);
 			}

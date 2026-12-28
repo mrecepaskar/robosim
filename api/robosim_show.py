@@ -28,7 +28,7 @@ def view(vehicles, ready=False):
     places = [p[:3] for v in vehicles for p in [v["at"], *([] if ready else v["points"])]]
     low, high = ([f(p[i] for p in places) for i in range(3)] for f in (min, max))
     middle = [(a + b) / 2 for a, b in zip(low, high)]
-    size = max(math.dist(low, high), 12)
+    size = max(math.dist(low, high), 12) * (1.6 if ready else 1)  # the starts lie at the edge, and there are the panels
     return [middle[0] - 0.55 * size, middle[1] - 0.6 * size, low[2] + 0.4 * size], middle
 
 
