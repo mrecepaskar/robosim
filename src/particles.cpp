@@ -1,5 +1,7 @@
 #include "particles.hpp"
 
+#include "found_file.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -102,7 +104,7 @@ void Emitter::Change(const Message &m) {
     e.diffuse = material.Diffuse();
     const auto *pbr = material.PbrMaterial();
     const auto *metal = pbr ? pbr->Workflow(sdf::PbrWorkflowType::METAL) : nullptr;
-    e.texture = metal && !metal->AlbedoMap().empty() ? gz::common::findFile(gz::sim::asFullPath(metal->AlbedoMap(), material.FilePath())) : "";
+    e.texture = metal && !metal->AlbedoMap().empty() ? FoundFile(gz::sim::asFullPath(metal->AlbedoMap(), material.FilePath())) : "";
   }
   if (!m.color_range_image().data().empty()) {
     e.range.clear();

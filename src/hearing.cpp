@@ -1,5 +1,7 @@
 #include "hearing.hpp"
 
+#include "found_file.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -103,7 +105,7 @@ Wish ReadWish(const std::vector<Word> &words, const std::string &folder) {
   w.sound.kind = SoundNamed(w.kind);
   if (w.sound.kind == SoundSource::kFile) {
     if (w.file.empty()) throw std::runtime_error("sound: file=... is missing");
-    std::string found = gz::common::findFile(w.file);
+    std::string found = FoundFile(w.file);
     if (found.empty() && std::filesystem::exists(folder + "/" + w.file)) found = folder + "/" + w.file;
     if (found.empty()) throw std::runtime_error("sound: there is no file " + w.file);
     w.sound.file = ReadWav(found);

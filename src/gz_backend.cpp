@@ -94,6 +94,7 @@
 #include "model_check.hpp"
 #include "motor_faults.hpp"
 #include "faults.hpp"
+#include "found_file.hpp"
 #include "hearing.hpp"
 #include "markers.hpp"
 #include "mesh.hpp"
@@ -151,7 +152,7 @@ rs_visual ToVisual(Entity id, const sdf::Geometry &g, const sdf::Material *mater
       const auto *m = g.MeshShape();
       v.shape = RS_SHAPE_MESH;
       v.size[0] = m->Scale().X(), v.size[1] = m->Scale().Y(), v.size[2] = m->Scale().Z();
-      SetText(v.mesh, gz::common::findFile(asFullPath(m->Uri(), m->FilePath())));
+      SetText(v.mesh, FoundFile(asFullPath(m->Uri(), m->FilePath())));
       SetText(v.submesh, m->Submesh());
       v.center_submesh = m->CenterSubmesh();
       break;
@@ -159,7 +160,7 @@ rs_visual ToVisual(Entity id, const sdf::Geometry &g, const sdf::Material *mater
     case sdf::GeometryType::HEIGHTMAP: {
       const auto *h = g.HeightmapShape();
       v.shape = RS_SHAPE_HEIGHTMAP;
-      SetText(v.mesh, gz::common::findFile(asFullPath(h->Uri(), h->FilePath())));
+      SetText(v.mesh, FoundFile(asFullPath(h->Uri(), h->FilePath())));
       v.sampling = static_cast<int32_t>(h->Sampling());
       for (int k = 0; k < 3; ++k) v.size[k] = h->Size()[k], v.offset[k] = h->Position()[k];
       break;
@@ -176,7 +177,7 @@ rs_visual ToVisual(Entity id, const sdf::Geometry &g, const sdf::Material *mater
     v.metallic = static_cast<float>(metal->Metalness());
     v.roughness = static_cast<float>(metal->Roughness());
     const auto map = [&](auto &to, const std::string &uri) {
-      if (!uri.empty()) SetText(to, gz::common::findFile(asFullPath(uri, material->FilePath())));
+      if (!uri.empty()) SetText(to, FoundFile(asFullPath(uri, material->FilePath())));
     };
     map(v.albedo_map, metal->AlbedoMap());
     map(v.normal_map, metal->NormalMap());
@@ -195,7 +196,7 @@ Ground ToGround(const sdf::Heightmap &h) {
     rs_ground_layer l{};
     l.size = t->Size();
     const auto find = [&](auto &to, const std::string &uri) {
-      if (!uri.empty()) SetText(to, gz::common::findFile(asFullPath(uri, h.FilePath())));
+      if (!uri.empty()) SetText(to, FoundFile(asFullPath(uri, h.FilePath())));
     };
     find(l.diffuse, t->Diffuse());
     find(l.normal, t->Normal());
@@ -208,7 +209,7 @@ Ground ToGround(const sdf::Heightmap &h) {
   }
   // Also ours: an aerial photo gives the colours, the images above the detail.
   if (const auto e = h.Element(); e && e->HasElement("robosim:photo"))
-    ground.photo = gz::common::findFile(asFullPath(e->Get<std::string>("robosim:photo"), h.FilePath()));
+    ground.photo = FoundFile(asFullPath(e->Get<std::string>("robosim:photo"), h.FilePath()));
   return ground;
 }
 
@@ -246,12 +247,14 @@ std::vector<sdf::Heightmap> RecordedGrounds(const std::string &recording, double
 
 Ground ToGround(const sdf::Heightmap &played, const std::vector<sdf::Heightmap> &recorded) {
   const std::string path = asFullPath(played.Uri(), played.FilePath());
+  const auto ends = [&](const std::string &with) { return path.size() > with.size() && !path.compare(path.size() - with.size(), std::string::npos, with); };
   for (sdf::Heightmap h : recorded) {
-    const bool same = h.Uri() == played.Uri() ||
-        (h.Uri().find("://") != std::string::npos && gz::common::findFile(h.Uri()) == gz::common::findFile(path));
+    // model://NAME/FILE is the same wherever the models lie: here, in another folder, or on the computer that recorded.
+    const auto scheme = h.Uri().find("://");
+    const bool same = h.Uri() == played.Uri() || (scheme != std::string::npos && ends(h.Uri().substr(scheme + 2)));
     if (!same) {
       // The text has the path as it was written, relative to a folder that only the state knows.
-      if (path.size() <= h.Uri().size() || path.compare(path.size() - h.Uri().size(), std::string::npos, h.Uri())) continue;
+      if (scheme != std::string::npos || !ends(h.Uri())) continue;
       h.SetFilePath(path.substr(0, path.size() - h.Uri().size()) + "world.sdf");
     }
     return ToGround(h);
@@ -1455,7 +1458,7 @@ double LowestPoint(const sdf::Model &model, const gz::math::Pose3d &at) {
     else if (g->SphereShape()) hi = gz::math::Vector3d::One * g->SphereShape()->Radius();
     else if (g->CylinderShape()) hi.Set(g->CylinderShape()->Radius(), g->CylinderShape()->Radius(), g->CylinderShape()->Length() / 2);
     else if (g->MeshShape()) {
-      const std::string file = gz::common::findFile(asFullPath(g->MeshShape()->Uri(), g->MeshShape()->FilePath()));
+      const std::string file = FoundFile(asFullPath(g->MeshShape()->Uri(), g->MeshShape()->FilePath()));
       std::lock_guard lock(MeshMutex());
       const auto *mesh = file.empty() ? nullptr : gz::common::MeshManager::Instance()->Load(file);
       if (!mesh) return;

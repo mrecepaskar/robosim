@@ -1,7 +1,9 @@
 // A recorded run has to play as it was: movement, ground, and nothing but the recording moves things.
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -74,6 +76,46 @@ void Sky(const char *recording, const char *config_file) {
   rs_close(w);
 }
 
+// Recorded where the models lie in one folder, played where they lie in another, as on the computer of a friend.
+void Moved(const std::string &folder, const char *config_file) {
+  namespace fs = std::filesystem;
+  const fs::path here = fs::path(__FILE__).parent_path();
+  fs::remove_all(folder);
+  fs::create_directories(folder + "/ada/block/meshes"), fs::create_directories(folder + "/ada/hill"), fs::create_directory(folder + "/bob");
+  fs::copy_file(here / "cube.obj", folder + "/ada/block/meshes/cube.obj");
+  for (const auto &f : fs::directory_iterator(here / "ground")) fs::copy(f, folder + "/ada/hill/" + f.path().filename().string());
+  std::string image;
+  for (const auto &f : fs::directory_iterator(folder + "/ada/hill"))
+    if (f.path().extension() == ".png") image = f.path().filename().string();
+  const auto model = [&](const std::string &name, const std::string &shape) {
+    std::ofstream(folder + "/ada/" + name + "/model.config") << "<model><name>" << name << "</name><sdf version='1.9'>model.sdf</sdf></model>";
+    std::ofstream(folder + "/ada/" + name + "/model.sdf") << "<sdf version='1.9'><model name='" << name << "'><static>true</static><link name='l'><visual name='v'><geometry>" << shape
+                                                         << "</geometry></visual></link></model></sdf>";
+  };
+  model("block", "<mesh><uri>model://block/meshes/cube.obj</uri></mesh>");
+  model("hill", "<heightmap><uri>model://hill/" + image + "</uri><size>10 10 1</size><robosim:photo>model://hill/" + image + "</robosim:photo></heightmap>");
+  std::ofstream(folder + "/world.sdf") << "<sdf version='1.9'><world name='w'><include><uri>model://block</uri></include><include><uri>model://hill</uri></include></world></sdf>";
+  setenv("GZ_SIM_RESOURCE_PATH", (folder + "/ada:" + folder + "/bob").c_str(), 1);
+  Watch((folder + "/world.sdf").c_str(), config_file, (folder + "/recording").c_str());
+  for (const char *name : {"block", "hill"}) fs::rename(folder + "/ada/" + name, folder + "/bob/" + name);
+  const std::string recording = folder + "/recording";
+  rs_config config{RS_ABI_VERSION, recording.c_str(), config_file, nullptr};
+  rs_world *w = rs_open(&config, err, sizeof err);
+  if (!w) return std::printf("%s\n", err), void(++failures);
+  std::vector<rs_visual> visuals(rs_visuals(w, nullptr, 0));
+  rs_visuals(w, visuals.data(), visuals.size());
+  True("both models are there", visuals.size() == 2);
+  for (const auto &v : visuals) True("a recording finds its models in another folder", std::string(v.mesh).find("/bob/") != std::string::npos);
+  for (const auto &v : visuals)
+    if (v.shape == RS_SHAPE_HEIGHTMAP) {
+      const auto *h = rs_heightmap_load(w, v.id, err, sizeof err);
+      True("and the photo of the ground", h && std::string(h->photo).find("/bob/hill/") != std::string::npos);
+      if (h) rs_heightmap_free(h);
+    }
+  rs_close(w);
+  fs::remove_all(folder);
+}
+
 int main(int argc, char **argv) {
   if (argc < 4) return 2;
   std::filesystem::remove_all(argv[3]);
@@ -95,5 +137,6 @@ int main(int argc, char **argv) {
   rs_config again{RS_ABI_VERSION, argv[1], argv[2], argv[3]};
   True("an old recording is not overwritten", !rs_open(&again, err, sizeof err));
   std::filesystem::remove_all(argv[3]);
+  Moved(std::string(argv[3]) + "_moved", argv[2]);
   return failures != 0;
 }

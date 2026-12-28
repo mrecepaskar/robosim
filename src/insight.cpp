@@ -1,5 +1,7 @@
 #include "insight.hpp"
 
+#include "found_file.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -62,7 +64,7 @@ void Shape(const sdf::Geometry &g, rs_frame &f) {
     case sdf::GeometryType::PLANE: f.shape = RS_SHAPE_PLANE, f.size[0] = g.PlaneShape()->Size().X(), f.size[1] = g.PlaneShape()->Size().Y(); break;
     case sdf::GeometryType::MESH: {
       f.shape = RS_SHAPE_MESH, Set(g.MeshShape()->Scale(), f.size);
-      std::snprintf(f.mesh, sizeof f.mesh, "%s", gz::common::findFile(gz::sim::asFullPath(g.MeshShape()->Uri(), g.MeshShape()->FilePath())).c_str());
+      std::snprintf(f.mesh, sizeof f.mesh, "%s", FoundFile(gz::sim::asFullPath(g.MeshShape()->Uri(), g.MeshShape()->FilePath())).c_str());
       break;
     }
     default: break;
