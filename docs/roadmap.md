@@ -69,8 +69,8 @@ The plan with its order, reasons and open decisions is in Turkish in [notlar/YOL
 - [x] Epic's current licence read; a Shipping build without anything of Unreal's editor; list of library sources; a users' licence; our code under Apache-2.0
 - [x] AI agents install and use it ([ai_agents.md](ai_agents.md))
 - [x] Comparison with real flights: X500 quadcopters and the Mini Talon ([realism.md](realism.md))
-- [x] Missions that test themselves in many winds and weathers, also in CI ([scenarios.md](scenarios.md))
-- [ ] A name
+- [x] Missions that test themselves in many winds and weathers, also in CI; twenty aeroplanes with a PX4 each in one world ([scenarios.md](scenarios.md))
+- [x] The name: it stays robosim
 - [ ] Tried on NVIDIA and Intel graphics, Ubuntu 22.04 and 26.04, later Windows
 - [x] First steps in ten minutes ([first_steps.md](first_steps.md))
 - [x] A film

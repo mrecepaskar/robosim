@@ -24,6 +24,23 @@ using gz::math::Vector3d;
 int main(int argc, char **argv) {
   if (argc < 4) return 2;
   using namespace robosim;
+  {  // The fast sum of the waves is the plain one, also far away and long after the start.
+    Waves waves;
+    std::mt19937 random(5);
+    const auto uniform = [&] { return random() / 4294967296.0; };
+    for (int i = 0; i < Waves::kCount; ++i) {
+      for (auto &k : waves.k) k[i] = 12 * uniform() - 6;
+      waves.phase[i] = 2 * M_PI * uniform(), waves.size[i] = uniform();
+    }
+    double worst = 0;
+    for (int n = 0; n < 1000; ++n) {
+      const double x = 1e5 * (uniform() - 0.5), y = 1e4 * (uniform() - 0.5), z = 300 * uniform();
+      double plain = 0;
+      for (int i = 0; i < Waves::kCount; ++i) plain += waves.size[i] * std::cos(waves.k[0][i] * x + waves.k[1][i] * y + waves.k[2][i] * z + waves.phase[i]);
+      worst = std::max(worst, std::fabs(plain - Sum(waves, x, y, z)));
+    }
+    Check("the waves are added up right", worst < 1e-7, worst);
+  }
   {  // Statistics of a long time, 8 m/s from the west at 10 m.
     WindClock clock;
     rs_wind w = WindClock::Calm();

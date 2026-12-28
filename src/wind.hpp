@@ -48,6 +48,31 @@ inline double WindProfile(double z, double height, double roughness) {
   return std::log((std::clamp(z, 0.0, 300.0) + roughness) / roughness) / std::log((height + roughness) / roughness);
 }
 
+/// Waves whose cosines are added up four at a time.
+struct Waves {
+  static constexpr int kCount = 48;
+  alignas(32) double k[3][kCount], phase[kCount], size[kCount];
+};
+
+/// The sum of size * cos(k * place + phase), to 1e-9 of the size. A wing asks for it at each of its slices in every step.
+__attribute__((target_clones("arch=haswell", "default"), unused)) static double Sum(const Waves &w, double x, double y, double z) {
+  using Four = double __attribute__((vector_size(32)));
+  using Bits = long long __attribute__((vector_size(32)));
+  constexpr double kTurn = 2 * M_PI, kRound = 6755399441055744.0;  // adding 1.5 * 2^52 leaves no digits after the point
+  Four sum = {0, 0, 0, 0};
+  for (int i = 0; i < Waves::kCount; i += 4) {
+    Four k[3], phase, size;
+    for (int axis = 0; axis < 3; ++axis) __builtin_memcpy(&k[axis], &w.k[axis][i], sizeof(Four));
+    __builtin_memcpy(&phase, &w.phase[i], sizeof(Four)), __builtin_memcpy(&size, &w.size[i], sizeof(Four));
+    Four turns = (k[0] * x + k[1] * y + k[2] * z + phase) * (1 / kTurn);
+    turns -= (turns + kRound) - kRound;  // -0.5 to 0.5
+    const Four far = (Four)((Bits)turns & 0x7fffffffffffffffLL);
+    const Four a = (0.25 - far) * kTurn, b = a * a;  // cos(turns) = sin(a), a from -pi/2 to pi/2
+    sum += size * a * (1 + b * (-1.0 / 6 + b * (1.0 / 120 + b * (-1.0 / 5040 + b * (1.0 / 362880 + b * (-1.0 / 39916800 + b * (1.0 / 6227020800)))))));
+  }
+  return sum[0] + sum[1] + sum[2] + sum[3];
+}
+
 class WindField {
  public:
   /// The velocity of the air at a place, world frame.
@@ -71,15 +96,7 @@ class WindField {
       const double weight = std::sqrt(layer == low ? 1 - part : part);
       if (weight < 1e-6) continue;
       for (int axis = 0; axis < 3; ++axis) {
-        double sum = 0;
-        for (const Wave &w : waves_[layer][axis]) {
-          double size = w.size;
-          if (now.filled > 0) {  // waves that the recording could see are in it
-            const double x = w.k[0] * speed * now.filled / M_PI;
-            size *= std::clamp(2 * x - 1, 0.0, 1.0);
-          }
-          sum += size * std::cos(w.k[0] * q.X() + w.k[1] * q.Y() + w.k[2] * q.Z() + w.phase);
-        }
+        const double sum = Sum(Seen(now, speed)[layer][axis], q.X(), q.Y(), q.Z());
         out[axis] += weight * sum;
       }
     }
@@ -91,19 +108,29 @@ class WindField {
   }
 
  private:
-  struct Wave {
-    double k[3], phase, size;
-  };
+  using All = std::vector<std::array<Waves, 3>>;
+
+  /// The waves without those that the recording of the wind could see: they are in it already.
+  const All &Seen(const WindNow &now, double speed) {
+    if (now.filled <= 0) return waves_;
+    if (left_.empty() || left_speed_ != speed || left_filled_ != now.filled) {
+      left_ = waves_, left_speed_ = speed, left_filled_ = now.filled;
+      for (auto &layer : left_)
+        for (Waves &w : layer)
+          for (int i = 0; i < Waves::kCount; ++i) w.size[i] *= std::clamp(2 * w.k[0][i] * speed * now.filled / M_PI - 1, 0.0, 1.0);
+    }
+    return left_;
+  }
   static constexpr std::array<double, 5> kLayers{3, 10, 30, 100, 300};
 
   void Make(uint32_t seed) {
     seed_ = seed;
-    waves_.assign(kLayers.size(), {});
+    waves_.assign(kLayers.size(), {}), left_.clear();
     // Numbers of our own making, so that every library and compiler gets the same.
     std::mt19937 random(seed * 7919u + 17u);
     const auto uniform = [&] { return (random() + 0.5) / 4294967296.0; };
     const auto normal = [&] { return std::sqrt(-2 * std::log(uniform())) * std::cos(2 * M_PI * uniform()); };
-    constexpr int kWaves = 48;
+    constexpr int kWaves = Waves::kCount;
     for (size_t layer = 0; layer < kLayers.size(); ++layer)
       for (int axis = 0; axis < 3; ++axis) {
         const double feet = kLayers[layer] * 3.281;
@@ -114,20 +141,20 @@ class WindField {
           const double from = first * std::pow(ratio, i), to = from * ratio, k = from * std::pow(ratio, uniform());
           const double x = std::pow(1.339 * length * k, 2);
           const double power = axis == 0 ? std::pow(1 + x, -5.0 / 6) : 0.5 * (1 + 8.0 / 3 * x) * std::pow(1 + x, -11.0 / 6);
-          Wave w;
+          Waves &w = waves_[layer][axis];
           // Eddies are about as wide as they are long, and none is much wider than the length above.
           const double wide = 0.7 * std::hypot(k, 1.3 / length);
-          w.k[0] = k, w.k[1] = wide * normal(), w.k[2] = axis == 2 ? 0.5 * wide * normal() : wide * normal();
-          w.phase = 2 * M_PI * uniform(), w.size = std::sqrt(2 * power * (to - from));
-          total += w.size * w.size / 2;
-          waves_[layer][axis].push_back(w);
+          w.k[0][i] = k, w.k[1][i] = wide * normal(), w.k[2][i] = axis == 2 ? 0.5 * wide * normal() : wide * normal();
+          w.phase[i] = 2 * M_PI * uniform(), w.size[i] = std::sqrt(2 * power * (to - from));
+          total += w.size[i] * w.size[i] / 2;
         }
-        for (Wave &w : waves_[layer][axis]) w.size /= std::sqrt(total);
+        for (double &size : waves_[layer][axis].size) size /= std::sqrt(total);
       }
   }
 
   uint32_t seed_ = 0;
-  std::vector<std::array<std::vector<Wave>, 3>> waves_;
+  All waves_, left_;
+  double left_speed_ = 0, left_filled_ = 0;
 };
 
 /// The air as a system of Gazebo finds it: our field, or else the one wind of the world.
