@@ -25,7 +25,7 @@ where PX4 believed it to be: a wrong GNSS is found out.
 ```toml
 name = "survey"
 world = "airfield"                  # from robosim --list, or an .sdf file
-speed = 3                           # times real time, at most; a busy computer goes slower
+speed = 3                           # times real time, at most; on a busy computer it goes slower by itself, so that PX4 can follow
 
 [[vehicle]]                         # one or more, each with a PX4 of its own
 type = "x500"                       # from robosim --list
@@ -111,8 +111,8 @@ Ctrl+C in the terminal ends all. `--headless` flies without a window, `--close` 
 ## Twenty at once
 
 `robosim test twenty` sends twenty different aeroplanes of less than 5 kg round the airfield, each with a PX4 of its own, in calm air and in gusts. All take off, fly
-their four points and land on strips of their own; for a minute all twenty are in the air together. On a Ryzen 5 7600 (6 cores) that did little
-else the calm flight ran in real time, the one in gusts at 0.7 of it; beside other heavy work both fall to about half. It takes about 2 GB of memory. To see it live: `robosim show twenty`
+their four points and land on strips of their own; for a minute all twenty are in the air together. On a Ryzen 5 7600 (6 cores)
+the calm flight runs in real time, the one in gusts at 0.9 of it; beside other heavy work both fall to about half. It takes about 2 GB of memory. To see it live: `robosim show twenty`
 (another 4 GB). To look at it later: `robosim test twenty --case calm --record --out FOLDER`, then `robosim FOLDER/calm/recording`, which needs no PX4 and less computer;
 that recording is 4.5 GB.
 

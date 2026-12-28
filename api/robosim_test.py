@@ -123,6 +123,33 @@ def check(path):
     return scenario
 
 
+class Pace:
+    """How fast simulated time may run: as asked, and slower while programs wait for the processor. PX4 does not hold the
+    simulator up when it comes late, so on a busy computer a good mission would fail."""
+
+    def __init__(self, asked, waited="/proc/pressure/cpu"):
+        self.asked = self.now = asked
+        self.file, self.seen = waited, None
+
+    def look(self, clock):
+        """Once a second or more often; returns the pace."""
+        if self.seen and clock < self.seen[0] + 1:
+            return self.now
+        try:
+            with open(self.file) as f:  # microseconds in which somebody had to wait
+                total = int(f.readline().rsplit("total=", 1)[1])
+        except (OSError, IndexError, ValueError):
+            return self.now
+        if self.seen:
+            share = (total - self.seen[1]) / 1e6 / (clock - self.seen[0])
+            if share > 0.5:
+                self.now = max(self.now * 0.7, min(self.asked, 0.5))
+            elif share < 0.35:
+                self.now = min(self.now * 1.1, self.asked)
+        self.seen = clock, total
+        return self.now
+
+
 # One case, in a process of its own
 
 class Pilot(agent.Session):
@@ -259,6 +286,7 @@ def fly(scenario, case, out, first, record):
 
     try:
         ticks = begun = 0
+        pace, due, before, busy = Pace(scenario["speed"]), clock, 0, False
         while True:
             if begun < len(pilots) and time.monotonic() > clock + 0.15 * begun:  # not all PX4s in the same moment
                 threading.Thread(target=pilots[begun].run, args=(over, start_px4), daemon=True).start()
@@ -274,7 +302,12 @@ def fly(scenario, case, out, first, record):
                 tilt = math.degrees(math.acos(max(-1, min(1, 1 - 2 * (i * i + j * j)))))
                 p.now = now
                 p.last = (now, x, y, z, vx, vy, vz, tilt)
-                still = p.touch and (tilt > 60 or p.touch[1] > 2 * case["limits"]["touchdown"]) and math.hypot(vx, vy, vz) < 0.3  # after a fall, whichever way it lies
+                if p.touch and z > p.touch[4] + 2 and now > p.ground + 1:
+                    # It came down and flies again: the way counts on, and so does the hardest touch.
+                    p.hardest, p.touch = max(getattr(p, "hardest", 0), p.touch[1]), None
+                    note(f"{p.name} flies on")
+                # After a fall: on its side or back, where its propellers may still push it about, or lying still whichever way.
+                still = p.touch and (tilt > 60 and abs(vz) < 0.3 or p.touch[1] > 2 * case["limits"]["touchdown"] and math.hypot(vx, vy, vz) < 0.3)
                 p.lies = getattr(p, "lies", None) or now if still else None
                 if p.lies and now > p.lies + 5 and p.state == "in the air":
                     p.state = "crashed"
@@ -314,8 +347,9 @@ def fly(scenario, case, out, first, record):
                         continue
                     if other not in ours and abs(normal[2]) > 0.7:
                         p.grounds.add(other)
+                        p.ground = now
                         if p.touch is None:
-                            p.touch = (now, -p.sinks, p.last[1], p.last[2])
+                            p.touch = (now, max(-p.sinks, getattr(p, "hardest", 0)), *p.last[1:4])
                             note(f"{p.name} touches {other} at {-p.sinks:.1f} m/s downwards")
                     elif (mine, other) not in hits:
                         hits[mine, other] = now
@@ -339,12 +373,17 @@ def fly(scenario, case, out, first, record):
                 break
             if flights is not None and now > flights + case["limits"]["time"] or flights is None and time.monotonic() > clock + 240:
                 break
-            # PX4 has to follow: no faster than the pace asked for.
-            wait = clock + now / scenario["speed"] - time.monotonic()
+            # PX4 has to follow: no faster than the pace asked for, and slower on a busy computer.
+            due += (now - before) / pace.look(time.monotonic())
+            before = now
+            if not busy and pace.now < 0.6 * pace.asked:
+                busy = True
+                note("the processor is busy: simulated time runs slower than asked for, so that PX4 can follow")
+            wait = due - time.monotonic()
             if wait > 0:
                 time.sleep(wait)
             elif wait < -0.5:
-                clock -= wait  # it does not run after lost time
+                due -= wait  # it does not run after lost time
     finally:
         over.set()
         for process in list(starters.values()):

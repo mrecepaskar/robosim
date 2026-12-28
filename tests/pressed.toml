@@ -1,0 +1,11 @@
+# Flown by scripts/scenario_test.sh: a push throws it onto the ground, and it flies on. Its way has to count to the end, and the hard touch too.
+name = "pressed"
+[[vehicle]]
+type = "x500"
+at = [0, -20, 0.05]
+points = [[0, -20, 4], [60, -20, 4], [0, -20, 4]]
+[limits]
+time = 120
+[[case]]
+name = "pressed down"
+events = [{at = 14, set = "push", to = "model=x500_0 force=0,0,-40 seconds=1.5"}]

@@ -65,4 +65,20 @@ with tempfile.TemporaryDirectory() as d:
     with open(d + "/x/x500_0.csv", "w") as f:
         f.write("time,x,y,z,vx,vy,vz,tilt\n0,0,0,0,0,0,0,0\n1,1,2,3,0,0,0,0\n")
     check("the page is written, names cannot break it", "&lt;1&gt;" in t.page(s, [row], d) and "<svg" in t.page(s, [row], d))
+with tempfile.TemporaryDirectory() as d:
+    waited, now, pace = 0, 0, t.Pace(3, d + "/cpu")
+
+    def run(share, seconds):
+        global waited, now
+        for _ in range(seconds):
+            now, waited = now + 1, waited + share * 1e6
+            with open(d + "/cpu", "w") as f:
+                f.write(f"some avg10=0.00 avg60=0.00 avg300=0.00 total={waited:.0f}\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n")
+            pace.look(now)
+        return pace.now
+
+    check("the pace asked for on a computer with room", run(0.2, 10) == 3)
+    check("slower on a busy one, but on", run(0.95, 20) == 0.5)
+    check("and back again", run(0.1, 40) == 3)
+    check("a slow pace asked for is kept", t.Pace(0.2, d + "/none").look(5) == 0.2)
 sys.exit(failures > 0)

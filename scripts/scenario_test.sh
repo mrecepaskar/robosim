@@ -12,6 +12,9 @@ bad += [] if any("off_route" in w for w in cases["led astray"]["wrong"]) else ["
 print("wrong: " + ", ".join(bad) if bad else "every verdict is right")
 sys.exit(bool(bad))
 P
+"$PKG/robosim" test "$ROOT/tests/pressed.toml" --out "$OUT/pressed"
+python3 -I -c 'import json, sys; c = json.load(open(sys.argv[1]))["cases"][0]; sys.exit(c["vehicles"][0]["reached"] != 3 or len(c["wrong"]) != 1 or "touchdown" not in c["wrong"][0])' "$OUT/pressed/report.json" ||
+  { echo "FAIL: the one that is pressed down flies on, but touched too hard"; BAD=1; }
 "$PKG/robosim" test /dev/null 2>/dev/null; [ $? = 2 ] || { echo "FAIL: a bad file should end with 2"; BAD=1; }
 # The second time an aeroplane with wheels has the PX4 number of one that was thrown: it must not wait for a throw.
 export XDG_STATE_HOME="$OUT/state" GZ_PARTITION="scenario_test_$$"
