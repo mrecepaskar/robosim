@@ -141,6 +141,15 @@ class AirAround {
     return all ? all->Data() : gz::math::Vector3d::Zero;
   }
 
+  /// The wind of this step when it is not the same everywhere; off when one At() speaks for all places near it.
+  WindNow Now(const gz::sim::EntityComponentManager &ecm) const {
+    if (entity_ == gz::sim::kNullEntity) return {};
+    const auto now = ecm.Component<WindNowComponent>(entity_);
+    return now ? now->Data() : WindNow{};
+  }
+  /// For whoever asks at many places in one step.
+  gz::math::Vector3d At(const WindNow &now, const gz::math::Vector3d &place) { return field_.At(now, place); }
+
  private:
   gz::sim::Entity entity_ = gz::sim::kNullEntity;
   WindField field_;

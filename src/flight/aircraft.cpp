@@ -104,7 +104,8 @@ class Aircraft : public sim::System, public sim::ISystemConfigure, public sim::I
     air.through = q.RotateVectorReverse(*velocity - wind) - Gust((*velocity - wind).Length(), pose->Pos().Z(), dt);
     air.turning = q.RotateVectorReverse(*rate);
     // A gust does not reach both wing tips, nor nose and tail, at once.
-    air.differs = [&](const Vector3d &at) { return q.RotateVectorReverse(wind - air_.At(ecm, pose->Pos() + q.RotateVector(at))); };
+    const robosim::WindNow blowing = air_.Now(ecm);
+    if (blowing.on) air.differs = [&](const Vector3d &at) { return q.RotateVectorReverse(wind - air_.At(blowing, pose->Pos() + q.RotateVector(at))); };
     air.up = q.RotateVectorReverse(Vector3d::UnitZ);
     if (const auto *below = ecm.Component<GroundBelowComponent>(whole)) air.height = below->Data().height + pose->Pos().Z() - sim::worldPose(whole, ecm).Pos().Z();
     else ecm.CreateComponent(whole, GroundBelowComponent(GroundBelow()));

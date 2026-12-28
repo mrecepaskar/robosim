@@ -12,8 +12,32 @@ inline constexpr double kPi = 3.14159265358979323846;
 
 /// The part of a wing's share of stalled flow: 0 attached, 1 like a flat plate.
 inline double Stalled(double alpha, double limit, double width = 0.05) {
-  const auto step = [&](double x) { return 1 / (1 + std::exp(-x / width)); };
-  return std::clamp(step(alpha - limit) + step(-alpha - limit), 0.0, 1.0);
+  // 1 / (1 + exp((limit - alpha) / width)) and the same for -alpha, with one exponential
+  const double there = std::exp(std::min(std::fabs(alpha) / width, 300.0)), edge = std::exp(std::min(limit / width, 300.0));
+  return std::min(there / (there + edge) + 1 / (1 + there * edge), 1.0);
+}
+
+/// Where a function goes from above to below zero between two places: T. R. Chandrupatla, Advances in Engineering Software 28, 1997.
+/// Halves the way where the function is bent, and else follows it: a third of the steps of halving alone.
+template <class Function>
+double Balance(const Function &rest, double low, double high) {
+  double a = high, b = low, c = high, fa = rest(a), fb = rest(b), fc = fa, t = 0.5;
+  if (fb == 0) fb = rest(b += 1e-3 * (a - b));  // air that stands still at the blade balances too, but not for long
+  if (fb <= 0) return low;                      // as halving would end
+  if (fa > 0) return high;
+  for (int n = 0; n < 40; ++n) {
+    const double x = a + t * (b - a), fx = rest(x);
+    if ((fx > 0) == (fa > 0)) c = a, fc = fa;
+    else c = b, b = a, fc = fb, fb = fa;
+    a = x, fa = fx;
+    const double best = std::fabs(fa) < std::fabs(fb) ? a : b, most = 1e-4 / std::fabs(b - c);
+    if (most > 0.5 || fa == 0) return best;
+    const double xi = (a - b) / (c - b), phi = (fa - fb) / (fc - fb);
+    const bool smooth = phi * phi < xi && (1 - phi) * (1 - phi) < 1 - xi;
+    t = smooth ? fa / (fb - fa) * fc / (fb - fc) + (c - a) / (b - a) * fa / (fc - fa) * fb / (fc - fb) : 0.5;
+    t = std::clamp(t, most, 1 - most);
+  }
+  return a;
 }
 
 struct PropellerLoad {
@@ -54,39 +78,37 @@ struct Propeller {
       const double c = chord * radius * (kChord[k] + (at - k) * (kChord[k + 1] - kChord[k]));
       const double twist = std::atan(pitch / (2 * kPi * r)) + 0.02;
       const double ring = 2 * kPi * r * dr;
-      double lift = 0, drag = 0, phi = 0;
+      const double load = 0.5 * density * blades * c * dr;
+      double lift = 0, drag = 0, sine = 0, cosine = 1;  // of the angle at which the air comes
       const auto blade = [&](double through, double around) {
-        const double w2 = through * through + around * around;
-        phi = std::atan2(through, around);
-        const double alpha = twist - phi, stalled = Stalled(alpha, 0.24, 0.03);
-        const double cl = (1 - stalled) * 6.0 * (alpha + 0.05) + stalled * std::sin(2 * alpha);
-        const double cd = 0.035 + 0.2 * (1 - stalled) * std::pow(alpha - 0.03, 2) + stalled * 2 * std::pow(std::sin(alpha), 2);
-        const double q = 0.5 * density * w2 * blades * c * dr;
-        lift = q * cl, drag = q * cd;
+        const double w2 = through * through + around * around, w = std::sqrt(w2);
+        sine = w > 0 ? through / w : 0, cosine = w > 0 ? around / w : 1;
+        const double alpha = twist - std::atan2(through, around), stalled = Stalled(alpha, 0.24, 0.03), s = std::sin(alpha);
+        const double cl = (1 - stalled) * 6.0 * (alpha + 0.05) + stalled * 2 * s * std::cos(alpha);
+        const double cd = 0.035 + 0.2 * (1 - stalled) * (alpha - 0.03) * (alpha - 0.03) + stalled * 2 * s * s;
+        lift = load * w2 * cl, drag = load * w2 * cd;
       };
       // The induced speed at which the lift of the blades equals the push of the air.
       const auto rest = [&](double v) {
         const double through = axial + v;
         blade(through, speed * r);
-        const double f = blades / 2.0 * (1 - x) / std::max(x * std::fabs(std::sin(phi)), 1e-4);
+        const double f = blades / 2.0 * (1 - x) / std::max(x * std::fabs(sine), 1e-4);
         const double loss = std::max(2 / kPi * std::acos(std::exp(-f)), 0.05);
-        return lift * std::cos(phi) - drag * std::sin(phi) - 2 * density * ring * loss * std::hypot(through, aside) * v;
+        return lift * cosine - drag * sine - 2 * density * ring * loss * std::sqrt(through * through + aside * aside) * v;
       };
-      double low = -0.5 * std::fabs(axial) - 5, high = speed * radius * 0.5 + 5;
-      for (int n = 0; n < 24; ++n) (rest((low + high) / 2) > 0 ? low : high) = (low + high) / 2;
-      const double v = (low + high) / 2;
+      const double v = Balance(rest, -0.5 * std::fabs(axial) - 5, speed * radius * 0.5 + 5);
       rest(v);
       flow += v * ring, area += ring;
       if (!slanting) {
-        out.thrust += lift * std::cos(phi) - drag * std::sin(phi);
-        out.torque += (lift * std::sin(phi) + drag * std::cos(phi)) * r;
+        out.thrust += lift * cosine - drag * sine;
+        out.torque += (lift * sine + drag * cosine) * r;
         continue;
       }
       // Around the circle: the blade at y = r cos a, z = r sin a moves along turn * (-sin a, cos a).
       for (int j = 0; j < kAround; ++j) {
         const double a = 2 * kPi * (j + 0.5) / kAround, y = std::cos(a), z = std::sin(a);
         blade(axial + v + pitch_rate * r * z - yaw_rate * r * y, speed * r + turn * (-left * z + up * y));
-        const double push = (lift * std::cos(phi) - drag * std::sin(phi)) / kAround, hold = (lift * std::sin(phi) + drag * std::cos(phi)) / kAround;
+        const double push = (lift * cosine - drag * sine) / kAround, hold = (lift * sine + drag * cosine) / kAround;
         out.thrust += push, out.torque += hold * r;
         out.side[0] += turn * hold * z, out.side[1] -= turn * hold * y;
         out.bend[0] += r * z * push, out.bend[1] -= r * y * push;

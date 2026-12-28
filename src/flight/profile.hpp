@@ -60,13 +60,19 @@ struct Profile {
     // Attached.
     const double line = slope * (circulating - zero_lift + flap.shift);
     const double limit = line > 0 ? highest + 0.5 * std::max(slope * flap.shift, 0.0) : -lowest + 0.5 * std::max(-slope * flap.shift, 0.0);
-    const double lift = line / std::pow(1 + std::pow(std::fabs(line) / limit, 6), 1.0 / 6);
+    const double part = line / limit, cube = part * part * part;
+    const double lift = line / std::sqrt(std::cbrt(1 + cube * cube));
     const double friction = drag * std::pow(std::clamp(number, 2e4, 3e6) / reynolds, -0.35);
-    const double wake = 0.9 * share * std::pow(std::sin(deflection), 2);
+    const double turned = share > 0 ? std::sin(deflection) : 0, wake = 0.9 * share * turned * turned;
     const double attached = friction + lift_drag * lift * lift + lost_drag * std::fabs(line - lift);
     // As the lift bends over, its centre moves back to the quarter chord, and beyond it once the flow has left.
     const double bent = std::clamp(1 - lift / (std::fabs(line) > 1e-9 ? line : 1), 0.0, 1.0);
     const double steady = moment * (1 - std::min(2.5 * bent, 0.7)) + flap.moment;
+    if (left < 1e-9) {  // nothing has stalled
+      c.lift = lift, c.drag = attached + wake, c.moment = steady;
+      if (share > 0) c.hinge = -0.65 * deflection - 0.06 * lift;
+      return c;
+    }
     // A plate.
     const double plate = alpha + 0.5 * flap.shift, s = std::sin(plate), size = std::fabs(s);
     const double across = 1.98 - 0.81 * (1 - std::exp(-20 / std::max(ratio, 0.5)));
