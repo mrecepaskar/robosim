@@ -147,6 +147,7 @@ class Airframe {
     const double way = speed * dt / (1.5 * std::max(chord_, 1e-3));
     const int rounds = std::clamp(int(std::ceil(way / 0.08)), 1, 8);
     const double follow = 1 - std::exp(-way / rounds);
+    for (Slice &p : slices_) p.flow = Flow(p, air);
     for (int round = 0; round < rounds; ++round) {
       for (size_t i = 0; i < n; ++i) {
         Slice &p = slices_[i];
@@ -217,7 +218,7 @@ class Airframe {
     Memory memory;
     double circulation = 0, shed = 0, lift = 0, near = 0;
     int beside[2] = {-1, -1};  // slices that go on where this one ends
-    Vector3d wash, force;
+    Vector3d flow, wash, force;
   };
 
   /// The air that a vortex moves which starts at `from` and goes on for ever along `along`, per circulation.
@@ -257,9 +258,9 @@ class Airframe {
     }
   }
 
-  void Force(Slice &p, const Motion &air, double dt, Wrench *out) {
-    Surface &s = surfaces[p.surface];
-    Vector3d v = air.through + air.turning.Cross(p.at) - p.wash;
+  /// The air at a slice without the wings' own vortices.
+  Vector3d Flow(const Slice &p, const Motion &air) const {
+    Vector3d v = air.through + air.turning.Cross(p.at);
     if (air.differs) v += air.differs(p.at);
     for (const Engine &g : engines) {  // the air that a propeller draws in, and blows away turning
       if (g.load.induced == 0) continue;
@@ -276,6 +277,12 @@ class Airframe {
       }
       v += g.pose.Rot().RotateVector(more);
     }
+    return v;
+  }
+
+  void Force(Slice &p, const Motion &air, double dt, Wrench *out) {
+    Surface &s = surfaces[p.surface];
+    const Vector3d v = p.flow - p.wash;
     const double vx = v.Dot(p.x), vz = v.Dot(p.z), rate = air.turning.Dot(p.y);  // nose down is a positive rate
     const double v2 = vx * vx + vz * vz, size = std::sqrt(v2);
     if (size < 0.05) {
