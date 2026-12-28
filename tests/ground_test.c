@@ -30,6 +30,8 @@ int main(int argc, char **argv) {
   if (!h) fprintf(stderr, "%s\n", err);
   CHECK(h && h->layer_count == 3 && fabs(h->size[0] - 64.0 * 64 / 65) < 1e-9);
   CHECK(h->layers[0].slope == 0 && h->layers[1].min_height == 4 && h->layers[1].fade == 2 && h->layers[2].slope == 35);
+  /* What grows where: found next to the world, with its place. */
+  CHECK(strstr(h->fields, "ground/leaf.png") && h->fields[0] == '/' && h->field_place[0] == -30 && h->field_place[1] == 28 && h->field_place[2] == 60);
   printf("grid %u x %u\n", h->columns, h->rows);
 
   /* A vertical ray finds the height of the grid. */

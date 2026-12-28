@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 30
+#define RS_ABI_VERSION 31
 
 #ifdef __cplusplus
 extern "C" {
@@ -233,6 +233,8 @@ typedef struct {
   size_t layer_count;
   const rs_ground_layer *layers;
   char photo[1024]; /* a picture of the whole ground from above, north up, or empty */
+  char fields[1024]; /* the map that tells what grows on it, see docs/fields.md, or empty */
+  double field_place[3]; /* west and north edge of its map and its size, metres of the world */
 } rs_heightmap;
 
 typedef struct {

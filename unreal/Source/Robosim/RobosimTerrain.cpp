@@ -4,6 +4,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "Engine/Texture2DArray.h"
+#include "ImageUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MeshDescription.h"
 #include "StaticMeshAttributes.h"
@@ -81,6 +83,51 @@ namespace
 	}
 }
 
+UTexture2DArray* ARobosimWorld::LoadPictures(const FString& Folder, const TCHAR* Kind, bool bColor)
+{
+	const EGammaSpace Gamma = bColor ? EGammaSpace::sRGB : EGammaSpace::Linear;
+	TArray<FImage> Images;
+	for (int32 I = 0; I < 64; ++I)
+	{
+		const FString File = Folder / FString::Printf(TEXT("%d_%s.png"), I, Kind);
+		if (!FPaths::FileExists(File)) break;
+		FImage Image;
+		if (!FImageUtils::LoadImage(*File, Image)) return nullptr;
+		if (!bColor) Image.GammaSpace = EGammaSpace::Linear;
+		Image.ChangeFormat(ERawImageFormat::BGRA8, Gamma);
+		if (Images.Num() && (Image.SizeX != Images[0].SizeX || Image.SizeY != Images[0].SizeY))
+		{
+			ROBOSIM_LOG(Warning, TEXT("%s has another size than the pictures before it"), *File);
+			return nullptr;
+		}
+		Images.Add(MoveTemp(Image));
+	}
+	if (Images.IsEmpty()) return nullptr;
+	UTexture2DArray* Texture = UTexture2DArray::CreateTransient(Images[0].SizeX, Images[0].SizeY, Images.Num(), PF_B8G8R8A8);
+	Texture->SRGB = bColor;
+	Texture->AddressX = Texture->AddressY = TextureAddress::TA_Wrap;
+	TIndirectArray<FTexture2DMipMap>& Mips = Texture->GetPlatformData()->Mips;
+	for (int32 Level = 0;; ++Level)
+	{
+		if (Level) Mips.Add(new FTexture2DMipMap(Images[0].SizeX, Images[0].SizeY, Images.Num()));
+		FTexture2DMipMap& Mip = Mips[Level];
+		const int64 Bytes = Images[0].RawData.Num();
+		Mip.BulkData.Lock(LOCK_READ_WRITE);
+		uint8* To = static_cast<uint8*>(Mip.BulkData.Realloc(Bytes * Images.Num()));
+		for (int32 I = 0; I < Images.Num(); ++I) FMemory::Memcpy(To + Bytes * I, Images[I].RawData.GetData(), Bytes);
+		Mip.BulkData.Unlock();
+		if (Images[0].SizeX <= 1 && Images[0].SizeY <= 1) break;
+		for (FImage& Image : Images)
+		{
+			FImage Half;
+			Image.ResizeTo(Half, FMath::Max(Image.SizeX / 2, 1), FMath::Max(Image.SizeY / 2, 1), ERawImageFormat::BGRA8, Gamma);
+			Image = MoveTemp(Half);
+		}
+	}
+	Texture->UpdateResource();
+	return Texture;
+}
+
 USceneComponent* ARobosimWorld::BuildTerrain(const rs_visual& V)
 {
 	const double Started = FPlatformTime::Seconds();
@@ -114,6 +161,20 @@ USceneComponent* ARobosimWorld::BuildTerrain(const rs_visual& V)
 		// Where the picture lies: its north-west corner and its size, in metres.
 		Material->SetVectorParameterValue(TEXT("PhotoPlace"), FLinearColor(Map->offset[0] - Map->size[0] / 2,
 			-(Map->offset[1] + Map->size[1] / 2), Map->size[0], Map->size[1]));
+	}
+	if (*Map->fields)
+	{
+		const FString File = UTF8_TO_TCHAR(Map->fields), Folder = FPaths::GetPath(File);
+		UTexture2D *Where = LoadTexture(File, false), *What = LoadTexture(Folder / TEXT("data.png"), false);
+		UTexture2DArray *Colours = LoadPictures(Folder, TEXT("colour"), true), *Forms = LoadPictures(Folder, TEXT("shape"), false);
+		if (Where && What && Colours && Forms)
+		{
+			Material->SetTextureParameterValue(TEXT("FieldMap"), Where);
+			Material->SetTextureParameterValue(TEXT("FieldData"), What);
+			Material->SetTextureParameterValue(TEXT("CropColour"), Colours);
+			Material->SetTextureParameterValue(TEXT("CropShape"), Forms);
+			Material->SetVectorParameterValue(TEXT("FieldPlace"), FLinearColor(Map->field_place[0], -Map->field_place[1], Map->field_place[2], Where->GetSizeX()));
+		}
 	}
 	Material->SetVectorParameterValue(TEXT("HasNormal"), HasNormal);
 	Material->SetScalarParameterValue(TEXT("Count"), Count);

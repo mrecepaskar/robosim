@@ -490,6 +490,8 @@ const rs_heightmap *rs_heightmap_load(const rs_world *w, rs_id visual, char *err
     if (const auto g = scene->grounds.find(visual); g != scene->grounds.end()) {
       owned->layers = g->second.layers;
       std::snprintf(owned->view.photo, sizeof owned->view.photo, "%s", g->second.photo.c_str());
+      std::snprintf(owned->view.fields, sizeof owned->view.fields, "%s", g->second.fields.c_str());
+      std::copy_n(g->second.field_place, 3, owned->view.field_place);
     }
     rs_heightmap &v = owned->view;
     v.columns = owned->heights->columns, v.rows = owned->heights->rows;

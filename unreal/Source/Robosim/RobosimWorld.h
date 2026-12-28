@@ -58,6 +58,7 @@ public:
 	rs_id IdOfSensor(const FString& Name) const { const rs_id* Id = SensorOf.Find(Name); return Id ? *Id : 0; }
 	int32 NumParticles() const { return Particles ? Particles->Num() : 0; }
 	UTexture2D* LoadTexture(const FString& File, bool bColor);
+	class UTexture2DArray* LoadPictures(const FString& Folder, const TCHAR* Kind, bool bColor); // 0_KIND.png, 1_KIND.png and so on
 	int32 NumMarkers() const { return Markers ? Markers->Num() : 0; }
 	bool HasLamps(const FString& Name) const { const rs_id* Id = Models.Find(Name); return Id && Lamps.Contains(*Id); }
 	/** Along which way the sun shines, in SDF's frame; false when the world has none. */

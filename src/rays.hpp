@@ -89,6 +89,8 @@ double Bvh::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, F &&hit
 struct GroundLook {
   std::vector<rs_ground_layer> layers;
   std::string photo;
+  std::string fields;  // the map of what grows here, and where it lies: west, north, size
+  double field_place[3] = {0, 0, 0};
 };
 
 struct TriangleMesh;

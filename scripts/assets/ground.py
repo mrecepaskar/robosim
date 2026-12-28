@@ -18,9 +18,10 @@ def maps(name, size="1k"):
     return out
 
 
-def landscape(name, ground, step, origin, photo, layers, credit):
+def landscape(name, ground, step, origin, photo, layers, credit, fields=None):
     """ground: heights in metres, first row in the north; origin: row and column of the origin of the world;
-    photo: its colours (BGR); layers: (image, size in metres, slope in degrees or 0). Returns the height taken as 0."""
+    photo: its colours (BGR); layers: (image, size in metres, slope in degrees or 0);
+    fields: west, north and size of the map in materials/fields, see fields.py. Returns the height taken as 0."""
     points = len(ground)
     low, high = float(ground.min()), float(ground.max())
     row, column = origin
@@ -39,6 +40,7 @@ def landscape(name, ground, step, origin, photo, layers, credit):
     # The physics draws points * step metres with this many points, so each cell is one step.
     size, half = points * step, step * (points - 1) / 2
     shape = f"<uri>model://{name}/materials/height.png</uri><size>{size:g} {size:g} {high - low:.4f}</size>"
+    grown = f"<robosim:fields>model://{name}/materials/fields/map.png</robosim:fields><robosim:fields_place>{fields[0]:g} {fields[1]:g} {fields[2]:g}</robosim:fields_place>" if fields else ""
     # The pose is that of the link: an include replaces the pose of a model.
     (OUT / name / "model.sdf").write_text(f"""<?xml version="1.0"?>
 <!-- {credit} -->
@@ -48,7 +50,7 @@ def landscape(name, ground, step, origin, photo, layers, credit):
     <collision name="ground"><geometry><heightmap>{shape}</heightmap></geometry></collision>
     <visual name="ground"><geometry><heightmap>{shape}{images}
       {'<blend><min_height>100000</min_height><fade_dist>1</fade_dist></blend>' * (len(layers) - 1)}
-      <robosim:photo>model://{name}/materials/photo.png</robosim:photo></heightmap></geometry></visual>
+      <robosim:photo>model://{name}/materials/photo.png</robosim:photo>{grown}</heightmap></geometry></visual>
   </link></model>
 </sdf>
 """)

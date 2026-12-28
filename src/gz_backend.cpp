@@ -211,6 +211,11 @@ Ground ToGround(const sdf::Heightmap &h) {
   // Also ours: an aerial photo gives the colours, the images above the detail.
   if (const auto e = h.Element(); e && e->HasElement("robosim:photo"))
     ground.photo = FoundFile(asFullPath(e->Get<std::string>("robosim:photo"), h.FilePath()));
+  if (const auto e = h.Element(); e && e->HasElement("robosim:fields")) {
+    std::istringstream place(e->HasElement("robosim:fields_place") ? e->Get<std::string>("robosim:fields_place") : "");
+    if (place >> ground.field_place[0] >> ground.field_place[1] >> ground.field_place[2] && ground.field_place[2] > 0)
+      ground.fields = FoundFile(asFullPath(e->Get<std::string>("robosim:fields"), h.FilePath()));
+  }
   return ground;
 }
 

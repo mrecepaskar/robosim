@@ -5,7 +5,7 @@
 <visual name="v"><geometry><heightmap><uri>ground/hills.png</uri><size>64 64 10</size>
 <texture><diffuse>ground/leaf.png</diffuse><normal>ground/leaf.png</normal><size>4</size></texture><texture><diffuse>ground/leaf.png</diffuse><normal>ground/leaf.png</normal><size>5</size></texture>
 <texture><diffuse>ground/leaf.png</diffuse><normal>ground/leaf.png</normal><size>6</size><robosim:slope>35</robosim:slope></texture>
-<blend><min_height>4</min_height><fade_dist>2</fade_dist></blend></heightmap></geometry></visual></link></model>
+<robosim:fields>ground/leaf.png</robosim:fields><robosim:fields_place>-30 28 60</robosim:fields_place><blend><min_height>4</min_height><fade_dist>2</fade_dist></blend></heightmap></geometry></visual></link></model>
 <model name="cards"><static>true</static><link name="l"><visual name="v"><geometry><mesh><uri>ground/card.obj</uri></mesh></geometry>
 <material><pbr><metal><albedo_map>ground/leaf.png</albedo_map></metal></pbr></material></visual></link></model>
 <model name="ball0"><pose>-20 -20 14 0 0 0</pose><link name="l"><inertial><mass>1</mass><inertia><ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz></inertia></inertial><collision name="c"><geometry><sphere><radius>0.05</radius></sphere></geometry></collision></link></model>

@@ -448,6 +448,263 @@ Normal = normalize(up + bend);
 return color;
 """
 
+def pictures():
+    """Stands in for the images of the crops until a ground brings its own."""
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    made = tools.create_asset("T_Crops", FOLDER, unreal.Texture2DArray, unreal.Texture2DArrayFactory())
+    made.set_editor_property("source_textures", [unreal.load_asset(WHITE)])
+    assets.save_loaded_asset(made)
+    return made
+
+
+# What grows on a ground, see docs/fields.md and scripts/assets/fields.py. The images of a crop hold 4 m seen from above;
+# where wheels ran, how the rows turn at the ends, how high it stands and what lies in the shade is worked out here.
+FIELD = """
+struct Crops
+{
+    // of the field at a place
+    float id, edge, state, tall, layer, lines, gauge, wheel, lodged, uneven, worn, weeds;
+    float2 at, along;   // metres in its own frame, first along the rows; and where the rows run
+    float3 tint, soil;
+    // what stands there
+    float high, rut, flat, heap;    // share of the full height; wheel marks; lying; straw in a swath
+    float2 lean;
+
+    float Hash(float2 c) { c = frac(c * float2(0.1031, 0.1030)); c += dot(c, c.yx + 33.33); return frac((c.x + c.y) * c.x); }
+    float Wave(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        f = f * f * (3 - 2 * f);
+        return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + 1), f.x), f.y) - 0.5;
+    }
+    float Two(float2 v) { v = round(v * 255); return (v.x * 256 + v.y) / 65535; }
+
+    // Which field, and how far to its edge. Distances run straight between the pixels of the map.
+    void Find(Texture2D Map, Texture2D Data, float4 Place, float2 p)
+    {
+        id = 0; high = 0; rut = 0; flat = 0; heap = 0; lean = 0; edge = -4; state = 0; tall = 0; tint = 1; soil = 1; at = p; along = float2(1, 0);
+        float2 c = (p - Place.xy) / Place.z * Place.w - 0.5;
+        if (any(c < 1) || any(c > Place.w - 3)) return;
+        int2 i = int2(floor(c));
+        float2 f = c - i;
+        id = round(Map.Load(int3(i + int2(f + 0.5), 0)).r * 255);
+        if (id < 0.5) return;
+        float d[4], sum = 0, all = 0;
+        for (int k = 0; k < 4; ++k)
+        {
+            int2 o = int2(k & 1, k >> 1);
+            float4 m = Map.Load(int3(i + o, 0));
+            float part = (o.x ? f.x : 1 - f.x) * (o.y ? f.y : 1 - f.y);
+            d[k] = Two(m.gb) * 200 - 4;
+            if (round(m.r * 255) == id) sum += part * d[k], all += part;
+        }
+        edge = sum / max(all, 1e-3);
+        float2 inward = float2(d[1] + d[3] - d[0] - d[2], d[2] + d[3] - d[0] - d[1]);
+        inward /= max(length(inward), 1e-4);
+        int x = int(id);
+        float4 a = Data.Load(int3(x, 0, 0)), b = Data.Load(int3(x, 1, 0)), e = Data.Load(int3(x, 2, 0)), t = Data.Load(int3(x, 3, 0)), g = Data.Load(int3(x, 4, 0)), h = Data.Load(int3(x, 5, 0));
+        float2 middle = float2(Two(a.rg), -Two(a.ba)) * 16384 + float2(-8192, 8192);
+        float turn = Two(b.rg) * 6.2831853;
+        tall = b.b * 5.1; state = round(b.a * 255); layer = round(e.r * 255); lines = e.g * 51; gauge = e.b * 5.1; wheel = e.a * 1.275;
+        tint = t.rgb * 2.55; lodged = t.a; soil = g.rgb * 2.55; uneven = g.a; worn = h.r; weeds = h.g;
+        // The rows. Along the edge the last round of the drill follows the edge.
+        along = float2(cos(turn), -sin(turn));
+        float2 q = p - middle;
+        at = float2(dot(q, along), dot(q, float2(-along.y, along.x)));
+        float half_ = max(lines, 12) / 2;
+        if (edge < half_ && length(inward) > 0.5) { along = float2(-inward.y, inward.x); at = float2(dot(q, along), edge); }
+        Stand(q, turn, half_);
+    }
+
+    void Stand(float2 q, float turn, float half_)
+    {
+        float2 way = float2(cos(turn), -sin(turn));
+        float v = dot(q, float2(-way.y, way.x));
+        float ragged = 0.10 * Wave(q * 3.1) + 0.06 * Wave(q * 11);
+        float stand = smoothstep(0.15, 0.5, edge + 2 * ragged);
+        if (lines > 0.5)
+        {
+            // The sprayer: once around, then up and down; two lines are joined by a turn at the end.
+            float wobble = 0.16 * Wave(q / 14 + 7) + 0.06 * Wave(q / 3.7);
+            float pair = v - 2 * lines * floor(v / (2 * lines) + 0.5), round_ = min(half_ - 1.5, 10.0), deep = edge - half_;
+            float2 k = float2(abs(pair) - half_ + round_, round_ - deep);
+            float loop_ = length(max(k, 0)) + min(max(k.x, k.y), 0) - round_;
+            float around = abs(deep), line_ = deep > -0.5 ? min(around, abs(loop_)) : around;
+            // Beside a long side the round and the first line would run together.
+            // Plants lean into the marks and hide them here and there.
+            float torn_ = 0.16 * Wave(q / 0.9) + 0.20 * Wave(q / 0.31) + 0.14 * Wave(q / 0.13), over = 0.10 * Wave(q / 5.3) + 0.08 * Wave(q / 1.7);
+            rut = 1 - smoothstep(wheel / 2 - 0.09, wheel / 2 + 0.10, abs(line_ + wobble * 0.5 - gauge / 2) + torn_ * 0.8 + over);
+        }
+        if (state < 0.5)
+        {
+            high = stand * (1 - rut) * (1 + 0.10 * uneven * (Wave(q / 9) + Wave(q / 2.3)));
+            if (lodged > 0)
+            {
+                // The share of the ground above the limit is the share that lies. Bundles fall together: the rim is torn along the fall.
+                float2 fall = normalize(float2(Wave(q / 31 + 2), Wave(q / 31 + 8)) + 0.001);
+                float2 torn = float2(dot(q, fall) / 2.6, dot(q, float2(-fall.y, fall.x)));
+                float bias = Wave(q / 17) + 0.7 * Wave(q / 6 + 3) + 0.35 * Wave(q / 2.2) + 0.15 * Wave(torn / 0.6) + 0.12 * Wave(torn / 0.22);
+                float limit = 0.72 - 1.15 * sqrt(saturate(lodged)) - 0.5 * pow(saturate(lodged), 4);
+                flat = smoothstep(limit - 0.03, limit + 0.09, bias + 0.10 * rut);
+                high *= lerp(1, 0.38 + 0.30 * Wave(q / 1.3) + 0.25 * Wave(torn / 0.3), flat);
+            }
+        }
+        else if (state < 1.5)
+        {
+            // The combine lays the straw of 6 m in one swath: around the field first, then up and down.
+            float cut = 6.0, w = edge < 2 * cut ? edge : v + 0.35 * Wave(q / 9);
+            float off = abs(w - cut * (floor(w / cut) + 0.5) + 0.30 * Wave(q / 2.3)) + 0.30 * Wave(q / 0.9) + 0.22 * Wave(q / 0.28) + 0.14 * Wave(q / 0.1);
+            heap = stand * saturate(1 - off * off / (0.62 * 0.62));     // a round heap, thin at its rim
+            high = heap * (0.75 + 0.6 * Wave(q / 0.8) + 0.5 * Wave(q / 0.22) + 0.3 * Wave(q / 0.08));
+            // The combine's own wheels press the stubble down on both sides of it.
+            rut = stand * (1 - smoothstep(0.22, 0.38, abs(abs(w - cut * (floor(w / cut) + 0.5)) - 1.5) + 0.2 * Wave(q / 0.7)));
+        }
+        else if (state > 2.5)
+        {
+            float ridge = 0.75, w = edge < half_ ? edge : v;
+            high = stand * (0.5 + 0.5 * cos(6.2831853 * w / ridge));
+        }
+        else high = 0;
+    }
+} F;
+"""
+
+FIELD_SEEN = """
+if (FieldPlace.z > 0)
+{
+    float2 g = q.xy, gx = qx.xy, gy = qy.xy;
+    float pixel = max(length(gx), length(gy));
+    float3 eye = normalize(E), sun = normalize(Sun);
+    F.Find(FieldMap, FieldData, FieldPlace, g);
+    float top = F.id > 0.5 ? max(F.tall, 0.02) : 0, down = 0;     // down: how deep below the top of the crop, 0 to 1
+    // Plants stand up from the ground: go from above down the line of sight until one is met.
+    bool close_ = pixel < 0.35 && eye.z > 0.04;
+    if (close_)
+    {
+        float reach = 1.3;      // no field that is looked into stands higher, but for maize
+        if (F.id > 0.5) reach = max(F.tall * 1.15, 0.1);
+        float2 slant = eye.xy / max(eye.z, 0.12);
+        int steps = int(clamp(reach * length(slant) / max(pixel, 0.03), 4, 22));
+        float last = reach, met = 0;
+        for (int i = 1; i <= steps; ++i)
+        {
+            float z = reach * (1 - float(i) / steps);
+            F.Find(FieldMap, FieldData, FieldPlace, g + slant * z);
+            if (F.high * F.tall > z) { met = z; break; }
+            last = z;
+        }
+        if (met > 0)
+        {
+            for (int j = 0; j < 4; ++j)
+            {
+                float z = 0.5 * (met + last);
+                F.Find(FieldMap, FieldData, FieldPlace, g + slant * z);
+                if (F.high * F.tall > z) met = z; else last = z;
+            }
+            F.Find(FieldMap, FieldData, FieldPlace, g + slant * met);
+            top = F.high * F.tall;
+            down = saturate(1 - met / max(F.tall, 0.01)) * (1 - F.flat) * (F.state < 0.5);
+        }
+        else F.Find(FieldMap, FieldData, FieldPlace, g);
+        g += slant * met;
+        top = met;
+    }
+    if (F.id > 0.5)
+    {
+        float2 across_ = float2(-F.along.y, F.along.x);
+        float2 uv = F.at / 4, ux = float2(dot(gx, F.along), dot(gx, across_)) / 4, uy = float2(dot(gy, F.along), dot(gy, across_)) / 4;
+        // Two places of the same picture, changed over slowly: no pattern repeats. Moved by whole rows.
+        float turnover = (F.Wave(g / 5.3) + 0.5) * 7, pick = floor(turnover), part = turnover - pick;
+        float2 o0 = float2(F.Hash(float2(pick, 3)), floor(F.Hash(float2(pick, 9)) * 32) / 32), o1 = float2(F.Hash(float2(pick + 1, 3)), floor(F.Hash(float2(pick + 1, 9)) * 32) / 32);
+        float sheet = F.layer;
+        bool ground_ = F.high < 0.35 && F.state < 0.5 && F.flat < 0.5;
+        if (F.state < 1.5 && F.heap > 0.12) sheet = 1;   // 0 is bare soil, 1 loose straw
+        else if (ground_) sheet = 0;
+        float4 c0 = CropColour.SampleGrad(CropColourSampler, float3(uv + o0, sheet), ux, uy), c1 = CropColour.SampleGrad(CropColourSampler, float3(uv + o1, sheet), ux, uy);
+        float4 s0 = CropShape.SampleGrad(CropColourSampler, float3(uv + o0, sheet), ux, uy), s1 = CropShape.SampleGrad(CropColourSampler, float3(uv + o1, sheet), ux, uy);
+        float mix_ = smoothstep(0.35, 0.65, part + 0.3 * (c1.a - c0.a));
+        float4 c = lerp(c0, c1, mix_), s = lerp(s0, s1, mix_);
+        // Sun on the upper leaves and dusk between them: a canopy has far more contrast than its leaves have.
+        float4 mean_ = CropColour.SampleLevel(CropColourSampler, float3(0.5, 0.5, sheet), 20);
+        float upper = clamp((c.a - mean_.a) / max(mean_.a, 0.05), -1, 1), lum = dot(c.rgb, float3(0.3, 0.6, 0.1)) / max(dot(mean_.rgb, float3(0.3, 0.6, 0.1)), 0.001);
+        float3 seen = c.rgb * clamp(pow(max(lum, 0.05), 0.8), 0.3, 2.2) * (1 + 0.45 * upper) * lerp(float3(0.90, 0.98, 1.20), float3(1.10, 1.02, 0.80), 0.5 + 0.5 * upper);
+        float fine_ = saturate(0.10 / max(pixel, 0.001));     // what is small fades before it flickers
+        // Wheels: between them and at their rims some plants live on.
+        if (sheet < 0.5) seen *= F.soil * lerp(1, float3(0.62, 0.60, 0.58), F.rut * (1 - F.worn) + 0.2);
+        else seen *= F.tint;
+        float cover = 1;
+        if (pixel > 0.1 && F.state < 0.5) // wheel marks finer than a pixel
+        {
+            cover = 1 - F.rut * saturate(F.wheel / pixel);
+        }
+        // Not two spots of a field have the same water, soil and food.
+        float2 h = F.at;
+        float wide = F.Wave(g / 61 + F.id * 17) + 0.7 * F.Wave(g / 23 + 5) + 0.45 * F.Wave(g / 7.7) + 0.45 * F.Wave(h / float2(19, 1.9) + 11) + 0.40 * F.Wave(h / float2(27, 0.45) + 3) * saturate(0.25 / max(pixel, 0.001));
+        float strip = h.y / 3 + 0.05 * F.Wave(g / 2.1), side_ = frac(strip);
+        float pass_ = lerp(F.Hash(float2(floor(strip), F.id)), F.Hash(float2(floor(strip) + 1, F.id)), smoothstep(0.86, 1, side_)) - 0.5, seam = 1 - smoothstep(0.05, 0.14 + pixel, abs(h.y - 3 * floor(h.y / 3 + 0.5)));
+        float poor = saturate(0.5 + F.uneven * (1.5 * wide + 0.8 * pass_) + 0.8 * seam * F.uneven) - 0.5;
+        float alive = saturate((seen.g - seen.r) / max(seen.g, 0.001) * 3.5);     // what is dead does not turn yellow
+        if (F.state > 0.5 && F.state < 1.5 && sheet > 1.5) seen = lerp(seen, float3(0.52, 0.41, 0.255) * (0.55 + 0.9 * c.a), saturate(0.55 + 0.9 * F.Wave(h / float2(9, 0.8)) + 0.8 * F.Wave(g / 2.7) + 0.8 * F.Wave(g / 0.4) * fine_));      // chaff
+        if (sheet > 0.5) seen *= lerp(float3(1, 1, 1), poor > 0 ? lerp(float3(1.15, 1.15, 1.16), float3(1.42, 1.16, 1.05), alive) : lerp(float3(0.84, 0.82, 0.80), float3(0.70, 0.84, 0.86), alive), abs(poor) * 1.1);
+        else seen *= 1 + 0.35 * F.uneven * wide;
+        if (F.state > 0.5 && F.state < 1.5)
+        {
+            // Dust and chaff in the wheel marks; weeds and lost grain come up in stripes, least under the swath.
+            seen *= 1 - 0.22 * F.rut * (1 - saturate(F.heap * 4));
+            float weed = F.Wave(g / 13 + 4) + 0.7 * F.Wave(g / 4.1) + 0.5 * F.Wave(h / float2(6, 0.6)) + 0.5 * F.Wave(g / 0.45) + 0.4 * F.Wave(g / 0.14) * fine_;
+            weed = smoothstep(0, 0.35, weed + 0.75 - 1.5 * (1 - F.weeds)) * (F.weeds > 0.01) * (1 - saturate(F.heap * 3)) * (1 - 0.6 * F.rut);
+            seen = lerp(seen, lerp(float3(0.06, 0.13, 0.03), float3(0.16, 0.21, 0.05), saturate(0.5 + F.Wave(g / 3.3) + 1.1 * F.Wave(g / 0.17) * fine_)) * (0.5 + 1.0 * c.a), 0.85 * weed);
+            if (sheet == 1) seen *= 1 + fine_ * (0.55 * F.Wave(g / 0.30) + 0.45 * F.Wave(g / 0.11));
+        }
+        float3 n = float3(s.rg * 2 - 1, 0);
+        // Lying plants all point one way and shine; the way turns slowly.
+        if (F.flat > 0.02)
+        {
+            float a = 6.28 * F.Wave(g / 6.5) + 3 * F.Wave(g / 1.7);
+            float streak = F.Wave(float2(dot(g, float2(cos(a), sin(a))) * 2.5, dot(g, float2(-sin(a), cos(a))) * 22));
+            seen = lerp(seen, seen * lerp(float3(1.06, 1.06, 1.10), float3(1.22, 1.20, 1.55), alive) * (1 + 0.9 * streak * saturate(0.06 / max(pixel, 0.004))), F.flat);
+            n.xy = lerp(n.xy, 0.55 * float2(cos(a), sin(a)), F.flat * 0.7);
+        }
+        float fades = saturate(0.012 / max(pixel, 0.001));
+        float2 bend2 = (F.along * n.x - across_ * -n.y) * lerp(0.35, 1.0, fades);
+        // Shade: of the leaves on each other (in the picture), of the crop on the wheel marks, and deep in a wall of stems.
+        float shade = lerp(lerp(0.42, 0.14, alive), 1.10, s.b);     // dry straw lets light through and throws it on
+        shade *= lerp(1, 0.22, saturate(down * 1.2));
+        float lit = 1;
+        if (pixel < 0.6 && sun.z > 0.03 && F.state != 2)
+        {
+            float2 away = sun.xy / max(sun.z, 0.12);
+            float full = F.tall, base = max(top, 0), hidden = 0;
+            float own = F.high * F.tall;
+            Crops S = F;
+            for (int i = 1; i <= 7; ++i)
+            {
+                float z = base + (full * 1.05 - base) * i / 7.0;
+                S.Find(FieldMap, FieldData, FieldPlace, g + away * (z - base));
+                hidden = max(hidden, saturate((S.high * S.tall - z - 0.06 * full) / (0.10 * full + 0.02)));
+            }
+            lit = 1 - 0.72 * hidden * smoothstep(0.03, 0.12, full);
+        }
+        // Looking down the sun's way one sees no shadows: the crop is brighter there, and darker against the light.
+        float hot = dot(eye, sun);
+        float roughCrop = F.state < 0.5 ? 1 : 0.6;
+        float look = 1 + roughCrop * (0.30 * exp((hot - 1) * 14) + 0.16 * (hot - 0.55));
+        if (pixel < 0.25 && F.heap + F.flat > 0.02)
+        {
+            // The slope of a heap and of lying bundles
+            float step_ = max(0.05, pixel), mine = F.high * F.tall;
+            Crops S = F;
+            S.Find(FieldMap, FieldData, FieldPlace, g + float2(step_, 0)); float dx = S.high * S.tall - mine;
+            S.Find(FieldMap, FieldData, FieldPlace, g + float2(0, step_)); float dy = S.high * S.tall - mine;
+            bend2 -= clamp(float2(dx, dy) / step_, -1.2, 1.2) * 0.6 * saturate(F.heap * 4 + F.flat);
+        }
+        color = seen * shade * lit * look * 1.25;
+        if (cover < 1) color = lerp(CropColour.SampleLevel(CropColourSampler, float3(0.5, 0.5, 0), 20).rgb * F.soil * 0.55, color, cover);
+        bend = float3(bend2, 0);
+    }
+}
+"""
+
 
 def terrain():
     m = new_material("M_Terrain")
@@ -467,7 +724,16 @@ def terrain():
     inputs["Photo"] = (node(m, "TextureObjectParameter", -1500, 1300, parameter_name="Photo", texture=white,
                             sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR), "")
     inputs["Place"] = (node(m, "VectorParameter", -1100, 700, parameter_name="PhotoPlace", default_value=unreal.LinearColor(0, 0, 0, 0)), "RGBA")
-    code = custom(m, TERRAIN, inputs, "FLOAT3", -450, 0)
+    crops = pictures()
+    for i, name in enumerate(("FieldMap", "FieldData")):
+        inputs[name] = (node(m, "TextureObjectParameter", -1500, 1450 + 150 * i, parameter_name=name, texture=white, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR), "")
+    for i, name in enumerate(("CropColour", "CropShape")):
+        inputs[name] = (node(m, "TextureObjectParameter", -1500, 1750 + 150 * i, parameter_name=name, texture=crops, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR), "")
+    inputs["FieldPlace"] = (node(m, "VectorParameter", -1100, 800, parameter_name="FieldPlace", default_value=unreal.LinearColor(0, 0, 0, 0)), "RGBA")
+    inputs["E"] = (node(m, "CameraVectorWS", -1100, 900), "")
+    inputs["Sun"] = (node(m, "SkyAtmosphereLightDirection", -1100, 1000), "")
+    seen = TERRAIN.replace("Normal = normalize(up + bend);", FIELD_SEEN + "Normal = normalize(up + bend);")
+    code = custom(m, FIELD + seen, inputs, "FLOAT3", -450, 0)
     extra = unreal.CustomOutput()
     extra.set_editor_property("output_name", "Normal")
     extra.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
