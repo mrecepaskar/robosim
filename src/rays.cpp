@@ -1,6 +1,7 @@
 #include "rays.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -121,13 +122,28 @@ struct TriangleMesh {
   Bvh bvh;
 };
 
+// The same rule as in the material M_Foliage.
+std::atomic<double> g_season{0};
+bool LeafIsThere(const rs_season &year, double leaf, double month) {
+  if (!(month > 0)) month = 7;
+  if (!(year.fall[1] > 0)) return true;
+  if (month < year.out[0]) month += 12;  // January belongs to the last year
+  if (month < 12 && month < year.out[0] + leaf * (year.out[1] - year.out[0])) return false;
+  return leaf < year.late || month < year.fall[0] + leaf * (year.fall[1] - year.fall[0]);
+}
+
 struct Alpha {
   uint32_t width = 0, height = 0;
   std::vector<uint8_t> values;
+  // Trees that lose their leaves: which leaf it is, and the twigs.
+  std::vector<uint8_t> leaf, twig;
+  rs_season year{};
   bool Solid(double u, double v) const {
     u -= std::floor(u), v -= std::floor(v);
     const auto x = std::min(static_cast<uint32_t>(u * width), width - 1), y = std::min(static_cast<uint32_t>(v * height), height - 1);
-    return values[size_t{y} * width + x] >= 85;  // a third, as in the picture
+    const size_t at = size_t{y} * width + x;
+    if (leaf.empty()) return values[at] >= 85;  // a third, as in the picture
+    return twig[at] >= 85 || (values[at] >= 85 && LeafIsThere(year, leaf[at] / 255.0, g_season));
   }
 };
 
@@ -152,6 +168,15 @@ std::shared_ptr<const Alpha> ReadAlpha(const std::string &file) {
       out->values.push_back(data[y * pitch + 4 * size_t{x} + 3]);
       holes |= out->values.back() < 85;
     }
+  if (holes && rs_image_season(file.c_str(), &out->year)) {
+    const gz::common::Image more(out->year.picture);
+    if (more.Valid() && more.PixelFormat() == gz::common::Image::RGBA_INT8 && more.Width() == out->width && more.Height() == out->height) {
+      const auto numbers = more.Data();
+      const size_t line = numbers.size() / std::max(1u, out->height);
+      for (uint32_t y = 0; y < out->height; ++y)
+        for (uint32_t x = 0; x < out->width; ++x) out->leaf.push_back(numbers[y * line + 4 * size_t{x}]), out->twig.push_back(numbers[y * line + 4 * size_t{x} + 3]);
+    }
+  }
   if (holes) at->second = out;
   return at->second;
 }
@@ -204,6 +229,8 @@ std::shared_ptr<const TriangleMesh> ReadMesh(const rs_visual &v, uint32_t frame 
   return mesh;
 }
 }  // namespace
+
+void SetSeason(double month) { g_season = month; }
 
 std::array<double, 9> RotationOf(const double q[4]) {
   const double w = q[0], x = q[1], y = q[2], z = q[3];

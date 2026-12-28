@@ -30,6 +30,8 @@ public:
 	/** Tells rain and snow where the next picture's camera is and how fast it moves, m/s in Unreal's frame; before it is
 	 * drawn. What is rain below can be snow higher up. */
 	void LookFrom(const rs_world* World, const FVector& Place, const FVector& Velocity);
+	/** For films: the month that the pictures show, whatever the world says; 0: that of the world. */
+	inline static double FilmSeason = 0;
 	/** The light of a flash in the fog. */
 	void Flash(double Luminance);
 	/** f-stops that the automatic exposure adds in this weather. */

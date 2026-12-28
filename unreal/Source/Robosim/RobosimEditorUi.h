@@ -74,7 +74,7 @@ private:
 	TArray<FString> LastSelected;
 	double Sun[2] = {}, SunBefore[2] = {}; // height and direction
 	bool bHasSun = false, bSunHeld = false;
-	double Sky[6] = {}, SkyBefore[6] = {}; // the sliders of the weather: fog, rain, clouds, wet, snow, snow cover; each 0 to 1
+	double Sky[7] = {}, SkyBefore[7] = {}; // the sliders of the weather: fog, rain, clouds, wet, snow, snow cover, season; each 0 to 1
 	bool bSkyHeld = false;
 	rs_wind Air{}, AirBefore{}; // the sliders of the wind
 	bool bAirHeld = false;

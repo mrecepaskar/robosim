@@ -1,0 +1,67 @@
+<?xml version="1.0"?>
+<!-- Written by scripts/assets/forest.py. Made from assets of polyhaven.com, which are CC0 -->
+<sdf version="1.9" xmlns:robosim="https://robosim.dev">
+  <world name="forest_river">
+    <robosim:weather sky="few_clouds"/>
+    <physics type="ode">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>250</real_time_update_rate>
+    </physics>
+    <gravity>0 0 -9.8</gravity>
+    <magnetic_field>6e-06 2.3e-05 -4.2e-05</magnetic_field>
+    <atmosphere type="adiabatic"/>
+    <scene><grid>false</grid><ambient>0.4 0.4 0.4 1</ambient><background>0.7 0.7 0.7 1</background><shadows>true</shadows></scene>
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>37.3</latitude_deg>
+      <longitude_deg>31.2</longitude_deg>
+      <elevation>260</elevation>
+    </spherical_coordinates>
+    <light name="sun" type="directional">
+      <pose>0 0 100 0 0 0</pose>
+      <cast_shadows>true</cast_shadows>
+      <direction>0.62 0.42 -0.6</direction>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.3 0.3 0.3 1</specular>
+    </light>
+    <include><uri>model://forest_river_ground</uri><name>forest_river_ground_0</name><pose>0 0 0 0 0 0</pose></include>
+    <include><uri>model://forest_river_trees</uri><name>forest_river_trees_0</name><pose>0 0 0 0 0 0</pose></include>
+    <include><uri>model://forest_river_floor</uri><name>forest_river_floor_0</name><pose>0 0 0 0 0 0</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_0</name><pose>-78.7 53.35 -1.91099 0 0 5.67687</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_0</name><pose>-163.94 159.62 14.3614 0 0 0.863039</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_1</name><pose>61.51 169.71 1.28101 0 0 5.06486</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_2</name><pose>131.63 141.74 -1.18563 0 0 0.922924</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_1</name><pose>-65.94 -7.3 -0.557709 0 0 5.68268</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_3</name><pose>-109.37 -119.9 6.70459 0 0 2.0339</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_4</name><pose>185.37 -114.84 21.819 0 0 3.23074</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_5</name><pose>-163.57 -15.9 -1.17889 0 0 0.599793</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_2</name><pose>-162.55 -81.39 2.52595 0 0 2.05089</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_3</name><pose>123.57 -168.53 31.7957 0 0 2.80001</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_6</name><pose>160.33 162.07 -0.2332 0 0 1.00767</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_7</name><pose>-132.24 -187.72 14.0766 0 0 5.03928</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_4</name><pose>29.22 -26 0.136196 0 0 3.47038</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_8</name><pose>-98 105.69 0.494818 0 0 2.24259</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_5</name><pose>-99.54 -172.89 13.4804 0 0 1.02171</pose></include>
+    <include><uri>model://stump_cut</uri><name>stump_cut_0</name><pose>86.83 137 -0.887328 0 0 2.72431</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_0</name><pose>-60.98 -37.56 0.32457 0 0 0.506132</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_1</name><pose>-65.17 -149.73 12.9932 0 0 4.84792</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_0</name><pose>1.86 -111.94 13.4534 0 0 2.5662</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_2</name><pose>86.94 -113.4 23.6057 0 0 2.00165</pose></include>
+    <include><uri>model://stump_cut</uri><name>stump_cut_1</name><pose>19.4 110.09 -1.51389 0 0 5.90153</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_1</name><pose>133.79 5.38 1.78889 0 0 3.33391</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_2</name><pose>-130.37 -102.04 4.12851 0 0 4.27193</pose></include>
+    <include><uri>model://log_dry</uri><name>log_dry_0</name><pose>133.49 127.91 -1.61539 0 0 3.83068</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_3</name><pose>26.82 -123.46 19.6681 0 0 5.34385</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_3</name><pose>77.87 13.79 0.770942 0 0 4.37917</pose></include>
+    <include><uri>model://log_dry</uri><name>log_dry_1</name><pose>-133.89 111.09 3.59456 0 0 5.45877</pose></include>
+    <include><uri>model://log_dry</uri><name>log_dry_2</name><pose>73.93 -34.11 3.73966 0 0 6.00193</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_4</name><pose>80.26 -10.98 2.1724 0 0 5.72886</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_4</name><pose>18.22 -52.02 1.26376 0 0 6.23032</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_5</name><pose>-84.79 -105.59 6.32324 0 0 4.60461</pose></include>
+    <include><uri>model://log_dry</uri><name>log_dry_3</name><pose>-128.52 -70.65 0.979206 0 0 4.01135</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_5</name><pose>49.92 -67.02 6.59154 0 0 4.79726</pose></include>
+    <include><uri>model://forest_river_water</uri><name>forest_river_water_0</name><pose>0 0 0 0 0 0</pose></include>
+  </world>
+</sdf>

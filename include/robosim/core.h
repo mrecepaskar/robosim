@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 31
+#define RS_ABI_VERSION 32
 
 #ifdef __cplusplus
 extern "C" {
@@ -97,6 +97,8 @@ typedef struct {
   double wet;        /* the ground, 0 = dry to 1 = puddles; unless given, 1 when it rains */
   double snow;       /* falling, millimetres of water an hour: 1 is light, 5 heavy */
   double snow_cover; /* lying on what looks up, 0 to 1; unless given, 1 when it snows */
+  double season;     /* the month with its share, 1 = begin of January, 10.5 = middle of October; trees follow it. 0 = not said:
+                      * the `month` of the temperature, else summer. In a world file also spring, summer, autumn, winter */
 } rs_weather;
 
 /* In a world file: <robosim:wind speed="6" direction="270" turbulence="1" gust="4"/> inside <world>;
@@ -465,6 +467,21 @@ typedef enum {
 /* For pictures only: a text file with the name of the mesh plus ".finish" holds `paint`, or `glass` and how much of what lies
  * behind it is hidden, 0 to 1 (written to `hidden`, 0.3 when nothing is said). */
 RS_API rs_finish rs_mesh_finish(const char *mesh_file, float *hidden);
+
+/* A tree through the year. All times are months as in rs_weather.season. */
+typedef struct {
+  char picture[1024];    /* red: which leaf this is, 0 to 1; green: how near to its veins; blue, alpha: the bare twigs, light and cover */
+  char bloom[1024];      /* flowers with their cover, or "" */
+  double out[2];         /* the first and the last leaf opens */
+  double turn[2], fall[2]; /* leaves change their colour, and fall; 0: evergreen */
+  double flower[2];      /* the first flower opens, the last one falls */
+  double late;           /* share of the dead leaves that stay until spring */
+  float autumn[3][3];    /* linear colours leaves go through */
+  float twig[3];
+} rs_season;
+
+/* A text file with the name of a leaf image plus ".season" says how it changes. Returns 1 when there is one. */
+RS_API int rs_image_season(const char *image_file, rs_season *out);
 
 /* The ground of a visual with RS_SHAPE_HEIGHTMAP. Returns NULL on failure. */
 RS_API const rs_heightmap *rs_heightmap_load(const rs_world *world, rs_id visual, char *err,

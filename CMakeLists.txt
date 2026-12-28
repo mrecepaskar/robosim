@@ -263,6 +263,13 @@ add_test(NAME lidar COMMAND lidar_test ${CMAKE_SOURCE_DIR}/tests/lidar.sdf
 set_tests_properties(lidar PROPERTIES TIMEOUT 40
   ENVIRONMENT "GZ_PARTITION=robosim_lidar_test;GZ_IP=127.0.0.1")
 
+add_executable(season_test tests/season_test.cpp)
+target_link_libraries(season_test robosim_core gz-sim8::core)
+add_test(NAME season COMMAND season_test ${CMAKE_SOURCE_DIR}/tests/season/season.sdf
+  ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_SOURCE_DIR}/tests/season/leaf.png)
+set_tests_properties(season PROPERTIES TIMEOUT 40
+  ENVIRONMENT "GZ_PARTITION=robosim_season_test;GZ_IP=127.0.0.1")
+
 add_executable(ground_test tests/ground_test.c)
 target_link_libraries(ground_test robosim_core m)
 add_test(NAME ground COMMAND ground_test ${CMAKE_SOURCE_DIR}/tests/ground.sdf

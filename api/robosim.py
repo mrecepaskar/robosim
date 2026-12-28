@@ -20,7 +20,7 @@ import os
 import re
 import sys
 
-ABI = 31
+ABI = 32
 _HERE = os.path.dirname(os.path.realpath(__file__))
 _ROOT = os.path.dirname(_HERE)
 
@@ -59,7 +59,7 @@ class _Contact(C.Structure):
 
 
 class _Weather(C.Structure):
-    _fields_ = [(n, C.c_double) for n in ("visibility", "rain", "clouds", "wet", "snow", "snow_cover")]
+    _fields_ = [(n, C.c_double) for n in ("visibility", "rain", "clouds", "wet", "snow", "snow_cover", "season")]
 
 
 class _Wind(C.Structure):
@@ -364,9 +364,9 @@ class World:
         names = {m.id: m.name for m in self.models.values()}
         return [(names.get(c.models[0]), names.get(c.models[1]), tuple(c.point), tuple(c.force)) for c in found[:count]]
 
-    def set_weather(self, visibility=0.0, rain=0.0, clouds=0.0, wet=0.0, snow=0.0, snow_cover=0.0):
+    def set_weather(self, visibility=0.0, rain=0.0, clouds=0.0, wet=0.0, snow=0.0, snow_cover=0.0, season=0.0):
         """Metres (0: clear), mm/h, and 0 to 1. LiDARs feel it, and pictures that are made of a recording."""
-        weather = _Weather(visibility, rain, clouds, wet, snow, snow_cover)
+        weather = _Weather(visibility, rain, clouds, wet, snow, snow_cover, season)
         self._check(self._core.rs_set_weather(self._handle, C.byref(weather), self._err, len(self._err)))
 
     def set_wind(self, **wanted):

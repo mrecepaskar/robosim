@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<sdf version="1.9" xmlns:robosim="https://robosim.dev">
+  <!-- A plate 4 m before a LiDAR, with three leaves and a twig side by side, and a wall 4 m behind it. -->
+  <world name="season">
+    <robosim:weather season="winter"/>
+    <physics name="p" type="ode"><max_step_size>0.001</max_step_size><real_time_factor>1</real_time_factor></physics>
+    <model name="plate"><static>true</static><pose>4 0 1 0 0 0</pose><link name="l"><visual name="v"><geometry><mesh><uri>plate.obj</uri></mesh></geometry>
+      <material><pbr><metal><albedo_map>leaf.png</albedo_map></metal></pbr></material></visual></link></model>
+    <model name="wall"><static>true</static><pose>8.5 0 1 0 0 0</pose><link name="l"><visual name="v"><geometry><box><size>1 20 4</size></box></geometry></visual></link></model>
+    <model name="rig"><static>true</static><pose>0 0 1 0 0 0</pose><link name="l">
+      <sensor name="scan" type="gpu_lidar"><topic>scan</topic><update_rate>20</update_rate>
+        <lidar><scan><horizontal><samples>61</samples><min_angle>-0.358770670</min_angle><max_angle>0.358770670</max_angle></horizontal></scan>
+          <range><min>0.1</min><max>30</max></range></lidar></sensor>
+    </link></model>
+  </world>
+</sdf>

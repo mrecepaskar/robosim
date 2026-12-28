@@ -69,6 +69,7 @@ void ARobosimWorld::BeginPlay()
 	WireMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Wire.M_Wire"));
 	SurfaceMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Surface.M_Surface"));
 	FoliageMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Foliage.M_Foliage"));
+	SeasonMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Season.M_Season"));
 	TerrainMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Terrain.M_Terrain"));
 	GroundMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Ground.M_Ground"));
 	GroundMapMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_GroundMap.M_GroundMap"));
@@ -916,7 +917,9 @@ UMaterialInterface* ARobosimWorld::MakeMaterial(const float* Diffuse, float Meta
 		bGround, bStill, int32(Finish), Hidden, *Text(ColorMap), *Text(NormalMap), *Text(RoughnessMap), *Text(MetalnessMap));
 	if (const TObjectPtr<UMaterialInterface>* Known = Materials.Find(Key)) return *Known;
 	const bool bLeaves = !bGround && Finish == RS_FINISH_PLAIN && ColorMap && *ColorMap && Leaves.Contains(LoadTexture(Text(ColorMap), true));
-	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(bGround ? GroundMapMaterial : bLeaves ? FoliageMaterial
+	rs_season Year;
+	const bool bSeason = bLeaves && SeasonMaterial && Api.rs_image_season(ColorMap, &Year);
+	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(bGround ? GroundMapMaterial : bSeason ? SeasonMaterial : bLeaves ? FoliageMaterial
 		: Finish == RS_FINISH_PAINT ? PaintMaterial : Finish == RS_FINISH_GLASS ? GlassMaterial : SurfaceMaterial, this);
 	Materials.Add(Key, Material);
 	if (Finish == RS_FINISH_GLASS) Material->SetScalarParameterValue(TEXT("Hidden"), Hidden);
@@ -927,6 +930,16 @@ UMaterialInterface* ARobosimWorld::MakeMaterial(const float* Diffuse, float Meta
 		return Texture != nullptr;
 	};
 	Map(TEXT("BaseColorMap"), ColorMap, true);
+	if (bSeason)
+	{
+		Map(TEXT("SeasonMap"), Year.picture, false);
+		if (*Year.bloom) Map(TEXT("BloomMap"), Year.bloom, true);
+		Material->SetVectorParameterValue(TEXT("Leaves"), FLinearColor(Year.out[0], Year.out[1], Year.turn[0], Year.turn[1]));
+		Material->SetVectorParameterValue(TEXT("Falls"), FLinearColor(Year.fall[0], Year.fall[1], Year.flower[0], Year.flower[1]));
+		for (int32 I = 0; I < 3; ++I)
+			Material->SetVectorParameterValue(*FString::Printf(TEXT("Autumn%d"), I), FLinearColor(Year.autumn[I][0], Year.autumn[I][1], Year.autumn[I][2]));
+		Material->SetVectorParameterValue(TEXT("Twig"), FLinearColor(Year.twig[0], Year.twig[1], Year.twig[2], Year.late));
+	}
 	Map(TEXT("NormalMap"), NormalMap, false);
 	// A map replaces the number.
 	if (Map(TEXT("RoughnessMap"), RoughnessMap, false)) Roughness = 1;

@@ -17,6 +17,7 @@
 #include "Misc/Parse.h"
 #include "RobosimCapture.h"
 #include "RobosimEditor.h"
+#include "RobosimWeather.h"
 #include "RobosimWorld.h"
 #include "UnrealClient.h"
 
@@ -231,7 +232,7 @@ void ARobosimPawn::ReadPath()
 		if (bNew) Takes.AddDefaulted();
 		bNew = false;
 		Takes.Last().Add({N[0], FVector(N[1], -N[2], N[3]) * 100, FVector(N[4], -N[5], N[6]) * 100, FMath::Clamp(N[7], 5.0, 150.0), Words.IsValidIndex(8) && Words[8] != TEXT("-") ? Words[8] : FString(),
-			Words.IsValidIndex(9) ? FMath::Max(FCString::Atod(*Words[9]), 0.0) : 0});
+			Words.IsValidIndex(9) ? FMath::Max(FCString::Atod(*Words[9]), 0.0) : 0, Words.IsValidIndex(10) ? FMath::Clamp(FCString::Atod(*Words[10]), 1.0, 12.99) : 0});
 	}
 }
 
@@ -289,6 +290,7 @@ bool ARobosimPawn::AlongPath(const ARobosimWorld& Robots)
 	if (Controller) Controller->SetControlRotation((At - Eye).Rotation());
 	Camera->SetFieldOfView(float(Curve([](const FKey& Key) { return Key.Fov; })));
 	if (Recorder) Recorder->SetLens(A.Stop, FVector::Dist(At, Eye) / 100, 36);
+	FRobosimWeather::FilmSeason = A.Season > 0 && B.Season > 0 ? FMath::Lerp(A.Season, B.Season, Part) : 0;
 	if (bCut && Recorder) Recorder->bCameraCutThisFrame = true;
 	return true;
 }

@@ -69,6 +69,8 @@ const std::vector<Sky> &Skies();
 /// Throws with all the names when there is none like it.
 const Sky &SkyNamed(const std::string &name);
 /// The name of the state that is nearest to this weather.
+/// "autumn", or a month with its share such as "10.5".
+double SeasonNamed(const std::string &text);
 const char *NameOfSky(const rs_weather &weather);
 
 }  // namespace robosim

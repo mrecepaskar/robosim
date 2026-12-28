@@ -341,6 +341,11 @@ rs_weather ReadWeather(const EntityComponentManager &ecm) {
   w.clouds = read("clouds", 1, w.clouds);
   w.wet = read("wet", 1, std::max(w.wet, w.rain > 0 ? 1.0 : 0.0));
   w.snow = read("snow", 50, w.snow);
+  if (const auto season = from->GetAttribute("season")) try {
+      w.season = SeasonNamed(season->GetAsString());
+    } catch (const std::exception &error) {
+      std::fprintf(stderr, "[robosim] weather: %s\n", error.what());
+    }
   w.snow_cover = read("snow_cover", 1, std::max(w.snow_cover, w.snow > 0 && !from->GetAttribute("sky") ? 1.0 : 0.0));
   return w;
 }
@@ -596,6 +601,7 @@ class SceneSystem : public System,
       next->climate = now, next->asked = weather_;
     }
     next->environment.extinction = AirOf(next->environment.weather).extinction;
+    SetSeason(next->environment.weather.season);
     std::copy(sun_way_, sun_way_ + 3, next->environment.sun);
     {
       std::lock_guard lock(wind_mutex);
@@ -1825,11 +1831,12 @@ class GzBackend : public Backend {
     double rs_weather::*value;
   };
   static constexpr WeatherKey kWeatherKeys[] = {{"visibility", &rs_weather::visibility}, {"rain", &rs_weather::rain}, {"clouds", &rs_weather::clouds},
-                                                {"wet", &rs_weather::wet}, {"snow", &rs_weather::snow}, {"snow_cover", &rs_weather::snow_cover}};
+                                                {"wet", &rs_weather::wet}, {"snow", &rs_weather::snow}, {"snow_cover", &rs_weather::snow_cover}, {"season", &rs_weather::season}};
   static void CheckWeather(const rs_weather &w) {
     for (const auto &[name, value] : kWeatherKeys)
       if (!std::isfinite(w.*value) || w.*value < 0) throw std::runtime_error(std::string("weather: not a valid ") + name);
     if (w.clouds > 1 || w.wet > 1 || w.snow_cover > 1) throw std::runtime_error("weather: clouds, wet and snow_cover go from 0 to 1");
+    if (w.season && (w.season < 1 || w.season >= 13)) throw std::runtime_error("weather: season is a month with its share, 1 to 12.99, or 0");
   }
   // In the world's own SDF, so that saving writes it, and read back from there.
   void KeepWeather(EntityComponentManager &ecm, const rs_weather &w) {
@@ -1961,18 +1968,19 @@ class GzBackend : public Backend {
   std::string TellWeather(const std::string &text) {
     const auto now = Latest();
     rs_weather w = now->asked;
-    if (now->climate.given) w = now->environment.weather;
+    if (now->climate.given) w = now->environment.weather, w.season = now->asked.season;
     bool set = false;
     const Sky *sky = nullptr;
     for (const Word &word : Words(text)) {
       set = true;
       if (word.key == "sky") {
-        sky = &SkyNamed(word.text), w = sky->weather;
+        const double season = w.season;
+        sky = &SkyNamed(word.text), w = sky->weather, w.season = season;
         continue;
       }
       const auto at = std::find_if(std::begin(kWeatherKeys), std::end(kWeatherKeys), [&](const WeatherKey &k) { return word.key == k.name; });
       if (at == std::end(kWeatherKeys)) throw std::runtime_error("weather: there is no " + word.key);
-      w.*(at->value) = word.Number();
+      w.*(at->value) = word.key == "season" ? SeasonNamed(word.text) : word.Number();
     }
     if (set) {
       CheckWeather(w);

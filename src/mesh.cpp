@@ -231,6 +231,42 @@ rs_finish rs_mesh_finish(const char *file, float *hidden) {
   return RS_FINISH_PLAIN;
 }
 
+int rs_image_season(const char *file, rs_season *out) {
+  robosim::PrepareThread();
+  try {
+    if (!file || !*file || !out) return 0;
+    const std::string whole = file, folder = whole.substr(0, whole.find_last_of('/') + 1);
+    std::ifstream in(whole + ".season");
+    if (!in) return 0;
+    rs_season s{};
+    std::string line, key, name;
+    while (std::getline(in, line)) {
+      std::istringstream words(line);
+      if (!(words >> key)) continue;
+      const auto numbers = [&](auto *to, int many) {
+        for (int i = 0; i < many; ++i)
+          if (double v; words >> v && std::isfinite(v)) to[i] = v;
+      };
+      const auto path = [&](char (&to)[1024]) {
+        if (words >> name) std::snprintf(to, sizeof to, "%s", (folder + name).c_str());
+      };
+      if (key == "picture") path(s.picture);
+      else if (key == "bloom") path(s.bloom), numbers(s.flower, 2);
+      else if (key == "out") numbers(s.out, 2);
+      else if (key == "turn") numbers(s.turn, 2);
+      else if (key == "fall") numbers(s.fall, 2);
+      else if (key == "late") numbers(&s.late, 1);
+      else if (key == "twig") numbers(s.twig, 3);
+      else if (key == "autumn") numbers(&s.autumn[0][0], 9);
+    }
+    if (!*s.picture) return 0;
+    *out = s;
+    return 1;
+  } catch (...) {
+  }
+  return 0;
+}
+
 void rs_mesh_free(const rs_mesh *mesh) {
   delete reinterpret_cast<const OwnedMesh *>(mesh);
 }

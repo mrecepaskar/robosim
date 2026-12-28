@@ -202,6 +202,7 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> GlassMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> WireMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> FoliageMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> SeasonMaterial; // leaves that open, turn and fall
 	UPROPERTY() TObjectPtr<UMaterialInterface> TerrainMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GroundMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GroundMapMaterial;

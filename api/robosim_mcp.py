@@ -1074,7 +1074,8 @@ SKIES = ["clear", "few_clouds", "partly_cloudy", "mostly_cloudy", "overcast", "h
       sky=({"type": "string", "enum": SKIES}, False),
       visibility=(number("how far one sees in fog, in metres; 0: clear"), False), rain=(number("mm/h, heavy: 20"), False),
       clouds=(number("0 to 1", minimum=0, maximum=1), False), wet=(number("wet ground, 0 to 1", minimum=0, maximum=1), False),
-      snow=(number("falling snow in mm of water an hour, heavy: 4"), False), snow_cover=(number("lying snow, 0 to 1", minimum=0, maximum=1), False))
+      snow=(number("falling snow in mm of water an hour, heavy: 4"), False), snow_cover=(number("lying snow, 0 to 1", minimum=0, maximum=1), False),
+      season=(string("how the trees look: spring, summer, autumn, winter, or a month with its share, 10.5 is the middle of October"), False))
 def set_weather(sky=None, **wanted):
     asked = f"sky={sky} " if sky else ""
     return told(session(), "weather", asked + " ".join(f"{k}={v}" for k, v in wanted.items())).split(" skies=")[0]

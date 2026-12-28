@@ -100,6 +100,7 @@ const ClimateNow &ClimateClock::Step(double time, double passed, const rs_weathe
 
 rs_weather ClimateClock::At(double z, const rs_weather &asked) const {
   rs_weather out = asked;
+  if (!(out.season > 0) && settings_.given) out.season = settings_.month + 0.5;
   if (!settings_.given) return out;
   const double all = asked.rain + asked.snow, share = SnowShare(now_, z);
   out.rain = all * (1 - share), out.snow = all * share;
@@ -157,6 +158,20 @@ const Sky &SkyNamed(const std::string &name) {
     names += (names.empty() ? "" : ", ") + std::string(s.name);
   }
   throw std::runtime_error("there is no sky \"" + name + "\"; there are " + names);
+}
+
+double SeasonNamed(const std::string &text) {
+  constexpr std::pair<const char *, double> kNames[] = {{"spring", 4.75}, {"summer", 7}, {"autumn", 10.7}, {"winter", 1.5}};
+  for (const auto &[name, month] : kNames)
+    if (text == name) return month;
+  size_t read = 0;
+  double month = -1;
+  try {
+    month = std::stod(text, &read);
+  } catch (const std::exception &) {
+  }
+  if (read != text.size() || !(month == 0 || (month >= 1 && month < 13))) throw std::runtime_error("season: spring, summer, autumn, winter, or a month from 1 to 12.99, not " + text);
+  return month;
 }
 
 const char *NameOfSky(const rs_weather &w) {

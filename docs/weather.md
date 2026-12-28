@@ -23,6 +23,7 @@ In the window the list "Sky" stands in the panel on the right when nothing is se
 | `rain` | mm an hour |
 | `snow` | mm of water an hour |
 | `clouds`, `wet`, `snow_cover` | 0 to 1: how much of the sky, how wet and how white the ground is |
+| `season` | `spring`, `summer`, `autumn`, `winter`, or a month with its share such as 10.5: [the trees](trees.md) follow it |
 
 The weather reaches the sensors: fog and rain take range from LiDAR and depth cameras, drops land on lenses, radar loses a little in rain,
 infrared cameras see a cold clear sky and wet ground, microphones hear the rain.

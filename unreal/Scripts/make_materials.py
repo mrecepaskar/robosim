@@ -288,21 +288,78 @@ def glass():
     finish(m)
 
 
-def foliage():
-    """Leaves on cards: holes where the image is transparent, and light shines through."""
-    m = new_material("M_Foliage")
+# The year of a tree, see rs_season in core.h. S: which leaf, near to a vein, light and cover of the bare twigs.
+SEASON = """
+float month = Now.w;
+if (Falls.y <= 0) month = 7;            // evergreen, only flowers may come
+else if (month < Leaves.x) month += 12;    // January belongs to the last year
+float shift = (frac(R * 5.17) - 0.5) * 0.45;  // no two trees keep the same time
+float when = month + shift;
+float texels = max(length(ddx(At)), length(ddy(At))) * 2048;
+float blur = At.x > 1.7 ? saturate(0.35 + texels / 4) : saturate(texels / 25);  // leaves that run into one another in the picture have a mean number
+float wide = lerp(0.04, 1, blur);
+#define PART(from, to) saturate(((when - (from)) / max((to) - (from), 0.01) * (1 + wide) - wide * 0.5 - S.r) / wide + 0.5)
+float4 C = BaseColorMap.Sample(BaseColorMapSampler, At);
+float cover = C.a;
+float3 leaf = C.rgb;
+if (Falls.y > 0)
+{
+    float open = month >= 12 ? 1 : PART(Leaves.x, Leaves.y);
+    float gone = month >= 12 && when < 12 ? 1 : PART(Falls.x, Falls.y);
+    gone *= lerp(step(Twig.a, S.r + 0.001), 1 - Twig.a, blur);
+    float detail = dot(C.rgb, 0.333) / max(dot(BaseColorMap.SampleLevel(BaseColorMapSampler, float2(0.37, 0.5), 20).rgb, 0.333), 0.001);
+    float age = when - lerp(Leaves.x, Leaves.y, S.r);
+    leaf = lerp(leaf * float3(1.75, 1.45, 0.85), leaf, saturate(age / 1.1));
+    float turn = saturate((when - lerp(Leaves.z, Leaves.w, S.r)) / 0.9);
+    turn = saturate(turn * 1.7 - 0.7 * S.g * (1 - blur));       // the veins stay green longest
+    turn *= 0.80 + 0.35 * frac(R * 3.77);
+    float3 dry = lerp(lerp(leaf / max(detail, 0.05), Autumn0, saturate(turn * 3)), Autumn1, saturate(turn * 3 - 1));
+    dry = lerp(dry, Autumn2, saturate(turn * 3 - 2) * lerp(1, 0.55, frac(S.r * 7.7) * (1 - blur)));
+    leaf = lerp(leaf, dry * detail, saturate(turn * 4));
+    cover *= open * (1 - gone);
+}
+float3 twigs = Twig.rgb * S.b * 2;
+float3 seen = lerp(twigs, leaf, saturate(cover / max(max(cover, S.a), 0.01)));
+cover = max(cover, S.a);
+float bloom = saturate((when - Falls.z) / 0.25) * saturate((Falls.w - when) / 0.4);
+if (bloom > 0)
+{
+    float4 F = BloomMap.Sample(BloomMapSampler, At);
+    seen = lerp(seen, F.rgb, F.a * bloom);
+    cover = max(cover, F.a * bloom);
+}
+return float4(seen, cover);
+"""
+
+
+def foliage(name="M_Foliage", seasons=False):
+    """Leaves on cards: holes where the image is transparent, and light shines through. With seasons they open, turn and fall."""
+    m = new_material(name)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     m.set_editor_property("two_sided", True)
     m.set_editor_property("used_with_instanced_static_meshes", True)
     color = node(m, "VectorParameter", -900, 0, parameter_name="BaseColor", default_value=unreal.LinearColor(1, 1, 1, 1))
-    image = sample(m, "BaseColorMap", -900, 250)
     chance = node(m, "PerInstanceRandom", -900, 550)
+    if seasons:
+        white = unreal.load_asset(WHITE)
+        kinds = unreal.MaterialSamplerType
+        inputs = {"At": (node(m, "TextureCoordinate", -1500, 0), ""), "R": (chance, ""), "Now": weather_inputs(m, -1500, 1500)["Now"], "S": (sample(m, "SeasonMap", -1500, 200), "RGBA")}
+        for i, one in enumerate(("BaseColorMap", "BloomMap")):
+            inputs[one] = (node(m, "TextureObjectParameter", -1500, 400 + 150 * i, parameter_name=one, texture=white, sampler_type=kinds.SAMPLERTYPE_COLOR), "")
+        for i, one in enumerate(("Leaves", "Falls", "Autumn0", "Autumn1", "Autumn2", "Twig")):
+            inputs[one] = (node(m, "VectorParameter", -1500, 700 + 100 * i, parameter_name=one, default_value=unreal.LinearColor(0, 0, 0, 0)), "RGBA")
+        whole = custom(m, SEASON, inputs, "FLOAT4", -1200, 300)
+        rgb, cover = (custom(m, f"return X.{part};", {"X": (whole, "")}, kind, -1000, 250 + 100 * i) for i, (part, kind) in enumerate((("rgb", "FLOAT3"), ("a", "FLOAT1"))))
+        colour_pin, cover_pin = (rgb, ""), (cover, "")
+    else:
+        image = sample(m, "BaseColorMap", -900, 250)
+        colour_pin, cover_pin = (image, "RGB"), (image, "A")
     # No two plants have quite the same green.
     sky = weather_inputs(m, -900, 1100)
     tint = custom(m, "float3 green = C * T * lerp(0.48, 0.8, R) * lerp(float3(1.10, 1.0, 0.85), float3(0.92, 1.0, 1.05), frac(R * 7.31)) * (1 - 0.3 * Now.x);\n"
                      "return lerp(green, float3(0.8, 0.83, 0.87), Snow.x * smoothstep(0.1, 0.7, normalize(V).z + 0.5 * (dot(C, 0.33) - 0.2) + 0.3 * R));",
-                  {"C": (image, "RGB"), "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), "")}, "FLOAT3", -450, 100)
+                  {"C": colour_pin, "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), "")}, "FLOAT3", -450, 100)
     lib.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
     through = custom(m, "return C * float3(0.36, 0.42, 0.16);", {"C": (tint, "")}, "FLOAT3", -200, 300)
     lib.connect_material_property(through, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
@@ -313,7 +370,7 @@ def foliage():
                       # of the four pictures of a far tree only the one that faces the eye is there, see plants.py
                       "float there = At.x > 1.7 ? smoothstep(0.86, 0.93, turned / max(length(Eye.xy), 0.2)) : smoothstep(0.18, 0.50, turned);\n"
                       "return A * 1.3 * there - InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8) + 0.333;",
-                   {"A": (image, "A"), "At": (node(m, "TextureCoordinate", -900, 1950), ""), "P": (node(m, "WorldPosition", -900, 1750), ""), "Eye": (node(m, "CameraVectorWS", -900, 1850), "")}, "FLOAT1", -200, 500)
+                   {"A": cover_pin, "At": (node(m, "TextureCoordinate", -900, 1950), ""), "P": (node(m, "WorldPosition", -900, 1750), ""), "Eye": (node(m, "CameraVectorWS", -900, 1850), "")}, "FLOAT1", -200, 500)
     lib.connect_material_property(holes, "", unreal.MaterialProperty.MP_OPACITY_MASK)
     # A crown takes the light as one body: its cards keep their normals seen from behind.
     m.set_editor_property("tangent_space_normal", False)
@@ -1017,6 +1074,7 @@ surface()
 surface("M_Paint", paint=True)
 glass()
 foliage()
+foliage("M_Season", True)
 terrain()
 ground()
 ground_map()

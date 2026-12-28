@@ -82,9 +82,9 @@ What it gives to the simulator, after `--`:
 | `-RobosimSlow=4` | slow motion: four times as many pictures of each second of the simulation, 1 to 16 |
 | `-RobosimTakes` | only the takes: the time between them is hurried through, and the program ends after the last one. For films of recordings; the log tells which second of the video is which of the simulation. `-RobosimTakes=1` hurries no faster than real time, for a film of a flight that PX4 flies meanwhile, and sees takes that are written during it |
 
-A line of the path file is `TIME EX EY EZ TX TY TZ FOV [MODEL|@MODEL|- [F]]`: second of the simulation, eye, target (metres), degrees from left to right.
+A line of the path file is `TIME EX EY EZ TX TY TZ FOV [MODEL|@MODEL|- [F [SEASON]]]`: second of the simulation, eye, target (metres), degrees from left to right.
 With `MODEL`, eye and target count from that model; with `@MODEL` the eye stands in the world and looks at it. `-` is no model. With an f-number `F` only the
-target is sharp, as with a lens in front of a sensor 36 mm wide. Between the lines the
+target is sharp, as with a lens in front of a sensor 36 mm wide; 0 is all of it. `SEASON` is a month with its share, 10.5 the middle of October: a take can go through a year of the [trees](trees.md). Between the lines the
 camera glides; an empty line is a cut. Before the first take and between two takes nothing is filmed.
 
 The simulation waits for every picture of a video: each shows its own exact moment, none is left out and none comes twice, however slow the computer is. A

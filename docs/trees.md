@@ -1,0 +1,130 @@
+# Trees and forests
+
+58 species that grow in Turkey, each at any age, height and time of the year, and forests of them. They are not scans: every tree grows by
+the habit of its species, every leaf is drawn after its botanical shape. Another seed is another tree.
+
+## A tree
+
+```xml
+<include><uri>model://tree_oriental_beech</uri><pose>10 5 0 0 0 0</pose></include>
+```
+
+`tree_NAME` stands grown in the open, `tree_NAME_young` has about a fifth of these years and `tree_NAME_old` twice as many. Any other one is made with
+
+```
+cd scripts/assets
+./trees.py cedar --age 400                          # tree_cedar_400
+./trees.py turkey_oak --age 60 --height 14 --crowd 1 --seed 7 --name slim_oak
+```
+
+`--crowd` says how close the neighbours stand: in a dense forest (1) a tree is high, with a small crown on a bare trunk; in the open (0) it is broad
+and has branches nearly to the ground.
+
+| Name | Turkish | Latin | Grown | Leaves open | Leaves fall | Blossoms |
+|---|---|---|---|---|---|---|
+| `turkish_pine` | Kızılçam | *Pinus brutia* | 22 m, 70 years | evergreen |  |  |
+| `black_pine` | Karaçam | *Pinus nigra pallasiana* | 26 m, 110 years | evergreen |  |  |
+| `scots_pine` | Sarıçam | *Pinus sylvestris* | 26 m, 100 years | evergreen |  |  |
+| `stone_pine` | Fıstık çamı | *Pinus pinea* | 17 m, 80 years | evergreen |  |  |
+| `aleppo_pine` | Halep çamı | *Pinus halepensis* | 17 m, 60 years | evergreen |  |  |
+| `oriental_spruce` | Doğu ladini | *Picea orientalis* | 32 m, 110 years | evergreen |  |  |
+| `nordmann_fir` | Uludağ göknarı | *Abies nordmanniana* | 32 m, 120 years | evergreen |  |  |
+| `taurus_fir` | Toros göknarı | *Abies cilicica* | 25 m, 110 years | evergreen |  |  |
+| `cedar` | Toros sediri | *Cedrus libani* | 24 m, 150 years | evergreen |  |  |
+| `cypress` | Servi | *Cupressus sempervirens* | 20 m, 70 years | evergreen |  |  |
+| `arizona_cypress` | Mavi servi | *Cupressus arizonica* | 14 m, 40 years | evergreen |  |  |
+| `greek_juniper` | Boylu ardıç | *Juniperus excelsa* | 12 m, 200 years | evergreen |  |  |
+| `yew` | Porsuk | *Taxus baccata* | 11 m, 150 years | evergreen |  |  |
+| `oriental_beech` | Doğu kayını | *Fagus orientalis* | 30 m, 120 years | April | October to November |  |
+| `pedunculate_oak` | Saplı meşe | *Quercus robur* | 25 m, 160 years | April to May | October to December |  |
+| `turkey_oak` | Saçlı meşe | *Quercus cerris* | 24 m, 130 years | April to May | November to December |  |
+| `sessile_oak` | Sapsız meşe | *Quercus petraea* | 24 m, 150 years | April to May | October to December |  |
+| `holm_oak` | Pırnal meşesi | *Quercus ilex* | 14 m, 100 years | evergreen |  |  |
+| `kermes_oak` | Kermes meşesi | *Quercus coccifera* | 5 m, 60 years | evergreen |  |  |
+| `hornbeam` | Gürgen | *Carpinus betulus* | 20 m, 90 years | April | October to November |  |
+| `sweet_chestnut` | Anadolu kestanesi | *Castanea sativa* | 26 m, 130 years | April to May | October to November | June to July |
+| `silver_linden` | Gümüşi ıhlamur | *Tilia tomentosa* | 23 m, 90 years | April | October to November | May to June |
+| `ash` | Dişbudak | *Fraxinus angustifolia* | 26 m, 90 years | April to May | September to October |  |
+| `alder` | Kızılağaç | *Alnus glutinosa* | 21 m, 60 years | April | October to December |  |
+| `elm` | Ova karaağacı | *Ulmus minor* | 24 m, 90 years | April | October to November |  |
+| `sycamore_maple` | Dağ akçaağacı | *Acer pseudoplatanus* | 25 m, 100 years | April | October to November |  |
+| `norway_maple` | Çınar yapraklı akçaağaç | *Acer platanoides* | 20 m, 80 years | April | October to November |  |
+| `field_maple` | Ova akçaağacı | *Acer campestre* | 13 m, 70 years | April | October to November |  |
+| `aspen` | Titrek kavak | *Populus tremula* | 20 m, 45 years | March to April | October to November |  |
+| `birch` | Huş | *Betula pendula* | 20 m, 55 years | April | October to November |  |
+| `rowan` | Kuş üvezi | *Sorbus aucuparia* | 11 m, 50 years | April | October to November | May |
+| `sweetgum` | Anadolu sığla ağacı | *Liquidambar orientalis* | 20 m, 90 years | April | November to December |  |
+| `oriental_plane` | Doğu çınarı | *Platanus orientalis* | 30 m, 150 years | April to May | October to December |  |
+| `white_willow` | Ak söğüt | *Salix alba* | 20 m, 50 years | March to April | November to December |  |
+| `weeping_willow` | Salkım söğüt | *Salix babylonica* | 12 m, 35 years | March | November to December |  |
+| `lombardy_poplar` | Servi kavağı | *Populus nigra italica* | 26 m, 35 years | March to April | October to November |  |
+| `white_poplar` | Ak kavak | *Populus alba* | 24 m, 50 years | March to April | October to November |  |
+| `horse_chestnut` | At kestanesi | *Aesculus hippocastanum* | 22 m, 80 years | March to April | September to November | April to May |
+| `black_locust` | Yalancı akasya | *Robinia pseudoacacia* | 20 m, 50 years | April to May | October to November | May |
+| `tree_of_heaven` | Kokarağaç | *Ailanthus altissima* | 20 m, 45 years | April to May | October to November |  |
+| `mulberry` | Dut | *Morus alba* | 11 m, 50 years | April | October to November |  |
+| `nettle_tree` | Çitlembik | *Celtis australis* | 19 m, 90 years | April to May | October to November |  |
+| `eucalyptus` | Okaliptüs | *Eucalyptus camaldulensis* | 30 m, 40 years | evergreen |  |  |
+| `olive` | Zeytin | *Olea europaea* | 8 m, 90 years | evergreen |  |  |
+| `walnut` | Ceviz | *Juglans regia* | 20 m, 80 years | April to May | October to November |  |
+| `fig` | İncir | *Ficus carica* | 6.5 m, 40 years | April | October to November |  |
+| `almond` | Badem | *Prunus dulcis* | 7 m, 35 years | March to April | October to November | February to March |
+| `cherry` | Kiraz | *Prunus avium* | 13 m, 45 years | April | October to November | March to April |
+| `apple` | Elma | *Malus domestica* | 6.5 m, 35 years | April | October to November | April to May |
+| `orange` | Portakal | *Citrus sinensis* | 6 m, 30 years | evergreen |  |  |
+| `pomegranate` | Nar | *Punica granatum* | 5 m, 30 years | April to May | October to November |  |
+| `hazel` | Fındık | *Corylus avellana* | 5 m, 25 years | March to April | October to November |  |
+| `judas_tree` | Erguvan | *Cercis siliquastrum* | 8 m, 45 years | April to May | October to November | March to May |
+| `laurel` | Defne | *Laurus nobilis* | 8 m, 50 years | evergreen |  |  |
+| `strawberry_tree` | Sandal | *Arbutus andrachne* | 7.5 m, 60 years | evergreen |  |  |
+| `carob` | Keçiboynuzu | *Ceratonia siliqua* | 9 m, 90 years | evergreen |  |  |
+| `terebinth` | Menengiç | *Pistacia terebinthus* | 6 m, 60 years | April | October to November |  |
+| `oleaster` | İğde | *Elaeagnus angustifolia* | 8 m, 40 years | April | November to December |  |
+
+## The time of the year
+
+```xml
+<robosim:weather sky="few_clouds" season="autumn"/>
+```
+
+`season` is `spring`, `summer`, `autumn`, `winter`, or a month with its share: 4.5 is the middle of April. It can change while the simulation runs: the
+slider "Season of the trees" in the window, `set_weather(season="10.6")` for an AI agent, `world.tell("weather", "season=10.6")` in Python, and the
+last column of a [camera path](video.md). When nothing is said the trees follow the `month` of the [temperature](weather.md), else it is July.
+
+Each species has its own dates. Leaves open one by one, turn from their edge to their veins, fall one by one, and leave the twigs bare; almonds and
+Judas trees blossom before they have leaves. No two trees of a kind are equally far.
+Beams of a LiDAR follow the same rule: they pass through a bare crown and stop at the twigs.
+
+A leaf image `X.png` of your own model changes with the seasons when a text file `X.png.season` lies beside it:
+
+| Line | |
+|---|---|
+| `picture FILE` | red: which leaf this is, 0 to 1; green: how near to its veins; blue and alpha: light and cover of the bare twigs |
+| `bloom FILE FROM TO` | flowers with their cover, and their months |
+| `out A B` | the months in which the first and the last leaf open |
+| `turn A B`, `fall A B` | the same for turning and falling |
+| `late S` | share of the dead leaves that stay until spring, as on oaks |
+| `autumn R G B  R G B  R G B` | the colours leaves go through, linear |
+| `twig R G B` | the colour of the twigs |
+
+## Forests
+
+| World | | Trees | Below them |
+|---|---|---|---|
+| `forest_turkish_pine` | Kızılçam ormanı, Taurus, 0 to 1200 m | turkish_pine 93 %, black_pine 3 %, greek_juniper 4 % | kermes_oak, laurel, strawberry_tree, terebinth, carob, olive |
+| `forest_black_pine` | Karaçam ormanı, Anatolia, 900 to 1700 m | black_pine 90 %, scots_pine 6 %, turkey_oak 4 % | greek_juniper, sessile_oak |
+| `forest_scots_pine` | Sarıçam ormanı, Sarıkamış, 1500 to 2400 m | scots_pine 93 %, aspen 5 %, birch 2 % | rowan, aspen |
+| `forest_cedar` | Sedir ormanı, Taurus, 1200 to 2000 m | cedar 62 %, taurus_fir 18 %, greek_juniper 14 %, black_pine 6 % | greek_juniper, terebinth |
+| `forest_black_sea` | Karadeniz karışık ormanı, Kaçkar and Bolu, 400 to 1600 m | oriental_beech 42 %, oriental_spruce 16 %, nordmann_fir 18 %, sweet_chestnut 10 %, hornbeam 8 %, sycamore_maple 4 %, silver_linden 2 % | hazel, rowan, yew, laurel |
+| `forest_oak` | Meşe ormanı, Istranca and inner Anatolia, 200 to 1300 m | turkey_oak 38 %, sessile_oak 30 %, pedunculate_oak 14 %, hornbeam 12 %, field_maple 6 % | hazel, field_maple, judas_tree, hornbeam |
+| `forest_river` | Dere boyu, along rivers everywhere | oriental_plane 24 %, white_willow 24 %, alder 20 %, white_poplar 14 %, ash 10 %, elm 8 % | hazel, fig, oleaster |
+| `forest_sweetgum` | Sığla ormanı, Köyceğiz and Marmaris, 0 to 400 m | sweetgum 86 %, alder 8 %, oriental_plane 6 % | laurel, fig |
+
+```
+./forest.py black_sea --season autumn
+./forest.py oak --age 0.9 --density 0.7 --glades 0.2 --seed 5 --as old_oaks
+```
+
+A forest is 2.5 km wide and has stands as real ones do: thickets, grown forest, and old trees with room around them. Each species is common in some
+parts and rare in others. Broad trees grow at the edges of glades and of the road, bushes and seedlings where light falls. The origin is a glade beside
+the road; the trunks around it can be hit.

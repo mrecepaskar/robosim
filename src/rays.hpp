@@ -176,6 +176,8 @@ class RayScene {
 };
 
 std::array<double, 9> RotationOf(const double q[4]);
+/// The month of rs_weather.season, for trees that lose their leaves; one for the process, as it has one world.
+void SetSeason(double month);
 Vec3 Rotate(const std::array<double, 9> &r, const Vec3 &v);
 
 }  // namespace robosim

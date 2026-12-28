@@ -38,7 +38,7 @@ namespace
 	// equal steps for the eye. Rain: up to 50 mm/h, finer at the beginning.
 	rs_weather ToWeather(const double* S)
 	{
-		return {S[0] < 0.005 ? 0 : 20000 * FMath::Pow(0.001, S[0]), 50 * S[1] * S[1], S[2], S[3], 10 * S[4] * S[4], S[5]};
+		return {S[0] < 0.005 ? 0 : 20000 * FMath::Pow(0.001, S[0]), 50 * S[1] * S[1], S[2], S[3], 10 * S[4] * S[4], S[5], S[6] > 0 ? 1 + 11.99 * S[6] : 0};
 	}
 
 	void FromWeather(const rs_weather& W, double* S)
@@ -49,12 +49,19 @@ namespace
 		S[3] = W.wet;
 		S[4] = FMath::Clamp(FMath::Sqrt(W.snow / 10), 0.0, 1.0);
 		S[5] = W.snow_cover;
+		S[6] = W.season > 0 ? FMath::Clamp((W.season - 1) / 11.99, 0.001, 1.0) : 0;
 	}
 
 	FText WeatherText(const rs_weather& W, int32 K)
 	{
 		if (K == 0) return FText::FromString(W.visibility <= 0 ? TEXT("clear") : W.visibility >= 1000 ? FString::Printf(TEXT("see %.1f km"), W.visibility / 1000)
 			: FString::Printf(TEXT("see %.0f m"), W.visibility));
+		if (K == 6)
+		{
+			static const TCHAR* Months[12] = {TEXT("January"), TEXT("February"), TEXT("March"), TEXT("April"), TEXT("May"), TEXT("June"), TEXT("July"), TEXT("August"), TEXT("September"), TEXT("October"), TEXT("November"), TEXT("December")};
+			return FText::FromString(W.season <= 0 ? FString(TEXT("not set: summer"))
+				: FString::Printf(TEXT("%.0f %s"), 1 + 29 * FMath::Frac(W.season), Months[FMath::Clamp(int32(W.season) - 1, 0, 11)]));
+		}
 		if (K == 1 || K == 4) return FText::FromString(FString::Printf(TEXT("%.1f mm/h"), K == 1 ? W.rain : W.snow));
 		return FText::FromString(FString::Printf(TEXT("%.0f %%"), 100 * (K == 2 ? W.clouds : K == 3 ? W.wet : W.snow_cover)));
 	}
@@ -1241,6 +1248,7 @@ TSharedRef<SWidget> SRobosimEditor::WeatherCard()
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Wet", "Wet ground"), TEXT("Wet"), 3)]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Snow", "Snow"), TEXT("Snow"), 4)]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("SnowCover", "Snow on the ground"), TEXT("SnowCover"), 5)]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Season", "Season of the trees"), TEXT("Season"), 6)]
 		];
 }
 

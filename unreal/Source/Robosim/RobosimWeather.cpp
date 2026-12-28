@@ -105,6 +105,7 @@ void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVe
 {
 	rs_environment Now;
 	Api.rs_get_environment(World, &Now);
+	if (FilmSeason > 0) Now.weather.season = FilmSeason;
 	// What droplets throw to all sides of the sun's light that comes through the clouds; twice, because it is
 	// scattered more than once and mostly forward.
 	const double Height = Sun ? -Sun->GetForwardVector().Z : 0;
@@ -140,7 +141,7 @@ void FRobosimWeather::LookFrom(const rs_world* World, const FVector& Place, cons
 		OfRain = Here.rain, OfSnow = Here.snow;
 	}
 	Set->SetVectorParameterValue(TEXT("Fall"), FLinearColor(OfRain, Falls.G, Falls.B, Falls.A));
-	Set->SetVectorParameterValue(TEXT("Now"), FLinearColor(Shown.wet, FMath::Clamp(FMath::Sqrt(OfRain / HeavyRain), 0.0, 1.0), Shown.clouds, 0));
+	Set->SetVectorParameterValue(TEXT("Now"), FLinearColor(Shown.wet, FMath::Clamp(FMath::Sqrt(OfRain / HeavyRain), 0.0, 1.0), Shown.clouds, Shown.season > 0 ? Shown.season : 7));
 	Set->SetVectorParameterValue(TEXT("Snow"), FLinearColor(Shown.snow_cover, FMath::Clamp(FMath::Sqrt(OfSnow / HeavySnow), 0.0, 1.0), 0, 0));
 	const FVector V = Velocity.SizeSquared() < 60 * 60 ? Velocity : FVector::ZeroVector; // it was put somewhere else
 	Set->SetVectorParameterValue(TEXT("Viewer"), FLinearColor(V.X, V.Y, V.Z, 0));
@@ -198,7 +199,7 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 	if (Rain) Rain->SetVisibility(Drops > 0 || bEither);
 	if (UMaterialParameterCollectionInstance* Set = Values ? Owner.GetWorld()->GetParameterCollectionInstance(Values) : nullptr)
 	{
-		Set->SetVectorParameterValue(TEXT("Now"), FLinearColor(Shown.wet, Drops, Covered, 0));
+		Set->SetVectorParameterValue(TEXT("Now"), FLinearColor(Shown.wet, Drops, Covered, Shown.season > 0 ? Shown.season : 7));
 		Set->SetVectorParameterValue(TEXT("Snow"), FLinearColor(Shown.snow_cover, Flakes, 0, 0));
 	}
 }

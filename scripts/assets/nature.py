@@ -9,10 +9,12 @@ from PIL import Image, ImageDraw, ImageFilter
 from scipy.spatial import ConvexHull
 
 import plants
+import trees
 from build import by_material
 from gltf import CACHE, Gltf, ModelWriter, Part, merge, write_obj
 from kit import OUT, Kit, box, config
 from simple import simplify
+from species import SPECIES
 
 THINGS = {}
 CREDIT = "Made from scans and images of polyhaven.com and ambientcg.com, which are CC0"
@@ -53,8 +55,8 @@ def clear(name):
 
 # ---- trees and bushes ----
 
-TREES = {"linden": "Linden, 11 m", "maple": "Maple, 10 m", "maple_autumn": "Maple in autumn, 10 m", "hornbeam": "Hornbeam, 8 m", "oak": "Oak, 14 m", "birch": "Birch, 13 m", "poplar": "Poplar, 17 m",
-         "willow": "Willow, 10 m", "olive": "Olive tree, 5 m", "cypress": "Cypress, 10 m", "spruce": "Spruce, 16 m", "fir_large": "Fir, 19 m", "fir_slim": "Slim fir, 17 m", "bush": "Bush, 2 m"}
+TREES = {"linden": "Linden, 11 m", "maple": "Maple, 10 m", "maple_autumn": "Maple in autumn, 10 m", "hornbeam": "Hornbeam, 8 m", "oak": "Oak, 14 m", "poplar": "Poplar, 17 m",
+         "willow": "Willow, 10 m", "spruce": "Spruce, 16 m", "fir_large": "Fir, 19 m", "fir_slim": "Slim fir, 17 m", "bush": "Bush, 2 m"}
 
 
 def grown(name):
@@ -64,6 +66,22 @@ def grown(name):
 
 for _n in TREES:
     THINGS[f"tree_{_n}"] = lambda n=_n: grown(n)
+
+
+def species(name):
+    """The trees of species.py, at three ages; the first carries the images of all."""
+    called = name.replace("_", " ").capitalize()
+    made = {}
+    for age, (_, high, _, _) in sorted(trees.models(name).items()):
+        if age in ("", "young", "old"):
+            made[age] = Made(f"tree_{name}" + (f"_{age}" if age else ""), f"{called}, {age + ', ' if age else ''}{high:.0f} m", "Trees")
+    for age in ("young", "old"):
+        made[age].save()
+    return made[""]
+
+
+for _n in SPECIES:
+    THINGS[f"tree_{_n}"] = lambda n=_n: species(n)
 
 
 def frond(length, rng, leaflets=46, droop=1.0, wide=.42):

@@ -68,7 +68,7 @@ def crown_radius(s, z):
     t = np.clip((z - s["base"]) / (s["height"] - s["base"]), 0, 1)
     a = s["widest"]
     below, above = np.clip(t / a, 0, 1), np.clip((t - a) / (1 - a), 0, 1)
-    return s["width"] / 2 * np.where(t < a, 0.42 + 0.58 * np.sin(below * np.pi / 2) ** 0.8, np.sqrt(np.clip(1 - above ** 2.1, 0, 1)))
+    return s["width"] / 2 * np.where(t < a, s.get("foot", 0.42) + (1 - s.get("foot", 0.42)) * np.sin(below * np.pi / 2) ** 0.8, np.clip(1 - above ** s.get("roof", 2.1), 0, 1) ** s.get("round", 0.5))
 
 
 def lumps(rng, p, size):
@@ -82,7 +82,7 @@ def skeleton(s, rng):
     p, parent = [np.array([0, 0, -0.35])], [-1]
     top = s["base"] + s["leader"] * (s["height"] - s["base"])
     n = int(top / STEP) + 1
-    stray = wander(rng, n, 0.035)
+    stray = wander(rng, n, 0.035 * s.get("stray", 1))
     heading = np.array([0, 0, 1.0])
     for i in range(n):
         heading = unit(heading + stray[i] * (1 + 2 * i / n) + 0.10 * UP - 0.02 * np.append(p[-1][:2], 0))
@@ -114,9 +114,12 @@ def skeleton(s, rng):
     volume = 4 / 3 * np.pi * (s["width"] / 2) ** 2 * (s["height"] - s["base"]) / 2
     many = int(volume * 85)
     c = np.column_stack([rng.uniform(-1, 1, (many, 2)) * s["width"] * 0.56, rng.uniform(s["base"] * 0.85, s["height"], many)])
-    edge = crown_radius(s, c[:, 2]) * (0.94 + 0.20 * lumps(rng, c, 0.24 * s["width"]) + 0.10 * lumps(rng, c, 0.10 * s["width"]))
+    edge = crown_radius(s, c[:, 2]) * (0.94 + s.get("bumps", 1) * (0.20 * lumps(rng, c, 0.24 * s["width"]) + 0.10 * lumps(rng, c, 0.10 * s["width"])))
     far = np.hypot(c[:, 0], c[:, 1]) / np.maximum(edge, 1e-3)
-    c = c[(far < 1) & (rng.random(many) < 0.25 + 0.75 * far ** 1.5) & (lumps(rng, c, 0.11 * s["width"]) > -0.55)]
+    c = c[(far < 1) & (rng.random(many) < 0.25 + 0.75 * far ** 1.5) & (lumps(rng, c, s.get("clump", 0.11) * s["width"]) > s.get("gaps", -0.55))]
+    if "plates" in s:  # old cedars carry their twigs in flat tables, one above the other
+        level = c[:, 2] / s["plates"] + 0.35 * lumps(rng, c * [1, 1, 0], 0.5 * s["width"])
+        c = c[level % 1 < 0.30]
     way = unit(p - p[np.maximum(parent, 0)])
     way[0] = UP
     children = np.bincount(parent[1:], minlength=len(p))

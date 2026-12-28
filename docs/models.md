@@ -8,6 +8,7 @@ Physics and Gazebo itself do not read them.
 | `MESH.instances` | `x y z yaw scale` of a copy, for paint also `r g b` | the mesh is drawn once for each line instead of once: all windows of a street, all trees of a park |
 | `MESH.levels` | distance in metres, file or `-` | a simpler mesh from that distance on; `-`: nothing |
 | `MESH.finish` | `paint`, or `glass 0.3` | the varnished paint of a car; glass that hides 0.3 of what lies behind it |
+| `IMAGE.season` | see [trees](trees.md) | leaves that open, turn and fall with the time of the year |
 | `MESH.glow` | `r g b luminance share`, for a lamp also `candela range x y z` | shines after sunset |
 
 `luminance` is in cd/m² (a lit window 3, the glass of a street lamp 60), `share` says how many of the copies shine: with 0.3 about every third window is lit.
@@ -22,7 +23,7 @@ do so, the six nearest of them with shadows.
 
 ![All of them](images/library_all.jpg)
 
-220 models in 18 groups can be dragged into any world in the window, or put there with `add_model` and with `<include><uri>model://NAME</uri></include>`. The world
+About 390 models in 18 groups can be dragged into any world in the window, or put there with `add_model` and with `<include><uri>model://NAME</uri></include>`. The world
 `village` is built of them. `robosim_car` and `robosim_van` have wheels that turn: [they drive](routes.md). Sizes are real ones in metres.
 
 | Group | Models |
@@ -37,7 +38,7 @@ do so, the six nearest of them with shadows.
 | Street | `aircon` `bench` `bike_stand` `bollard` `bollard_lamp` `bus_stop` `charging_station` `fire_hydrant` `flood_light` `fountain` `litter_bin` `manhole_cover` `old_tyre` `park_lamp` `planter` `playground` `post_box` `road_barrier` `street_lamp` `street_lamp_double` `street_lamp_old` `traffic_cone` `traffic_light` `traffic_light_green` `trash_can` `wheelie_bin` `wheelie_bin_blue` |
 | Signs | `billboard` `sign_children` `sign_crossing` `sign_curve_ahead` `sign_direction` `sign_no_entry` `sign_parking` `sign_priority` `sign_roadworks` `sign_roundabout` `sign_speed_30` `sign_speed_50` `sign_speed_90` `sign_stop` `sign_yield` |
 | Fences | `fence_iron` `fence_steel` `fence_wood` `gate_steel` `wall_brick` `wall_concrete` `wall_stone` |
-| Trees | `log_dry` `log_small` `quiver_tree` `stump_cut` `stump_moss` `tree_birch` `tree_bush` `tree_cypress` `tree_fir_large` `tree_fir_slim` `tree_hornbeam` `tree_linden` `tree_maple` `tree_maple_autumn` `tree_oak` `tree_olive` `tree_palm` `tree_palm_small` `tree_poplar` `tree_spruce` `tree_willow` |
+| Trees | `log_dry` `log_small` `quiver_tree` `stump_cut` `stump_moss` `tree_bush` `tree_fir_large` `tree_fir_slim` `tree_hornbeam` `tree_linden` `tree_maple` `tree_maple_autumn` `tree_oak` `tree_palm` `tree_palm_small` `tree_poplar` `tree_spruce` `tree_willow`, and 58 species of Turkey, each young, grown and old: [trees and forests](trees.md) |
 | Plants | `bushes_8` `ferns_3` `flower_bed` `grass_10` `grass_dry_10` `grass_tall_10` `hedge_4` `hedge_low` `meadow_10` `nettles_3` `reeds_5` `rooibos_group` |
 | Rocks | `cliff` `rock_block` `rock_flat` `rock_large` `rock_low` `rock_moss` `rock_needle` `rock_round` `rock_wall` `rock_wide` `rocks_moss` `rocks_row` `rubble_4` `stones_10` |
 | Garden | `garden_chair` `garden_table` `picnic_table` `potted_plant` `wooden_crate` |
@@ -52,7 +53,7 @@ The signs follow the Vienna Convention. Garden furniture, barrels, crates, rocks
 Most cars are works of Daniel Zhabotinsky and ministephen under CC BY 4.0: whoever passes them on names the authors, see NOTICE.
 `scripts/assets/cars.py` made them ready: metres, x forward, wheels on z = 0, three simpler meshes for the distance.
 
-The broadleaf trees are grown by `scripts/assets/grow.py`. Limbs follow the habit of the species, twigs grow towards free space in the crown,
+The older broadleaf trees are grown by `scripts/assets/grow.py`. Limbs follow the habit of the species, twigs grow towards free space in the crown,
 and every branch is as thick as all those it carries together. The leaves are scans of real ones. Another height, another crown or another seed there
 gives another tree. Conifers put a whorl of branches around their stem every year, and their needles are drawn.
 From 45 m on a tree has fewer sprays, each with more leaves on it, so that these stay as large as they are; from 250 m on it is a picture.
