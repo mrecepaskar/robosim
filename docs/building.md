@@ -103,6 +103,8 @@ dist/robosim/robosim --px4 x500 --no-gcs   # also starts PX4; the terminal is it
 dist/robosim/robosim --list                # worlds and vehicles; --help shows the rest
 ```
 
+It builds Gazebo's message library itself, with a patch without which some of many vehicles never hear their motor commands: [third_party/gz-transport](../third_party/gz-transport/README.md).
+
 A PX4 or ROS 2 bridge of your own connects as to Gazebo, with `GZ_IP=127.0.0.1`.
 `scripts/scenario_test.sh` flies `robosim test` from the package and checks its verdicts, about 30 s. `scripts/package_test.sh headless` and `scripts/package_test.sh picture` fly PX4 from the package in a bare
 Ubuntu container without network; `PACKAGE=$PWD/dist/robosim scripts/editor_test.sh` tests its editor.

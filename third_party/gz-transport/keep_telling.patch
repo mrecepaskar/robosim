@@ -1,0 +1,49 @@
+--- a/include/gz/transport/Discovery.hh
++++ b/include/gz/transport/Discovery.hh
+@@ -199,6 +199,12 @@
+           return;
+         }
+ 
++        // robosim: room for the bursts of many processes. The system may give
++        // less than asked for, which does not matter.
++        int room = 4 * 1024 * 1024;
++        setsockopt(this->sockets.at(0), SOL_SOCKET, SO_RCVBUF,
++            reinterpret_cast<const char *>(&room), sizeof(room));
++
+ #ifdef SO_REUSEPORT
+         // Socket option: SO_REUSEPORT. This options is used only for receiving
+         // data. We can reuse the same socket for receiving multicast data from
+@@ -1060,12 +1066,32 @@
+ 
+             // Register an advertised address for the topic.
+             bool added;
++            bool again;
+             {
+               std::lock_guard<std::mutex> lock(this->mutex);
+               added = this->info.AddPublisher(publisher);
++              // robosim: the callback tells the publisher once, in one datagram,
++              // that somebody listens here. When that is lost, nothing would
++              // ever come. Tell it again at the 2nd, 4th, 8th... advertisement.
++              // No member of the class: other libraries hold copies of it
++              // with the old layout.
++              static std::mutex heardMutex;
++              // Never destroyed: this thread may outlive static objects.
++              static auto &advertised =
++                *new std::map<std::string, uint32_t>;
++              std::lock_guard<std::mutex> heardLock(heardMutex);
++              const std::string which =
++                std::to_string(reinterpret_cast<uintptr_t>(this)) + '\n' +
++                publisher.Topic() + '\n' + publisher.PUuid() + '\n' +
++                publisher.NUuid();
++              uint32_t &heard = advertised[which];
++              if (added)
++                heard = 0;
++              ++heard;
++              again = heard > 1 && (heard & (heard - 1)) == 0;
+             }
+ 
+-            if (added && connectCb)
++            if ((added || again) && connectCb)
+             {
+               // Execute the client's callback.
+               connectCb(publisher);

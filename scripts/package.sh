@@ -27,6 +27,7 @@ cp "${UE_ROOT:-$HOME/UnrealEngine-5.9}/Engine/Content/Certificates/ThirdParty/ca
 cp -a "$ROOT/config" "$ROOT/api" "$ROOT/ros" "$ROOT/docs" "$ROOT/README.md" "$ROOT/README.tr.md" "$ROOT/worlds" "$ROOT/scenarios" "$ROOT/wind" "$ROOT/vehicles" "$OUT/"; cp -a "$ROOT/assets/models" "$ROOT/assets/ui" "$OUT/assets/"; rm -rf "$OUT/api/__pycache__"
 cp "$ROOT/packaging/robosim" "$ROOT"/packaging/{NOTICE,LICENSE}.txt "$OUT/"; cp "$ROOT/packaging/gz" /usr/libexec/gz/transport13/gz-transport-{topic,service} "$OUT/bin/"
 cp "$ROOT/build/robosim-headless" "$OUT/bin/"; cp -L "$ROOT/build/librobosim_core.so" "$OUT/lib/"
+"$ROOT/scripts/get_gz_transport.sh"; cp -L "$ROOT/build/gz-transport/out/lib/libgz-transport13.so.13" "$OUT/lib/"  # instead of Ubuntu's: third_party/gz-transport
 basename "$(readlink -f $SYS/libgz-sim8.so.8)" | sed 's/.*\.so\.//' >"$OUT/bin/gz-sim-version"
 
 # All of Gazebo's systems, so that other people's models work. Left out: its own renderer (Unreal draws).
@@ -101,7 +102,7 @@ find "$OUT/bin" "$OUT/lib" "$OUT/python" "$OUT/px4/bin" "$OUT/px4/plugins" -type
   head -c4 "$f" | grep -q ELF || continue
   patchelf --force-rpath --set-rpath "\$ORIGIN/$(realpath --relative-to="$(dirname "$f")" "$OUT/lib")" "$f"
 done
-strip --strip-debug "$OUT"/px4/plugins/*.so "$OUT/px4/bin/px4" "$OUT/lib/librobosim_core.so" "$OUT/bin/robosim-headless"
+strip --strip-debug "$OUT"/px4/plugins/*.so "$OUT/px4/bin/px4" "$OUT/lib/librobosim_core.so" "$OUT/lib/libgz-transport13.so.13" "$OUT/bin/robosim-headless"
 # Compilers write the names of source files into programs: the home folder of who built them is nobody's business.
 python3 - "$OUT" "$HOME" <<'END'
 import os, sys
