@@ -82,9 +82,14 @@ void SRobosimMap::Everything()
 		const FBox Box = Ed->World()->ModelBox(Name);
 		if (Ed->Pose(Name, At) && Box.IsValid && Box.GetSize().GetMax() < 60000) All += FBox2D(FVector2D(Box.TransformBy(At).Min), FVector2D(Box.TransformBy(At).Max));
 	}
+	Frame(All);
+}
+
+void SRobosimMap::Frame(const FBox2D& Box)
+{
 	bFollow = false;
-	Center = All.bIsValid ? All.GetCenter() : FVector2D::ZeroVector;
-	Scale = FMath::Clamp((All.bIsValid ? All.GetSize().GetMax() : 10000) / FMath::Max(FVector2D(GetTickSpaceGeometry().GetLocalSize()).GetMin() * 0.94, 1.0), 1, 400);
+	Center = Box.bIsValid ? Box.GetCenter() : FVector2D::ZeroVector;
+	Scale = FMath::Clamp((Box.bIsValid ? Box.GetSize().GetMax() : 10000) / FMath::Max(FVector2D(GetTickSpaceGeometry().GetLocalSize()).GetMin() * 0.94, 1.0), 1, 400);
 	Settle = Settling;
 }
 
@@ -99,7 +104,7 @@ void SRobosimMap::Tick(const FGeometry& G, const double Time, const float)
 	const auto Ed = Editor.Pin();
 	const FVector2D Size(G.GetLocalSize());
 	if (!Ed || !Ed->World() || Size.GetMin() < 20) return;
-	if (const FString File = Ed->World()->GetWorldFile(); File != World) World = File, ListedAt = 0, Settle = Settling, Center = FVector2D::ZeroVector, bFollow = true;
+	if (const FString File = Ed->World()->GetWorldFile(); File != World) World = File, ListedAt = 0, Settle = Settling, Center = FVector2D::ZeroVector, bFollow = bNew = true;
 	if (Time > ListedAt + 1)
 	{
 		ListedAt = Time;
@@ -114,6 +119,17 @@ void SRobosimMap::Tick(const FGeometry& G, const double Time, const float)
 			if (Ed->FlightOf(Name) || (Asset && Asset->bFlies)) Vehicles.Add(Name);
 		}
 		Top = FMath::Min(Top, 200000.0);
+		// Many at once: the map begins with all of them and their ways.
+		if (bNew && Vehicles.Num() > 1 && Ed->Selected.IsEmpty())
+		{
+			FBox2D All(ForceInit);
+			for (const FString& Name : Vehicles)
+				if (FTransform At; Ed->Pose(Name, At)) All += FVector2D(At.GetLocation());
+			for (const auto& Trail : Ed->Trails)
+				for (const FVector& Point : Trail.Value) All += FVector2D(Point);
+			Frame(All.ExpandBy(FMath::Max(1000.0, All.GetSize().GetMax() * 0.05)));
+		}
+		bNew = false;
 	}
 	if (FTransform At; bFollow && Ed->Pose(Ed->Selected, At)) Center = FVector2D(At.GetLocation());
 	const bool bMoved = FVector2D::Distance(Center, ShotCenter) > Size.GetMin() * Scale * 0.04 || !FMath::IsNearlyEqual(ShotSize.X, Size.X * Scale * Margin, 1);
@@ -199,7 +215,7 @@ int32 SRobosimMap::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRe
 		if (P.Num() > 1) Line(P, Color, Thick);
 	};
 
-	for (const auto& [Name, Points] : Ed->Trails) Way(Points, Name == Ed->Selected ? Accent : FLinearColor(1, 0.75f, 0.35f, 0.8f), 2);
+	for (const auto& [Name, Points] : Ed->Trails) Way(Points, Ed->Trails.Num() > 1 ? Ed->TrailColor(Name) : Accent, Name == Ed->Selected ? 4 : 2);
 	for (const auto& [Name, Plan] : Ed->Plans)
 	{
 		const bool bNow = Name == Ed->Planning || Name == Ed->Selected;

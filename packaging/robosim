@@ -8,6 +8,7 @@ usage: robosim [WORLD] [options] [-- Unreal arguments]
        robosim                       opens the start screen: choose a world and a vehicle there
        robosim --join VEHICLE        one more vehicle with a PX4 of its own, into the robosim that runs
        robosim test FILE             flies the scenario of FILE in each of its winds and weathers, without a window, and judges it; docs/scenarios.md
+       robosim show FILE             flies the same scenario live in the window, such as: robosim show twenty
        robosim do TOOL key=value ... flies and changes the robosim that runs: takeoff, land, fly_to to=[10,0,5]; "robosim do" lists all
        robosim mcp    lets an AI agent use robosim (Model Context Protocol):  claude mcp add robosim -- robosim mcp
 
@@ -41,6 +42,7 @@ fail() { echo "robosim: $*" >&2; exit 1; }
 [ "${1:-}" = mcp ] && exec python3 "$HERE/api/robosim_mcp.py"
 [ "${1:-}" = do ] && { shift; exec python3 "$HERE/api/robosim_mcp.py" --do "$@"; }
 [ "${1:-}" = test ] && { shift; exec python3 -B "$HERE/api/robosim_test.py" "$@"; }
+[ "${1:-}" = show ] && { shift; exec python3 -B "$HERE/api/robosim_show.py" "$@"; }
 [ $# = 0 ] && START_SCREEN=1 || START_SCREEN=
 
 PX4_BIN="$HERE/px4/bin/px4"; PX4_ETC="$HERE/px4/etc"; PX4_MODELS="$HERE/px4/models"; PX4_WORLDS="$HERE/px4/worlds"; PX4_PLUGINS="$HERE/px4/plugins"
@@ -88,6 +90,14 @@ prepare() {  # the environment of a PX4 for $VEHICLE in the world $NAME
     done <"$HERE/vehicles/$VEHICLE/px4.params"
   else FRAME="$(cd "$PX4_ETC/init.d-posix/airframes" && ls | grep -E "^[0-9]+_gz_$VEHICLE\$")"; fi
   mkdir -p "$STATE/px4${N:+/$N}"; cd "$STATE/px4${N:+/$N}"
+  # PX4 keeps its parameters here. Those of another vehicle that had this number before are not for this one: each gets its own back.
+  local before; before="$(cat vehicle 2>/dev/null || echo unknown)"
+  if [ "$before" != "$VEHICLE" ]; then
+    rm -f parameters_backup.bson
+    [ -f parameters.bson ] && mv parameters.bson "parameters.$before.bson"
+    [ -f "parameters.$VEHICLE.bson" ] && mv "parameters.$VEHICLE.bson" parameters.bson
+  fi
+  echo "$VEHICLE" >vehicle
   export PX4_GZ_STANDALONE=1 PX4_GZ_WORLD="$NAME" PX4_GZ_MODELS="$PX4_MODELS" PX4_GZ_WORLDS="$PX4_WORLDS" \
          PX4_SYS_AUTOSTART="${FRAME%%_*}" PX4_SIM_MODEL="gz_$VEHICLE" PX4_GZ_NO_FOLLOW=1
   [ -n "$POSE" ] && export PX4_GZ_MODEL_POSE="$POSE"

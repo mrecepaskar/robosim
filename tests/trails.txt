@@ -1,0 +1,14 @@
+# In a recording all that moves leaves a trail: editor_test.sh tests/trails.txt FOLDER/calm/recording, of "robosim test twenty --case calm --record --out FOLDER"
+wait 1
+click View
+click Trails
+click Names
+click View
+look -560 -640 330  330 40 60
+wait 150
+expect trail talon_red_0 20
+expect trail glider_1500_0 20
+shot OUT/1_trails.png
+click @Map
+wait 2
+shot OUT/2_map.png

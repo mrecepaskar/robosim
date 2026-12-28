@@ -103,6 +103,15 @@ bool FRobosimRemote::Run(const TArray<FString>& W, FString& Answer)
 		Editor.SunTurned(Height, Direction, N(1), N(2));
 		return true;
 	}
+	if (W[0] == TEXT("show"))
+	{
+		if (!Needs(2)) return false;
+		bool* What = W[1] == TEXT("trails") ? &Editor.Show.bTrail : W[1] == TEXT("names") ? &Editor.Show.bNames : W[1] == TEXT("wind") ? &Editor.Show.bWind
+			: W[1] == TEXT("radio") ? &Editor.Show.bRadio : W[1] == TEXT("map") ? &Editor.bMap : nullptr;
+		if (!What) { Answer = TEXT("there are: trails, names, wind, radio, map"); return false; }
+		*What = N(2) != 0;
+		return true;
+	}
 	if (W[0] == TEXT("select") || W[0] == TEXT("focus"))
 	{
 		const FString Name = Given ? W[1] : FString();

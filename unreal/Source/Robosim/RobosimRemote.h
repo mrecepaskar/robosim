@@ -13,6 +13,7 @@ class FRobosimEditor;
  *   (look with a model: the same way to where it is now, and the eye goes along with it until the next picture is taken)
  *   shot FILE.jpg WIDTH [plain]               (plain: without the panels)
  *   weather VISIBILITY RAIN CLOUDS WET SNOW SNOW_COVER      sun HEIGHT DIRECTION
+ *   show trails|names|wind|radio|map 0|1      (drawn over the picture)
  *   select [NAME]    undo    redo             save FILE.sdf                     open FILE
  *
  * api/robosim_mcp.py uses it. A folder and not a port: only the user's own programs can write there.

@@ -114,7 +114,7 @@ void FRobosimEditor::Start(const FString& File, const FString& Vehicle, const FS
 void FRobosimEditor::OpenedAnother(const FString& Path)
 {
 	for (auto& [Model, F] : Flights) FPlatformProcess::TerminateProc(F->Process, false);
-	Flights.Reset(), Trails.Reset(), Links.Reset(), Context.Reset();
+	Flights.Reset(), Trails.Reset(), FirstSeen.Reset(), Links.Reset(), Context.Reset();
 	bFlyTo = false, bLookAtWorld = true;
 	Plans.Reset(), Planning.Reset(), PlanHeld = INDEX_NONE, Drawing = EDraw::None, Corners.Reset(), Aim.Reset();
 	// Agents and other programs read there what runs.
@@ -209,6 +209,13 @@ void FRobosimEditor::LookAtWorld()
 	Player->GetPawn()->SetActorLocation(Place(0));
 }
 
+FLinearColor FRobosimEditor::TrailColor(const FString& Name) const
+{
+	int32 Nth = 0;
+	for (const auto& [Other, Way] : Trails) Nth += Other < Name;
+	return FLinearColor::MakeFromHSV8(uint8(25 + Nth * 99), Nth % 2 ? 150 : 220, 255); // 25: the orange of the window; 99 of 256 keeps neighbours apart
+}
+
 void FRobosimEditor::TickTools(float)
 {
 	const double Time = FPlatformTime::Seconds();
@@ -230,11 +237,19 @@ void FRobosimEditor::TickTools(float)
 		// Where the vehicles flew is always known, for the map; of others only while it is shown.
 		TArray<FString> All = Show.bTrail ? Selection() : TArray<FString>();
 		for (const auto& [Model, F] : Flights) All.AddUnique(Model);
+		if (const FString File = Robots->GetWorldFile(); File != PlaysOf) PlaysOf = File, bPlays = FPaths::FileExists(File / TEXT("state.tlog")), FirstSeen.Reset();
+		if (Show.bTrail) // of a recording, or flown by other programs
+			for (const FString& Name : Robots->ModelNames())
+			{
+				const auto Asset = AssetOf(Name);
+				if (!bPlays && !(Asset && Asset->bFlies)) continue;
+				if (FTransform At; Pose(Name, At) && FVector::Dist(FirstSeen.FindOrAdd(Name, At.GetLocation()), At.GetLocation()) > 300) All.AddUnique(Name);
+			}
 		for (const FString& Name : All)
 			if (FTransform At; Pose(Name, At))
 			{
 				TArray<FVector>& Way = Trails.FindOrAdd(Name);
-				if (Way.IsEmpty() || FVector::Dist(Way.Last(), At.GetLocation()) > 5) Way.Add(At.GetLocation());
+				if (Way.IsEmpty() || FVector::Dist(Way.Last(), At.GetLocation()) > (bPlays || Trails.Num() > 4 ? 150 : 5)) Way.Add(At.GetLocation());
 				if (Way.Num() > 6000) // the older half gets coarser, and the start stays
 				{
 					TArray<FVector> Thin;

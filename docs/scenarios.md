@@ -91,6 +91,12 @@ events = [{at = 25, set = "sensor", to = "sensor=x500_0/navsat_sensor jamming=30
 
 A point that was not reached, a PX4 that does not arm, and a vehicle that lies on its side fail always.
 
+## To look on
+
+`robosim show FILE` flies the same file live in the window: it opens the world, puts the vehicles there with the wind and weather of the first case (or of `--case NAME`),
+gives each a PX4, and draws the way each has flown in a colour of its own. It judges nothing. The window stays open afterwards, and a click on a vehicle works as always;
+Ctrl+C in the terminal ends all. `--headless` flies without a window, `--close` ends by itself when all have landed.
+
 ## What it leaves
 
 `~/robosim/tests/NAME-TIME`, or the folder after `--out`:
@@ -105,8 +111,9 @@ A point that was not reached, a PX4 that does not arm, and a vehicle that lies o
 ## Twenty at once
 
 `robosim test twenty` sends twenty different aeroplanes of less than 5 kg round the airfield, each with a PX4 of its own, in calm air and in gusts. All take off, fly
-their four points and land on strips of their own; the nearest two are about 10 m apart. On a Ryzen 5 7600 (6 cores) that also had other work it ran at 0.4 to 0.9 times
-real time and took about 2 GB of memory. To see it: `robosim test twenty --case calm --record --out FOLDER`, then `robosim FOLDER/calm/recording`.
+their four points and land on strips of their own; for a minute all twenty are in the air together. On a Ryzen 5 7600 (6 cores) that also had other work it ran at 0.4 to 0.9 times
+real time and took about 2 GB of memory. To see it live: `robosim show twenty` (another 4 GB). From a recording, which also a slow computer plays smoothly: `robosim test twenty --case calm --record --out FOLDER`, then `robosim FOLDER/calm/recording`;
+that recording is 4.5 GB.
 
 ## In CI
 

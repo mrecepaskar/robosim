@@ -47,6 +47,16 @@ refused("an event without a time", V + '[[case]]\nname="a"\nevents=[{set="motor"
 refused("no TOML", "a b\n", "TOML")
 check("beside a way", abs(t.beside((5, 3, 0), (0, 0, 0), (10, 0, 0)) - 3) < 1e-9 and abs(t.beside((13, 4, 0), (0, 0, 0), (10, 0, 0)) - 5) < 1e-9 and abs(t.beside((3, 4, 0), (0, 0, 0), (0, 0, 0)) - 5) < 1e-9)
 
+import robosim_show as show
+eye, aim = show.view([{"at": [0, 0, 0, 0, 0, 0], "points": [[100, 40, 20]]}])
+check("one looks at the middle of all, from above and outside", aim == [50, 20, 10] and eye[2] > 20 and (eye[0] < 0 or eye[1] < 0))
+
+import robosim_mcp as agent
+heard = {}
+agent.answer = lambda request: heard.update(request["params"]["arguments"]) or {"content": []}
+agent.do(["list_models", "filter=1500"]), agent.do(["takeoff", "height=10"])
+check("robosim do: words stay words, numbers are numbers", heard == {"filter": "1500", "height": 10})
+
 row = {"case": 'wind & "rain" <1>', "pass": False, "wrong": ["tilt 50 > 40"], "took": 3.0, "folder": "x", "vehicles": []}
 suite = xml.etree.ElementTree.fromstring(t.junit(s, [row]).split("\n", 1)[1])
 check("junit.xml can be read", suite.get("failures") == "1" and suite[0].get("name") == row["case"])

@@ -105,6 +105,24 @@ def read(path):
     return s
 
 
+def find(scenario):
+    """A file, or the name of one that came along."""
+    along = f"{agent.ROOT}/scenarios/{scenario}.toml"
+    return along if not os.path.exists(scenario) and os.path.isfile(along) else scenario
+
+
+def check(path):
+    """As read(), and there are such vehicles and such a world."""
+    scenario = read(path)
+    known = subprocess.run([agent.ROOT + "/robosim", "--list"], capture_output=True, text=True).stdout.split("vehicles:")
+    for v in scenario["vehicle"]:
+        if v["type"] not in known[1].split():
+            raise Wrong(f"no vehicle {v['type']}; there are: {', '.join(known[1].split())}")
+    if scenario["world"] not in known[0].split() and not os.path.isfile(scenario["world"]):
+        raise Wrong(f"no world {scenario['world']}; there are: {', '.join(known[0].split()[1:])}")
+    return scenario
+
+
 # One case, in a process of its own
 
 class Pilot(agent.Session):
@@ -159,9 +177,9 @@ class Pilot(agent.Session):
             self.state, told, stood = "flying", self.now, self.pose[0]
             while not over.is_set():
                 link.refresh(0.3)
-                if self.state == "flying" and not self.again and self.now > told + 30 and math.dist(self.pose[0], stood) < 1:
+                if self.state == "flying" and not self.again and (self.now > told + 30 and math.dist(self.pose[0], stood) < 1 or self.now > told + 90):
                     # Seen once in eighty starts, on a computer with too much to do: what PX4 tells the motors never came here.
-                    raise agent.NotReady("it was told to fly and did not move")
+                    raise agent.NotReady("it was told to fly and did not take off")
                 self.battery = link.last.get("SYS_STATUS", {}).get("battery", -1)
                 if self.state in ("crashed", "there"):
                     return
@@ -456,16 +474,9 @@ def main():
     a.add_argument("--record", action="store_true", help="also record each flight, to look at it in the window: robosim FOLDER/CASE/recording")
     a.add_argument("--one", nargs=3, help=argparse.SUPPRESS)
     a = a.parse_args()
-    if not os.path.exists(a.scenario) and os.path.isfile(f"{agent.ROOT}/scenarios/{a.scenario}.toml"):
-        a.scenario = f"{agent.ROOT}/scenarios/{a.scenario}.toml"  # one that came along
     try:
-        scenario = read(a.scenario)
-        known = subprocess.run([agent.ROOT + "/robosim", "--list"], capture_output=True, text=True).stdout.split("vehicles:")
-        for v in scenario["vehicle"]:
-            if v["type"] not in known[1].split():
-                raise Wrong(f"no vehicle {v['type']}; there are: {', '.join(known[1].split())}")
-        if scenario["world"] not in known[0].split() and not os.path.isfile(scenario["world"]):
-            raise Wrong(f"no world {scenario['world']}; there are: {', '.join(known[0].split()[1:])}")
+        a.scenario = find(a.scenario)
+        scenario = check(a.scenario)
         for c in a.case or []:
             if c not in [x["name"] for x in scenario["case"]]:
                 raise Wrong(f"no case {c}; there are: {', '.join(x['name'] for x in scenario['case'])}")

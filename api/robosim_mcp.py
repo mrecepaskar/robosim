@@ -1490,16 +1490,16 @@ def do(arguments):
         for name, (_, about) in sorted(TOOLS.items()):
             print(f"  {name:18}{' '.join(about['inputSchema']['properties'])}")
         return 0
-    given = {}
-    for a in arguments[1:]:
-        key, _, value = a.partition("=")
-        try:
-            given[key] = json.loads(value)
-        except ValueError:
-            given[key] = value
     if arguments[0] not in TOOLS:
         print(f"robosim: there is no tool {arguments[0]}; robosim do shows all", file=sys.stderr)
         return 2
+    given, known = {}, TOOLS[arguments[0]][1]["inputSchema"]["properties"]
+    for a in arguments[1:]:
+        key, _, value = a.partition("=")
+        try:
+            given[key] = value if known.get(key, {}).get("type") == "string" else json.loads(value)
+        except ValueError:
+            given[key] = value
     said = answer({"method": "tools/call", "params": {"name": arguments[0], "arguments": given}})
     for part in said["content"]:
         if part["type"] == "text":

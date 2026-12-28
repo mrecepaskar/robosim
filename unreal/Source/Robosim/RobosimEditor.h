@@ -111,6 +111,11 @@ public:
 	struct FShow { bool bCollisions = false, bNames = false, bGrid = false, bTrail = false, bWind = false, bRadio = false; };
 	FShow Show;
 	TMap<FString, TArray<FVector>> Trails;
+	/** Of the trail of this model: each its own while there are several. */
+	FLinearColor TrailColor(const FString& Name) const;
+	bool bPlays = false; // a recording: nobody flies here, so whatever moves gets its trail
+	FString PlaysOf;
+	TMap<FString, FVector> FirstSeen;
 	struct FRadioLink { FString From, To; FVector A, B; double Distance = 0, Power = 0, Margin = 0, Loss = 0, Blocked = 0; };
 	TArray<FRadioLink> Links; // read while they are shown
 	/** Opened panels. */

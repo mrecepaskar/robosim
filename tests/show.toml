@@ -1,0 +1,22 @@
+# Two of a kind and an aeroplane, for a look at `robosim show`: robosim show tests/show.toml --headless --close
+name = "show"
+world = "airfield"
+[limits]
+time = 200
+[[case]]
+name = "breeze"
+wind = {speed = 3, direction = 270}
+events = [{at = 10, set = "weather", to = "sky=overcast"}]
+[[vehicle]]
+type = "x500"
+at = [0, 20, 0.1]
+points = [[10, 20, 6], [10, 30, 6]]
+[[vehicle]]
+type = "x500"
+at = [0, 40, 0.1]
+points = [[10, 40, 6]]
+after = 5
+[[vehicle]]
+type = "wing_820"
+at = [0, -20, 0.3]
+points = [[500, -20, 50], [500, 250, 50]]

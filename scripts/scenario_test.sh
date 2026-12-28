@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `robosim test` with a package: a good mission passes, faults are found. usage: scenario_test.sh [PACKAGE_FOLDER]   (about 1 minute)
+# `robosim test` and `robosim show` with a package: a good mission passes, faults are found; live, too, all fly. usage: scenario_test.sh [PACKAGE_FOLDER]   (about 7 minutes)
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; PKG="${1:-$ROOT/dist/robosim}"; OUT="$(mktemp -d)"; BAD=0
 "$PKG/robosim" test "$ROOT/tests/faults.toml" --out "$OUT/faults"; [ $? = 1 ] || { echo "FAIL: it should end with 1"; BAD=1; }
@@ -13,5 +13,12 @@ print("wrong: " + ", ".join(bad) if bad else "every verdict is right")
 sys.exit(bool(bad))
 P
 "$PKG/robosim" test /dev/null 2>/dev/null; [ $? = 2 ] || { echo "FAIL: a bad file should end with 2"; BAD=1; }
+# The second time an aeroplane with wheels has the PX4 number of one that was thrown: it must not wait for a throw.
+export XDG_STATE_HOME="$OUT/state" GZ_PARTITION="scenario_test_$$"
+for third in wing_820 robosim_trainer; do
+  sed "s/wing_820/$third/" "$ROOT/tests/show.toml" >"$OUT/show.toml"
+  "$PKG/robosim" show "$OUT/show.toml" --headless --close || { echo "FAIL: show with $third"; BAD=1; }
+done
+[ -z "$(ls "$OUT/state/robosim/sessions")" ] || { echo "FAIL: show left its session behind"; BAD=1; }
 [ $BAD = 0 ] && { echo PASS; rm -rf "$OUT"; } || echo "FAIL, see $OUT"
 exit $BAD

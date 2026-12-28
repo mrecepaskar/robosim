@@ -206,7 +206,7 @@ TSharedRef<SWidget> SRobosimEditor::ViewMenu()
 	Head(LOCTEXT("ShowHead", "Shown for the selected model"));
 	Toggle(TEXT("axis-3d"), TEXT("Frames"), LOCTEXT("FramesTip", "Links, joints, sensors and masses of the selected model"), TEXT("G"), &E->Insight.bFrames);
 	Toggle(TEXT("square-dashed"), TEXT("Collisions"), LOCTEXT("CollisionsTip", "The shapes that the physics touches, which can differ from what is seen"), TEXT(""), &E->Show.bCollisions);
-	Toggle(TEXT("chart-line"), TEXT("Trails"), LOCTEXT("TrailsTip", "The way that the selected model and the flying vehicles went"), TEXT(""), &E->Show.bTrail);
+	Toggle(TEXT("chart-line"), TEXT("Trails"), LOCTEXT("TrailsTip", "The way that the selected model and the vehicles that fly went; in a recording, all that moves"), TEXT(""), &E->Show.bTrail);
 	Head(LOCTEXT("WorldHead", "In the whole world"));
 	Toggle(TEXT("crosshair"), TEXT("Contacts"), LOCTEXT("ContactsTip", "Where bodies touch, and the forces there"), TEXT("C"), &E->Insight.bContacts);
 	Toggle(TEXT("info"), TEXT("Names"), LOCTEXT("NamesTip", "The names of the models nearby"), TEXT(""), &E->Show.bNames);

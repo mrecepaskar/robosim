@@ -161,8 +161,8 @@ USceneComponent* ARobosimWorld::BuildTerrain(const rs_visual& V)
 			Tile->RegisterComponent();
 			++Tiles;
 		}
-	ROBOSIM_LOG(Display, TEXT("Ground of %u x %u points in %d tiles, %d images, %.1f s"),
-		Map->columns, Map->rows, Tiles, Count, FPlatformTime::Seconds() - Started);
+	ROBOSIM_LOG(Display, TEXT("Ground of %u x %u points in %d tiles, %d images, %s, %.1f s"),
+		Map->columns, Map->rows, Tiles, Count, *Map->photo ? TEXT("a photo") : TEXT("no photo"), FPlatformTime::Seconds() - Started);
 	Api.rs_heightmap_free(Map);
 	return Root;
 }

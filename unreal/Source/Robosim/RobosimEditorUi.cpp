@@ -514,12 +514,12 @@ private:
 			for (const FString& Name : Ed.World()->ModelNames())
 			{
 				FTransform At;
-				if (!Ed.Pose(Name, At) || FVector::Dist(At.GetLocation(), Ed.EyePlace()) > 15000) continue;
+				if (!Ed.Pose(Name, At) || (FVector::Dist(At.GetLocation(), Ed.EyePlace()) > 15000 && !(Show.bTrail && Ed.Trails.Contains(Name)))) continue;
 				const FBox Box = Ed.World()->ModelBox(Name);
-				if (Box.IsValid) Say(At.TransformPosition(FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Max.Z)), Name, FLinearColor::White);
+				if (Box.IsValid) Say(At.TransformPosition(FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Max.Z)), Name, Show.bTrail && Ed.Trails.Num() > 1 && Ed.Trails.Contains(Name) ? Ed.TrailColor(Name) : FLinearColor::White);
 			}
 		for (const auto& [Name, Way] : Ed.Trails)
-			if (Show.bTrail && Way.Num() > 1) Line(Way, Accent, 2);
+			if (Show.bTrail && Way.Num() > 1) Line(Way, Ed.Trails.Num() > 1 ? Ed.TrailColor(Name) : Accent, 2);
 		if (Show.bWind && Ed.World()->GetRunner() && Ed.World()->GetRunner()->World())
 		{
 			const FVector& Eye = Ed.EyePlace();
