@@ -59,6 +59,7 @@
 #include <gz/sim/components/ParentEntity.hh>
 #include <gz/sim/components/ParticleEmitter.hh>
 #include <gz/sim/components/Physics.hh>
+#include <gz/sim/components/PhysicsCmd.hh>
 #include <gz/sim/components/RgbdCamera.hh>
 #include <gz/sim/components/Scene.hh>
 #include <gz/sim/components/SegmentationCamera.hh>
@@ -1640,10 +1641,20 @@ class GzBackend : public Backend {
       };
       node_.Advertise("/world/" + name_ + "/" + what + "/set", answer);
     }
-    // Gazebo plays a recording in steps of 1 ms, but things move only where a step was recorded. One of our steps takes them
-    // together, or whatever moves would stand for three of them and jump in the fourth.
-    if (!plays) step_ns_ = std::llround(scene_->step * 1e9);
-    else played_together_ = std::clamp(static_cast<int>(std::llround(recorded_step * 1e3)), 1, 100), step_ns_ = played_together_ * int64_t{1'000'000};
+    // Gazebo plays a recording in steps of 1 ms, but things move only where a step was recorded: whatever moves would stand for
+    // three of them and jump in the fourth. So it gets the steps of the recording.
+    step_ns_ = std::llround(scene_->step * 1e9);
+    if (plays) {
+      step_ns_ = std::clamp<int64_t>(std::llround(recorded_step * 1e3), 1, 100) * 1'000'000;
+      scene_->Wish([seconds = step_ns_ * 1e-9](EntityComponentManager &ecm) {
+        const auto *now = ecm.Component<components::Physics>(worldEntity(ecm));
+        if (!now) return;
+        gz::msgs::Physics wanted = convert<gz::msgs::Physics>(now->Data());
+        wanted.set_max_step_size(seconds);
+        ecm.SetComponentData<components::PhysicsCmd>(worldEntity(ecm), wanted);
+      });
+      Step(0);
+    }
   }
 
   void Step(uint32_t steps) override {
@@ -1657,11 +1668,8 @@ class GzBackend : public Backend {
     // One iteration per Run call: a pause request arriving over gz-transport in
     // the middle of a longer Run would block it until somebody unpauses.
     for (uint32_t i = 0; i < steps; ++i) {
-      for (int part = 0; part < played_together_; ++part) {
-        RunOne(paused_);
-        if (paused_) return;
-        if (played_together_ > 1 && scene_->Latest()->sim_time_ns % step_ns_ == 0) break;
-      }
+      RunOne(paused_);
+      if (paused_) return;
     }
   }
 
@@ -2078,7 +2086,6 @@ class GzBackend : public Backend {
   MarkerBoard markers_;
   std::string name_;
   int64_t step_ns_ = 1'000'000;
-  int played_together_ = 1;  // steps of Gazebo in one of ours
   std::atomic<bool> paused_{false};
 };
 

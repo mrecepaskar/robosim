@@ -111,8 +111,9 @@ Ctrl+C in the terminal ends all. `--headless` flies without a window, `--close` 
 ## Twenty at once
 
 `robosim test twenty` sends twenty different aeroplanes of less than 5 kg round the airfield, each with a PX4 of its own, in calm air and in gusts. All take off, fly
-their four points and land on strips of their own; for a minute all twenty are in the air together. On a Ryzen 5 7600 (6 cores) that also had other work it ran at 0.4 to 0.9 times
-real time and took about 2 GB of memory. To see it live: `robosim show twenty` (another 4 GB). From a recording, which also a slow computer plays smoothly: `robosim test twenty --case calm --record --out FOLDER`, then `robosim FOLDER/calm/recording`;
+their four points and land on strips of their own; for a minute all twenty are in the air together. On a Ryzen 5 7600 (6 cores) that did little
+else the calm flight ran in real time, the one in gusts at 0.7 of it; beside other heavy work both fall to about half. It takes about 2 GB of memory. To see it live: `robosim show twenty`
+(another 4 GB). To look at it later: `robosim test twenty --case calm --record --out FOLDER`, then `robosim FOLDER/calm/recording`, which needs no PX4 and less computer;
 that recording is 4.5 GB.
 
 ## In CI
