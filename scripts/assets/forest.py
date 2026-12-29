@@ -10,11 +10,12 @@ import re
 
 import cv2
 import numpy as np
+from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 
 import trees
 from build import CREDIT, OUT, noise
-from gltf import ModelWriter, Part, merge
+from gltf import CACHE, ModelWriter, Part, merge
 from ground import landscape
 from plants import scatter, small
 from species import FORESTS, SPECIES
@@ -24,11 +25,11 @@ POINTS, STEP = 1025, 2.5
 MIDDLE = POINTS // 2
 # image and its size in metres, colours (linear-looking BGR) of the floor, of glades and of the road, image of the steep places
 FLOORS = {
-    "dry": ("forest_leaves_04", 2.2, (52, 78, 104), (78, 124, 136), (112, 142, 166), "rock_face_03"),
-    "leaves": ("dry_decay_leaves", 2.2, (40, 62, 88), (52, 104, 92), (84, 108, 126), "aerial_rocks_02"),
-    "moss": ("forrest_ground_01", 2.2, (34, 62, 62), (46, 104, 82), (78, 98, 112), "aerial_rocks_02"),
-    "grass": ("leafy_grass", 2.4, (46, 88, 80), (56, 116, 100), (92, 118, 134), "aerial_rocks_02"),
-    "rock": ("rocky_trail", 2.4, (112, 132, 144), (104, 138, 146), (134, 154, 168), "rock_face_03"),
+    "dry": ("forest_leaves_04", 2.2, (20, 46, 76), (54, 90, 102), (76, 100, 120), "rock_face_03"),
+    "leaves": ("dry_decay_leaves", 2.2, (17, 44, 62), (38, 74, 66), (62, 82, 98), "aerial_rocks_02"),
+    "moss": ("forrest_ground_01", 2.2, (16, 44, 56), (36, 74, 60), (58, 74, 86), "aerial_rocks_02"),
+    "grass": ("leafy_grass", 2.4, (32, 62, 58), (42, 84, 74), (68, 90, 104), "aerial_rocks_02"),
+    "rock": ("rocky_trail", 2.4, (62, 78, 88), (58, 86, 90), (84, 100, 112), "rock_face_03"),
 }
 # relief in metres, latitude, longitude and height above the sea, a stream or none
 PLACES = {
@@ -73,16 +74,16 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     # ---- the land: ridges and valleys, a rim that hides the end of the world ----
     ridge = 1 - abs(2 * n(330, 1) - 1)
     land = .55 * n(420, 2) + .33 * ridge + .10 * n(110, 3)
-    rim = np.clip((np.maximum(abs(x), abs(y)) / (STEP * MIDDLE) - .55) / .45, 0, 1) ** 1.5
+    rim = np.clip((np.maximum(abs(x), abs(y)) / (STEP * MIDDLE) - .58) / .42, 0, 1) ** 1.6
     if stream:  # a valley along x, whose floor is level
         bed = 46 * np.sin(x / 170) + 18 * np.sin(x / 61 + 1) + 62
         off = abs(y - bed) / np.sqrt(1 + (46 / 170 * np.cos(x / 170) + 18 / 61 * np.cos(x / 61 + 1)) ** 2)
         side = np.clip((off - 45) / 420, 0, 1) ** 1.3
-        ground = high * side * (.35 + land) + 1.6 * n(40, 4) * np.clip(off / 25, 0, 1)
+        ground = high * side * (.35 + land) + 140 * rim * np.clip(off / 260, 0, 1) + 1.6 * n(40, 4) * np.clip(off / 25, 0, 1)
         ground -= 2.6 * np.exp(-(off / 11) ** 4)
     else:
         off = np.full(away.shape, 1e9)
-        ground = high * (land - land[MIDDLE, MIDDLE]) + .4 * high * rim + 1.4 * n(24, 4)
+        ground = high * (land - land[MIDDLE, MIDDLE]) + max(.75 * high, 150) * rim + 1.4 * n(24, 4)
     level = ground[MIDDLE, MIDDLE]
     flat = np.clip((away - 26) / 120, 0, 1)
     flat = flat * flat * (3 - 2 * flat)
@@ -104,7 +105,7 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     glade = open_ > np.quantile(open_, 1 - glades)
     glade |= away < 42 + 9 * np.sin(3 * np.arctan2(y, x)) + 14 * (n(14, 7) - .5)
     free = glade | (road < 4.5) | (off < 13)
-    cliff = slope > 47
+    cliff = slope + 18 * (n(16, 17) - .5) > 54
     edge = distance_transform_edt(~free) * STEP
     old = n(130, 8) + .25 * n(30, 9) + (age - .5)
     lowest, highest = np.quantile(old - (age - .5), [.20, .84])
@@ -162,7 +163,7 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     track, bank = wide(np.minimum(road, 99)), wide(np.minimum(off, 99))
     ruts = np.clip(1.6 - abs(track - 1.0) / .75, 0, 1) * .55 + np.clip(2.6 - track, 0, 1) * .45
     colour += (np.array(earth) * (.86 + .28 * patches) - colour) * ruts[..., None]
-    colour += (np.array((118, 134, 142)) * (.7 + .6 * wide(n(5, 15))[..., None]) - colour) * np.clip((13.5 - bank) / 3, 0, 1)[..., None]
+    colour += (np.array((78, 92, 100)) * (.7 + .6 * wide(n(5, 15))[..., None]) - colour) * np.clip((13.5 - bank) / 3, 0, 1)[..., None]
     zero = landscape(f"{title}_ground", ground, STEP, (MIDDLE, MIDDLE), np.clip(colour, 0, 255), [(image, size, 0), (rock, 10, 43)], CREDIT)
     assert abs(zero) < 1e-6
 
@@ -189,6 +190,12 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     plants_ = {}
     blades = [g["all"] for g in small("grass_medium_01", [f"grass_medium_01_{k}_LOD0" for k in ("tall_a", "tall_b", "tall_c")]).values()]
     ferns = [g["all"] for g in small("fern_02", [f"fern_02_{k}" for k in "abcd"]).values()]
+    # The scans are dark; here they take the colour of the ground they stand on.
+    file = CACHE / "baked" / f"grass_{f['floor']}.png"
+    scan = np.asarray(Image.open(blades[0][1]["color"]).convert("RGBA"), float)
+    solid = scan[..., 3] > 128
+    aim = np.array(grass[::-1]) * 1.25
+    Image.fromarray(np.dstack([np.clip(.35 * scan[..., :3] * aim.mean() / scan[solid][:, :3].mean() + .65 * scan[..., :3].mean(-1, keepdims=True) / scan[solid][:, :3].mean() * aim, 0, 255), scan[..., 3]]).astype(np.uint8), "RGBA").save(file)
     for i in range(3):
         patch = []
         for k in range(20):
@@ -196,16 +203,16 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
             q.p = q.p * [1, 1, .8] * rng.uniform(.4, .95)
             patch.append(q.moved((*rng.uniform(-.8, .8, 2), -.02)))
         few = [Part(q.material, (q.p - q.p.mean(0) * [1, 1, 0]) * [2.2, 2.2, 1.1] + q.p.mean(0) * [1, 1, 0], q.n, q.uv, q.index) for q in patch[:6]]
-        at = rng.uniform(-120, 120, (5200, 2))
+        at = np.clip(rng.normal(0, 38, (11000, 2)), -140, 140)
         r, c = cell(at)
-        ok = (rng.random(len(at)) < np.where(free[r, c], .85, .12 if f["floor"] in ("grass", "moss") else .04)) & (road[r, c] > 2.2) & (off[r, c] > 12)
+        ok = (rng.random(len(at)) < np.where(free[r, c], .85, .30 if f["floor"] in ("grass", "moss") else .08)) & (road[r, c] > 2.2) & (off[r, c] > 12)
         at = at[ok]
-        plants_[f"grass{i}"] = ({"all": (merge(patch), blades[0][1])}, np.column_stack([at, rise(at), rng.uniform(0, 6.28, len(at)), rng.uniform(.6, 1.1, len(at))]), {"all": [(16, merge(few)), (60, None)]})
+        plants_[f"grass{i}"] = ({"all": (merge(patch), {**blades[0][1], "color": file})}, np.column_stack([at, rise(at), rng.uniform(0, 6.28, len(at)), rng.uniform(.6, 1.1, len(at))]), {"all": [(16, merge(few)), (60, None)]})
     if f["floor"] in ("moss", "leaves", "grass"):
         for i, (shape, maps) in enumerate(ferns):
-            at = rng.uniform(-200, 200, (5200, 2))
+            at = np.clip(rng.normal(0, 85, (12000, 2)), -240, 240)
             r, c = cell(at)
-            ok = (rng.random(len(at)) < (n(18, 16)[r, c] > .62) * (.7 if f["floor"] == "moss" else .25)) & ~free[r, c]
+            ok = (rng.random(len(at)) < (n(18, 16)[r, c] > .50) * (.8 if f["floor"] == "moss" else .3)) & ~free[r, c]
             at = at[ok]
             plants_[f"fern{i}"] = ({"all": (shape, maps)}, np.column_stack([at, rise(at), rng.uniform(0, 6.28, len(at)), rng.uniform(.7, 1.5, len(at))]), {"all": [(70, None)]})
     scatter(OUT, f"{title}_floor", plants_, CREDIT)

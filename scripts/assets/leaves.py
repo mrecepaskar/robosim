@@ -284,10 +284,14 @@ def spray(rng, s, scans, cell, reach):
             line, angle = twig.shoot(start, rng.normal(0, .05), reach * (.93 - long * .9 / reach), 0, .0045)
             ends = [(line, n["brush"])]
             v = rng.choice([-1, 1])
-            for t in np.linspace(.28, .88, n.get("shoots", 5)):
+            for t in np.linspace(.16, .90, n.get("shoots", 5)):
                 i = int(t * len(line))
-                own = min(reach * (.50 - .25 * t), reach * .52 - long * .75) * rng.uniform(.8, 1.1)
-                ends.append((twig.shoot(line[i], angle[i] + v * rng.normal(.85, .12), max(own, .06), rng.normal(.10, .12), .0035)[0], n["brush"]))
+                own = min(reach * (.52 - .30 * t), reach * .52 - long * .75) * rng.uniform(.75, 1.1)
+                side, turn = twig.shoot(line[i], angle[i] + v * rng.normal(.85, .12), max(own, .06), rng.normal(.10, .12), .0035)[:2]
+                ends.append((side, n["brush"]))
+                for w in np.arange(.35, .85, max(.25, .10 / max(own, .06))):     # and theirs, each with its own brush
+                    j = int(w * len(side))
+                    ends.append((twig.shoot(side[j], turn[j] + rng.choice([-1, 1]) * rng.normal(.8, .15), max(own * .42 * rng.uniform(.7, 1.2), .04), rng.normal(.10, .15), .0025)[0], n["brush"] * .7))
                 v = -v
             for one, brush in ends:
                 length = np.linalg.norm(one[-1] - one[0])
@@ -301,10 +305,10 @@ def spray(rng, s, scans, cell, reach):
                     shoots.append(twig.shoot(line[i], angle[i] + u * rng.normal(1.0, .1), reach * (.47 - .36 * t) * rng.uniform(.7, 1.1), rng.normal(0, .05), .002))
             for line, angle in shoots:
                 length = np.linalg.norm(np.diff(line, axis=0), axis=1).sum()
-                for t in np.arange(.02, length, .012):
+                for t in np.arange(.02, length, .010):
                     i = min(int(t / length * len(line)), len(line) - 1)
                     short = np.array([line[i] + UP * .0004 * k + [0, .0003 * k, 0] for k in range(4)])
-                    twig.needles(short, long, 22 / .0015, .05, wide=.0007)
+                    twig.needles(short, long, 34 / .0015, .05, wide=.0011)
         elif kind == "scale":   # leaves like scales lie on twigs that branch again and again
             def cord(at, heading, own, level):
                 line, angle = twig.shoot(at, heading, own, rng.normal(.02, .10), .0012, .05)
@@ -321,13 +325,13 @@ def spray(rng, s, scans, cell, reach):
             flat = 1.0 if kind == "fir" else 0.0
             line, angle = twig.shoot(start, rng.normal(0, .04), reach * .90, 0, .0032)
             twig.needles(line, long, n["many"], .5, flat, wide=n.get("wide", .0009), tone=(.85, 1.2))
-            for t in np.arange(.06, .93, .072):
+            for t in np.arange(.06, .93, .12 if flat else .072):
                 i = int(t * len(line))
                 for u in (-1, 1):
                     own = reach * (.47 - .40 * t) * rng.uniform(.75, 1.12)
                     side, turn = twig.shoot(line[i], angle[i] + u * rng.normal(.95, .08), own, rng.normal(-.05, .10), .0018)
                     twig.needles(side, long, n["many"], .5, flat, wide=n.get("wide", .0009), tone=(.8, 1.35))
-                    for w in np.arange(.25, .8, .2) if own > .11 else ():
+                    for w in (np.arange(.35, .8, .3) if flat else np.arange(.25, .8, .2)) if own > .11 else ():
                         j = int(w * len(side))
                         for q in (-1, 1):
                             last, _ = twig.shoot(side[j], turn[j] + q * rng.normal(.8, .1), own * .42 * (1.1 - w), rng.normal(0, .08), .0014)
@@ -336,7 +340,7 @@ def spray(rng, s, scans, cell, reach):
             line, *_ = twig.lines[rng.integers(min(len(twig.lines), 8))]
             for k in range(6):
                 at = line[int(len(line) * .7)] + np.array([0, .3 * s["cones"][1] * (k - 3) * .5, .012])
-                twig.ball(twig.leaves, at, s["cones"][1] * (.52 - .05 * abs(k - 2)), s["cones"][2])
+                twig.ball(twig.leaves, at, s["cones"][1] * (.52 - .05 * abs(k - 2)), np.array(s["cones"][2]) * (.5 if s["cones"][1] > .02 else 1))
         return twig.pictures(cell)
 
     length, paired = s["size"], s.get("paired", False)

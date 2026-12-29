@@ -109,6 +109,8 @@ A leaf image `X.png` of your own model changes with the seasons when a text file
 
 ## Forests
 
+![Four forests at two times of the year](images/forests.jpg)
+
 | World | | Trees | Below them |
 |---|---|---|---|
 | `forest_turkish_pine` | Kızılçam ormanı, Taurus, 0 to 1200 m | turkish_pine 93 %, black_pine 3 %, greek_juniper 4 % | kermes_oak, laurel, strawberry_tree, terebinth, carob, olive |
