@@ -117,6 +117,9 @@ private:
 	void Clear();
 	void Rebuild();
 	void BuildLights();
+	/** Forgets the old light for some pictures; without bStart it counts them. */
+	void Relight(bool bStart);
+	int32 Relighting = 0;
 	void MoveSun(const FVector& Way); // of its light, in SDF's frame
 	/** Street lamps and windows: how bright the materials shine, and real lights at the copies next to whoever looks. */
 	void ShineAtNight(const FVector& Eye);
@@ -183,6 +186,11 @@ private:
 
 	TMap<uint64, FCamera> Cameras;
 
+	/** What sways in the wind, and whether there is any. */
+	TArray<TWeakObjectPtr<class UStaticMeshComponent>> Plants;
+	bool bPlantsMove = false;
+	enum class EGrowth { None, Leaves, Wood } Growth = EGrowth::None; // of the visual that is built just now
+
 	struct FWalker { FString Mesh; uint32 Frames = 0, Wanted = 0, Shown = 0; };
 	TMap<uint64, FWalker> Walkers;
 	struct FFrame { TFuture<TSharedPtr<struct FMeshDescription>> Making; uint64 Used = 0; };
@@ -202,6 +210,7 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> GlassMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> WireMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> FoliageMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> WoodMaterial; // that sways with its leaves
 	UPROPERTY() TObjectPtr<UMaterialInterface> SeasonMaterial; // leaves that open, turn and fall
 	UPROPERTY() TObjectPtr<UMaterialInterface> TerrainMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GroundMaterial;

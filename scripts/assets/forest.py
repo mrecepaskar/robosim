@@ -17,6 +17,7 @@ import trees
 from build import CREDIT, OUT, noise
 from gltf import CACHE, ModelWriter, Part, merge
 from ground import landscape
+import turf
 from plants import scatter, small
 from species import FORESTS, SPECIES
 from world import World
@@ -38,6 +39,9 @@ PLACES = {
     "river": (110, 37.30, 31.20, 260, True), "sweetgum": (90, 36.98, 28.65, 30, True),
 }
 THICKET, GROWN, OLD = range(3)
+
+
+EYE = (-17, -13)  # of a world just opened, see worlds.json
 
 
 def ready(name):
@@ -126,7 +130,10 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
         for s in np.unique(species):
             for k in np.unique(kind[species == s]):
                 m = (species == s) & (kind == k)
-                rows.setdefault((s, k), []).append(np.column_stack([at[m], z[m], rng.uniform(0, 6.28, m.sum()), scale[m]]))
+                those = np.column_stack([at[m], z[m], rng.uniform(0, 6.28, m.sum()), scale[m]])
+                # Nothing between the vehicle and the eye that looks at a world just opened.
+                along = np.clip(those[:, :2] @ np.array(EYE) / np.dot(EYE, EYE), 0, 1)[:, None] * EYE
+                rows.setdefault((s, k), []).append(those[np.hypot(*(those[:, :2] - along).T) > 5])
 
     far = lambda at, near=750, least=.42: np.clip(1.08 - (np.hypot(*at.T) - near) / 700, least, 1)
     for which, apart in ((THICKET, .62), (GROWN, 1.0), (OLD, 1.25)):
@@ -179,6 +186,7 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
 
     # ---- the trees ----
     w = World(title, "forest.py", CREDIT, place, sun=(.62, .42, -.60))
+    w.text = w.text.replace('sky="few_clouds"/>', 'sky="few_clouds"/>\n    <robosim:wind speed="3" direction="250" turbulence="1" gust="2"/>')     # a breeze that moves the leaves
     if season:
         w.text = w.text.replace('sky="few_clouds"', f'sky="few_clouds" season="{season}"')
     w.put(f"{title}_ground")
@@ -198,27 +206,15 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
 
     # ---- what covers the floor where people and drones start ----
     plants_ = {}
-    blades = [g["all"] for g in small("grass_medium_01", [f"grass_medium_01_{k}_LOD0" for k in ("tall_a", "tall_b", "tall_c")]).values()]
     ferns = [g["all"] for g in small("fern_02", [f"fern_02_{k}" for k in "abcd"]).values()]
-    # The scans are dark; here they take the colour of the ground they stand on.
-    file = CACHE / "baked" / f"grass_{f['floor']}.png"
-    scan = np.asarray(Image.open(blades[0][1]["color"]).convert("RGBA"), float)
-    solid = scan[..., 3] > 128
-    aim = np.array(grass[::-1]) * .95
-    scan[..., :3] *= (np.maximum(scan[..., :3].mean(-1, keepdims=True), 4) / scan[solid][:, :3].mean()) ** -.55   # its lightest blades would shine like snow
-    Image.fromarray(np.dstack([np.clip(.35 * scan[..., :3] * aim.mean() / scan[solid][:, :3].mean() + .65 * scan[..., :3].mean(-1, keepdims=True) / scan[solid][:, :3].mean() * aim, 0, 255), scan[..., 3]]).astype(np.uint8), "RGBA").save(file)
-    for i in range(3):
-        patch = []
-        for k in range(20):
-            q = blades[k % 3][0].moved((0, 0, 0), rng.uniform(0, 6.28))
-            q.p = q.p * [1, 1, .8] * rng.uniform(.4, .95)
-            patch.append(q.moved((*rng.uniform(-.8, .8, 2), -.02)))
-        few = [Part(q.material, (q.p - q.p.mean(0) * [1, 1, 0]) * [2.2, 2.2, 1.1] + q.p.mean(0) * [1, 1, 0], q.n, q.uv, q.index) for q in patch[:6]]
-        at = np.clip(rng.normal(0, 38, (11000, 2)), -140, 140)
+    high = {"dry": .75, "rock": .6}.get(f["floor"], 1.0)
+    tufts_, maps_ = turf.patches(turf.picture(f["floor"], np.array(grass[::-1]) * (1.12 + .25 * (f["floor"] == "dry"))), high)
+    for i, (near, far) in enumerate(tufts_):
+        at = np.clip(rng.normal(0, 42, (16000, 2)), -150, 150)
         r, c = cell(at)
-        ok = (rng.random(len(at)) < np.where(free[r, c], .85, .30 if f["floor"] in ("grass", "moss") else .08)) & (road[r, c] > 2.2) & (off[r, c] > 12)
+        ok = (rng.random(len(at)) < np.where(free[r, c], .95, .30 if f["floor"] in ("grass", "moss") else .08)) & (road[r, c] > 2.2) & (off[r, c] > 12)
         at = at[ok]
-        plants_[f"grass{i}"] = ({"all": (merge(patch), {**blades[0][1], "color": file})}, np.column_stack([at, rise(at), rng.uniform(0, 6.28, len(at)), rng.uniform(.6, 1.1, len(at))]), {"all": [(16, merge(few)), (60, None)]})
+        plants_[f"grass{i}"] = ({"all": (near, maps_)}, np.column_stack([at, rise(at), rng.uniform(0, 6.28, len(at)), rng.uniform(.6, 1.15, len(at))]), {"all": [(20, far), (90, None)]})
     if f["floor"] in ("moss", "leaves", "grass"):
         for i, (shape, maps) in enumerate(ferns):
             at = np.clip(rng.normal(0, 85, (12000, 2)), -240, 240)

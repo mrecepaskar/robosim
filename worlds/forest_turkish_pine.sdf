@@ -3,6 +3,7 @@
 <sdf version="1.9" xmlns:robosim="https://robosim.dev">
   <world name="forest_turkish_pine">
     <robosim:weather sky="few_clouds"/>
+    <robosim:wind speed="3" direction="250" turbulence="1" gust="2"/>
     <physics type="ode">
       <max_step_size>0.004</max_step_size>
       <real_time_factor>1.0</real_time_factor>
@@ -29,45 +30,45 @@
     <include><uri>model://forest_turkish_pine_ground</uri><name>forest_turkish_pine_ground_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://forest_turkish_pine_trees</uri><name>forest_turkish_pine_trees_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://forest_turkish_pine_floor</uri><name>forest_turkish_pine_floor_0</name><pose>0 0 0 0 0 0</pose></include>
-    <include><uri>model://rock_block</uri><name>rock_block_0</name><pose>-174.02 -6.98 25.9028 0 0 2.88164</pose></include>
-    <include><uri>model://rock_low</uri><name>rock_low_0</name><pose>-28.76 5.74 -0.0246427 0 0 2.61467</pose></include>
-    <include><uri>model://rock_block</uri><name>rock_block_1</name><pose>-125.24 72.37 21.6471 0 0 1.90666</pose></include>
-    <include><uri>model://rock_low</uri><name>rock_low_1</name><pose>2.11 -177.39 24.0574 0 0 0.41196</pose></include>
-    <include><uri>model://rock_low</uri><name>rock_low_2</name><pose>23.06 189.63 35.9265 0 0 2.53639</pose></include>
-    <include><uri>model://rock_block</uri><name>rock_block_2</name><pose>109.68 -102.79 2.60833 0 0 2.32853</pose></include>
-    <include><uri>model://rock_block</uri><name>rock_block_3</name><pose>-175.51 -115.03 34.585 0 0 4.07074</pose></include>
-    <include><uri>model://rock_low</uri><name>rock_low_3</name><pose>49.29 31.03 -1.46048 0 0 1.06784</pose></include>
-    <include><uri>model://rock_block</uri><name>rock_block_4</name><pose>-154.37 -50.16 26.5507 0 0 0.234461</pose></include>
-    <include><uri>model://rock_low</uri><name>rock_low_4</name><pose>10.58 186.6 35.6594 0 0 5.47877</pose></include>
-    <include><uri>model://rock_low</uri><name>rock_low_5</name><pose>129.18 135.74 8.22443 0 0 2.87288</pose></include>
-    <include><uri>model://rock_block</uri><name>rock_block_5</name><pose>140.72 176.09 20.6798 0 0 3.96715</pose></include>
-    <include><uri>model://rock_low</uri><name>rock_low_6</name><pose>-102.78 -149.26 25.7783 0 0 5.94401</pose></include>
-    <include><uri>model://rock_low</uri><name>rock_low_7</name><pose>109.55 62.47 -6.15516 0 0 3.9027</pose></include>
-    <include><uri>model://rock_block</uri><name>rock_block_6</name><pose>-14.49 69.82 1.79861 0 0 2.3755</pose></include>
-    <include><uri>model://rock_block</uri><name>rock_block_7</name><pose>92.7 -140 13.6758 0 0 6.23395</pose></include>
-    <include><uri>model://stump_cut</uri><name>stump_cut_0</name><pose>99.35 -75.26 -3.80267 0 0 2.65363</pose></include>
-    <include><uri>model://log_dry</uri><name>log_dry_0</name><pose>81.98 -57.05 -5.11739 0 0 3.51383</pose></include>
-    <include><uri>model://log_dry</uri><name>log_dry_1</name><pose>108.22 74.53 -5.15877 0 0 5.65644</pose></include>
-    <include><uri>model://stump_moss</uri><name>stump_moss_0</name><pose>-117.69 -67.04 22.6746 0 0 1.70335</pose></include>
-    <include><uri>model://stump_moss</uri><name>stump_moss_1</name><pose>-64.65 -125.44 17.4766 0 0 2.10302</pose></include>
-    <include><uri>model://log_small</uri><name>log_small_0</name><pose>-10.63 -122.49 9.53011 0 0 3.36411</pose></include>
-    <include><uri>model://stump_cut</uri><name>stump_cut_1</name><pose>-143.98 -0.76 24.1881 0 0 4.176</pose></include>
-    <include><uri>model://log_dry</uri><name>log_dry_2</name><pose>-56.13 -97.42 11.9825 0 0 2.45319</pose></include>
-    <include><uri>model://log_small</uri><name>log_small_1</name><pose>143.07 3.23 -8.52149 0 0 5.63094</pose></include>
-    <include><uri>model://stump_cut</uri><name>stump_cut_2</name><pose>-43.85 121.54 15.6298 0 0 2.64104</pose></include>
-    <include><uri>model://stump_moss</uri><name>stump_moss_2</name><pose>48.22 -114.23 4.60551 0 0 1.05059</pose></include>
-    <include><uri>model://log_small</uri><name>log_small_2</name><pose>-5.79 43.53 0.0908997 0 0 5.23239</pose></include>
-    <include><uri>model://stump_cut</uri><name>stump_cut_3</name><pose>81.15 30.86 -5.3672 0 0 4.39831</pose></include>
-    <include><uri>model://stump_cut</uri><name>stump_cut_4</name><pose>-101.63 124.01 24.0331 0 0 5.56353</pose></include>
-    <include><uri>model://stump_cut</uri><name>stump_cut_5</name><pose>-132.33 -140.68 29.3036 0 0 4.04953</pose></include>
-    <include><uri>model://stump_moss</uri><name>stump_moss_3</name><pose>5 -96.12 2.6273 0 0 1.13524</pose></include>
-    <include><uri>model://log_small</uri><name>log_small_3</name><pose>31.16 -149.63 15.6974 0 0 0.148949</pose></include>
-    <include><uri>model://stump_moss</uri><name>stump_moss_4</name><pose>16.97 103.22 2.37078 0 0 2.60055</pose></include>
-    <include><uri>model://log_dry</uri><name>log_dry_3</name><pose>-119.26 141.25 30.1637 0 0 5.66967</pose></include>
-    <include><uri>model://log_small</uri><name>log_small_4</name><pose>-142.73 66.61 23.2535 0 0 2.0306</pose></include>
-    <include><uri>model://log_small</uri><name>log_small_5</name><pose>16.25 29.47 -0.0946736 0 0 5.23912</pose></include>
-    <include><uri>model://stump_moss</uri><name>stump_moss_5</name><pose>138.93 -140.15 13.1523 0 0 5.19229</pose></include>
-    <include><uri>model://stump_cut</uri><name>stump_cut_6</name><pose>-15.41 121.98 10.465 0 0 1.95686</pose></include>
-    <include><uri>model://stump_cut</uri><name>stump_cut_7</name><pose>68.74 91.09 -3.23869 0 0 0.765615</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_0</name><pose>-127.42 104.94 23.5659 0 0 3.9356</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_0</name><pose>-177.03 1.31 26.1161 0 0 2.62347</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_1</name><pose>158.74 31.85 -3.55213 0 0 0.589567</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_2</name><pose>-102.12 -115.36 22.0746 0 0 4.13654</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_1</name><pose>-10.8 -68.28 1.12112 0 0 0.462448</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_2</name><pose>-174.48 -26.8 26.8254 0 0 1.84149</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_3</name><pose>35.92 -145.2 14.4559 0 0 0.269515</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_3</name><pose>34.45 -175.26 23.2384 0 0 4.04095</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_4</name><pose>23.08 95.56 0.746417 0 0 0.283331</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_4</name><pose>-30.57 -122.73 11.5899 0 0 5.80921</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_5</name><pose>146.78 119.1 6.25573 0 0 5.20094</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_5</name><pose>-188.21 -134.82 39.0508 0 0 0.42652</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_6</name><pose>-151.47 -72.34 27.52 0 0 1.26082</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_6</name><pose>-85 -91.16 17.1333 0 0 5.00953</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_7</name><pose>-113.55 -4.49 18.3406 0 0 0.961836</pose></include>
+    <include><uri>model://stump_cut</uri><name>stump_cut_0</name><pose>51.47 53.88 -2.35701 0 0 2.92029</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_0</name><pose>90.54 -76.42 -3.72477 0 0 3.1415</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_1</name><pose>128.23 -125.91 9.8848 0 0 4.13562</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_2</name><pose>-65.45 -145.14 19.6829 0 0 3.7142</pose></include>
+    <include><uri>model://stump_cut</uri><name>stump_cut_1</name><pose>-137.29 51.01 23.3822 0 0 4.58363</pose></include>
+    <include><uri>model://log_dry</uri><name>log_dry_0</name><pose>107.29 -140.44 14.0045 0 0 2.14877</pose></include>
+    <include><uri>model://log_dry</uri><name>log_dry_1</name><pose>-30.02 -99.12 6.89062 0 0 1.29829</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_0</name><pose>-25.35 100.61 7.38105 0 0 5.0111</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_1</name><pose>88.25 128.15 4.0308 0 0 3.84221</pose></include>
+    <include><uri>model://stump_cut</uri><name>stump_cut_2</name><pose>112.15 -44.8 -7.22797 0 0 1.49503</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_3</name><pose>-51.54 -134.9 16.5172 0 0 4.78954</pose></include>
+    <include><uri>model://log_dry</uri><name>log_dry_2</name><pose>-147.76 57.06 23.8427 0 0 1.61092</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_2</name><pose>-35.36 -96.76 7.45119 0 0 1.15942</pose></include>
+    <include><uri>model://log_dry</uri><name>log_dry_3</name><pose>-54.48 12.53 2.05984 0 0 0.190984</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_3</name><pose>-76.41 -23.13 7.49396 0 0 2.29678</pose></include>
+    <include><uri>model://stump_cut</uri><name>stump_cut_3</name><pose>-100.91 47.86 15.3466 0 0 4.06476</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_4</name><pose>106.85 -47.28 -6.96514 0 0 4.65458</pose></include>
+    <include><uri>model://log_dry</uri><name>log_dry_4</name><pose>48.25 126.8 5.04716 0 0 2.25354</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_4</name><pose>75.58 68.42 -4.70514 0 0 4.70291</pose></include>
+    <include><uri>model://log_dry</uri><name>log_dry_5</name><pose>-24.86 64.81 2.29502 0 0 2.27421</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_5</name><pose>-42.19 -145.12 17.296 0 0 2.63741</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_5</name><pose>72.37 111.91 -0.183749 0 0 1.24041</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_6</name><pose>-65.14 -95.45 13.6085 0 0 5.1914</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_7</name><pose>-67.84 -148.25 20.483 0 0 2.56069</pose></include>
+    <include><uri>model://stump_cut</uri><name>stump_cut_4</name><pose>98.56 -145.65 15.306 0 0 4.76607</pose></include>
   </world>
 </sdf>

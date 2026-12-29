@@ -101,7 +101,7 @@ void FRobosimWeather::AddReferencedObjects(FReferenceCollector& Collector)
 	Collector.AddReferencedObject(Look);
 }
 
-void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVector& Eye, UDirectionalLightComponent* Sun)
+void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVector& Eye, UDirectionalLightComponent* Sun, int64 Moment)
 {
 	rs_environment Now;
 	Api.rs_get_environment(World, &Now);
@@ -111,6 +111,7 @@ void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVe
 	const double Height = Sun ? -Sun->GetForwardVector().Z : 0;
 	Sunlit = Height <= 0 ? 0 : Sun->Intensity * FMath::Exp(-0.15 / FMath::Max(Height, 0.02)) * (1 - 0.95 * Now.weather.clouds) / (2 * UE_DOUBLE_PI);
 	if (FMemory::Memcmp(&Now.weather, &Shown, sizeof Shown) != 0 || bByHeight != bool(Now.temperature_given)) Show(Now, Sun);
+	Blow(Now, Moment);
 	if (Shown.rain > 0 || Shown.snow > 0)
 	{
 		if (UMaterialParameterCollectionInstance* Set = Values ? Owner.GetWorld()->GetParameterCollectionInstance(Values) : nullptr)
@@ -125,6 +126,19 @@ void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVe
 		LookFrom(World, Eye, EyeVelocity);
 	}
 	if (Shown.wet > 0 || Shown.rain > 0 || Shown.snow > 0 || Shown.snow_cover > 0) MakeCover(World, SceneVersion, Eye);
+}
+
+void FRobosimWeather::Blow(const rs_environment& Now, int64 Moment)
+{
+	UMaterialParameterCollectionInstance* Set = Values ? Owner.GetWorld()->GetParameterCollectionInstance(Values) : nullptr;
+	if (!Set) return;
+	const double Speed = FMath::Sqrt(FMath::Square(Now.wind[0]) + FMath::Square(Now.wind[1]));
+	const FLinearColor Next(FMath::Fmod(Moment * 1e-9, 3600.0), FMath::Fmod(Now.wind_drift[0], Lap), FMath::Fmod(-Now.wind_drift[1], Lap), Speed);
+	const bool bJump = FMath::Abs(Next.R - Air.R) > 1;  // another world, or a film that skips
+	Set->SetVectorParameterValue(TEXT("AirBefore"), bJump ? Next : Air);
+	Set->SetVectorParameterValue(TEXT("Air"), Next);
+	Air = Next;
+	if (Shown.rain <= 0 && Shown.snow <= 0) Set->SetVectorParameterValue(TEXT("Wind"), FLinearColor(Now.wind[0], -Now.wind[1], Now.wind[2], Shutter));
 }
 
 void FRobosimWeather::LookFrom(const rs_world* World, const FVector& Place, const FVector& Velocity)

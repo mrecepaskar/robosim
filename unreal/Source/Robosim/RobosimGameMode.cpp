@@ -40,6 +40,8 @@ void ARobosimGameMode::StartPlay()
 	SunLight->SetAtmosphereSunLight(true);
 	SunLight->SetLightSourceAngle(0.53f);
 	SunLight->SetForwardShadingPriority(1); // before the moon
+	SunLight->ContactShadowLength = 40; // centimetres: leaf upon leaf, blade upon blade, finer than the shadow maps
+	SunLight->ContactShadowLengthInWS = true;
 
 	// Shines only while the sun is down.
 	ADirectionalLight* Moon = W->SpawnActor<ADirectionalLight>(FVector::ZeroVector, FRotator(-50, -60, 0));
@@ -73,7 +75,7 @@ void ARobosimGameMode::StartPlay()
 	Look->Settings.bOverride_ColorCorrectionShadowsMax = true;
 	Look->Settings.ColorCorrectionShadowsMax = 0.15f;
 	Look->Settings.bOverride_LocalExposureHighlightContrastScale = true;
-	Look->Settings.LocalExposureHighlightContrastScale = 0.88f;
+	Look->Settings.LocalExposureHighlightContrastScale = 0.74f; // and keeps the sunlit tops of trees from turning white
 	Look->Settings.bOverride_MotionBlurAmount = true;
 	Look->Settings.MotionBlurAmount = 0.25f;
 

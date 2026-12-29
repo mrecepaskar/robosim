@@ -208,8 +208,10 @@ class Twig:
         p = np.asarray(at) + np.column_stack([x, y, z]) * radius
         layer.put(*self.pixel(p), p[:, 2], np.column_stack([light[:, None] * np.array(colour), np.full(len(x), number), np.zeros(len(x))])[:, :layer.v.shape[1]])
 
-    def needles(self, line, long, many, forward=.6, flat=0.0, from_=0.0, wide=.0009, tone=(1, 1), curl=0.0, bunch=1):
-        """many needles on a metre of a shoot. forward: how much they lean to its tip; flat: 0 all around, 1 in two rows; bunch: how many sit together."""
+    def needles(self, line, long, many, forward=.6, flat=0.0, from_=0.0, wide=.0009, tone=(1, 1), curl=0.0, bunch=1, foot_=.72, tip=1.12, star=False):
+        """many needles on a metre of a shoot. forward: how much they lean to its tip; flat: 0 all around, 1 in two rows; bunch: how many sit together;
+        foot_, tip: light at both ends of a needle;
+        star: a rosette on a shoot that points to the eye."""
         rng, n = self.rng, len(line)
         length = np.linalg.norm(np.diff(line, axis=0), axis=1).sum()
         count = max(3, int(length * (1 - from_) * many / bunch))
@@ -221,6 +223,8 @@ class Twig:
         angle = rng.uniform(0, 2 * np.pi, count)
         side = np.column_stack([way[:, 1], -way[:, 0], np.zeros(count)])
         out = side * np.cos(angle)[:, None] + UP * ((1 - flat) * np.sin(angle) * .8 + .1)[:, None]
+        if star:
+            out = np.column_stack([np.cos(angle), np.sin(angle), rng.uniform(0, .7, count)])
         if flat:
             out = unit(out + side * np.sign(np.cos(angle))[:, None] * flat)
         own = long * rng.uniform(.75, 1.1, count) * np.clip((n - t) / 4 + .5, .55, 1)
@@ -231,7 +235,7 @@ class Twig:
         p = foot[:, None] + needle[:, None] * along[None, :, None] + flat_[:, None] * (across * (1 - along ** 4) * wide)[None, :, None]
         p[..., 2] -= curl * long * along ** 2
         bright = np.exp(rng.normal(0, .18, count)) * (tone[0] + (tone[1] - tone[0]) * t / n)
-        light = bright[:, None] * (.72 + .4 * along)[None] * (1 - .25 * np.abs(across))[None]
+        light = bright[:, None] * (foot_ + (tip - foot_) * along)[None] * (1 - .25 * np.abs(across))[None]
         p = p.reshape(-1, 3)
         self.leaves.put(*self.pixel(p), p[:, 2], np.column_stack([light.reshape(-1, 1) * self.colour, np.zeros((len(p), 2))]))
 
@@ -282,20 +286,20 @@ def spray(rng, s, scans, cell, reach):
         start = np.zeros(3)
         if kind == "pine":      # needles stand in brushes at the ends of few stout shoots
             line, angle = twig.shoot(start, rng.normal(0, .05), reach * (.93 - long * .9 / reach), 0, .0045)
-            ends = [(line, n["brush"])]
+            ends = [(line, .85 * n["brush"])]
             v = rng.choice([-1, 1])
-            for t in np.linspace(.16, .90, n.get("shoots", 5)):
+            for t in np.linspace(.16, .88, n.get("shoots", 5)):
                 i = int(t * len(line))
                 own = min(reach * (.52 - .30 * t), reach * .52 - long * .75) * rng.uniform(.75, 1.1)
                 side, turn = twig.shoot(line[i], angle[i] + v * rng.normal(.85, .12), max(own, .06), rng.normal(.10, .12), .0035)[:2]
-                ends.append((side, n["brush"]))
-                for w in np.arange(.35, .85, max(.25, .10 / max(own, .06))):     # and theirs, each with its own brush
+                ends.append((side, .85 * n["brush"]))
+                for w in np.arange(.40, .85, max(.34, .15 / max(own, .06))):     # and theirs, each with its own brush
                     j = int(w * len(side))
-                    ends.append((twig.shoot(side[j], turn[j] + rng.choice([-1, 1]) * rng.normal(.8, .15), max(own * .42 * rng.uniform(.7, 1.2), .04), rng.normal(.10, .15), .0025)[0], n["brush"] * .7))
+                    ends.append((twig.shoot(side[j], turn[j] + rng.choice([-1, 1]) * rng.normal(.8, .15), max(own * .42 * rng.uniform(.7, 1.2), .04), rng.normal(.10, .15), .0025)[0], n["brush"] * .65))
                 v = -v
             for one, brush in ends:
                 length = np.linalg.norm(one[-1] - one[0])
-                twig.needles(one, long, n["many"], n.get("forward", .8), from_=max(0, 1 - brush / max(length, .01)), wide=n.get("wide", .0007), curl=n.get("curl", .25), bunch=2)
+                twig.needles(one, long, n["many"], n.get("forward", .8), from_=max(0, 1 - brush / max(length, .01)), wide=n.get("wide", .0007), curl=n.get("curl", .25), bunch=2, foot_=.22, tip=1.45)  # dark where they meet: from afar each brush still is one
         elif kind == "cedar":   # tufts on short shoots along flat branches
             shoots = [twig.shoot(start, rng.normal(0, .04), reach * .92, 0, .0035)[:2]]
             for t in np.arange(.08, .92, .075):
@@ -308,7 +312,7 @@ def spray(rng, s, scans, cell, reach):
                 for t in np.arange(.02, length, .010):
                     i = min(int(t / length * len(line)), len(line) - 1)
                     short = np.array([line[i] + UP * .0004 * k + [0, .0003 * k, 0] for k in range(4)])
-                    twig.needles(short, long, 34 / .0015, .05, wide=.0011)
+                    twig.needles(short, long, 30 / .0012, .05, wide=.0012, star=True, foot_=.45, tip=1.3)
         elif kind == "scale":   # leaves like scales lie on twigs that branch again and again
             def cord(at, heading, own, level):
                 line, angle = twig.shoot(at, heading, own, rng.normal(.02, .10), .0012, .05)
@@ -371,6 +375,8 @@ def spray(rng, s, scans, cell, reach):
             if own > .03:
                 shoot(main[i], angle[i] + u * rng.normal(.80, .10), own, rng.normal(0, .14))
         v = -v
+    if s.get("keep", 1) < 1:
+        spots = [one for one in spots if rng.random() < s["keep"]]
     colour, under = np.array(s["colour"]), s.get("under")
     number = rng.permutation(len(spots)) / max(len(spots) - 1, 1) * .96 + .04
     for (at, heading), one in zip(spots, number):

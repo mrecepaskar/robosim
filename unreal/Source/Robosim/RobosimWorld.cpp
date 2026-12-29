@@ -69,6 +69,7 @@ void ARobosimWorld::BeginPlay()
 	WireMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Wire.M_Wire"));
 	SurfaceMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Surface.M_Surface"));
 	FoliageMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Foliage.M_Foliage"));
+	WoodMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Wood.M_Wood"));
 	SeasonMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Season.M_Season"));
 	TerrainMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Terrain.M_Terrain"));
 	GroundMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Ground.M_Ground"));
@@ -121,7 +122,7 @@ void ARobosimWorld::OpenWorld(const FString& File)
 		if (Part) RemovePart(Part);
 	Captures.Reset();
 	Cameras.Reset();
-	Parts.Reset(), Solid.Reset();
+	Parts.Reset(), Solid.Reset(), Plants.Reset();
 	PoseOf.Reset();
 	Models.Reset();
 	Names.Reset();
@@ -327,7 +328,14 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	if (!Weather) Weather = MakeUnique<FRobosimWeather>(*this, Api);
 	const APlayerController* Viewer = GetWorld()->GetFirstPlayerController();
 	const FVector Eye = Viewer && Viewer->GetPawn() ? Viewer->GetPawn()->GetActorLocation() : FVector::ZeroVector;
-	Weather->Tick(W, SceneVersion, Eye, Sun);
+	Weather->Tick(W, SceneVersion, Eye, Sun, SimTime);
+	// Plants that stand still keep their shadows from picture to picture.
+	if (const bool bBlows = Weather->WindSpeed() > 0.05; bBlows != bPlantsMove)
+	{
+		bPlantsMove = bBlows;
+		for (const TWeakObjectPtr<UStaticMeshComponent>& Plant : Plants)
+			if (Plant.IsValid()) Plant->SetEvaluateWorldPositionOffset(bBlows);
+	}
 	if (!Markers) Markers = MakeUnique<FRobosimMarkers>(*this, Api);
 	Markers->Tick(W, Eye);
 	if (!Particles) Particles = MakeUnique<FRobosimParticles>(*this, Api);
@@ -335,6 +343,7 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	if (!Lightning) Lightning = MakeUnique<FRobosimLightning>(*this);
 	Lightning->Tick(GetEnvironment(), Eye);
 	Weather->Flash(Lightning->Shine);
+	Relight(false);
 	ShineAtNight(Eye);
 	if (!Sound) Sound = URobosimSound::Create(*this);
 	if (Sound) Sound->Hear(Api, W, Viewer && Viewer->PlayerCameraManager ? FTransform(Viewer->PlayerCameraManager->GetCameraRotation(), Viewer->PlayerCameraManager->GetCameraLocation()) : FTransform(Eye));
@@ -344,6 +353,8 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 void ARobosimWorld::StartFilm(int32 InSamples, int32 Slow)
 {
 	bFilm = true;
+	for (const TWeakObjectPtr<UStaticMeshComponent>& Plant : Plants)
+		if (Plant.IsValid()) Plant->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Auto, Plant->MarkRenderStateDirty();
 	Samples = InSamples;
 	FilmRate = int64(kFilmRate) * Slow;
 	URobosimCapture::bPatient = true;
@@ -665,8 +676,20 @@ void ARobosimWorld::Rebuild()
 		SceneVersion, Models.Num(), Parts.Num(), Meshes.Num(), Cameras.Num());
 }
 
+void ARobosimWorld::Relight(bool bStart)
+{
+	static const TArray<IConsoleVariable*> All = {IConsoleManager::Get().FindConsoleVariable(TEXT("r.Lumen.RadianceCache.ForceFullUpdate")),
+		IConsoleManager::Get().FindConsoleVariable(TEXT("r.LumenScene.Lighting.ForceLightingUpdate"))};
+	if (bStart) Relighting = 40;    // pictures; the sky, too, is taken anew in parts
+	else if (Relighting == 0 || --Relighting > 0) return;
+	for (IConsoleVariable* One : All)
+		if (One) One->Set(bStart ? 1 : 0, ECVF_SetByCode);
+}
+
 void ARobosimWorld::MoveSun(const FVector& Way)
 {
+	// What Lumen remembers of the light in the air fades over seconds. After a leap of the sun, as when a world opens at night, that is wrong light.
+	if (FVector::DotProduct(Way.GetSafeNormal(), SunDirection.GetSafeNormal()) < 0.99) Relight(true);
 	SunDirection = Way;
 	if (!Sun) return;
 	Sun->SetWorldRotation(FVector(Way.X, -Way.Y, Way.Z).Rotation());
@@ -722,6 +745,11 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 	Finish = V.shape == RS_SHAPE_MESH ? Api.rs_mesh_finish(V.mesh, &Hidden) : RS_FINISH_PLAIN;
 	UStaticMesh* Mesh = nullptr;
 	FVector Scale = FVector::OneVector;
+	const TArray<rs_instance> Copies = V.shape != RS_SHAPE_MESH ? TArray<rs_instance>()
+		: Fetch<rs_instance>([&](rs_instance* Out, size_t N) { return Api.rs_mesh_instances(V.mesh, Out, N); });
+	// Of the things that stand in many copies, those with holes in their images are plants; these are the trunks of trees, see scripts/assets/trees.py.
+	const FString File = V.shape == RS_SHAPE_MESH ? Text(V.mesh) : FString();
+	Growth = Copies.IsEmpty() ? EGrowth::None : File.EndsWith(TEXT("_stem.obj")) || File.EndsWith(TEXT("_upper.obj")) ? EGrowth::Wood : EGrowth::Leaves;
 	switch (V.shape)
 	{
 	case RS_SHAPE_BOX: Scale = FVector(V.size[0], V.size[1], V.size[2]); break;
@@ -735,8 +763,6 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 	if (V.shape != RS_SHAPE_MESH) Mesh = Shapes[V.shape];
 	if (!Mesh) return nullptr;
 
-	const TArray<rs_instance> Copies = V.shape != RS_SHAPE_MESH ? TArray<rs_instance>()
-		: Fetch<rs_instance>([&](rs_instance* Out, size_t N) { return Api.rs_mesh_instances(V.mesh, Out, N); });
 	UInstancedStaticMeshComponent* Many = Copies.IsEmpty() ? nullptr : NewObject<UInstancedStaticMeshComponent>(this);
 	UStaticMeshComponent* Part = Many ? Many : NewObject<UStaticMeshComponent>(this);
 	Part->SetMobility(EComponentMobility::Movable);
@@ -794,13 +820,23 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 		}
 		Night = -1;
 	}
+	if (const UMaterialInstanceDynamic* Look = Many ? Cast<UMaterialInstanceDynamic>(Part->GetMaterial(0)) : nullptr;
+		Look && (Look->Parent == WoodMaterial || Look->Parent == FoliageMaterial || Look->Parent == SeasonMaterial))
+	{
+		Plants.Add(Part);
+		Part->SetWorldPositionOffsetDisableDistance(14000); // as in the material
+		Part->SetEvaluateWorldPositionOffset(bPlantsMove);
+		Part->SetBoundsScale(1.05f);
+		// To draw the shadows of a forest anew in every picture doubles its time. Only a film has it.
+		if (!bFilm) Part->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;
+	}
 	Part->RegisterComponent();
 	return Part;
 }
 
 UStaticMesh* ARobosimWorld::LoadMesh(const rs_visual& V)
 {
-	const FString Key = FString::Printf(TEXT("%s|%s|%d %d"), *Text(V.mesh), *Text(V.submesh), V.center_submesh, bStill);
+	const FString Key = FString::Printf(TEXT("%s|%s|%d %d %d"), *Text(V.mesh), *Text(V.submesh), V.center_submesh, bStill, int32(Growth));
 	if (TObjectPtr<UStaticMesh>* Known = Meshes.Find(Key)) return *Known;
 
 	char Err[512] = "";
@@ -920,14 +956,15 @@ void ARobosimWorld::FillMesh(UStaticMesh& Mesh, FMeshDescription& Description, c
 UMaterialInterface* ARobosimWorld::MakeMaterial(const float* Diffuse, float Metallic, float Roughness, const char* ColorMap,
 	const char* NormalMap, const char* RoughnessMap, const char* MetalnessMap, bool bGround)
 {
-	const FString Key = FString::Printf(TEXT("%.4f %.4f %.4f %.4f %.4f %d %d %d %.3f|%s|%s|%s|%s"), Diffuse[0], Diffuse[1], Diffuse[2], Metallic, Roughness,
-		bGround, bStill, int32(Finish), Hidden, *Text(ColorMap), *Text(NormalMap), *Text(RoughnessMap), *Text(MetalnessMap));
+	const FString Key = FString::Printf(TEXT("%.4f %.4f %.4f %.4f %.4f %d %d %d %d %.3f|%s|%s|%s|%s"), Diffuse[0], Diffuse[1], Diffuse[2], Metallic, Roughness,
+		bGround, bStill, int32(Finish), int32(Growth), Hidden, *Text(ColorMap), *Text(NormalMap), *Text(RoughnessMap), *Text(MetalnessMap));
 	if (const TObjectPtr<UMaterialInterface>* Known = Materials.Find(Key)) return *Known;
 	const bool bLeaves = !bGround && Finish == RS_FINISH_PLAIN && ColorMap && *ColorMap && Leaves.Contains(LoadTexture(Text(ColorMap), true));
 	rs_season Year;
 	const bool bSeason = bLeaves && SeasonMaterial && Api.rs_image_season(ColorMap, &Year);
 	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(bGround ? GroundMapMaterial : bSeason ? SeasonMaterial : bLeaves ? FoliageMaterial
-		: Finish == RS_FINISH_PAINT ? PaintMaterial : Finish == RS_FINISH_GLASS ? GlassMaterial : SurfaceMaterial, this);
+		: Finish == RS_FINISH_PAINT ? PaintMaterial : Finish == RS_FINISH_GLASS ? GlassMaterial
+		: Growth == EGrowth::Wood && WoodMaterial ? WoodMaterial : SurfaceMaterial, this);
 	Materials.Add(Key, Material);
 	if (Finish == RS_FINISH_GLASS) Material->SetScalarParameterValue(TEXT("Hidden"), Hidden);
 	auto Map = [&](const TCHAR* Name, const char* File, bool bColor)
@@ -955,6 +992,7 @@ UMaterialInterface* ARobosimWorld::MakeMaterial(const float* Diffuse, float Meta
 	Material->SetScalarParameterValue(TEXT("Metallic"), Metallic);
 	Material->SetScalarParameterValue(TEXT("Roughness"), Roughness);
 	Material->SetScalarParameterValue(TEXT("Puddles"), bStill ? 1 : 0);
+	Material->SetScalarParameterValue(TEXT("Sway"), Growth == EGrowth::None ? 0 : 1);
 	return Material;
 }
 

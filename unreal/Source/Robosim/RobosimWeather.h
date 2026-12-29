@@ -25,8 +25,8 @@ public:
 	FRobosimWeather(AActor& Owner, const FRobosimApi& Api);
 	virtual ~FRobosimWeather() override;
 
-	/** Once a frame. `Eye` is where the viewer stands. */
-	void Tick(const rs_world* World, uint64 SceneVersion, const FVector& Eye, UDirectionalLightComponent* Sun);
+	/** Once a frame. `Eye` is where the viewer stands, `Moment` the time that the picture shows, nanoseconds of the simulation. */
+	void Tick(const rs_world* World, uint64 SceneVersion, const FVector& Eye, UDirectionalLightComponent* Sun, int64 Moment);
 	/** Tells rain and snow where the next picture's camera is and how fast it moves, m/s in Unreal's frame; before it is
 	 * drawn. What is rain below can be snow higher up. */
 	void LookFrom(const rs_world* World, const FVector& Place, const FVector& Velocity);
@@ -43,7 +43,12 @@ public:
 	virtual void AddReferencedObjects(FReferenceCollector& Collector) override;
 	virtual FString GetReferencerName() const override { return TEXT("FRobosimWeather"); }
 
+	/** Metres a second, as the plants feel it. */
+	double WindSpeed() const { return Air.A; }
+
 private:
+	/** Tells the plants the time and the wind. */
+	void Blow(const rs_environment& Now, int64 Moment);
 	void Show(const rs_environment& Now, UDirectionalLightComponent* Sun);
 	/** Quads all around the viewer, moved by their material: how many of the kinds 0, 1 and 2. */
 	UStaticMeshComponent* MakeDrops(const TCHAR* Material, std::initializer_list<int32> Kinds);
@@ -53,7 +58,7 @@ private:
 	const FRobosimApi& Api;
 	rs_weather Shown{-1, -1, -1, -1, -1, -1};
 	bool bByHeight = false; // rain and snow by the temperature
-	FLinearColor Falls = FLinearColor(0, 0, 0, 0);
+	FLinearColor Falls = FLinearColor(0, 0, 0, 0), Air = FLinearColor(0, 0, 0, 0);
 	TObjectPtr<UMaterialParameterCollection> Values;
 	TObjectPtr<UTextureRenderTarget2D> Cover;
 	TObjectPtr<UExponentialHeightFogComponent> Fog;

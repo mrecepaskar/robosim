@@ -135,6 +135,15 @@ A forest is 2.5 km wide and has stands as real ones do: thickets, grown forest, 
 parts and rare in others. Broad trees grow at the edges of glades and of the road, bushes and seedlings where light falls. The origin is a glade beside
 the road; the trunks around it can be hit. One to three trees of a hundred are dead (`tree_dead_spruce`, `tree_dead_pine`, `tree_dead_oak`), and brown leaves lie on the ground from October on.
 
+## In the wind
+
+Trees, bushes and grass move with the [wind](wind.md) that the vehicles feel, in gusts that come across the forest: the trunk leans and swings in its own time, boughs
+go up and down, leaves flutter. Without wind they stand still. The forests have a light breeze of 3 m/s; `speed=0` ends it.
+
+It moves up to 140 m from the camera; farther away it would be less than a pixel. In the window the shadows of the trees stay where they are, since to draw them anew in each
+picture would double its time; in films they move. What things hit stays where it is, too: the physics does not know that a trunk leans.
+`scripts/trees_test.py` films it.
+
 ## Beside real pictures
 
 The forests are meant for training data, so they are compared with pictures of real drones and not with what looks nice. `scripts/compare_pictures.py REAL... -- SIMULATED...`
@@ -143,23 +152,24 @@ with the same angle of view, in August.
 
 | 15 real, 3 simulated pictures | real | from, to | robosim |
 |---|---|---|---|
-| lightness of the darkest twentieth, 0 to 100 | 8.4 | 5.4 to 14.1 | 13.0 |
-| lightness of the middle | 48.6 | 39.4 to 51.7 | 44.8 |
-| lightness of the lightest twentieth | 83.3 | 81.0 to 84.2 | 85.8 |
-| share of nearly black, % | 10.6 | 5.7 to 20.6 | 7.0 |
-| colourfulness of what is lit | 26.1 | 18.4 to 33.4 | 30.0 |
-| colourfulness of the shadows | 7.3 | 6.4 to 11.7 | 12.2 |
-| hue of what is lit, degrees; 90 yellow, 180 green | 125.0 | 116.4 to 132.6 | 122.6 |
-| hues of what is lit: from the 10th to the 90th of a hundred, degrees | 29.8 | 17.4 to 111.8 | 13.1 |
+| lightness of the darkest twentieth, 0 to 100 | 8.4 | 5.4 to 14.1 | 12.0 |
+| lightness of the middle | 48.6 | 39.4 to 51.7 | 41.6 |
+| lightness of the lightest twentieth | 83.3 | 81.0 to 84.2 | 84.1 |
+| share of nearly black, % | 10.6 | 5.7 to 20.6 | 7.7 |
+| colourfulness of what is lit | 26.1 | 18.4 to 33.4 | 27.6 |
+| colourfulness of the shadows | 7.3 | 6.4 to 11.7 | 11.1 |
+| hue of what is lit, degrees; 90 yellow, 180 green | 125.0 | 116.4 to 132.6 | 123.4 |
+| hues of what is lit: from the 10th to the 90th of a hundred, degrees | 29.8 | 17.4 to 111.8 | 16.6 |
 | contrast of leaves: up to 2 pixels | 8.9 | 7.8 to 9.3 | 6.9 |
-| contrast of boughs: 2 to 10 pixels | 8.6 | 7.9 to 9.1 | 8.5 |
-| contrast of crowns: 10 to 60 pixels | 11.7 | 10.6 to 13.7 | 11.4 |
+| contrast of boughs: 2 to 10 pixels | 8.6 | 7.9 to 9.1 | 8.7 |
+| contrast of crowns: 10 to 60 pixels | 11.7 | 10.6 to 13.7 | 10.4 |
 
-Seven of the eleven lie where eight of ten real pictures lie. Outside: shadows have a little too much colour, the lightest parts are a little too light, the greens in the sun are more
-alike than in that forest, and single leaves have less contrast. From the start, three things made the most difference: dark gaps between and inside the crowns, far trees with four pictures of their own
-instead of one, and the sharpening that every camera does.
+Eight of the eleven lie where eight of ten real pictures lie. Just outside: the greens in the sun are more alike than in that forest, single leaves have less contrast, and
+light and dark crowns differ a little less. From the start, four things made the most difference: dark gaps between and inside the crowns, boughs that keep their gaps when they are only a few pixels
+large (without them each looks like one huge leaf), far trees with four pictures of their own instead of one, and the sharpening that every camera does.
 
-What you will still notice: meadows are smooth from close by, boughs of firs look broad from 20 to 50 m, and trees do not move in the wind.
+What you will still notice beside a photograph: crowns of broad trees in full sun are paler and run into each other, firs and spruces are browner than real ones, and the high grass grows only within
+150 m of the origin; other meadows are ground with tufts painted on it.
 
 For training, mix as many places, seasons and hours as you can: [a study of detection in forests](https://pmc.ncbi.nlm.nih.gov/articles/PMC13356082/) found that more different scenes helped more than more
 pictures. Models trained on simulated pictures alone [lose much on real ones](https://arxiv.org/abs/2604.13722), so add some real ones.

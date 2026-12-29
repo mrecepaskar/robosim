@@ -86,7 +86,7 @@ def crown(s, p, parent, r, rng, own=0.0135):
     thin = np.flatnonzero((r < own) & (p[:, 2] > s["base"] * .8))
     ends = np.bincount(parent[1:], minlength=len(p)) == 0
     if "needle" not in s:  # boughs of a metre, with room between them that one sees into
-        thin = thin[grow.lumps(rng, p[thin] * s["scale"], .75) > -.42]
+        thin = thin[grow.lumps(rng, p[thin] * s["scale"], .75) > -.22]
     middle = np.array([0, 0, s["base"] + .42 * (s["height"] - s["base"])])
     size = np.array([s["width"] / 2, s["width"] / 2, (s["height"] - s["base"]) / 2])
     size = np.maximum(size, .35 * size.max())
@@ -172,7 +172,7 @@ def light(top, stem, crowd):
     for way in ways:
         at = (middle[:, None] + way * steps[None, :, None] - lo) / cell
         deep = map_coordinates(seen, at.reshape(-1, 3).T, order=1, mode="constant" if not crowd else "nearest").reshape(many, -1) @ wide
-        sky += np.exp(-.38 * deep) / len(ways)
+        sky += np.exp(-.55 * deep) / len(ways)
     sky = np.clip(sky / max(np.percentile(sky, 97), .25), 0, 1)
     # A bough of half a metre to two metres has a bright and a dark side.
     slope = sum(share * np.stack(np.gradient(gaussian_filter(leaves_, size / cell)), -1) * size for size, share in ((.35, .9), (.9, 1.0)))
@@ -183,7 +183,7 @@ def light(top, stem, crowd):
     n = top.n.reshape(-1, 6, 3)
     own = unit(np.cross(cards[:, 1] - cards[:, 0], cards[:, 4] - cards[:, 0]))
     own *= np.where((own * (out + .3 * UP)).sum(1, keepdims=True) < 0, -1, 1)
-    top.n = unit(.62 * out[:, None] + .80 * own[:, None] + .12 * n + .10 * UP).reshape(-1, 3)
+    top.n = domed(cards, unit(.62 * out[:, None] + .80 * own[:, None] + .12 * n + .10 * UP), .35).reshape(-1, 3)
     top.uv = top.uv + np.column_stack([np.zeros(len(top.uv)), np.repeat(SHADE + np.round(sky ** .5 * STEPS), 6)])
     return sky
 
@@ -234,7 +234,7 @@ def boughs(p, lines, top, rng, twig, share, wider):
             across = np.cos(roll) * flat + np.sin(roll) * np.cross(flat, to)
             face = unit(np.cross(across, to))
             face = face if face[2] >= 0 else -face
-            width = (.62 * long + .8 * twig) * wide * wider
+            width = (.48 * long + .7 * twig) * wide * wider
             flip = rng.random() < .5
             for i, t in enumerate((0, .5, 1)):
                 for x in (0, 1):
@@ -255,6 +255,9 @@ def sprays(name):
     scans = [leaves.leaf(rng, **s["leaf"]) for _ in range(4)] if "leaf" in s else []
     reach = reaches(s)
     n = CELL * TILES
+    if scans:   # where leaves would cover the whole twig some are missing: from afar such a twig looks like a single huge leaf
+        full = np.mean([(leaves.spray(np.random.default_rng(k), s, scans, CELL // 2, reach)["a"] > .5).mean() for k in (1, 2)])
+        s = dict(s, keep=float(np.log(1 - .34) / np.log(1 - max(full, .34))))
     out = {}
     for k in range(TILES * TILES):
         one = leaves.spray(rng, s, scans, CELL, reach)
@@ -403,10 +406,14 @@ def cluster(sheet, wide, seed, kind):
                 for u in np.arange(.10, max(long - .5 / wide, .11), .36 / wide):
                     spots.append((np.array([0, t]) + u * np.array([np.sin(angle), np.cos(angle)]), angle * rng.uniform(.75, 1.05), .85, .25 + .55 * t / last + 1.1 * u))
     else:
-        for _ in range(int(2.4 * wide ** 2)):
-            turn, far = rng.uniform(-1.25, 1.25), np.sqrt(rng.random())
-            at = np.array([(.5 - .72 / wide) * far * np.sin(turn), .02 + (.95 - 1 / wide) * far * np.cos(turn) ** .5])
-            spots.append((at, turn * .5 + rng.normal(0, .3), rng.uniform(.6, 1), far + rng.uniform(-.15, .15)))
+        places = []                                         # far from each other: from afar the gaps between twigs are what one sees of them
+        cover = (sheet["a"] > .5).mean()                  # many thin twigs, few that are full of broad leaves
+        for _ in range(max(3, int(np.clip(.52 / cover, 1.1, 3.0) * wide ** 2))):
+            turn, far = rng.uniform(-1.5, 1.5, 24), np.sqrt(rng.random(24))
+            at = np.column_stack([(.5 - .50 / wide) * far * np.sin(turn), .02 + (.98 - .85 / wide) * far * np.cos(turn) ** .5])
+            best = np.argmax(np.min(np.linalg.norm(at[:, None] - np.array(places)[None], axis=2), 1)) if places else 0
+            places.append(at[best])
+            spots.append((at[best], turn[best] * .6 + rng.normal(0, .3), rng.uniform(.52, .85), far[best] + rng.uniform(-.3, .3)))
     spots.sort(key=lambda s: s[3] + rng.normal(0, .12))
     for (x, y), turn, size, far in spots:
         size = size * own / CELL
@@ -414,7 +421,7 @@ def cluster(sheet, wide, seed, kind):
         cos, sin = np.cos(turn) * size, np.sin(turn) * size
         x, y = n * (.5 + x), n * (.985 - y)                 # there the foot of the twig comes to lie
         move = np.array([[cos, -sin, x - cos * CELL / 2 + sin * CELL * .98], [sin, cos, y - sin * CELL / 2 - cos * CELL * .98]])
-        light = (.34 + 1.0 * np.clip(far, 0, 1)) * np.exp(rng.normal(0, .24))
+        light = (.26 + 1.1 * np.clip(far, 0, 1)) * np.exp(rng.normal(0, .34))
         for to, v in zip(out, data):
             if v.shape[2] == 4 and not v[..., 3].any():
                 continue
@@ -441,7 +448,13 @@ def upper(part, start):
 
 
 BOUGHS = (2.3, 4.2)    # sprays along a short and a long bough of a conifer
-CLUSTERS = (2.3, 3.2)  # how much wider the sprays of the two far levels are
+CLUSTERS = (1.8, 2.5)  # how much wider the sprays of the two far levels are
+
+
+def domed(p, n, share):
+    """Normals of sprays, six corners each, that lean outward from the middle of each: a bough is a cushion with a light and a dark side."""
+    out = p - p.mean(1, keepdims=True)
+    return unit(n + share * out / np.maximum(np.linalg.norm(out, axis=2, keepdims=True), 1e-9))
 
 
 def fewer(top, share, level):
@@ -457,6 +470,7 @@ def fewer(top, share, level):
     middle = p.mean(1, keepdims=True)
     out = middle - top.p.mean(0)  # they do not reach out of the crown
     p = middle - out * [.07, .07, .03] * (wider - 1) / 1.3 + (p - middle) * wider
+    n = domed(p, n, .55)
     return Part("", p.reshape(-1, 3), n.reshape(-1, 3), uv.reshape(-1, 2), (top.index[:4] + 6 * np.arange(len(pick))[:, None, None]).reshape(-1, 3))
 
 
@@ -516,7 +530,7 @@ def bake(name, kinds=None, file=None, height=None, seed=None):
             stars.append(picture)
         k = float(np.clip(high / 14, .55, 1.7))
         levels = {"stem": [(round(28 * k), far), (round(210 * k), None)],
-                  "crown": [(round(38 * k), now["far"][0] if "far" in now else fewer(top, .42, 0)), (round(100 * k), now["far"][1] if "far" in now else fewer(top, .22, 1)), (round(210 * k), star(reach, high, FAR[cell]))]}
+                  "crown": [(round(62 * k), now["far"][0] if "far" in now else fewer(top, .55, 0)), (round(115 * k), now["far"][1] if "far" in now else fewer(top, .33, 1)), (round(210 * k), star(reach, high, FAR[cell]))]}
         out[kind] = ({"stem": (near, maps), "crown": (top, {"color": BAKED / f"{file}_sheet.png"})}, float(high), now["trunk"] * now["scale"], levels)
         if "bark_high" in s:
             (low, thin), (low_far, thin_far) = upper(near, .42 * high), upper(far, .42 * high)
