@@ -135,8 +135,8 @@ Wood (meshes whose names end in `_stem` or `_upper`, drawn in copies) tells the 
 A forest is 2.5 km wide and has stands as real ones do: thickets, grown forest, and old trees with room around them. Each species has places of 30 to
 80 m where it is common, with single trees of others among them, and keeps its share of the whole. Broad trees grow at the edges of glades and of the road, bushes and seedlings where light falls. The origin is a glade beside
 the road; the trunks around it can be hit. Under the trees it is dark: little of the sky reaches the floor and the trunks. Outside the 2.5 km lie wooded hills up to the horizon, a mesh
-that nothing can hit, whose colours follow the season where most trees shed their leaves. Some trees are dead: tall grey ones, in groups among living ones of their kind as bark beetles
-leave them (`tree_dead_spruce`, `tree_dead_pine`, `tree_dead_oak`), about 7 of 100 in `forest_black_sea` and 1 to 2 elsewhere; one of forty broad trees turns yellowish in summer, and brown leaves lie on the ground from October on.
+that nothing can hit, whose colours follow the season where most trees shed their leaves. Some trees are dead: tall grey ones, in closed groups in the stands of their kind as bark beetles
+leave them (`tree_dead_spruce`, `tree_dead_pine`, `tree_dead_oak`), about 10 of 100 in `forest_black_sea` and 1 to 2 elsewhere; one of forty broad trees turns yellowish in summer, and brown leaves lie on the ground from October on.
 
 ## In the wind
 

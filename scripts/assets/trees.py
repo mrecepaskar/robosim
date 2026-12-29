@@ -208,7 +208,9 @@ def tree(name, age, crowd=0.0, height=None, seed=1):
     for part in (near, far, top):
         part.p = part.p * s["scale"]
     light(top, near, crowd, far)
-    if s.get("cone"):
+    if name.startswith("dead") and s.get("cone"):   # boughs without needles are no closed surfaces: from afar they are fewer and larger ones of the same twigs
+        s["far"] = [sparse(top, .5, 1.36), sparse(top, .29, 1.75)]
+    elif s.get("cone"):
         s["far"] = [boughs(p * s["scale"], lines, top, rng, .55 * s["long"], *how) for how in ((1, 1.3), (.85, 1.6))]
     return near, far, top, s
 

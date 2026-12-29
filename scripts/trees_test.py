@@ -129,6 +129,11 @@ for name in ("nordmann_fir", "oriental_beech"):
     sky = np.floor((1 - up) / 128)     # a file of the kind OBJ counts from below
     check(f"{name}: its wood knows how much of the sky it sees", sky.min() >= 1 and sky.max() <= 16 and len(set(sky)) > 4, f"{sky.min():.0f} to {sky.max():.0f}")
 
+crown = f"{ROOT}/assets/models/tree_dead_spruce/meshes/tree_crown"
+near, far = (points(crown + end)[1].reshape(-1, 2) for end in (".obj", "_far1.obj"))
+whole = float((1 - np.modf(far[:, 1] % 1)[0] > .75).mean())     # the lowest quarter of the sheet holds pictures of whole boughs, bright and closed as those of living trees
+check("a dead spruce has the same twigs from afar as near by", whole < .01, f"{whole:.0%} of them others")
+
 
 def mixed():
     """A forest is no even mixture: every species keeps its share, neighbours are often of one kind, and dead trees stand in groups."""
