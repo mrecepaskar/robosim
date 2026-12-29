@@ -359,19 +359,19 @@ def foliage(name="M_Foliage", seasons=False):
     sky = weather_inputs(m, -900, 1100)
     shade = node(m, "TextureCoordinate", -900, 2050, coordinate_index=1)
     # Needles in the sun are yellowish green, those of a silvery tree are not.
-    warm, cool = ("float3(1.13, 1.01, 0.84)", "float3(0.82, 0.98, 1.24)") if seasons else ("lerp(1, float3(1.34, 1.05, 0.56), Yellow)", "lerp(1, float3(1.05, 1.0, 0.80), Yellow)")
+    warm, cool = ("float3(1.16, 1.0, 0.66)", "float3(0.86, 0.98, 0.92)") if seasons else ("lerp(1, float3(1.34, 1.05, 0.56), Yellow)", "lerp(1, float3(1.05, 1.0, 0.80), Yellow)")
     tint = custom(m, "float a = frac(R * 7.31), b = frac(R * 23.7);\n"
                      "float Yellow = saturate(2 * (C.g - C.b) / max(C.g, 0.01));\n"
-                     "float3 green = C * T * lerp(0.55, 1.0, b) * lerp(" + warm + ", " + cool + ", a) * lerp(0.34, 1, Shade.x);\n"
+                     "float3 green = C * T * lerp(0.42, 1.0, b) * lerp(" + warm + ", " + cool + ", a) * lerp(0.34, 1, Shade.x);\n"
                      # and no two boughs
                      "float3 q = P / 100 * 6.283 / 1.1 + 40 * R;\n"
                      "float bough = 0.6 * sin(q.x + 1.7 * sin(q.y * 0.61 + q.z * 0.37)) + 0.6 * sin(q.y * 1.13 + 1.9 * sin(q.z * 0.71 + q.x * 0.43)) + 0.5 * sin(q.z * 1.31 + 1.5 * sin(q.x * 0.83));\n"
                      "green *= (1 + 0.12 * bough) * (1 + bough * float3(0.10, 0, -0.14));\n"
-                     "green = lerp(dot(green, float3(0.3, 0.59, 0.11)), green, 0.95) * (1 - 0.3 * Now.x);\n"
+                     "green = lerp(dot(green, float3(0.3, 0.59, 0.11)), green, 0.82) * (1 - 0.3 * Now.x);\n"
                      "return lerp(green, float3(0.8, 0.83, 0.87), Snow.x * smoothstep(0.1, 0.7, normalize(V).z + 0.5 * (dot(C, 0.33) - 0.2) + 0.3 * R));",
                   {"C": colour_pin, "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), ""), "Shade": (shade, ""), "P": (node(m, "WorldPosition", -900, 2250), "")}, "FLOAT3", -450, 100)
     lib.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    through = custom(m, "return C * float3(0.40, 0.46, 0.15);", {"C": (tint, "")}, "FLOAT3", -200, 300)
+    through = custom(m, "return C * float3(0.40, 0.46, 0.08);", {"C": (tint, "")}, "FLOAT3", -200, 300)
     lib.connect_material_property(through, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     lib.connect_material_property(custom(m, "return lerp(0.04, 1, Shade.x * Shade.x);", {"Shade": (shade, "")}, "FLOAT1", -200, 400), "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
     # Where the image is half solid, half of the pixels are drawn, others in every frame.
@@ -380,7 +380,7 @@ def foliage(name="M_Foliage", seasons=False):
                       "float turned = abs(dot(face / max(length(face), 1e-9), Eye));\n"
                       # of the four pictures of a far tree only the one that faces the eye is there, see plants.py
                       "float there = At.x > 1.7 ? smoothstep(0.86, 0.93, turned / max(length(Eye.xy), 0.2)) : smoothstep(0.10, 0.36, turned);\n"
-                      "return A * " + ("1.3" if seasons else "1.1") + " * there - lerp(0.5, InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8), 0.6) + 0.333;",
+                      "return A * " + ("1.3" if seasons else "1.2") + " * there - lerp(0.5, InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8), 0.6) + 0.333;",
                    {"A": cover_pin, "At": (node(m, "TextureCoordinate", -900, 1950), ""), "P": (node(m, "WorldPosition", -900, 1750), ""), "Eye": (node(m, "CameraVectorWS", -900, 1850), "")}, "FLOAT1", -200, 500)
     lib.connect_material_property(holes, "", unreal.MaterialProperty.MP_OPACITY_MASK)
     # A crown takes the light as one body: its cards keep their normals seen from behind.
@@ -392,7 +392,7 @@ def foliage(name="M_Foliage", seasons=False):
                      "    float size = k ? 0.13 : 0.34;\n"
                      "    float3 q = p * 6.283 / size;\n"
                      "    n += saturate(size / max(3 * w, 0.001) - 0.5) * sin(q.yzx * 0.83 + 1.9 * sin(q.zxy * 0.47 + k) + 1.3 * sin(q * 0.31));\n}\n"
-                     "return normalize(normalize(N) + 0.60 * n);",
+                     "return normalize(normalize(N) + 1.15 * n);",
                   {"P": (node(m, "WorldPosition", -900, 2150), ""), "R": (chance, ""), "N": (node(m, "VertexNormalWS", -900, 1000), "")}, "FLOAT3", -450, 1000)
     lib.connect_material_property(lean, "", unreal.MaterialProperty.MP_NORMAL)
     rough = node(m, "ScalarParameter", -900, 700, parameter_name="Roughness", default_value=0.8)
