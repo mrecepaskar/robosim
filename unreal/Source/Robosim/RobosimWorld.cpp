@@ -2,6 +2,7 @@
 
 #include "Async/Async.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -763,7 +764,10 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 	if (V.shape != RS_SHAPE_MESH) Mesh = Shapes[V.shape];
 	if (!Mesh) return nullptr;
 
-	UInstancedStaticMeshComponent* Many = Copies.IsEmpty() ? nullptr : NewObject<UInstancedStaticMeshComponent>(this);
+	// Copies with simpler meshes for the distance go over into them pixel by pixel: only the hierarchical kind can do that. The others would change at once.
+	const bool bLevels = Growth != EGrowth::None && Mesh->GetNumLODs() > 1;
+	UInstancedStaticMeshComponent* Many = Copies.IsEmpty() ? nullptr
+		: bLevels ? NewObject<UHierarchicalInstancedStaticMeshComponent>(this) : NewObject<UInstancedStaticMeshComponent>(this);
 	UStaticMeshComponent* Part = Many ? Many : NewObject<UStaticMeshComponent>(this);
 	Part->SetMobility(EComponentMobility::Movable);
 	Part->SetupAttachment(RootComponent);

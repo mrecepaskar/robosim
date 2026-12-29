@@ -80,8 +80,7 @@ def beyond(name, trees, meadow, ground, step, high, seed):
     rank, colour = canopy(trees, meadow, seed)
     Image.fromarray((np.clip(colour, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(file, quality=90)
     w = ModelWriter(OUT, f"{name}_beyond")
-    # u stays below 0: from 1.7 on M_Season takes a picture for that of a whole tree.
-    w.add("hills", [Part("", p.reshape(-1, 3), up.reshape(-1, 3), p[..., :2].reshape(-1, 2) / TILE - [6, 0], faces)], {"color": file}, roughness=1.0)
+    w.add("hills", [Part("", p.reshape(-1, 3), up.reshape(-1, 3), p[..., :2].reshape(-1, 2) / TILE, faces)], {"color": file}, roughness=1.0)
     sheds = {s: share for s, share in trees.items() if "fall" in SPECIES[s] and "dead" not in s}
     if sum(sheds.values()) > .5:    # they turn and fall like the trees before them, see trees.write_sheet: the year of the most common one
         s, pair = SPECIES[max(sheds, key=sheds.get)], lambda v: " ".join(f"{x:g}" for x in v)

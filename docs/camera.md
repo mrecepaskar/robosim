@@ -18,7 +18,7 @@ A camera of a robot can be set like a real one, in the SDF, in the window ("Lens
 | `sensor` | width of the sensor, mm; 6.17 unless given |
 | `f_number`, `focus` | with an aperture, what lies nearer or farther than `focus` metres is blurred; 0 is all sharp, 0 far away |
 | `exposure` | `auto`, or `manual`: then `shutter` (s), `iso` and `f_number` decide how bright the picture is |
-| `shutter` | also how much what moves is blurred |
+| `shutter` | also how much what moves is blurred; without it nothing is |
 | `ev` | brighter by so many stops |
 | `iso` | more noise |
 | `rolling` | seconds from the first row to the last; a turning camera then sees slanting walls |

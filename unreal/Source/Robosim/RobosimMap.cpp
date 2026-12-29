@@ -170,10 +170,10 @@ void SRobosimMap::Shoot(const FVector2D& Size)
 		P.bOverride_AutoExposureSpeedUp = P.bOverride_AutoExposureSpeedDown = true;
 		P.AutoExposureSpeedUp = P.AutoExposureSpeedDown = 60;
 		P.bOverride_VignetteIntensity = true, P.VignetteIntensity = 0;
+		C->RegisterComponent(); // sets all flags back
 		// From so far above, air and clouds would lie over everything.
 		C->ShowFlags.SetFog(false), C->ShowFlags.SetVolumetricFog(false), C->ShowFlags.SetAtmosphere(false), C->ShowFlags.SetCloud(false);
 		C->ShowFlags.SetMotionBlur(false), C->ShowFlags.SetBloom(false), C->ShowFlags.SetLensFlares(false), C->ShowFlags.SetTemporalAA(true);
-		C->RegisterComponent();
 		Capture = C;
 	}
 	ShotCenter = Center;

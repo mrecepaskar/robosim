@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Films one tree without wind, in a wind and at night: it stands still, it sways, and the night is dark from its first second on.
+"""Films one tree without wind, in a wind and at night: it stands still, it sways, the night is dark from its first second on,
+and its leaves neither flicker nor change at once while the camera flies.
 
-    scripts/trees_test.py [FOLDER]      needs the built Unreal project; about a minute and a half, one picture card"""
+    scripts/trees_test.py [FOLDER]      needs the built Unreal project; about two minutes, one picture card"""
 import os
 import re
 import signal
@@ -23,7 +24,7 @@ def check(what, ok, seen):
     print(f"{'ok  ' if ok else 'FAIL'} {what}: {seen}", flush=True)
 
 
-def film(name, wind="", sun="-0.45 0.55 -0.75"):
+def film(name, wind="", sun="-0.45 0.55 -0.75", way="6 -34 -10 6 0 0 16 60\n7.5 -34 -10 6 0 0 16 60\n"):
     """The pictures of 1.5 s, grey."""
     os.makedirs(OUT, exist_ok=True)
     world, path, video = (f"{OUT}/{name}{end}" for end in (".sdf", ".txt", ".mp4"))
@@ -35,7 +36,7 @@ def film(name, wind="", sun="-0.45 0.55 -0.75"):
 <model name="floor"><static>true</static><link name="l"><visual name="v"><geometry><plane><size>200 200</size></plane></geometry></visual></link></model>
 <include><uri>model://tree_oriental_plane</uri><pose>0 0 0 0 0 0</pose></include></world></sdf>""")
     with open(path, "w") as f:
-        f.write("6 -34 -10 6 0 0 16 60\n7.5 -34 -10 6 0 0 16 60\n")
+        f.write(way)
     if os.path.exists(video):
         os.remove(video)
     log = f"{OUT}/{name}.log"
@@ -67,6 +68,18 @@ def moved(pictures):
     """How much the crown differs after half a second, grey levels."""
     a, b = (cv2.GaussianBlur(pictures[k][60:330, 250:710], (0, 0), 1.5) for k in (45, 75))
     return float(np.abs(a - b).mean())
+
+
+def flicker(pictures):
+    """What differs between two pictures after the motion of the camera is taken away, as a share of the contrast; and the largest share of the crown in which much changes at once."""
+    small = [p[190:350, 380:580].astype(np.uint8) for p in pictures[8:]]
+    y, x = np.mgrid[0:160, 0:200].astype(np.float32)
+    left, sudden = [], []
+    for a, b in zip(small, small[1:]):
+        flow = cv2.calcOpticalFlowFarneback(b, a, None, .5, 3, 21, 3, 7, 1.5, 0)
+        off = cv2.absdiff(cv2.remap(a, x + flow[..., 0], y + flow[..., 1], cv2.INTER_CUBIC), b)[10:-10, 10:-10].astype(np.float32)
+        left.append(off.mean()), sudden.append((cv2.blur(off, (9, 9)) > 25).mean())
+    return float(np.mean(left) / small[0].std()), float(max(sudden))
 
 
 def filled(picture):
@@ -119,9 +132,13 @@ check("boughs of far trees have gaps", 0.25 < full < 0.65, f"{full:.0%} filled")
 calm = film("calm")
 windy = film("windy", '<robosim:wind speed="9" direction="250"/>')
 night = film("night", sun="0.4 0.5 0.35")
+glide = film("glide", way="6 -70 -30 22 0 0 16 60\n7.5 -118 -36 26 0 0 16 60\n")     # over the distances where simpler meshes begin
 still, sways = moved(calm), moved(windy)
 check("without wind the tree stands still", still < 2.5, f"{still:.2f}")
 check("in a wind of 9 m/s it sways", sways > 3 * max(still, 0.3), f"{sways:.2f}")
 day, first, last = (float(p.mean()) for p in (calm[60], night[60], night[-1]))
 check("a second after it opened at night it is dark", first < 0.5 * day and first < 1.5 * last + 8, f"{first:.0f}, at last {last:.0f}, by day {day:.0f}")
+rest, sudden = flicker(glide)
+check("leaves do not flicker while the camera flies", rest < .04, f"{rest:.3f} of the contrast")
+check("no part of a crown changes at once", sudden < .01, f"{sudden:.1%}")
 sys.exit(failures > 0)

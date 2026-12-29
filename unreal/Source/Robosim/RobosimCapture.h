@@ -54,6 +54,9 @@ public:
 	int32 NumDelivered() const;
 	int32 NumSkipped() const { return Skipped; }
 
+protected:
+	virtual void OnRegister() override;
+
 private:
 	TSharedPtr<FRobosimCaptureState, ESPMode::ThreadSafe> State;
 	TSharedPtr<FRobosimExposure, ESPMode::ThreadSafe> Exposure;

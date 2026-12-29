@@ -11,6 +11,7 @@
 #include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -142,6 +143,9 @@ void ARobosimPawn::BeginPlay()
 		Recorder->SetupAttachment(RootComponent);
 		Recorder->SetUsingAbsoluteRotation(true);
 		Recorder->RegisterComponent();
+		// Nobody sees the window: to draw the world there as well would take a third of the time. Its sky lights the film, though.
+		if (FParse::Param(FCommandLine::Get(), TEXT("RobosimTakes")) && FParse::Param(FCommandLine::Get(), TEXT("RenderOffscreen")))
+			if (APlayerController* Window = GetWorld()->GetFirstPlayerController()) Window->bRenderPrimitiveComponents = false;
 	}
 	SetActorLocation(Offset);
 	if (Controller) Controller->SetControlRotation((Target - Offset).Rotation());
@@ -197,11 +201,13 @@ void ARobosimPawn::Tick(float DeltaSeconds)
 	}
 
 	const double Now = GetWorld()->GetTimeSeconds();
-	// A console command ten seconds after the start, such as ProfileGPU.
+	// A console command ten seconds after the start, such as ProfileGPU; in a film after half a second of it.
 	FString Command;
-	if (Now > 10 && !bCommanded && Robots->SimSeconds() > 0 && FParse::Value(FCommandLine::Get(), TEXT("RobosimCommand="), Command, false))
-		GEngine->Exec(GetWorld(), *Command);
-	bCommanded |= Now > 10;
+	if (Now > 10 && !bCommanded && Robots->SimSeconds() > 0 && (!Video || VideoFrames > 30))
+	{
+		bCommanded = true;
+		if (FParse::Value(FCommandLine::Get(), TEXT("RobosimCommand="), Command, false)) GEngine->Exec(GetWorld(), *Command);
+	}
 	if (!ShotFolder.IsEmpty() && Robots->SimSeconds() > 0 && Now >= NextShot)
 	{
 		NextShot = Now + ShotEvery;

@@ -140,9 +140,16 @@ void URobosimCapture::SetupImage(uint32 Width, uint32 Height, double HorizontalF
 		PostProcessSettings.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::Lumen;
 		PostProcessSettings.bOverride_ReflectionMethod = true;
 		PostProcessSettings.ReflectionMethod = EReflectionMethod::Lumen;
-		ShowFlags.SetMotionBlur(true);
+		ShowFlags.SetMotionBlur(false);
 		ShowFlags.SetTemporalAA(true);
 	}
+}
+
+void URobosimCapture::OnRegister()
+{
+	const FEngineShowFlags Mine = ShowFlags;
+	Super::OnRegister(); // sets all flags back to those of a new camera
+	ShowFlags = Mine;
 }
 
 void URobosimCapture::Follow(const rs_camera& Spec, float Bias)
@@ -168,6 +175,7 @@ void URobosimCapture::Follow(const rs_camera& Spec, float Bias)
 		To.bOverride_MotionBlurAmount = To.bOverride_MotionBlurMax = To.bOverride_MotionBlurTargetFPS = Spec.shutter > 0;
 		To.MotionBlurAmount = FMath::Clamp(Spec.shutter * (Spec.update_rate > 0 ? Spec.update_rate : 60), 0.0, 1.0);
 		To.MotionBlurMax = 20;
+		ShowFlags.SetMotionBlur(Spec.shutter > 0);
 		To.MotionBlurTargetFPS = 0; // from the image before to this one
 	}
 	SetLens(Spec.f_number, Spec.focus, Spec.sensor_width);

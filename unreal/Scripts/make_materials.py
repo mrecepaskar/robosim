@@ -275,6 +275,7 @@ return G * tone * on * dim * (0.85 + 0.3 * frac(P.z / 300)); // the lamps hang f
 def surface(name="M_Surface", paint=False, wood=False):
     """paint: that of a car, clear varnish over the colour; each copy may have a colour of its own."""
     m = new_material(name)
+    m.set_editor_property("dithered_lod_transition", wood)
     color = node(m, "VectorParameter", -700, 0, parameter_name="BaseColor",
                  default_value=unreal.LinearColor(0.7, 0.7, 0.7, 1))
     image = sample(m, "BaseColorMap", -700, 250)
@@ -350,7 +351,7 @@ else if (month < Leaves.x) month += 12;    // January belongs to the last year
 float shift = (frac(R * 5.17) - 0.5) * 0.45;  // no two trees keep the same time
 float when = month + shift;
 float texels = max(length(ddx(At)), length(ddy(At))) * 2048;
-float blur = At.x > 1.7 ? saturate(0.35 + texels / 4) : saturate(texels / 25);  // leaves that run into one another in the picture have a mean number
+float blur = saturate(texels / 25);  // leaves that run into one another in the picture have a mean number
 float wide = lerp(0.04, 1, blur);
 #define PART(from, to) saturate(((when - (from)) / max((to) - (from), 0.01) * (1 + wide) - wide * 0.5 - S.r) / wide + 0.5)
 float4 C = BaseColorMap.Sample(BaseColorMapSampler, At);
@@ -459,11 +460,11 @@ def foliage(name="M_Foliage", seasons=False):
     # A spray seen from its edge would be a streak: it fades there. Wooded hills far away, which are no spray, do not sway either.
     holes = custom(m, "float3 face = cross(ddx(P), ddy(P));\n"
                       "float turned = abs(dot(face / max(length(face), 1e-9), Eye));\n"
-                      # of the four pictures of a far tree only the one that faces the eye is there, see plants.py
-                      "float there = Sway <= 0 ? 1 : At.x > 1.7 ? smoothstep(0.86, 0.93, turned / max(length(Eye.xy), 0.2)) : smoothstep(0.10, 0.36, turned);\n"
-                      "return A * " + ("1.3" if seasons else "1.2") + " * there - lerp(0.5, InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8), 0.6) + 0.333;",
-                   {"A": cover_pin, "Sway": (node(m, "ScalarParameter", -900, 2350, parameter_name="Sway", default_value=0.0), ""), "At": (node(m, "TextureCoordinate", -900, 1950), ""), "P": (node(m, "WorldPosition", -900, 1750), ""), "Eye": (node(m, "CameraVectorWS", -900, 1850), "")}, "FLOAT1", -200, 500)
+                      "float there = Sway <= 0 ? 1 : smoothstep(0.10, 0.36, turned);\n"
+                      "return A * " + ("1.3" if seasons else "1.2") + " * there - lerp(0.5, InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8), 0.25) + 0.333;",
+                   {"A": cover_pin, "Sway": (node(m, "ScalarParameter", -900, 2350, parameter_name="Sway", default_value=0.0), ""), "P": (node(m, "WorldPosition", -900, 1750), ""), "Eye": (node(m, "CameraVectorWS", -900, 1850), "")}, "FLOAT1", -200, 500)
     lib.connect_material_property(holes, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    m.set_editor_property("dithered_lod_transition", True)     # a tree goes over into its simpler mesh, it does not jump
     # A crown takes the light as one body: its cards keep their normals seen from behind.
     m.set_editor_property("tangent_space_normal", False)
     # Twigs of a hand's breadth to an arm's length lean every way; far away, where they are smaller than a pixel, only the crown is left.

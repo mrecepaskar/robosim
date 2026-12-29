@@ -148,10 +148,11 @@ picture would double its time; in films they move. What things hit stays where i
 
 ## What a forest costs
 
-A tree is drawn in five steps, the farther the simpler: all its leaves, boughs from about 50 m on, fewer and fewer of them, and beyond about 260 m four pictures of
-the whole tree (metres for a tree of 14 m; tall ones change later). So a quarter of a million trees and bushes fit into one picture. On a Radeon RX 7800 XT the window shows
-`forest_black_sea` at 1920 x 1080 with about 29 pictures a second from the ground in the middle of it, and a film of the best quality from the air takes 0.11 s a picture.
-More speed: `r.StaticMeshLODDistanceScale=1.4` changes the steps sooner, for a quarter less time, but trees at 200 m then look round.
+A tree is drawn in six steps, the farther the simpler: all its leaves, boughs from about 50 m on, then fewer and larger ones from 75, 120, 330 and 750 m on (metres for a tree of
+14 m; tall ones change later). Every step is a crown of boughs, never a picture of a whole tree: such a picture takes the light in another way, and one sees the tree change.
+One step fades into the next. So a quarter of a million trees and bushes fit into one picture. On a Radeon RX 7800 XT the window shows
+`forest_black_sea` at 1920 x 1080 with about 28 pictures a second from the ground in the middle of it, and a film of the best quality from the air takes 0.13 s a picture.
+More speed: `foliage.LODDistanceScale=0.5` halves these distances, for a tenth less time.
 
 ## Beside real pictures
 
@@ -161,22 +162,25 @@ with the same angle of view, in August.
 
 | 15 real, 3 simulated pictures | real | from, to | robosim |
 |---|---|---|---|
-| lightness of the darkest twentieth, 0 to 100 | 8.4 | 5.4 to 14.1 | 12.9 |
-| lightness of the middle | 48.6 | 39.4 to 51.7 | 47.0 |
-| lightness of the lightest twentieth | 83.3 | 81.0 to 84.2 | 86.2 |
-| share of nearly black, % | 10.6 | 5.7 to 20.6 | 7.0 |
-| colourfulness of what is lit | 26.1 | 18.4 to 33.4 | 31.6 |
-| colourfulness of the shadows | 7.3 | 6.4 to 11.7 | 15.1 |
-| hue of what is lit, degrees; 90 yellow, 180 green | 125.0 | 116.4 to 132.6 | 122.2 |
-| hues of what is lit: from the 10th to the 90th of a hundred, degrees | 29.8 | 17.4 to 111.8 | 13.6 |
-| contrast of leaves: up to 2 pixels | 8.9 | 7.8 to 9.3 | 6.9 |
-| contrast of boughs: 2 to 10 pixels | 8.6 | 7.9 to 9.1 | 8.6 |
-| contrast of crowns: 10 to 60 pixels | 11.7 | 10.6 to 13.7 | 10.7 |
+| lightness of the darkest twentieth, 0 to 100 | 8.4 | 5.4 to 14.1 | 13.7 |
+| lightness of the middle | 48.6 | 39.4 to 51.7 | 51.4 |
+| lightness of the lightest twentieth | 83.3 | 81.0 to 84.2 | 87.5 |
+| share of nearly black, % | 10.6 | 5.7 to 20.6 | 6.1 |
+| colourfulness of what is lit | 26.1 | 18.4 to 33.4 | 34.0 |
+| colourfulness of the shadows | 7.3 | 6.4 to 11.7 | 15.2 |
+| hue of what is lit, degrees; 90 yellow, 180 green | 125.0 | 116.4 to 132.6 | 122.4 |
+| hues of what is lit: from the 10th to the 90th of a hundred, degrees | 29.8 | 17.4 to 111.8 | 13.9 |
+| contrast of leaves: up to 2 pixels | 8.9 | 7.8 to 9.3 | 7.5 |
+| contrast of boughs: 2 to 10 pixels | 8.6 | 7.9 to 9.1 | 8.8 |
+| contrast of crowns: 10 to 60 pixels | 11.7 | 10.6 to 13.7 | 10.9 |
 
-Seven of the eleven lie where eight of ten real pictures lie. Outside: the lightest leaves are a little too light, shadows are greener, the greens in the sun are more alike
-than in that forest, and single leaves have less contrast. Films from the side, from a small aircraft and a multicopter in sun and below a closed sky, were set beside real ones, too:
+Six of the eleven lie where eight of ten real pictures lie. Outside: the lightest leaves are a little too light and too green, shadows are greener, the greens in the sun are
+more alike than in that forest, and single leaves have a little less contrast. Films from the side, from a small aircraft and a multicopter in sun and below a closed sky, were set beside real ones, too:
 with a third of sky in the picture a real camera leaves a forest below closed clouds at a lightness of 15 to 30, here it is 10 to 25. From the start, four things made the most difference: dark gaps between and inside the crowns, boughs that keep their gaps when they are only a few pixels
-large (without them each looks like one huge leaf), far trees with four pictures of their own instead of one, and the sharpening that every camera does.
+large (without them each looks like one huge leaf), far trees that are still crowns of boughs, and the sharpening that every camera does.
+
+In films the leaves keep still: what differs between two pictures after the motion of the camera is taken away is 0.05 to 0.14 of the contrast, in the real films 0.07 to 0.14.
+`scripts/trees_test.py` watches it.
 
 What you will still notice beside a photograph: crowns of broad trees in full sun are paler and run into each other, and the high grass grows only within
 150 m of the origin; other meadows are ground with tufts painted on it.

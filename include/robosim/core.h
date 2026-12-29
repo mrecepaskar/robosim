@@ -164,7 +164,7 @@ typedef struct {
   double stops;                /* with manual exposure: of the light in the scene in lux; -12 is right for a sunny day */
   double f_number, focus;      /* the depth of field; f_number 0: all is sharp; focus in metres, 0: far away */
   double sensor_width;         /* mm */
-  double shutter;              /* seconds, for the blur of motion; 0: as usual */
+  double shutter;              /* seconds, for the blur of motion; 0: none   */
   double bloom, flare;         /* times the usual */
 } rs_camera;
 

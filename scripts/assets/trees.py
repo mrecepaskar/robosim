@@ -25,12 +25,10 @@ OUT = Path(__file__).resolve().parents[2] / "assets/models"
 BAKED = CACHE / "baked" / "trees"
 CREDIT = "Grown by scripts/assets/trees.py of robosim; bark from polyhaven.com, CC0"
 SHEET, CELL, TILES = 2048, 512, 3
-# The sheet: nine sprays, and beside and below them seven cells for whole trees seen from far away.
-FAR = [(3, 0), (3, 1), (3, 2), (3, 3), (0, 3), (1, 3), (2, 3)]
+# The sheet: nine sprays, and below them two whole boughs for trees seen from afar.
+FAR = [(1, 3), (2, 3)]
 # name: share of the years after which it is full-grown, how crowded it stands
 KINDS = {"young": (.22, 0.0), "": (1.0, 0.0), "old": (2.2, 0.0), "pole": (.45, 1.0), "forest": (1.1, 1.0), "forest2": (.85, .75)}
-LIKE = {"forest2": 4}  # shares the far picture of another
-STAR = 4.0  # added to u: M_Foliage and M_Season show only the card that faces the eye
 SHADE, STEPS = 64, 31  # added to v: the root of how much of the sky a spray sees, 0 to 31, see RobosimWorld.cpp
 UP = grow.UP
 unit = grow.unit
@@ -235,7 +233,7 @@ def boughs(p, lines, top, rng, twig, share, wider):
         flat = unit(np.cross(to, UP) + 1e-6)
         _, close = near.query(spine + [0, 0, .05], k=5)
         n, sky = unit(normal[close].mean(1)), int(np.clip(round(shade[close].mean()), SHADE, SHADE + STEPS))
-        cell = FAR[5 + (long > 2.3)]
+        cell = FAR[int(long > 2.3)]
         # Twigs hang to both sides of a bough like a roof, and below it like a curtain: seen from the side it hides the stem.
         for roll, wide in ((rng.normal(.5, .12), .85), (rng.normal(-.5, .12), .85), (rng.choice([-1, 1]) * rng.uniform(1.15, 1.5), .6)):
             across = np.cos(roll) * flat + np.sin(roll) * np.cross(flat, to)
@@ -306,93 +304,6 @@ def facing(p, share):
     angle = (share * np.arctan2(sine, -m[:, 1:2]))[:, None]
     q = q * np.cos(angle) + np.cross(np.broadcast_to(axis, q.shape), q) * np.sin(angle) + axis * (axis * q).sum(2, keepdims=True) * (1 - np.cos(angle))
     return (q + middle).reshape(-1, 3)
-
-
-def whole(top, stem, sheet, trunk, seed=1):
-    """A tree seen from four sides, with all that sheet knows of its twigs, four pictures in CELL x CELL pixels; how far it reaches to the sides, how high."""
-    high = max(top.p[:, 2].max(), stem.p[:, 2].max())
-    reach = max(np.hypot(*part.p[:, :2].T).max() for part in (top, stem))
-    views = []
-    for k in range(4):
-        cos, sin = np.cos(k * np.pi / 4), np.sin(k * np.pi / 4)
-        turn = np.array([[cos, -sin, 0], [sin, cos, 0], [0, 0, 1]])
-        views.append(view(*(Part("", part.p @ turn, part.n @ turn, part.uv, part.index) for part in (top, stem)), sheet, trunk, reach, high, seed))
-    return {key: np.concatenate([np.concatenate([views[a][key], views[a + 1][key]], 1) for a in (0, 2)]) for key in views[0]}, reach, high
-
-
-def view(top, stem, sheet, trunk, reach, high, seed):
-    """One of these pictures: from the south, CELL / 2 pixels wide and high."""
-    rng, cell, leafy = np.random.default_rng(seed), CELL // 2, not sheet["needles"]
-    top = Part("", facing(top.p, .72 if leafy else .35), top.n, top.uv, top.index)
-    n = 2 * cell
-    green, wood, bloom = (leaves.Layer(n, k) for k in (5, 1, 3))
-    size = sheet["a"].shape[0]
-    for part, crowned in ((stem, False), (top, True)):
-        p, uv = part.p[part.index], part.uv[part.index]
-        area = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) / 2
-        light = np.clip(.62 + .55 * part.n[part.index].mean(1)[:, 2], .3, 1.2) ** 1.3
-        if crowned:  # what sees little of the sky is dark
-            light = light * (.16 + 1.0 * ((uv[:, 0, 1] // 1 - SHADE) / STEPS) ** 1.5) * np.repeat(rng.uniform(.75, 1.2, len(p) // 4 + 1), 4)[:len(p)]
-            uv = uv - [0, 1] * np.floor(uv[:, :1, 1:])
-            light = light * np.exp(.5 * grow.lumps(rng, p.mean(1), 1.1))    # boughs in the light and in the shade of others
-        many = int(min(area.sum() / (high / n * 2 * reach / n) * (3 if leafy else 1.6), 3.5e6))
-        while many > 0:
-            count = min(many, 2000000)
-            many -= count
-            i = rng.choice(len(p), count, p=area / area.sum())
-            a, b = np.sqrt(rng.random(count)), rng.random(count)
-            w = np.stack([1 - a, a * (1 - b), a * b], 1)[:, :, None]
-            at, t = (p[i] * w).sum(1), (uv[i] * w).sum(1)
-            if crowned:  # leaves stand out of the plane of their twig
-                at = at + rng.normal(0, .06 if leafy else .05, at.shape)
-            x = ((at[:, 0] + reach) / (2 * reach) * (n - 1)).astype(int)
-            y = ((high - at[:, 2]) / high * (n - 1)).astype(int)
-            lit = light[i]
-            ok = at[:, 2] >= 0
-            put = lambda layer, which, v: layer.put(np.clip(x[which], 4, n - 5), np.clip(y[which], 4, n - 1), -at[which, 1], v)
-            if not crowned:
-                shine = trunk[(t[:, 1] % 1 * len(trunk)).astype(int) % len(trunk), (t[:, 0] % 1 * len(trunk)).astype(int) % len(trunk)]
-                put(wood, ok, (shine * .75)[ok, None])
-                continue
-            row, column = np.clip((t[:, 1] * SHEET).astype(int), 0, size - 1), np.clip((t[:, 0] * SHEET).astype(int), 0, size - 1)
-            leaf, twig, flower = (ok & (sheet[key][row, column] > .33) for key in ("a", "wood_a", "bloom_a"))
-            leaf_only = leaf & (sheet["id"][row, column] > 0) | (leaf & (not sheet["seasonal"]))
-            put(green, leaf_only, np.column_stack([sheet["rgb"][row, column] * lit[:, None], sheet["id"][row, column], sheet["vein"][row, column]])[leaf_only])
-            put(wood, twig, (sheet["wood"][row, column] * lit)[twig, None])
-            put(bloom, flower, (sheet["bloom"][row, column] * lit[:, None])[flower])
-    g, w, f = green.solid(), wood.solid(), bloom.solid()
-    front = g & (green.top >= np.where(w, wood.top, -np.inf))
-    deep = np.where(front, green.top, np.where(w, wood.top, 0)) / reach
-    shade = .6 + .4 * np.clip(deep + .6, 0, 1)      # less light on what is far inside or behind
-    rgb = np.where(front[:, None], green.v[:, :3], wood.v * sheet["twig"] * 2) * shade[:, None]
-    two = lambda v: v.reshape(cell, 2, cell, 2, -1)
-    mean = lambda v, m: two(v * m[:, None]).sum((1, 3)) / np.maximum(two(m.astype(float)).sum((1, 3)), 1e-3)
-    cover = lambda m: two(m.astype(float)).mean((1, 3))[..., 0]
-    ids = np.where(front, green.v[:, 3], 0).reshape(n, n)[::2, ::2]
-    out = dict(rgb=mean(rgb, g | w), a=cover(g | w), id=ids, vein=mean(green.v[:, 4:5], g)[..., 0], wood=mean(wood.v, w)[..., 0], wood_a=cover(w) * .8, bloom=mean(bloom.v, f), bloom_a=cover(f))
-    shown = out["a"] > .5
-    # Small, it shows no single leaf and no gap between two: the dark ones there darken it here, and boughs differ more.
-    out["rgb"] *= (out["rgb"].mean(-1, keepdims=True) / max(out["rgb"][shown].mean(), 1e-4)).clip(.02, 4) ** .5 if front.any() else 1
-    out["rgb"] *= .48 * sheet["rgb"][sheet["a"] > .5].mean() / max(out["rgb"][shown].mean(), 1e-4) if front.any() else 1
-    return out
-
-
-def star(reach, high, cell):
-    """Four pictures crossed, each as the tree looks from there: what is left of it far away."""
-    p, n, uv, f = [], [], [], []
-    for k in range(4):
-        angle = k * np.pi / 4
-        along = np.array([np.cos(angle), np.sin(angle), 0])
-        for x in (-1, 0, 1):
-            for z in (0, 1):
-                p.append(along * x * reach + [0, 0, z * high])
-                out = along * x * .8 + [0, 0, .35 + .35 * z] + np.array([-along[1], along[0], 0]) * .1
-                n.append(out / np.linalg.norm(out))
-                a = (x + 1) / 2
-                uv.append([STAR + (cell[0] + (k % 2 + .008 + .984 * a) / 2) * CELL / SHEET, SHADE + STEPS + (cell[1] + (k // 2 + .006 + .988 * (1 - z)) / 2) * CELL / SHEET])
-        b = 6 * k
-        f += [[b, b + 2, b + 3], [b, b + 3, b + 1], [b + 2, b + 4, b + 5], [b + 2, b + 5, b + 3]]
-    return Part("", np.array(p), np.array(n), np.array(uv), np.array(f))
 
 
 def cluster(sheet, wide, seed, kind):
@@ -468,7 +379,7 @@ def domed(p, n, share):
 
 def fewer(top, share, level):
     """Some of the sprays, those larger and with the picture of a whole branch, so that leaves stay as large as they are."""
-    wider, cell = CLUSTERS[level], FAR[5 + level]
+    wider, cell = CLUSTERS[level], FAR[level]
     order = np.random.default_rng(2).permutation(len(top.p) // 6)
     pick = np.sort(order[:max(8, int(len(order) * share))])
     uv = top.uv.reshape(-1, 6, 2)[pick]
@@ -484,8 +395,8 @@ def fewer(top, share, level):
 
 
 def sparse(part, share, wider):
-    """A crown for some hundred metres: a few of the sprays of a far one, larger in the same measure. Unlike the pictures of a whole tree
-    it is right from every side, from above, too."""
+    """A crown for some hundred metres: a few of the sprays of a far one, larger in the same measure. A picture of a whole tree would be
+    cheaper, but it takes the light in another way: one would see it change."""
     p, n = part.p.reshape(-1, 6, 3), part.n.reshape(-1, 6, 3)
     pick = np.sort(np.random.default_rng(3).permutation(len(p))[:max(8, int(len(p) * share))])
     p, n, uv = p[pick], n[pick], part.uv.reshape(-1, 6, 2)[pick]
@@ -495,23 +406,24 @@ def sparse(part, share, wider):
     return Part("", p.reshape(-1, 3), n.reshape(-1, 3), uv.reshape(-1, 2), (part.index[:4] + 6 * np.arange(len(pick))[:, None, None]).reshape(-1, 3))
 
 
-def steps(name, high, stem, crowns, picture):
+def steps(name, high, stem, crowns):
     """From how many metres on a tree is drawn how: [(metres, mesh)] of its wood and of its crown."""
     k, needles = float(np.clip(high / 14, .55, 1.7)), "needle" in SPECIES[name]
     light = sparse(crowns[1], *((.5, 1.3) if SPECIES[name].get("whorl") else (.36, 1.5)))
+    far = sparse(light, .45, 1.75)
     return {"stem": [(round(24 * k), stem), (round((210 if needles else 165) * k), None)],
-            "crown": [(round(46 * k), crowns[0]), (round(74 * k), crowns[1]), (round(122 * k), light), (round(260 * k), picture)]}
+            "crown": [(round(46 * k), crowns[0]), (round(74 * k), crowns[1]), (round(122 * k), light), (round(330 * k), far), (round(750 * k), sparse(far, .5, 1.4))]}
 
 
-def write_sheet(name, folder, file, sheet, stars, clusters):
-    """The pictures of a species with those of its trees, and the file that tells its year."""
+def write_sheet(name, folder, file, sheet, clusters):
+    """The pictures of a species with those of its boughs, and the file that tells its year."""
     s = SPECIES[name]
     whole_ = {}
     for key in ("rgb", "a", "id", "vein", "wood", "wood_a", "bloom", "bloom_a"):
         v = sheet[key]
         big = whole_[key] = np.zeros((SHEET, SHEET, *v.shape[2:]), np.float32)
         big[:v.shape[0], :v.shape[1]] = v
-        for (x, y), one in zip([*FAR[:len(stars)], *FAR[5:]], [*stars, *clusters]):
+        for (x, y), one in zip(FAR, clusters):
             big[y * CELL:(y + 1) * CELL, x * CELL:(x + 1) * CELL] = one[key]
     byte = lambda v: (np.clip(v, 0, 1) * 255 + .5).astype(np.uint8)
     if sheet["seasonal"]:  # twigs and trunks are in the other picture: they neither turn nor fall
@@ -549,22 +461,18 @@ def bake(name, kinds=None, file=None, height=None, seed=None):
     # Seen from far, twigs and trunk are one colour: mostly that of the bark.
     twig, skin = np.array(s.get("twig", (.10, .08, .055))), (colour ** 2.2).mean((0, 1))
     sheet["needles"], sheet["seasonal"], sheet["twig"] = "needle" in s, "fall" in s, twig + s.get("skin", .6) * (skin * (twig.sum() / skin.sum()) - twig)
-    trunk = (colour ** 2.2 @ [.3, .6, .1]) / (sheet["twig"] @ [.3, .6, .1]) / 2
-    out, stars = {}, []
+    out = {}
     for number, (kind, (age, crowd)) in enumerate(kinds.items()):
         near, far, top, now = tree(name, age, crowd, height, (seed or 11) + number)
-        picture, reach, high = whole(top, near, sheet, trunk)
-        cell = LIKE.get(kind, number)
-        if cell == len(stars):
-            stars.append(picture)
-        levels = steps(name, high, far, now["far"] if "far" in now else [fewer(top, .55, 0), fewer(top, .33, 1)], star(reach, high, FAR[cell]))
+        high = max(top.p[:, 2].max(), near.p[:, 2].max())
+        levels = steps(name, high, far, now["far"] if "far" in now else [fewer(top, .55, 0), fewer(top, .33, 1)])
         out[kind] = ({"stem": (near, maps), "crown": (top, {"color": BAKED / f"{file}_sheet.png"})}, float(high), now["trunk"] * now["scale"], levels)
         if "bark_high" in s:
             (low, thin), (low_far, thin_far) = upper(near, .42 * high), upper(far, .42 * high)
             out[kind][0].update(stem=(low, maps), upper=(thin, bark(name, "bark_high")))
             levels.update(stem=[(levels["stem"][0][0], low_far), levels["stem"][1]], upper=[(levels["stem"][0][0], thin_far), levels["stem"][1]])
         print(f"  {file} {kind or 'grown'}: {age:.0f} years, {high:.1f} m, trunk {2 * out[kind][2]:.2f} m, {len(near.index)} + {len(top.index)} triangles", flush=True)
-    write_sheet(name, BAKED, f"{file}_sheet", sheet, stars, [cluster(sheet, wide, 5 + k, "fan" if s.get("needle", {}).get("kind") in ("fir", "spruce", "cedar") else "") for k, wide in enumerate(CLUSTERS if not s.get("whorl") else BOUGHS)])
+    write_sheet(name, BAKED, f"{file}_sheet", sheet, [cluster(sheet, wide, 5 + k, "fan" if s.get("needle", {}).get("kind") in ("fir", "spruce", "cedar") else "") for k, wide in enumerate(CLUSTERS if not s.get("whorl") else BOUGHS)])
     kept.write_bytes(pickle.dumps(out))
     return out
 
