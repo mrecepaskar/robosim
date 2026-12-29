@@ -55,7 +55,7 @@ While it runs the same goes through the service `radio` ([services.md](services.
 | Profile | |
 |---|---|
 | `esp32c5_1m`, `esp32c5_6m`, `esp32c5_5g_6m`, `esp32c5_6m_tdma` | ESP32-C5 with broadcast frames (ESP-NOW), 2.4 or 5.2 GHz |
-| `esp32c5_auto` | the same module, 2.4 GHz, choosing 6, 9, 12 or 18 Mbit/s and the power for every packet: only as loud as `reach` needs, so that many radios have room beside each other |
+| `esp32c5_auto`, `esp32c5_5g_auto` | the same module, 2.4 or 5.2 GHz, choosing 6, 9, 12 or 18 Mbit/s and the power for every packet: only as loud as `reach` needs, so that many radios have room beside each other |
 | `microhard_pmddl2450` | Microhard pMDDL2450, 8 MHz wide |
 | `sx1262_lora_sf7` | LoRa at 869.5 MHz: slow and far |
 | `sik_433`, `sik_915` | Holybro SiK telemetry radio, 100 mW, 64 kbit/s |
@@ -74,6 +74,9 @@ the lengths of turns and headers of the SiK family.
   hears. Without `to` it answers to whoever spoke to it last. So MAVLink, or your own protocol, runs through the air without a change.
 - **Rate and power for every packet:** with `reach_first="yes"` the first two bytes of a datagram are for the module, not for the air: the reach in metres, low byte
   first. A real module gets such a word from its computer too.
+- **For one receiver, such as video:** with the highest bit of these two bytes set, a byte with the length of an address and the address follow. Such
+  a packet waits until nothing else has to be sent, goes out as fast as the reach allows (up to 36 Mbit/s with the ESP32-C5), and is sent again up to three
+  times until the receiver has it, as Wi-Fi does. That a confirmation gets lost is left out.
 - **PX4 and QGroundControl:** `robosim WORLD --px4 --datalink sik_433` puts a radio on the vehicle and one on the ground and leads MAVLink through them.
 
 ## What it reckons with

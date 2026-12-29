@@ -137,6 +137,18 @@ int main(int argc, char **argv) {
   }
   True("quiet and quick for the near ones", strength[0] < strength[1] - 5 && airtime[0] < 0.6 * airtime[1]);
   Near("as slow as it gets for the far ones, ms", airtime[1], 0.026 + 8 * (63 + 43) / 6e3, 1e-4);
+  // For one receiver that confirms it. Nobody else is given it, and an address that nobody has is no reason to send.
+  for (const char *who : {"a", "b", "c"}) Tell(std::string("radio=") + who + "/radio profile=esp32c5_5g_auto");
+  Tell("radio=ground profile=esp32c5_5g_auto");
+  for (const std::string &to : {std::string("ground"), std::string("nobody"), std::string("a")}) {
+    const std::string datagram = std::string("\x64\x80", 2) + char(to.size()) + to + "video";
+    sendto(program, datagram.data(), datagram.size(), 0, reinterpret_cast<sockaddr *>(&at), sizeof at);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    Run(0.2);
+    const auto got = recv(other, room, sizeof room, MSG_DONTWAIT);
+    if (to == "ground") True("a packet for one receiver", got == 5 && std::string(room, 5) == "video");
+    else True("not for the ground", got < 0);
+  }
   for (const char *who : {"a", "b", "c"}) Tell(std::string("radio=") + who + "/radio profile=esp32c5_6m reach_first=no");
   Tell("radio=ground profile=esp32c5_6m");
   close(program), close(other);

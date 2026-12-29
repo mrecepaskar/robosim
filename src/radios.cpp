@@ -170,6 +170,8 @@ struct Radios::Impl {
     uint64_t sent = 0, received = 0;
     double last_power = 0;
     double reach = 30;          // m, for modules that choose rate and power; 0: as far as they can
+    double stream_reach = -1;   // how far away the one receiver is, set for this ether
+    const radio::Ether *stream_net = nullptr;
     bool reach_first = false;   // every datagram begins with two bytes for the module: its reach in metres, low byte first
     std::shared_ptr<Port> port = std::make_shared<Port>();
     std::shared_ptr<gz::transport::Node> ears;  // ends its subscription with it
@@ -479,6 +481,7 @@ struct Radios::Impl {
         before.weak += s.weak, before.collided += s.collided, before.busy += s.busy, before.dropped += s.dropped, before.relayed += s.relayed, before.airtime += s.airtime;
       }
     nets.clear(), packets.clear(), falling.clear(), dirty = false;
+    for (auto &r : all) r.stream_net = nullptr;
     for (size_t i = 0; i < all.size(); ++i) nets[all[i].Channel()].members.push_back(i);
     for (auto &[name, net] : nets) {
       const radio::Profile &first = all[net.members[0]].profile;
@@ -515,24 +518,46 @@ struct Radios::Impl {
     const One &r = all[net.members[k]];
     if (!r.profile.rates.empty()) net.ether->tune(static_cast<int>(k), reach > 0 ? radio::quietest(r.profile, r.antenna, reach, air.extra_loss_db) : r.profile);
   }
-  void Say(size_t i, std::string data, const std::string &to, double when, bool from_port = false) {
+  void Say(size_t i, std::string data, std::string to, double when, bool from_port = false) {
     One &r = all[i];
     double reach = r.reach;
+    bool confirmed = false;
     if (from_port && r.reach_first) {
       if (data.size() < 2) return;
-      reach = static_cast<uint8_t>(data[0]) | static_cast<uint8_t>(data[1]) << 8;
+      const int word = static_cast<uint8_t>(data[0]) | static_cast<uint8_t>(data[1]) << 8;
+      reach = word & 0x7fff, confirmed = word & 0x8000;
       data.erase(0, 2);
+      if (confirmed) {
+        if (data.empty() || !data[0] || data.size() < 1u + static_cast<uint8_t>(data[0])) return;
+        to = data.substr(1, static_cast<uint8_t>(data[0]));
+        data.erase(0, 1 + to.size());
+      }
     }
     if (!r.on) return;
     for (auto &[name, net] : nets)
       for (size_t k = 0; k < net.members.size(); ++k)
         if (net.members[k] == i) {
-          if (std::abs(reach - r.reach) > 0.04 * r.reach) r.reach = reach, Tune(net, k, reach);
+          size_t one = net.members.size();
+          if (confirmed)
+            while (one-- > 0 && (one == k || !For(all[net.members[one]], to))) {}
+          if (confirmed && one >= net.members.size()) return;  // nobody has this address
+          if (!confirmed && std::abs(reach - r.reach) > 0.04 * r.reach) r.reach = reach, Tune(net, k, reach);
           packets[++number] = {data, to, r.Address(), when, 0};
-          net.ether->send(static_cast<int>(k), number, static_cast<int>(data.size()), when);
+          if (confirmed) Stream(net, k, one, reach, static_cast<int>(data.size()), when);
+          else net.ether->send(static_cast<int>(k), number, static_cast<int>(data.size()), when);
           ++r.sent;
           return;
         }
+  }
+  // A packet for one receiver that confirms it, see docs/radio.md.
+  void Stream(Net &net, size_t k, size_t to, double reach, int bytes, double when) {
+    One &r = all[net.members[k]];
+    if (net.ether.get() != r.stream_net || std::abs(reach - r.stream_reach) > 0.04 * r.stream_reach) {
+      r.stream_reach = reach, r.stream_net = net.ether.get();
+      constexpr double kMargin = 20;  // dB, enough for fading on most tries
+      net.ether->tune_stream(static_cast<int>(k), reach > 0 ? radio::from_fastest(r.profile, r.antenna, reach, air.extra_loss_db, kMargin) : std::vector{r.profile});
+    }
+    net.ether->send_stream(static_cast<int>(k), static_cast<int>(to), number, bytes, when);
   }
   static bool For(const One &r, const std::string &to) { return to.empty() || to == "broadcast" || to == "multicast" || to == r.Address() || to == r.Full(); }
 
