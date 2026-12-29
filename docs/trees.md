@@ -132,10 +132,11 @@ Wood (meshes whose names end in `_stem` or `_upper`, drawn in copies) tells the 
 ./forest.py oak --age 0.9 --density 0.7 --glades 0.2 --seed 5 --as old_oaks
 ```
 
-A forest is 2.5 km wide and has stands as real ones do: thickets, grown forest, and old trees with room around them. Each species is common in some
-parts and rare in others. Broad trees grow at the edges of glades and of the road, bushes and seedlings where light falls. The origin is a glade beside
+A forest is 2.5 km wide and has stands as real ones do: thickets, grown forest, and old trees with room around them. Each species has places of 30 to
+80 m where it is common, with single trees of others among them, and keeps its share of the whole. Broad trees grow at the edges of glades and of the road, bushes and seedlings where light falls. The origin is a glade beside
 the road; the trunks around it can be hit. Under the trees it is dark: little of the sky reaches the floor and the trunks. Outside the 2.5 km lie wooded hills up to the horizon, a mesh
-that nothing can hit, whose colours follow the season where most trees shed their leaves. Some trees are dead, in groups as bark beetles leave them (`tree_dead_spruce`, `tree_dead_pine`, `tree_dead_oak`), and brown leaves lie on the ground from October on.
+that nothing can hit, whose colours follow the season where most trees shed their leaves. Some trees are dead: tall grey ones, in groups among living ones of their kind as bark beetles
+leave them (`tree_dead_spruce`, `tree_dead_pine`, `tree_dead_oak`), about 7 of 100 in `forest_black_sea` and 1 to 2 elsewhere; one of forty broad trees turns yellowish in summer, and brown leaves lie on the ground from October on.
 
 ## In the wind
 
@@ -162,20 +163,32 @@ with the same angle of view, in August.
 
 | 15 real, 3 simulated pictures | real | from, to | robosim |
 |---|---|---|---|
-| lightness of the darkest twentieth, 0 to 100 | 8.4 | 5.4 to 14.1 | 13.7 |
-| lightness of the middle | 48.6 | 39.4 to 51.7 | 51.4 |
-| lightness of the lightest twentieth | 83.3 | 81.0 to 84.2 | 87.5 |
-| share of nearly black, % | 10.6 | 5.7 to 20.6 | 6.1 |
-| colourfulness of what is lit | 26.1 | 18.4 to 33.4 | 34.0 |
-| colourfulness of the shadows | 7.3 | 6.4 to 11.7 | 15.2 |
-| hue of what is lit, degrees; 90 yellow, 180 green | 125.0 | 116.4 to 132.6 | 122.4 |
-| hues of what is lit: from the 10th to the 90th of a hundred, degrees | 29.8 | 17.4 to 111.8 | 13.9 |
-| contrast of leaves: up to 2 pixels | 8.9 | 7.8 to 9.3 | 7.5 |
-| contrast of boughs: 2 to 10 pixels | 8.6 | 7.9 to 9.1 | 8.8 |
-| contrast of crowns: 10 to 60 pixels | 11.7 | 10.6 to 13.7 | 10.9 |
+| lightness of the darkest twentieth, 0 to 100 | 8.4 | 5.4 to 14.1 | 14.6 |
+| lightness of the middle | 48.6 | 39.4 to 51.7 | 50.4 |
+| lightness of the lightest twentieth | 83.3 | 81.0 to 84.2 | 87.4 |
+| share of nearly black, % | 10.6 | 5.7 to 20.6 | 5.3 |
+| colourfulness of what is lit | 26.1 | 18.4 to 33.4 | 34.4 |
+| colourfulness of the shadows | 7.3 | 6.4 to 11.7 | 18.6 |
+| hue of what is lit, degrees; 90 yellow, 180 green | 125.0 | 116.4 to 132.6 | 121.2 |
+| hues of what is lit: from the 10th to the 90th of a hundred, degrees | 29.8 | 17.4 to 111.8 | 14.3 |
+| contrast of leaves: up to 2 pixels | 8.9 | 7.8 to 9.3 | 8.1 |
+| contrast of boughs: 2 to 10 pixels | 8.6 | 7.9 to 9.1 | 8.9 |
+| contrast of crowns: 10 to 60 pixels | 11.7 | 10.6 to 13.7 | 10.5 |
 
-Six of the eleven lie where eight of ten real pictures lie. Outside: the lightest leaves are a little too light and too green, shadows are greener, the greens in the sun are
-more alike than in that forest, and single leaves have a little less contrast. Films from the side, from a small aircraft and a multicopter in sun and below a closed sky, were set beside real ones, too:
+Four of the eleven lie where eight of ten real pictures lie, three more just outside. Farther off: the lightest leaves are a little too light and too green, shadows
+are greener, and straight from above the greens in the sun are more alike than in that forest.
+
+A wood whose trees are all alike looks made. So the mixture is measured in films from the side, too, against ten pictures from the film of a real drone in sun:
+
+| seen from the side | real | before stands and tones | robosim |
+|---|---|---|---|
+| hues of the crowns: from the 10th to the 90th of a hundred, degrees | 39 | 10 to 21 | 17 to 29 |
+| difference in colour between stands | 9.0 | 6.1 to 7.5 | 5.6 to 7.4 |
+| dead trees, % of the picture | 12.9 | 0.1 to 0.3 | 1.7 to 2.2 |
+
+The real forest had an outbreak of bark beetles; so many dead trees are not the rule, and here are fewer by intention.
+
+Films from the side, from a small aircraft and a multicopter in sun and below a closed sky, were set beside real ones, too:
 with a third of sky in the picture a real camera leaves a forest below closed clouds at a lightness of 15 to 30, here it is 10 to 25. From the start, four things made the most difference: dark gaps between and inside the crowns, boughs that keep their gaps when they are only a few pixels
 large (without them each looks like one huge leaf), far trees that are still crowns of boughs, and the sharpening that every camera does.
 

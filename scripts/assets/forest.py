@@ -14,7 +14,7 @@ from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 
 import trees
-from beyond import beyond
+from beyond import beyond, stands
 from build import CREDIT, OUT, noise
 from gltf import CACHE, ModelWriter, Part, merge
 from ground import landscape
@@ -121,11 +121,9 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     cell = lambda at: (np.clip(np.round(MIDDLE - at[:, 1] / STEP).astype(int), 0, POINTS - 1), np.clip(np.round(MIDDLE + at[:, 0] / STEP).astype(int), 0, POINTS - 1))
     rise = lambda at: map_coordinates(ground, [MIDDLE - at[:, 1] / STEP, MIDDLE + at[:, 0] / STEP], order=1, mode="nearest")
 
-    def choose(shares, at, k, patch):
-        """A species for every place: each has parts of the forest where it is common, and dead ones stand in groups."""
+    def choose(shares, at, k):
         r, c = cell(at)
-        score = [np.log(share) + (9 if "dead" in s else patch) * (n(55 if "dead" in s else 95, 20 + 10 * k + i)[r, c] - .5) - np.log(-np.log(rng.uniform(1e-9, 1, len(at)))) for i, (s, share) in enumerate(shares.items())]
-        return np.array(list(shares))[np.argmax(score, 0)]
+        return np.array(list(shares))[stands(shares, *([n(metres, first + 40 * k + i)[r, c] for i in range(len(shares))] for metres, first in ((80, 100), (32, 120))), rng)]
 
     rows = {}  # (species, kind): x y z yaw scale
 
@@ -151,7 +149,10 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
         kind = np.where(border & (which != THICKET), "", kind)
         size = rng.normal(1, .15, len(at)).clip(.58, 1.38) * (.88 + .24 * n(60, 11)[r, c])
         thin = far(at)  # those that stand for more are a little larger
-        plant(at, choose(f["trees"], at, 0, 4.5), kind, size * (1 + .16 * (1 - thin)))
+        species = choose(f["trees"], at, 0)
+        # Old trees die, not poles: they stand tall over the young wood that takes their place.
+        kind = np.where((np.char.find(species, "dead") >= 0) & np.isin(kind, ("pole", "young")), np.where(dice < .5, "forest", "forest2"), kind)
+        plant(at, species, kind, size * (1 + .16 * (1 - thin)))
     # Bushes and seedlings: many in the light, few in the dark of a thicket.
     at = grid(4.6, rng)
     r, c = cell(at)
@@ -159,7 +160,7 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     ok = (rng.random(len(at)) < light * np.clip(1.3 - np.hypot(*at.T) / 1100, .12, 1)) & (road[r, c] > 4.5) & (off[r, c] > 12) & (np.hypot(*at.T) > 17) & ~cliff[r, c]
     at = at[ok]
     seedling = rng.random(len(at)) < .32
-    species = np.where(seedling, choose(f["trees"], at, 0, 3.2), choose(f["under"], at, 1, 2.5))
+    species = np.where(seedling, choose(f["trees"], at, 0), choose(f["under"], at, 1))
     tall = np.array([SPECIES[s]["height"] if np.isscalar(SPECIES[s].get("height", 0)) else 12 for s in species], float)
     plant(at, species, np.where((tall < 7) & (rng.random(len(at)) < .5), "", "young"), rng.uniform(.35, 1.0, len(at)) * np.where(seedling, .8, 1))
 

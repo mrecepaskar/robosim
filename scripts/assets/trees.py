@@ -491,7 +491,7 @@ def models(name, kinds=None, file=None, height=None, seed=None, only=("", "young
             parts = {part: (shape, ready[""][0][part][1]) for part, (shape, _) in parts.items()}
         if kind in only:
             model = main + (f"_{kind}" if kind else "")
-            plants.scatter(OUT, model, {"tree": (parts, [(0, 0, 0, 0, 1)], levels)}, CREDIT, [(0, 0, 0, radius, high * .6)])
+            plants.scatter(OUT, model, {"tree": (parts, [(0, 0, 0, 0, 1)], levels)}, CREDIT, [(0, 0, 0, radius, high * .6)], tones={"crown": SPECIES[name].get("tone", (1, 1, 1))})
             if not ready:
                 text = (OUT / main / "model.sdf").read_text()
                 parts = {part: (shape, re.search(rf'<visual name="tree_{part}">.*?(<material>.*?</material>)', text)[1]) for part, (shape, _) in parts.items()}

@@ -350,6 +350,9 @@ if (Falls.y <= 0) month = 7;            // evergreen, only flowers may come
 else if (month < Leaves.x) month += 12;    // January belongs to the last year
 float shift = (frac(R * 5.17) - 0.5) * 0.45;  // no two trees keep the same time
 float when = month + shift;
+// One of forty suffers from drought or age and turns in summer already.
+bool ill = frac(R * 91.7) > 0.975 && month > 6 && when < Leaves.z;
+if (ill) when = Leaves.z + 0.2 + 0.5 * frac(R * 53.3);
 float texels = max(length(ddx(At)), length(ddy(At))) * 2048;
 float blur = saturate(texels / 25);  // leaves that run into one another in the picture have a mean number
 float wide = lerp(0.04, 1, blur);
@@ -368,6 +371,7 @@ if (Falls.y > 0)
     float turn = saturate((when - lerp(Leaves.z, Leaves.w, S.r)) / 0.9);
     turn = saturate(turn * 1.7 - 0.7 * S.g * (1 - blur));       // the veins stay green longest
     turn *= 0.80 + 0.35 * frac(R * 3.77);
+    if (ill) turn = min(turn, 0.10 + 0.18 * frac(R * 17.9));     // a yellowish green, seldom yellow
     float3 dry = lerp(lerp(leaf / max(detail, 0.05), Autumn0, saturate(turn * 3)), Autumn1, saturate(turn * 3 - 1));
     dry = lerp(dry, Autumn2, saturate(turn * 3 - 2) * lerp(1, 0.55, frac(S.r * 7.7) * (1 - blur)));
     leaf = lerp(leaf, dry * detail, saturate(turn * 4));
@@ -441,15 +445,21 @@ def foliage(name="M_Foliage", seasons=False):
     sky = weather_inputs(m, -900, 1100)
     shade = node(m, "TextureCoordinate", -900, 2050, coordinate_index=1)
     # Needles in the sun are yellowish green, those of a silvery tree are not.
-    warm, cool = ("float3(1.20, 1.0, 0.56)", "float3(0.80, 0.98, 0.94)") if seasons else ("lerp(1, float3(1.34, 1.05, 0.56), Yellow)", "lerp(1, float3(1.05, 1.0, 0.80), Yellow)")
-    tint = custom(m, "float a = frac(R * 7.31), b = frac(R * 23.7);\n"
+    warm, cool = ("float3(1.14, 1.0, 0.60)", "float3(0.70, 0.96, 1.00)") if seasons else ("lerp(1, float3(1.34, 1.05, 0.56), Yellow)", "lerp(1, float3(1.05, 1.0, 0.80), Yellow)")
+    tint = custom(m, "float b = frac(R * 23.7);\n"
+                     # The soil makes the greens of a slope yellower or bluer than those of the next.
+                     "float2 g = P.xy / 100 / 31;\n"
+                     "float soil = 0.5 * sin(g.x + 1.6 * sin(g.y * 0.63)) + 0.5 * sin(g.y * 1.17 + 1.8 * sin(g.x * 0.71 + 2));\n"
+                     "float a = saturate(frac(R * 7.31) + 0.22 * soil);\n"
                      "float Yellow = saturate(2 * (C.g - C.b) / max(C.g, 0.01));\n"
                      "float3 green = C * T * lerp(0.50, 0.94, b) * lerp(" + warm + ", " + cool + ", a) * lerp(0.32, 0.92, pow(Shade.x, 1.3));\n"
                      # and no two boughs
                      "float3 q = P / 100 * 6.283 / 1.1 + 40 * R;\n"
                      "float bough = 0.6 * sin(q.x + 1.7 * sin(q.y * 0.61 + q.z * 0.37)) + 0.6 * sin(q.y * 1.13 + 1.9 * sin(q.z * 0.71 + q.x * 0.43)) + 0.5 * sin(q.z * 1.31 + 1.5 * sin(q.x * 0.83));\n"
                      "green *= (1 + 0.12 * bough) * (1 + bough * float3(0.10, 0, -0.14));\n"
-                     "green = lerp(dot(green, float3(0.3, 0.59, 0.11)), green, " + ("lerp(0.62, 0.88, Shade.x)) * 0.80" if seasons else "lerp(0.66, 1.02, Shade.x)) * 0.61") + " * (1 - 0.3 * Now.x);\n"
+                     "green = lerp(dot(green, float3(0.3, 0.59, 0.11)), green, " + ("lerp(0.56, 0.80, Shade.x)) * 0.80" if seasons else "lerp(0.66, 1.02, Shade.x)) * 0.61") + " * (1 - 0.3 * Now.x);\n"
+                     + ("" if seasons else "float dead = saturate(5 * (C.r / max(C.g, 0.01) - 1));\n"      # its bare grey twigs shade each other less than needles do
+                          "green *= lerp(frac(R * 91.7) > 0.98 ? float3(1.9, 1.4, 0.8) : 1, 3.0, dead);\n") +     # a conifer that is dying is yellow first
                      "return lerp(green, float3(0.8, 0.83, 0.87), Snow.x * smoothstep(0.1, 0.7, normalize(V).z + 0.5 * (dot(C, 0.33) - 0.2) + 0.3 * R));",
                   {"C": colour_pin, "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), ""), "Shade": (shade, ""), "P": (node(m, "WorldPosition", -900, 2250), "")}, "FLOAT3", -450, 100)
     lib.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)

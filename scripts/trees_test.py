@@ -126,9 +126,36 @@ for name in ("nordmann_fir", "oriental_beech"):
     up = points(f"{ROOT}/assets/models/tree_{name}/meshes/tree_stem.obj")[1][:, 1]
     sky = np.floor((1 - up) / 128)     # a file of the kind OBJ counts from below
     check(f"{name}: its wood knows how much of the sky it sees", sky.min() >= 1 and sky.max() <= 16 and len(set(sky)) > 4, f"{sky.min():.0f} to {sky.max():.0f}")
+
+
+def mixed():
+    """A forest is no even mixture: every species keeps its share, neighbours are often of one kind, and dead trees stand in groups."""
+    sys.path.insert(0, ROOT + "/scripts/assets")
+    from scipy.ndimage import gaussian_filter
+    from beyond import stands
+    from species import FORESTS
+    shares = FORESTS["black_sea"]["trees"]
+    rng = np.random.default_rng(3)
+    side = 200      # trees, 5 m from each other
+
+    def field(metres):
+        a = gaussian_filter(rng.normal(0, 1, (side, side)), metres / 5 / 2)
+        return ((a - a.min()) / (a.max() - a.min())).ravel()
+    kind = stands(shares, [field(80) for _ in shares], [field(32) for _ in shares], rng).reshape(side, side)
+    part = np.bincount(kind.ravel(), minlength=len(shares)) / kind.size
+    want = np.array(list(shares.values())) / sum(shares.values())
+    check("every species has its share of the forest", (abs(part - want) < .1 * want + .003).all(), f"off by {abs(part - want).max():.2%} at most")
+    alike = float((kind[:, 1:] == kind[:, :-1]).mean())
+    check("neighbours are often of one species, yet not always", 1.5 * (want ** 2).sum() < alike < .85, f"{alike:.0%}, in an even mixture {(want ** 2).sum():.0%}")
+    dead = kind == list(shares).index("dead_spruce")
+    near = float(dead[:, 1:][dead[:, :-1]].mean())
+    check("dead trees stand in groups", near > 4 * dead.mean(), f"beside a dead tree {near:.0%} are dead, of all {dead.mean():.0%}")
+
+
 sheets = [f"{ROOT}/assets/models/tree_{name}/textures/{name}_sheet.png" for name in ("black_pine", "turkish_pine", "sessile_oak", "oriental_beech", "hazel", "alder", "ash")]
 full = float(np.mean([filled(one) for one in sheets]))
 check("boughs of far trees have gaps", 0.25 < full < 0.65, f"{full:.0%} filled")
+mixed()
 calm = film("calm")
 windy = film("windy", '<robosim:wind speed="9" direction="250"/>')
 night = film("night", sun="0.4 0.5 0.35")

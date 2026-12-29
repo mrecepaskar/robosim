@@ -124,9 +124,9 @@ def tree(name):
             height, radius, levels)
 
 
-def scatter(out, name, kinds, credit, trunks=(), boxes=()):
+def scatter(out, name, kinds, credit, trunks=(), boxes=(), tones={}):
     """A model of many copies. kinds: {label: ({part: (Part, maps)}, rows of x y z yaw scale, levels)};
-    trunks: rows of x, y, z, radius, height, which things can hit."""
+    trunks: rows of x, y, z, radius, height, which things can hit; tones: {part: its colour is multiplied by this}."""
     for old in [*(Path(out) / name / "meshes").glob("*"), *(Path(out) / name / "textures").glob("*")]:
         old.unlink()  # what an earlier run made
     w = ModelWriter(out, name)
@@ -135,7 +135,7 @@ def scatter(out, name, kinds, credit, trunks=(), boxes=()):
             continue
         lines = "".join("%.2f %.2f %.2f %.2f %.3f\n" % tuple(r) for r in rows)
         for part, (shape, maps) in parts.items():
-            w.add(f"{label}_{part}", [shape], maps, roughness=0.8)
+            w.add(f"{label}_{part}", [shape], maps, diffuse=tones.get(part, (1, 1, 1)), roughness=0.8)
             (w.folder / "meshes" / f"{label}_{part}.obj.instances").write_text(lines)
             names = []
             for k, (metres, simple) in enumerate(levels.get(part, [])):

@@ -6,9 +6,26 @@ from scipy.ndimage import gaussian_filter, map_coordinates
 
 from build import CREDIT, OUT, noise
 from gltf import CACHE, ModelWriter, Part
-from species import SPECIES
+from species import HOSTS, SPECIES
 
 FAR, SIZE, TILE = 15000.0, 2048, 3200.0  # metres to the horizon, pixels and metres of the picture that repeats
+
+
+def stands(shares, wide, close, rng):
+    """Which species grows where. A wood is no even mixture: each species has stands where it is common, with single trees of others among them, and
+    trees die in groups in the stands of their kind. wide, close: for each species a number from 0 to 1 at each place, alike over a stand and over a group."""
+    names = list(shares)
+    score = np.empty((len(names), len(wide[0])))
+    for i, s in enumerate(names):
+        host = next((names.index(h) for h in HOSTS.get(s, ()) if h in names), i)
+        score[i] = 7 * (wide[host] - .5) + 20 * (close[i] - .5) if "dead" in s else 10 * (wide[i] - .5) + 2.5 * (close[i] - .5)
+    score -= np.log(-np.log(rng.uniform(1e-9, 1, score.shape)))
+    share = np.array(list(shares.values())) / sum(shares.values())
+    bias = np.log(share)
+    for _ in range(40):     # until each has its share of all
+        got = np.bincount(np.argmax(score + bias[:, None], 0), minlength=len(names)) / score.shape[1]
+        bias += .6 * np.log(share / np.maximum(got, 1e-5))
+    return np.argmax(score + bias[:, None], 0)
 
 
 def canopy(trees, meadow, seed):
@@ -16,14 +33,12 @@ def canopy(trees, meadow, seed):
     And when each turns in autumn, from 0 to 1."""
     rng = np.random.default_rng(seed)
     wrap = lambda size, k: cv2.normalize(gaussian_filter(np.random.default_rng(seed + k).normal(0, 1, (SIZE, SIZE)), size, mode="wrap"), None, 0, 1, cv2.NORM_MINMAX)
-    alive = {s: share for s, share in trees.items() if "dead" not in s}
-    names, metre = list(alive), SIZE / TILE
-    share = np.array([alive[s] for s in names]) / sum(alive.values())
+    names, metre = list(trees), SIZE / TILE
     many = int(TILE ** 2 / 38)
     at = rng.integers(0, SIZE, (many, 2))
-    score = np.stack([np.log(p) + 5 * (wrap(60, 10 + i)[at[:, 0], at[:, 1]] - .5) for i, p in enumerate(share)], 1) - np.log(-np.log(rng.uniform(1e-9, 1, (many, len(names)))))
-    kind = score.argmax(1)
-    green = np.array([SPECIES[s]["leaf"]["colour"] if "colour" not in SPECIES[s] else SPECIES[s]["colour"] for s in names], float)[kind] * rng.lognormal(0, .28, (many, 1))
+    here = lambda size, k: [wrap(size, k + i)[at[:, 0], at[:, 1]] for i in range(len(names))]
+    kind = stands(trees, here(34, 10), here(13, 40), rng)
+    green = np.array([(.17, .14, .115) if "dead" in s else np.multiply(SPECIES[s]["colour"], SPECIES[s].get("tone", 1)) for s in names], float)[kind] * rng.lognormal(0, .28, (many, 1))
     radius = np.array([SPECIES[s]["width"] for s in names])[kind] * .5 * rng.uniform(.6, 1.0, many) * metre
     turns = np.where(np.array(["fall" in SPECIES[s] for s in names])[kind], rng.uniform(.02, .9, many), 1.0)     # what stays green turns last
     rank = np.full((SIZE, SIZE), .5)
