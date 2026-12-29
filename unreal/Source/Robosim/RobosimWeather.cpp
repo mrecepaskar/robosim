@@ -4,6 +4,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/StaticMesh.h"
@@ -62,6 +63,7 @@ FRobosimWeather::FRobosimWeather(AActor& InOwner, const FRobosimApi& InApi) : Ow
 	Values = Load<UMaterialParameterCollection>(TEXT("/Game/Robosim/Weather.Weather"));
 	Cover = Load<UTextureRenderTarget2D>(TEXT("/Game/Robosim/T_Cover.T_Cover"));
 	for (TActorIterator<AVolumetricCloud> It(Owner.GetWorld()); It; ++It) Clouds = It->FindComponentByClass<UVolumetricCloudComponent>();
+	for (TActorIterator<ASkyAtmosphere> It(Owner.GetWorld()); It; ++It) Haze = It->FindComponentByClass<USkyAtmosphereComponent>();
 	for (TActorIterator<APostProcessVolume> It(Owner.GetWorld()); It; ++It) Look = *It;
 	if (Clouds)
 	{
@@ -191,6 +193,8 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 		Clouds->SetMaterial(CloudLook);
 		Clouds->SetVisibility(Covered > 0);
 	}
+	// The blue in front of far hills is sunlight that the air scatters: below a closed sky there is little of it.
+	if (Haze) Haze->SetAerialPespectiveViewDistanceScale(FMath::Lerp(0.4f, 0.15f, FMath::Square(Covered)));
 	if (Sun)
 	{
 		Sun->bCastCloudShadows = Covered > 0;
@@ -199,9 +203,12 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 	}
 	if (Look)
 	{
+		Look->Settings.WhiteTemp = FMath::Lerp(6500.f, 7200.f, FMath::Square(Covered)); // a camera sets its white by the light, which is bluer without sun
 		// The eye takes fog, snow and a closed sky for bright, not for grey.
-		const float Pale = FMath::Max(1 - FMath::Exp(-300 * float(Now.extinction)), 0.8f * FMath::Square(Covered));
-		Look->Settings.AutoExposureBias = -0.3f + 1.1f * Pale + 0.8f * float(Shown.snow_cover)
+		const float Pale = FMath::Max(1 - FMath::Exp(-300 * float(Now.extinction)), 0.15f * FMath::Square(Covered));
+		// Below a closed sky, many times brighter than the land, a camera lets the sky nearly burn out; in the sun it saves the bright leaves.
+		Look->Settings.AutoExposureHighPercent = FMath::Lerp(94.f, 75.f, FMath::Square(Covered));
+		Look->Settings.AutoExposureBias = FMath::Lerp(0.2f, -1.45f, FMath::Square(Covered)) + 1.1f * Pale + 0.8f * float(Shown.snow_cover)
 			- 1.1f * FMath::Clamp(float(Shown.rain - 8) / 32, 0.f, 1.f); // but a storm is dark
 	}
 	const float Flakes = FMath::Clamp(FMath::Sqrt(Shown.snow / HeavySnow), 0.0, 1.0);

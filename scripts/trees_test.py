@@ -79,6 +79,40 @@ def filled(picture):
     return drawn[outline > 0].mean()
 
 
+def points(file):
+    """The places and the texture coordinates of a mesh."""
+    rows = {"v": [], "vt": []}
+    for line in open(file):
+        key, *rest = line.split(None, 3)
+        if key in rows:
+            rows[key].append(line.split()[1:4 if key == "v" else 3])
+    return [np.array(rows[key], float) for key in ("v", "vt")]
+
+
+def girth(file, sheet, low, high):
+    """Half the width of a crown in its lower, middle and upper part, the heights in metres of its ends given: of what one sees of it, not of the clear corners of its pictures."""
+    at, uv = points(file)
+    corners = np.array([[[int(n or 0) - 1 for n in c.split("/")[:2]] for c in line.split()[1:4]] for line in open(file) if line.startswith("f ")])
+    p, t = at[corners[..., 0]], uv[corners[..., 1]]
+    size = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+    rng = np.random.default_rng(1)
+    one, a, b = rng.choice(len(p), 300000, p=size / size.sum()), np.sqrt(rng.random(300000)), rng.random(300000)
+    w = np.stack([1 - a, a * (1 - b), a * b], 1)[:, :, None]
+    p, t = (p[one] * w).sum(1), (t[one] * w).sum(1) % 1
+    t[:, 1] = 1 - t[:, 1]     # a file of the kind OBJ counts from below
+    p = p[sheet[(t[:, 1] * (len(sheet) - 1)).astype(int), (t[:, 0] * (len(sheet) - 1)).astype(int), 3] > 128]
+    return np.array([np.percentile(np.hypot(*p[abs((p[:, 2] - low) / (high - low) - part) < .12][:, :2].T), 92) for part in (.25, .5, .75)])
+
+
+for name in ("nordmann_fir", "oriental_beech"):
+    crown = f"{ROOT}/assets/models/tree_{name}/meshes/tree_crown"
+    sheet = cv2.imread(f"{ROOT}/assets/models/tree_{name}/textures/{name}_sheet.png", cv2.IMREAD_UNCHANGED)
+    ends = np.percentile(points(crown + ".obj")[0][:, 2], [.5, 99.5])
+    ratio = girth(crown + "_far1.obj", sheet, *ends) / girth(crown + ".obj", sheet, *ends)
+    check(f"{name}: from afar the crown is as wide as near by", 0.75 < ratio.min() and ratio.max() < 1.25, " ".join(f"{r:.2f}" for r in ratio))
+    up = points(f"{ROOT}/assets/models/tree_{name}/meshes/tree_stem.obj")[1][:, 1]
+    sky = np.floor((1 - up) / 128)     # a file of the kind OBJ counts from below
+    check(f"{name}: its wood knows how much of the sky it sees", sky.min() >= 1 and sky.max() <= 16 and len(set(sky)) > 4, f"{sky.min():.0f} to {sky.max():.0f}")
 sheets = [f"{ROOT}/assets/models/tree_{name}/textures/{name}_sheet.png" for name in ("black_pine", "turkish_pine", "sessile_oak", "oriental_beech", "hazel", "alder", "ash")]
 full = float(np.mean([filled(one) for one in sheets]))
 check("boughs of far trees have gaps", 0.25 < full < 0.65, f"{full:.0%} filled")

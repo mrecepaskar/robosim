@@ -14,6 +14,7 @@ from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 
 import trees
+from beyond import beyond
 from build import CREDIT, OUT, noise
 from gltf import CACHE, ModelWriter, Part, merge
 from ground import landscape
@@ -27,9 +28,9 @@ MIDDLE = POINTS // 2
 # image and its size in metres, colours (linear-looking BGR) of the floor, of glades and of the road, image of the steep places
 FLOORS = {
     "dry": ("forest_leaves_04", 2.2, (20, 46, 76), (54, 90, 102), (76, 100, 120), "rock_face_03"),
-    "leaves": ("dry_decay_leaves", 2.2, (17, 44, 62), (38, 74, 66), (62, 82, 98), "aerial_rocks_02"),
-    "moss": ("forrest_ground_01", 2.2, (17, 45, 43), (36, 74, 60), (58, 74, 86), "aerial_rocks_02"),
-    "grass": ("leafy_grass", 2.4, (32, 62, 58), (42, 84, 74), (68, 90, 104), "aerial_rocks_02"),
+    "leaves": ("dry_decay_leaves", 2.2, (17, 44, 62), (44, 96, 90), (62, 82, 98), "aerial_rocks_02"),
+    "moss": ("forrest_ground_01", 2.2, (17, 45, 43), (42, 98, 88), (58, 74, 86), "aerial_rocks_02"),
+    "grass": ("leafy_grass", 2.4, (32, 62, 58), (46, 100, 92), (68, 90, 104), "aerial_rocks_02"),
     "rock": ("rocky_trail", 2.4, (62, 78, 88), (58, 86, 90), (84, 100, 112), "rock_face_03"),
 }
 # relief in metres, latitude, longitude and height above the sea, a stream or none
@@ -101,6 +102,9 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     share = np.clip(1 - (road - 3) / 7, 0, 1)
     ground = ground * (1 - share) + under_road * share
     ground = gaussian_filter(ground, .6)
+    # A steep side is no smooth board: ribs and gullies.
+    steep = np.clip((np.degrees(np.arctan(np.hypot(*np.gradient(ground, STEP)))) - 38) / 16, 0, 1) * np.clip((road - 12) / 20, 0, 1) * np.clip((off - 12) / 20, 0, 1)
+    ground += gaussian_filter(steep, 2) * (9 * (n(22, 23) - .5) + 4 * (n(9, 24) - .5))
     ground -= ground[MIDDLE, MIDDLE]
     slope = np.degrees(np.arctan(np.hypot(*np.gradient(ground, STEP))))
 
@@ -109,7 +113,7 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     glade = open_ > np.quantile(open_, 1 - glades)
     glade |= away < 42 + 9 * np.sin(3 * np.arctan2(y, x)) + 14 * (n(14, 7) - .5)
     free = glade | (road < 4.5) | (off < 13)
-    cliff = slope + 18 * (n(16, 17) - .5) > 54
+    cliff = slope + 18 * (n(16, 17) - .5) > (56 if f["floor"] == "rock" else 67)      # where there is soil, trees hold on to very steep sides
     edge = distance_transform_edt(~free) * STEP
     old = n(130, 8) + .25 * n(30, 9) + (age - .5)
     lowest, highest = np.quantile(old - (age - .5), [.20, .84])
@@ -118,9 +122,9 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     rise = lambda at: map_coordinates(ground, [MIDDLE - at[:, 1] / STEP, MIDDLE + at[:, 0] / STEP], order=1, mode="nearest")
 
     def choose(shares, at, k, patch):
-        """A species for every place: each has parts of the forest where it is common."""
+        """A species for every place: each has parts of the forest where it is common, and dead ones stand in groups."""
         r, c = cell(at)
-        score = [np.log(share) + patch * (n(95, 20 + 10 * k + i)[r, c] - .5) - np.log(-np.log(rng.uniform(1e-9, 1, len(at)))) for i, share in enumerate(shares.values())]
+        score = [np.log(share) + (9 if "dead" in s else patch) * (n(55 if "dead" in s else 95, 20 + 10 * k + i)[r, c] - .5) - np.log(-np.log(rng.uniform(1e-9, 1, len(at)))) for i, (s, share) in enumerate(shares.items())]
         return np.array(list(shares))[np.argmax(score, 0)]
 
     rows = {}  # (species, kind): x y z yaw scale
@@ -147,11 +151,11 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
         kind = np.where(border & (which != THICKET), "", kind)
         size = rng.normal(1, .15, len(at)).clip(.58, 1.38) * (.88 + .24 * n(60, 11)[r, c])
         thin = far(at)  # those that stand for more are a little larger
-        plant(at, choose(f["trees"], at, 0, 3.2), kind, size * (1 + .16 * (1 - thin)))
+        plant(at, choose(f["trees"], at, 0, 4.5), kind, size * (1 + .16 * (1 - thin)))
     # Bushes and seedlings: many in the light, few in the dark of a thicket.
     at = grid(4.6, rng)
     r, c = cell(at)
-    light = np.where(free[r, c], .55 * (n(28, 18)[r, c] > .60), np.where(edge[r, c] < 9, .55, np.where(stage[r, c] == THICKET, .04, np.where(stage[r, c] == OLD, .30, .13))))
+    light = np.where(free[r, c], .07 + .55 * (n(28, 18)[r, c] > .58), np.where(edge[r, c] < 9, .55, np.where(stage[r, c] == THICKET, .04, np.where(stage[r, c] == OLD, .42, .30))))
     ok = (rng.random(len(at)) < light * np.clip(1.3 - np.hypot(*at.T) / 1100, .12, 1)) & (road[r, c] > 4.5) & (off[r, c] > 12) & (np.hypot(*at.T) > 17) & ~cliff[r, c]
     at = at[ok]
     seedling = rng.random(len(at)) < .32
@@ -180,9 +184,10 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     tufts = .10 * tufts + .55 * cv2.GaussianBlur(tufts, (0, 0), 1.6) + .8 * cv2.GaussianBlur(tufts, (0, 0), 4)
     colour = colour * np.exp(.55 * tufts[..., None] * (.3 + .7 * lawn))
     colour = colour * (1 - .5 * under)      # little of the sky reaches the floor of a forest
-    colour = np.dstack([np.clip(colour, 0, 255), 255 * (1 - under * (.22 + .78 * min(1, shed * 1.3)))])
+    colour = np.dstack([np.clip(colour, 0, 255), 255 * (1 - under * (.5 + .5 * min(1, shed * 1.3)))])
     zero = landscape(f"{title}_ground", ground, STEP, (MIDDLE, MIDDLE), colour, [(image, size, 0), (rock, 10, 43)], CREDIT)
     assert abs(zero) < 1e-6
+    beyond(title, f["trees"], grass, ground, STEP, high, 100 * own + 70)
 
     # ---- the trees ----
     w = World(title, "forest.py", CREDIT, place, sun=(.62, .42, -.60))
@@ -190,6 +195,7 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     if season:
         w.text = w.text.replace('sky="few_clouds"', f'sky="few_clouds" season="{season}"')
     w.put(f"{title}_ground")
+    w.put(f"{title}_beyond")
     kinds, trunks, count = {}, [], 0
     for s in sorted({s for s, _ in rows}):
         made = ready(s)

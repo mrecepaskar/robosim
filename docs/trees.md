@@ -110,6 +110,7 @@ A leaf image `X.png` of your own model changes with the seasons when a text file
 | `twig R G B` | the colour of the twigs |
 
 The whole number of a leaf's v coordinate tells how much of the sky it sees: 64 (none) to 95 (all of it). What lies deep in a crown is dark, also from afar.
+Wood (meshes whose names end in `_stem` or `_upper`, drawn in copies) tells the same in the multiples of 128 in its v: 128 (none) to 2048 (all).
 
 ## Forests
 
@@ -133,7 +134,8 @@ The whole number of a leaf's v coordinate tells how much of the sky it sees: 64 
 
 A forest is 2.5 km wide and has stands as real ones do: thickets, grown forest, and old trees with room around them. Each species is common in some
 parts and rare in others. Broad trees grow at the edges of glades and of the road, bushes and seedlings where light falls. The origin is a glade beside
-the road; the trunks around it can be hit. One to three trees of a hundred are dead (`tree_dead_spruce`, `tree_dead_pine`, `tree_dead_oak`), and brown leaves lie on the ground from October on.
+the road; the trunks around it can be hit. Under the trees it is dark: little of the sky reaches the floor and the trunks. Outside the 2.5 km lie wooded hills up to the horizon, a mesh
+that nothing can hit, whose colours follow the season where most trees shed their leaves. Some trees are dead, in groups as bark beetles leave them (`tree_dead_spruce`, `tree_dead_pine`, `tree_dead_oak`), and brown leaves lie on the ground from October on.
 
 ## In the wind
 
@@ -144,6 +146,13 @@ It moves up to 140 m from the camera; farther away it would be less than a pixel
 picture would double its time; in films they move. What things hit stays where it is, too: the physics does not know that a trunk leans.
 `scripts/trees_test.py` films it.
 
+## What a forest costs
+
+A tree is drawn in five steps, the farther the simpler: all its leaves, boughs from about 50 m on, fewer and fewer of them, and beyond about 260 m four pictures of
+the whole tree (metres for a tree of 14 m; tall ones change later). So a quarter of a million trees and bushes fit into one picture. On a Radeon RX 7800 XT the window shows
+`forest_black_sea` at 1920 x 1080 with about 29 pictures a second from the ground in the middle of it, and a film of the best quality from the air takes 0.11 s a picture.
+More speed: `r.StaticMeshLODDistanceScale=1.4` changes the steps sooner, for a quarter less time, but trees at 200 m then look round.
+
 ## Beside real pictures
 
 The forests are meant for training data, so they are compared with pictures of real drones and not with what looks nice. `scripts/compare_pictures.py REAL... -- SIMULATED...`
@@ -152,23 +161,24 @@ with the same angle of view, in August.
 
 | 15 real, 3 simulated pictures | real | from, to | robosim |
 |---|---|---|---|
-| lightness of the darkest twentieth, 0 to 100 | 8.4 | 5.4 to 14.1 | 12.0 |
-| lightness of the middle | 48.6 | 39.4 to 51.7 | 41.6 |
-| lightness of the lightest twentieth | 83.3 | 81.0 to 84.2 | 84.1 |
-| share of nearly black, % | 10.6 | 5.7 to 20.6 | 7.7 |
-| colourfulness of what is lit | 26.1 | 18.4 to 33.4 | 27.6 |
-| colourfulness of the shadows | 7.3 | 6.4 to 11.7 | 11.1 |
-| hue of what is lit, degrees; 90 yellow, 180 green | 125.0 | 116.4 to 132.6 | 123.4 |
-| hues of what is lit: from the 10th to the 90th of a hundred, degrees | 29.8 | 17.4 to 111.8 | 16.6 |
+| lightness of the darkest twentieth, 0 to 100 | 8.4 | 5.4 to 14.1 | 12.9 |
+| lightness of the middle | 48.6 | 39.4 to 51.7 | 47.0 |
+| lightness of the lightest twentieth | 83.3 | 81.0 to 84.2 | 86.2 |
+| share of nearly black, % | 10.6 | 5.7 to 20.6 | 7.0 |
+| colourfulness of what is lit | 26.1 | 18.4 to 33.4 | 31.6 |
+| colourfulness of the shadows | 7.3 | 6.4 to 11.7 | 15.1 |
+| hue of what is lit, degrees; 90 yellow, 180 green | 125.0 | 116.4 to 132.6 | 122.2 |
+| hues of what is lit: from the 10th to the 90th of a hundred, degrees | 29.8 | 17.4 to 111.8 | 13.6 |
 | contrast of leaves: up to 2 pixels | 8.9 | 7.8 to 9.3 | 6.9 |
-| contrast of boughs: 2 to 10 pixels | 8.6 | 7.9 to 9.1 | 8.7 |
-| contrast of crowns: 10 to 60 pixels | 11.7 | 10.6 to 13.7 | 10.4 |
+| contrast of boughs: 2 to 10 pixels | 8.6 | 7.9 to 9.1 | 8.6 |
+| contrast of crowns: 10 to 60 pixels | 11.7 | 10.6 to 13.7 | 10.7 |
 
-Eight of the eleven lie where eight of ten real pictures lie. Just outside: the greens in the sun are more alike than in that forest, single leaves have less contrast, and
-light and dark crowns differ a little less. From the start, four things made the most difference: dark gaps between and inside the crowns, boughs that keep their gaps when they are only a few pixels
+Seven of the eleven lie where eight of ten real pictures lie. Outside: the lightest leaves are a little too light, shadows are greener, the greens in the sun are more alike
+than in that forest, and single leaves have less contrast. Films from the side, from a small aircraft and a multicopter in sun and below a closed sky, were set beside real ones, too:
+with a third of sky in the picture a real camera leaves a forest below closed clouds at a lightness of 15 to 30, here it is 10 to 25. From the start, four things made the most difference: dark gaps between and inside the crowns, boughs that keep their gaps when they are only a few pixels
 large (without them each looks like one huge leaf), far trees with four pictures of their own instead of one, and the sharpening that every camera does.
 
-What you will still notice beside a photograph: crowns of broad trees in full sun are paler and run into each other, firs and spruces are browner than real ones, and the high grass grows only within
+What you will still notice beside a photograph: crowns of broad trees in full sun are paler and run into each other, and the high grass grows only within
 150 m of the origin; other meadows are ground with tufts painted on it.
 
 For training, mix as many places, seasons and hours as you can: [a study of detection in forests](https://pmc.ncbi.nlm.nih.gov/articles/PMC13356082/) found that more different scenes helped more than more

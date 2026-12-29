@@ -28,45 +28,49 @@
       <specular>0.3 0.3 0.3 1</specular>
     </light>
     <include><uri>model://forest_oak_ground</uri><name>forest_oak_ground_0</name><pose>0 0 0 0 0 0</pose></include>
+    <include><uri>model://forest_oak_beyond</uri><name>forest_oak_beyond_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://forest_oak_trees</uri><name>forest_oak_trees_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://forest_oak_floor</uri><name>forest_oak_floor_0</name><pose>0 0 0 0 0 0</pose></include>
-    <include><uri>model://rocks_moss</uri><name>rocks_moss_0</name><pose>189.97 -42.33 16.9132 0 0 2.98949</pose></include>
-    <include><uri>model://rocks_moss</uri><name>rocks_moss_1</name><pose>60.4 -54.39 -0.619676 0 0 0.123201</pose></include>
-    <include><uri>model://rocks_moss</uri><name>rocks_moss_2</name><pose>12.28 -105.13 -11.2003 0 0 1.37721</pose></include>
-    <include><uri>model://rock_moss</uri><name>rock_moss_0</name><pose>-143.82 -136.99 -11.0921 0 0 4.87801</pose></include>
-    <include><uri>model://rocks_moss</uri><name>rocks_moss_3</name><pose>-189.95 -159.83 -4.8831 0 0 1.82974</pose></include>
-    <include><uri>model://rock_moss</uri><name>rock_moss_1</name><pose>46.27 157.02 15.2039 0 0 1.39645</pose></include>
-    <include><uri>model://rock_moss</uri><name>rock_moss_2</name><pose>174.15 -148.54 10.0825 0 0 6.18572</pose></include>
-    <include><uri>model://rocks_moss</uri><name>rocks_moss_4</name><pose>-120.46 47.97 7.53987 0 0 5.91089</pose></include>
-    <include><uri>model://rock_moss</uri><name>rock_moss_3</name><pose>150.41 -166.5 2.80073 0 0 2.56884</pose></include>
-    <include><uri>model://rock_moss</uri><name>rock_moss_4</name><pose>30.07 -92.2 -7.08108 0 0 0.741229</pose></include>
-    <include><uri>model://rocks_moss</uri><name>rocks_moss_5</name><pose>134.68 35.22 17.2383 0 0 0.279594</pose></include>
-    <include><uri>model://rocks_moss</uri><name>rocks_moss_6</name><pose>65.38 -30.01 0.720561 0 0 5.81863</pose></include>
-    <include><uri>model://rocks_moss</uri><name>rocks_moss_7</name><pose>-147.52 -66.37 -1.23292 0 0 4.63359</pose></include>
-    <include><uri>model://rocks_moss</uri><name>rocks_moss_8</name><pose>-93.43 -30.16 -2.43064 0 0 0.640282</pose></include>
-    <include><uri>model://rock_moss</uri><name>rock_moss_5</name><pose>91.79 151.86 19.0919 0 0 5.87305</pose></include>
-    <include><uri>model://stump_cut</uri><name>stump_cut_0</name><pose>-76.03 -59.14 -5.23375 0 0 3.38411</pose></include>
-    <include><uri>model://log_dry</uri><name>log_dry_0</name><pose>-112.71 -50.17 -3.19172 0 0 0.868361</pose></include>
-    <include><uri>model://log_dry</uri><name>log_dry_1</name><pose>91.89 124.68 16.2995 0 0 4.60534</pose></include>
-    <include><uri>model://log_dry</uri><name>log_dry_2</name><pose>124.26 35.6 15.369 0 0 0.000571088</pose></include>
-    <include><uri>model://stump_cut</uri><name>stump_cut_1</name><pose>126.46 -19.74 11.2429 0 0 1.61071</pose></include>
-    <include><uri>model://stump_cut</uri><name>stump_cut_2</name><pose>-54.03 -131.93 -20.0175 0 0 4.38954</pose></include>
-    <include><uri>model://stump_cut</uri><name>stump_cut_3</name><pose>128.03 59.64 17.1434 0 0 6.17858</pose></include>
-    <include><uri>model://stump_cut</uri><name>stump_cut_4</name><pose>-2.21 -135.62 -20.8632 0 0 3.57543</pose></include>
-    <include><uri>model://stump_moss</uri><name>stump_moss_0</name><pose>39.28 91.04 6.02674 0 0 0.9767</pose></include>
-    <include><uri>model://stump_moss</uri><name>stump_moss_1</name><pose>38.25 94.47 6.4188 0 0 1.35803</pose></include>
-    <include><uri>model://stump_moss</uri><name>stump_moss_2</name><pose>-128.33 110.04 13.5203 0 0 0.560222</pose></include>
-    <include><uri>model://log_dry</uri><name>log_dry_3</name><pose>57.95 20.24 1.3713 0 0 1.06952</pose></include>
-    <include><uri>model://log_small</uri><name>log_small_0</name><pose>49.87 145.26 14.0615 0 0 6.14051</pose></include>
-    <include><uri>model://stump_moss</uri><name>stump_moss_3</name><pose>47.94 44.86 1.89666 0 0 4.69209</pose></include>
-    <include><uri>model://stump_moss</uri><name>stump_moss_4</name><pose>-113.26 -39.09 -2.00603 0 0 2.8134</pose></include>
-    <include><uri>model://log_small</uri><name>log_small_1</name><pose>-90.15 -144.58 -19.5469 0 0 4.42197</pose></include>
-    <include><uri>model://stump_moss</uri><name>stump_moss_5</name><pose>-122.1 55.43 8.5678 0 0 3.64901</pose></include>
-    <include><uri>model://log_small</uri><name>log_small_2</name><pose>35.53 113.03 8.96538 0 0 0.065207</pose></include>
-    <include><uri>model://stump_moss</uri><name>stump_moss_6</name><pose>-89.45 8.96 0.320498 0 0 1.81072</pose></include>
-    <include><uri>model://log_dry</uri><name>log_dry_4</name><pose>28.26 -89.05 -6.39149 0 0 3.72857</pose></include>
-    <include><uri>model://stump_cut</uri><name>stump_cut_5</name><pose>-98.88 24.95 2.1166 0 0 0.170005</pose></include>
-    <include><uri>model://log_dry</uri><name>log_dry_5</name><pose>-39.22 121.85 9.14294 0 0 2.50585</pose></include>
-    <include><uri>model://log_dry</uri><name>log_dry_6</name><pose>-15.11 -119.12 -16.2547 0 0 5.77378</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_0</name><pose>57.6 -153.58 -17.2459 0 0 4.2207</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_1</name><pose>152.28 31.89 18.7325 0 0 2.87596</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_2</name><pose>45.44 143.68 13.4485 0 0 5.69131</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_3</name><pose>-50.47 189.84 19.1995 0 0 4.3723</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_0</name><pose>75.81 102.59 11.6957 0 0 4.16228</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_1</name><pose>158.26 -95.84 8.75064 0 0 3.49934</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_2</name><pose>72.67 -44.91 0.677865 0 0 2.1686</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_4</name><pose>-120.41 163.27 17.5554 0 0 6.10728</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_5</name><pose>96.75 138.79 18.2652 0 0 0.575644</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_3</name><pose>165.9 -125.01 8.96103 0 0 2.72769</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_4</name><pose>-35.44 -163.29 -25.78 0 0 2.24135</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_6</name><pose>-68.54 -181.86 -27.1332 0 0 2.47743</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_7</name><pose>-36.4 -92.42 -9.02272 0 0 3.74322</pose></include>
+    <include><uri>model://rocks_moss</uri><name>rocks_moss_8</name><pose>-79.6 -14.21 -1.13525 0 0 2.69709</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_5</name><pose>145.55 -43.59 11.2895 0 0 4.24838</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_0</name><pose>-90.6 145.14 14.2766 0 0 5.58244</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_0</name><pose>85.32 49.76 8.08706 0 0 6.17325</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_1</name><pose>-128.61 -31.9 0.333273 0 0 0.0980923</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_2</name><pose>80.86 94.81 11.5987 0 0 4.29223</pose></include>
+    <include><uri>model://stump_cut</uri><name>stump_cut_0</name><pose>14.83 130.93 10.7111 0 0 3.74495</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_3</name><pose>122.93 -84.81 3.27967 0 0 6.19451</pose></include>
+    <include><uri>model://stump_cut</uri><name>stump_cut_1</name><pose>91.79 125.55 16.39 0 0 1.3745</pose></include>
+    <include><uri>model://log_dry</uri><name>log_dry_0</name><pose>-94.89 118.07 12.0346 0 0 5.67095</pose></include>
+    <include><uri>model://stump_cut</uri><name>stump_cut_2</name><pose>-18.96 57.14 1.00959 0 0 4.31856</pose></include>
+    <include><uri>model://log_dry</uri><name>log_dry_1</name><pose>-149.12 26.98 9.1358 0 0 5.3927</pose></include>
+    <include><uri>model://log_dry</uri><name>log_dry_2</name><pose>59.97 -79.74 -3.56983 0 0 5.37394</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_1</name><pose>87.36 -69.92 -0.107774 0 0 1.39672</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_4</name><pose>-70.83 129.1 11.5696 0 0 3.63039</pose></include>
+    <include><uri>model://log_dry</uri><name>log_dry_3</name><pose>-80.9 11.51 0.277712 0 0 5.29754</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_5</name><pose>-88.77 25.81 1.44418 0 0 0.838309</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_2</name><pose>40.98 91.39 6.19092 0 0 5.83909</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_6</name><pose>-5.52 -92.63 -7.98953 0 0 1.08436</pose></include>
+    <include><uri>model://stump_cut</uri><name>stump_cut_3</name><pose>-140.29 -107.85 -7.29014 0 0 3.26903</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_7</name><pose>31.84 -75.77 -3.70285 0 0 5.64509</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_3</name><pose>3.39 64.67 1.63848 0 0 6.00292</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_8</name><pose>4.63 142.46 11.773 0 0 0.396526</pose></include>
+    <include><uri>model://stump_cut</uri><name>stump_cut_4</name><pose>-57.22 -6.62 -0.418329 0 0 0.369554</pose></include>
+    <include><uri>model://log_dry</uri><name>log_dry_4</name><pose>141.21 -139.97 2.12131 0 0 5.01259</pose></include>
+    <include><uri>model://log_small</uri><name>log_small_4</name><pose>-52.54 -141.94 -21.9537 0 0 4.04315</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_9</name><pose>123.4 62.42 16.4718 0 0 3.84168</pose></include>
+    <include><uri>model://stump_moss</uri><name>stump_moss_10</name><pose>-52.26 13.79 -0.0344722 0 0 5.79677</pose></include>
   </world>
 </sdf>

@@ -36,4 +36,5 @@ gz service -s /world/industrial_yard/camera/set --reqtype gz.msgs.StringMsg --re
 ```
 
 Checked in `tests/optics_test.cpp` and `tests/lens_test.cpp`. The pictures of the sensor (noise, rows, fringes, faults) are made by the core; aperture,
-exposure, blur of motion, bloom and flare by Unreal, which knows the light.
+exposure, blur of motion, bloom and flare by Unreal, which knows the light. With `auto` it measures the picture without its darkest
+and brightest parts, set after real drone films: a bright sky nearly burns out and a forest below it stays dark, but not black. White follows the light, which is bluer below a closed sky.

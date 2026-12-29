@@ -1,0 +1,93 @@
+"""What one sees behind the end of a forest world: wooded hills up to the horizon, one light mesh that nothing can hit."""
+import cv2
+import numpy as np
+from PIL import Image
+from scipy.ndimage import gaussian_filter, map_coordinates
+
+from build import CREDIT, OUT, noise
+from gltf import CACHE, ModelWriter, Part
+from species import SPECIES
+
+FAR, SIZE, TILE = 15000.0, 2048, 3200.0  # metres to the horizon, pixels and metres of the picture that repeats
+
+
+def canopy(trees, meadow, seed):
+    """Crowns from above, 1.6 m a pixel: each a small dome, lit from the south, in the green of its species; some glades. Its ends fit together.
+    And when each turns in autumn, from 0 to 1."""
+    rng = np.random.default_rng(seed)
+    wrap = lambda size, k: cv2.normalize(gaussian_filter(np.random.default_rng(seed + k).normal(0, 1, (SIZE, SIZE)), size, mode="wrap"), None, 0, 1, cv2.NORM_MINMAX)
+    alive = {s: share for s, share in trees.items() if "dead" not in s}
+    names, metre = list(alive), SIZE / TILE
+    share = np.array([alive[s] for s in names]) / sum(alive.values())
+    many = int(TILE ** 2 / 38)
+    at = rng.integers(0, SIZE, (many, 2))
+    score = np.stack([np.log(p) + 5 * (wrap(60, 10 + i)[at[:, 0], at[:, 1]] - .5) for i, p in enumerate(share)], 1) - np.log(-np.log(rng.uniform(1e-9, 1, (many, len(names)))))
+    kind = score.argmax(1)
+    green = np.array([SPECIES[s]["leaf"]["colour"] if "colour" not in SPECIES[s] else SPECIES[s]["colour"] for s in names], float)[kind] * rng.lognormal(0, .28, (many, 1))
+    radius = np.array([SPECIES[s]["width"] for s in names])[kind] * .5 * rng.uniform(.6, 1.0, many) * metre
+    turns = np.where(np.array(["fall" in SPECIES[s] for s in names])[kind], rng.uniform(.02, .9, many), 1.0)     # what stays green turns last
+    rank = np.full((SIZE, SIZE), .5)
+    out, high = np.tile(green.mean(0) * .22, (SIZE, SIZE, 1)), np.zeros((SIZE, SIZE))
+    own = rng.uniform(0, 5 * metre, many)
+    for dy in range(-4, 5):
+        for dx in range(-4, 5):
+            far = np.hypot(dx, dy)
+            on = np.nonzero(far <= radius + .3)[0]
+            y, x = (at[on, 0] + dy) % SIZE, (at[on, 1] + dx) % SIZE
+            top = own[on] + np.sqrt(np.maximum(radius[on] ** 2 - far ** 2, .1)) * 1.6
+            order = np.argsort(top)
+            on, y, x, top = on[order], y[order], x[order], top[order]
+            here = top > high[y, x]
+            on, y, x, top = on[here], y[here], x[here], top[here]
+            high[y, x] = top
+            light = np.clip(.72 + .42 * (dy - .3 * dx) / np.maximum(radius[on], 1), .25, 1.15)
+            out[y, x], rank[y, x] = green[on] * light[:, None], turns[on]
+    glade = np.clip((wrap(26, 1) + .5 * wrap(9, 2) - 1.02) * 14, 0, 1)[..., None]
+    out = np.clip(out.mean(-1, keepdims=True) + 1.25 * (out - out.mean(-1, keepdims=True)), 0, 1) * .40   # crowns shade each other: from afar a wood is dark
+    return rank, out + glade * (.8 * (np.array(meadow, float)[::-1] / 255) ** 2.2 - out)
+
+
+def beyond(name, trees, meadow, ground, step, high, seed):
+    """Writes the model NAME_beyond; ground: the heights of the land inside, rows from north to south, whose rim it goes on from."""
+    half = step * (len(ground) // 2)
+    rings, turns = np.geomspace(1, FAR / half, 70), np.linspace(0, 2 * np.pi, 361)
+    way = np.stack([np.cos(turns), np.sin(turns)], 1)
+    square = way / abs(way).max(1, keepdims=True)
+    # The first rings are squares like the land, the last are circles.
+    round_ = np.clip((rings - 1) / 3, 0, 1)[:, None, None]
+    p = rings[:, None, None] * half * (square * (1 - round_) + way * round_)
+    cell = 40.0
+    n = int(2 * FAR / cell) + 9
+    ridge = 1 - abs(2 * noise((n, n), 900 / cell, 900 / cell, seed + 1) - 1)
+    land = .5 * noise((n, n), 1500 / cell, 1500 / cell, seed) + .35 * ridge + .15 * noise((n, n), 330 / cell, 330 / cell, seed + 2)
+    look = lambda a, q, c: map_coordinates(a, [len(a) // 2 - q[..., 1] / c, len(a) // 2 + q[..., 0] / c], order=1, mode="nearest")
+    edge = look(ground, square * (half - 2), step)
+    away = (np.linalg.norm(p, axis=-1) - half) / 1000
+    level = np.median(edge)
+    t = np.clip(away / 1.1, 0, 1)
+    t = t * t * (3 - 2 * t)
+    tall = max(high, 170)
+    z = (edge[None] - 1.5) * (1 - t) + t * (level - .7 * tall + 2.0 * tall * (look(land, p, cell) - .5) + .035 * tall * away)
+    z[0] -= 4
+    p = np.dstack([p, z])
+    du, dv = np.gradient(p, axis=0), np.gradient(p, axis=1)
+    up = np.cross(du, dv)
+    up /= np.maximum(np.linalg.norm(up, axis=-1, keepdims=True), 1e-9)
+    a, b = np.meshgrid(np.arange(len(rings) - 1), np.arange(len(turns) - 1), indexing="ij")
+    i = (a * len(turns) + b).ravel()
+    faces = np.concatenate([np.stack([i, i + len(turns), i + len(turns) + 1], 1), np.stack([i, i + len(turns) + 1, i + 1], 1)])
+    file = CACHE / "baked" / f"{name}_beyond.jpg"
+    rank, colour = canopy(trees, meadow, seed)
+    Image.fromarray((np.clip(colour, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(file, quality=90)
+    w = ModelWriter(OUT, f"{name}_beyond")
+    # u stays below 0: from 1.7 on M_Season takes a picture for that of a whole tree.
+    w.add("hills", [Part("", p.reshape(-1, 3), up.reshape(-1, 3), p[..., :2].reshape(-1, 2) / TILE - [6, 0], faces)], {"color": file}, roughness=1.0)
+    sheds = {s: share for s, share in trees.items() if "fall" in SPECIES[s] and "dead" not in s}
+    if sum(sheds.values()) > .5:    # they turn and fall like the trees before them, see trees.write_sheet: the year of the most common one
+        s, pair = SPECIES[max(sheds, key=sheds.get)], lambda v: " ".join(f"{x:g}" for x in v)
+        whole = np.dstack([rank, np.zeros_like(rank), np.full_like(rank, .5), np.ones_like(rank)])
+        Image.fromarray((whole * 255).astype(np.uint8), "RGBA").save(w.folder / "textures" / f"{file.stem}_season.png")
+        (w.folder / "textures" / f"{file.name}.season").write_text("\n".join((
+            f"picture {file.stem}_season.png", "twig 0.085 0.068 0.050", f"late {s.get('late', 0):g}", f"out {pair(s['out'])}", f"turn {pair(s['turn'])}",
+            f"fall {pair(s['fall'])}", "autumn " + "  ".join(pair(c) for c in s["autumn"]))) + "\n")
+    w.save(CREDIT)

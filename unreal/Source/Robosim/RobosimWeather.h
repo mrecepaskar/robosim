@@ -12,6 +12,7 @@ class UMaterialParameterCollection;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UTextureRenderTarget2D;
+class USkyAtmosphereComponent;
 class UVolumetricCloudComponent;
 
 /**
@@ -63,6 +64,7 @@ private:
 	TObjectPtr<UTextureRenderTarget2D> Cover;
 	TObjectPtr<UExponentialHeightFogComponent> Fog;
 	TObjectPtr<UVolumetricCloudComponent> Clouds;
+	TObjectPtr<USkyAtmosphereComponent> Haze;
 	TObjectPtr<UMaterialInstanceDynamic> CloudLook;
 	TObjectPtr<UStaticMeshComponent> Rain, Snow;
 	TObjectPtr<APostProcessVolume> Look;

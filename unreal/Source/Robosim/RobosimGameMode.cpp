@@ -66,10 +66,14 @@ void ARobosimGameMode::StartPlay()
 	Look->Settings.AutoExposureSpeedDown = 3.f; // f-stops a second
 	Look->Settings.bOverride_AutoExposureMaxBrightness = true;
 	Look->Settings.AutoExposureMaxBrightness = 16.f;
+	Look->Settings.bOverride_AutoExposureLowPercent = Look->Settings.bOverride_AutoExposureHighPercent = true;
+	Look->Settings.AutoExposureLowPercent = 15.f;  // set after real drone films, where a forest below a third of closed sky (L* 86-95) stays at 15-30;
+	Look->Settings.AutoExposureHighPercent = 94.f; // the weather changes it, see RobosimWeather.cpp
+	Look->Settings.bOverride_WhiteTemp = true;
 	Look->Settings.bOverride_AutoExposureBias = true;
 	Look->Settings.AutoExposureBias = -0.3f; // keeps white parts from burning out in the sun
 	Look->Settings.bOverride_LocalExposureShadowContrastScale = true;
-	Look->Settings.LocalExposureShadowContrastScale = 0.88f; // a camera sees less in the shadows than the eye
+	Look->Settings.LocalExposureShadowContrastScale = 1.f; // shadows stay as deep as in real pictures
 	Look->Settings.bOverride_ColorSaturationShadows = true;
 	Look->Settings.ColorSaturationShadows = FVector4(1, 1, 1, 0.3); // and hardly any colour
 	Look->Settings.bOverride_ColorCorrectionShadowsMax = true;
