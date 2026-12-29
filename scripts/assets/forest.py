@@ -27,10 +27,10 @@ POINTS, STEP = 1025, 2.5
 MIDDLE = POINTS // 2
 # image and its size in metres, colours (linear-looking BGR) of the floor, of glades and of the road, image of the steep places
 FLOORS = {
-    "dry": ("forest_leaves_04", 2.2, (20, 46, 76), (54, 90, 102), (76, 100, 120), "rock_face_03"),
-    "leaves": ("dry_decay_leaves", 2.2, (17, 44, 62), (44, 96, 90), (62, 82, 98), "aerial_rocks_02"),
-    "moss": ("forrest_ground_01", 2.2, (17, 45, 43), (42, 98, 88), (58, 74, 86), "aerial_rocks_02"),
-    "grass": ("leafy_grass", 2.4, (32, 62, 58), (46, 100, 92), (68, 90, 104), "aerial_rocks_02"),
+    "dry": ("forest_leaves_04", 2.2, (33, 58, 84), (62, 88, 97), (76, 100, 120), "rock_face_03"),
+    "leaves": ("dry_decay_leaves", 2.2, (31, 57, 78), (56, 88, 80), (62, 82, 98), "aerial_rocks_02"),
+    "moss": ("forrest_ground_01", 2.2, (25, 56, 56), (54, 88, 78), (58, 74, 86), "aerial_rocks_02"),
+    "grass": ("leafy_grass", 2.4, (32, 62, 58), (56, 92, 84), (68, 90, 104), "aerial_rocks_02"),
     "rock": ("rocky_trail", 2.4, (62, 78, 88), (58, 86, 90), (84, 100, 112), "rock_face_03"),
 }
 # relief in metres, latitude, longitude and height above the sea, a stream or none
@@ -173,7 +173,7 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     lawn = np.clip(cv2.GaussianBlur(big, (0, 0), 2.2) * 1.5 - .35 + .5 * (patches[..., 0] - .5), 0, 1)[..., None]
     colour += (np.array(grass) * (.78 + .44 * wide(n(12, 14))[..., None]) - colour) * lawn
     dry = np.clip(1.6 * (.6 * wide(n(17, 21)) + .4 * wide(n(5, 22))) - .55, 0, 1)[..., None] * lawn
-    colour += (np.array(grass) * (1.05, 1.12, 1.62) - colour) * dry * .8
+    colour += (np.array(grass) * (1.32, 1.26, 1.44) - colour) * dry * .8      # straw, not orange
     track, bank = wide(np.minimum(road, 99)), wide(np.minimum(off, 99))
     ruts = np.clip(1.6 - abs(track - 1.0) / .75, 0, 1) * .55 + np.clip(2.6 - track, 0, 1) * .45
     colour += (np.array(earth) * (.86 + .28 * patches) - colour) * ruts[..., None]
@@ -184,7 +184,7 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     tufts = np.random.default_rng(5).normal(0, 1, (2048, 2048)).astype(np.float32)    # grass of two seasons, herbs, molehills
     tufts = .10 * tufts + .55 * cv2.GaussianBlur(tufts, (0, 0), 1.6) + .8 * cv2.GaussianBlur(tufts, (0, 0), 4)
     colour = colour * np.exp(.55 * tufts[..., None] * (.3 + .7 * lawn))
-    colour = colour * (1 - .5 * under)      # little of the sky reaches the floor of a forest
+    colour = colour * (1 - .38 * under)      # little of the sky reaches the floor of a forest
     colour = np.dstack([np.clip(colour, 0, 255), 255 * (1 - under * (.5 + .5 * min(1, shed * 1.3)))])
     zero = landscape(f"{title}_ground", ground, STEP, (MIDDLE, MIDDLE), colour, [(image, size, 0), (rock, 10, 43)], CREDIT)
     assert abs(zero) < 1e-6

@@ -414,7 +414,7 @@ for (int k = 0; k < 3; ++k)
     float seen = saturate(size / max(3 * w, 0.001) - 0.5);
     if (seen > 0) n += seen * (k == 0 ? 0.8 : k == 1 ? 1.8 : 2.9) * Twigs.At(p / size);
 }
-return normalize(normalize(N) + 1.05 * n);
+return normalize(normalize(N) + 0.70 * n);
 """
 
 
@@ -452,7 +452,7 @@ def foliage(name="M_Foliage", seasons=False):
                      "float soil = 0.5 * sin(g.x + 1.6 * sin(g.y * 0.63)) + 0.5 * sin(g.y * 1.17 + 1.8 * sin(g.x * 0.71 + 2));\n"
                      "float a = saturate(frac(R * 7.31) + 0.22 * soil);\n"
                      "float Yellow = saturate(2 * (C.g - C.b) / max(C.g, 0.01));\n"
-                     "float3 green = C * T * lerp(0.50, 0.94, b) * lerp(" + warm + ", " + cool + ", a) * lerp(0.32, 0.92, pow(Shade.x, 1.3));\n"
+                     "float3 green = C * T * lerp(0.42, 1.04, b) * lerp(" + warm + ", " + cool + ", a) * lerp(0.32, 0.92, pow(Shade.x, 1.3));\n"
                      # and no two boughs
                      "float3 q = P / 100 * 6.283 / 1.1 + 40 * R;\n"
                      "float bough = 0.6 * sin(q.x + 1.7 * sin(q.y * 0.61 + q.z * 0.37)) + 0.6 * sin(q.y * 1.13 + 1.9 * sin(q.z * 0.71 + q.x * 0.43)) + 0.5 * sin(q.z * 1.31 + 1.5 * sin(q.x * 0.83));\n"

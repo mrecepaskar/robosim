@@ -326,17 +326,15 @@ def cluster(sheet, wide, seed, kind):
             for v in (-1, 1):
                 long = (.47 - .38 * t / last) * rng.uniform(.7, 1.1) * min(1, .55 + 2.2 * t)
                 angle = v * rng.normal(.98, .1)
-                for u in np.arange(.10, max(long - .5 / wide, .11), .36 / wide):
+                for u in np.arange(.36 / wide, max(long - .5 / wide, .37 / wide), .36 / wide):
                     spots.append((np.array([0, t]) + u * np.array([np.sin(angle), np.cos(angle)]), angle * rng.uniform(.75, 1.05), .85, .25 + .55 * t / last + 1.1 * u))
     else:
-        places = []                                         # far from each other: from afar the gaps between twigs are what one sees of them
+        # Many small twigs at random: large ones, or such that keep away from each other, are blots and polka dots from afar.
         cover = (sheet["a"] > .5).mean()                  # many thin twigs, few that are full of broad leaves
-        for _ in range(max(3, int(np.clip(.52 / cover, 1.1, 3.0) * wide ** 2))):
-            turn, far = rng.uniform(-1.5, 1.5, 24), np.sqrt(rng.random(24))
-            at = np.column_stack([(.5 - .50 / wide) * far * np.sin(turn), .02 + (.98 - .85 / wide) * far * np.cos(turn) ** .5])
-            best = np.argmax(np.min(np.linalg.norm(at[:, None] - np.array(places)[None], axis=2), 1)) if places else 0
-            places.append(at[best])
-            spots.append((at[best], turn[best] * .6 + rng.normal(0, .3), rng.uniform(.52, .85), far[best] + rng.uniform(-.3, .3)))
+        for _ in range(max(3, int(2.6 * np.clip(.52 / cover, 1.1, 3.0) * wide ** 2))):
+            turn, far = rng.uniform(-1.5, 1.5), np.sqrt(rng.random())
+            at = np.array([(.5 - .50 / wide) * far * np.sin(turn), .02 + (.98 - .85 / wide) * far * np.cos(turn) ** .5])
+            spots.append((at, turn * .6 + rng.normal(0, .5), np.clip(.40 * np.exp(rng.normal(0, .25)), .25, .7), far + rng.uniform(-.3, .3)))
     spots.sort(key=lambda s: s[3] + rng.normal(0, .12))
     for (x, y), turn, size, far in spots:
         size = size * own / CELL
@@ -344,7 +342,7 @@ def cluster(sheet, wide, seed, kind):
         cos, sin = np.cos(turn) * size, np.sin(turn) * size
         x, y = n * (.5 + x), n * (.985 - y)                 # there the foot of the twig comes to lie
         move = np.array([[cos, -sin, x - cos * CELL / 2 + sin * CELL * .98], [sin, cos, y - sin * CELL / 2 - cos * CELL * .98]])
-        light = (.26 + 1.1 * np.clip(far, 0, 1)) * np.exp(rng.normal(0, .34))
+        light = (.26 + 1.1 * np.clip(far, 0, 1)) * np.exp(rng.normal(0, .24))
         for to, v in zip(out, data):
             if v.shape[2] == 4 and not v[..., 3].any():
                 continue
@@ -395,6 +393,14 @@ def fewer(top, share, level):
     p = middle - out * [.07, .07, .03] * (wider - 1) / 1.3 + (p - middle) * wider
     n = domed(p, n, .55)
     return Part("", p.reshape(-1, 3), n.reshape(-1, 3), uv.reshape(-1, 2), (top.index[:4] + 6 * np.arange(len(pick))[:, None, None]).reshape(-1, 3))
+
+
+def pictured(s):
+    """How many sprays wide the two pictures of boughs are. The surfaces that show them are large, and larger still in the levels made of them:
+    a picture of too few twigs would have leaves as long as an arm there, and a crown would look like a lettuce."""
+    if s.get("needle", {}).get("kind") in ("fir", "spruce", "cedar"):
+        return 3.2, 6.0
+    return BOUGHS if s.get("whorl") else (3.6, 5.8)
 
 
 def sparse(part, share, wider):
@@ -475,7 +481,7 @@ def bake(name, kinds=None, file=None, height=None, seed=None):
             out[kind][0].update(stem=(low, maps), upper=(thin, bark(name, "bark_high")))
             levels.update(stem=[(levels["stem"][0][0], low_far), levels["stem"][1]], upper=[(levels["stem"][0][0], thin_far), levels["stem"][1]])
         print(f"  {file} {kind or 'grown'}: {age:.0f} years, {high:.1f} m, trunk {2 * out[kind][2]:.2f} m, {len(near.index)} + {len(top.index)} triangles", flush=True)
-    write_sheet(name, BAKED, f"{file}_sheet", sheet, [cluster(sheet, wide, 5 + k, "fan" if s.get("needle", {}).get("kind") in ("fir", "spruce", "cedar") else "") for k, wide in enumerate(CLUSTERS if not s.get("whorl") else BOUGHS)])
+    write_sheet(name, BAKED, f"{file}_sheet", sheet, [cluster(sheet, wide, 5 + k, "fan" if s.get("needle", {}).get("kind") in ("fir", "spruce", "cedar") else "") for k, wide in enumerate(pictured(s))])
     kept.write_bytes(pickle.dumps(out))
     return out
 

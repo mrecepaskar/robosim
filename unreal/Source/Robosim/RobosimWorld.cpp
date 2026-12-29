@@ -1112,7 +1112,7 @@ UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
 		Image.ResizeTo(Half, FMath::Max(Image.SizeX / 2, 1), FMath::Max(Image.SizeY / 2, 1), Format, Gamma);
 		// The mean of many leaves is one flat green, but in a real crown some of them always lie in the shadow of others, however far it is:
 		// what differs from its surroundings differs a little more in each smaller copy.
-		if (Leaves.Contains(Texture) && Half.SizeX >= 32 && Half.SizeY >= 32) KeepContrast(Half, 1.5f);
+		if (Leaves.Contains(Texture) && Half.SizeX >= 32 && Half.SizeY >= 32) KeepContrast(Half, 1.15f);
 		FTexture2DMipMap* Mip = new FTexture2DMipMap(Half.SizeX, Half.SizeY, 1);
 		Texture->GetPlatformData()->Mips.Add(Mip);
 		FImage Shown = Half;    // the next copy is made of the true cover

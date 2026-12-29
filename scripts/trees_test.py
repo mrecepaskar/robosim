@@ -104,11 +104,16 @@ def points(file):
     return [np.array(rows[key], float) for key in ("v", "vt")]
 
 
-def girth(file, sheet, low, high):
-    """Half the width of a crown in its lower, middle and upper part, the heights in metres of its ends given: of what one sees of it, not of the clear corners of its pictures."""
+def triangles(file):
+    """The places of the corners of each triangle, and their texture coordinates."""
     at, uv = points(file)
     corners = np.array([[[int(n or 0) - 1 for n in c.split("/")[:2]] for c in line.split()[1:4]] for line in open(file) if line.startswith("f ")])
-    p, t = at[corners[..., 0]], uv[corners[..., 1]]
+    return at[corners[..., 0]], uv[corners[..., 1]]
+
+
+def girth(file, sheet, low, high):
+    """Half the width of a crown in its lower, middle and upper part, the heights in metres of its ends given: of what one sees of it, not of the clear corners of its pictures."""
+    p, t = triangles(file)
     size = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
     rng = np.random.default_rng(1)
     one, a, b = rng.choice(len(p), 300000, p=size / size.sum()), np.sqrt(rng.random(300000)), rng.random(300000)
@@ -133,6 +138,23 @@ crown = f"{ROOT}/assets/models/tree_dead_spruce/meshes/tree_crown"
 near, far = (points(crown + end)[1].reshape(-1, 2) for end in (".obj", "_far1.obj"))
 whole = float((1 - np.modf(far[:, 1] % 1)[0] > .75).mean())     # the lowest quarter of the sheet holds pictures of whole boughs, bright and closed as those of living trees
 check("a dead spruce has the same twigs from afar as near by", whole < .01, f"{whole:.0%} of them others")
+
+
+def leaf(name, level):
+    """How many times as large as they are the leaves of a crown are drawn there."""
+    sys.path.insert(0, ROOT + "/scripts/assets")
+    import trees
+    p, t = triangles(f"{ROOT}/assets/models/tree_{name}/meshes/tree_crown_far{level}.obj")
+    size = lambda q: np.sqrt(abs(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])))
+    one = trees.SPECIES[name]
+    whole = (1 - t[..., 1] % 1).mean(1) > .75
+    shows = np.where(whole, np.where(t[..., 0].mean(1) < .5, *trees.pictured(one)), 1) * 4 * trees.reaches(one)     # metres in a sheet of such pictures
+    return float(np.median(np.sqrt(np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)) / size(t) / shows))
+
+
+for name in ("oriental_beech", "sessile_oak", "oriental_spruce"):
+    large = [leaf(name, level) for level in range(3)]
+    check(f"{name}: leaves do not grow with the distance", max(large) < 2.2, " ".join(f"{v:.1f}" for v in large))
 
 
 def mixed():
