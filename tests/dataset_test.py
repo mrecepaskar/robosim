@@ -135,7 +135,7 @@ for camera in data["cameras"]:
     near("    turn", 2 * math.atan2(crate["rotation_3d"][3], crate["rotation_3d"][0]), 0.6, 1e-4)
 # Fog in which one sees 11 m: the ball at 12.4 m is no part of the picture any more.
 print("fog")
-lib.rs_set_weather(world, (C.c_double * 6)(11, 0, 0, 0, 0, 0), err, 512)
+assert lib.rs_set_weather(world, (C.c_double * 7)(11), err, 512) == 0, err.value  # all of rs_weather, the rest 0
 lib.rs_step(world, 1)
 fog = out + "_fog"
 shutil.rmtree(fog, ignore_errors=True)
