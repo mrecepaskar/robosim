@@ -1,5 +1,7 @@
 # How close to a real flight?
 
+This page is about how things fly. How pictures compare with those of real drones: [trees and forests](trees.md#beside-real-pictures).
+
 `scripts/compare_flights.py REAL.ulg,... SIMULATED.ulg,...` sets PX4's logs of real and simulated flights against each other. Real ones come
 from [Flight Review](https://logs.px4.io), where everybody's public logs lie (CC BY).
 

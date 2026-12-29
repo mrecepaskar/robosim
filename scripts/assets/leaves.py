@@ -191,7 +191,7 @@ class Twig:
         c, d = np.cos(heading), np.sin(heading)
         p = np.asarray(at) + np.column_stack([u * c + t * d, -u * d + t * c, z + .004])
         yi, xi = np.clip(np.round(y).astype(int), 0, h - 1), np.clip(np.round(x).astype(int), 0, w - 1)
-        own = (.80 + .40 * np.clip(np.sin(tilt + .5) * np.cos(roll), -.4, 1)) * np.exp(rng.uniform(-.55, .35))
+        own = (.80 + .40 * np.clip(np.sin(tilt + .5) * np.cos(roll), -.4, 1)) * np.exp(rng.uniform(-.75, .42))
         shade = light[yi, xi] * own * (1 + rng.choice([-1, 1]) * rng.uniform(.05, .20) * np.sign(u0))
         rgb = shade[:, None] * np.array(colour)
         layer.put(*self.pixel(p), p[:, 2], np.column_stack([rgb, np.full(len(p), number), near[yi, xi]])[:, :layer.v.shape[1]])
@@ -247,7 +247,7 @@ class Twig:
         shadow = np.zeros((n, n))
         for k in (4, 9, 15, 22):
             shadow += np.clip((np.roll(deep, (k, k // 2), (0, 1)) - deep - .004) / .012, 0, 1)
-        rgb = rgb * (1 - .19 * np.clip(shadow, 0, 4)).ravel()[:, None]
+        rgb = rgb * (1 - .215 * np.clip(shadow, 0, 4)).ravel()[:, None]
         mean = lambda v, w: (two(v * w[:, None]).sum((1, 3))) / np.maximum(two(w.astype(float)).sum((1, 3)), 1e-3)
         cover = lambda w: two(w.astype(float)).mean((1, 3))[..., 0]
         # The number of a leaf must not be mixed with that of the next one.
@@ -323,19 +323,20 @@ def spray(rng, s, scans, cell, reach):
                 cord(start, rng.normal(.30 * v, .05), reach * (.92 if not v else .72), 2)
         else:                   # spruce, fir, yew: along all twigs
             flat = 1.0 if kind == "fir" else 0.0
+            lean = 1.25 if flat else .5
             line, angle = twig.shoot(start, rng.normal(0, .04), reach * .90, 0, .0032)
-            twig.needles(line, long, n["many"], .5, flat, wide=n.get("wide", .0009), tone=(.85, 1.2))
-            for t in np.arange(.06, .93, .12 if flat else .072):
+            twig.needles(line, long, n["many"], lean, flat, wide=n.get("wide", .0009), tone=(.85, 1.2))
+            for t in np.arange(.06, .93, .15 if flat else .095):
                 i = int(t * len(line))
                 for u in (-1, 1):
-                    own = reach * (.47 - .40 * t) * rng.uniform(.75, 1.12)
-                    side, turn = twig.shoot(line[i], angle[i] + u * rng.normal(.95, .08), own, rng.normal(-.05, .10), .0018)
-                    twig.needles(side, long, n["many"], .5, flat, wide=n.get("wide", .0009), tone=(.8, 1.35))
+                    own = reach * (.47 - .36 * t) * rng.uniform(.55, 1.12)
+                    side, turn = twig.shoot(line[i], angle[i] + u * rng.normal(.82, .09), own, rng.normal(-.05, .10), .0018)
+                    twig.needles(side, long, n["many"], lean, flat, wide=n.get("wide", .0009), tone=(.8, 1.35))
                     for w in (np.arange(.35, .8, .3) if flat else np.arange(.25, .8, .2)) if own > .11 else ():
                         j = int(w * len(side))
                         for q in (-1, 1):
-                            last, _ = twig.shoot(side[j], turn[j] + q * rng.normal(.8, .1), own * .42 * (1.1 - w), rng.normal(0, .08), .0014)
-                            twig.needles(last, long * .95, n["many"], .5, flat, wide=n.get("wide", .0009), tone=(.9, 1.4))
+                            last, _ = twig.shoot(side[j], turn[j] + q * rng.normal(.8, .1), own * .40 * (1.1 - w), rng.normal(0, .08), .0014)
+                            twig.needles(last, long * .95, n["many"], lean, flat, wide=n.get("wide", .0009), tone=(.9, 1.4))
         for _ in range(rng.poisson(s.get("cones", (0,))[0])):
             line, *_ = twig.lines[rng.integers(min(len(twig.lines), 8))]
             for k in range(6):

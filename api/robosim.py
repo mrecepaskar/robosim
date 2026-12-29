@@ -74,6 +74,12 @@ class _Air(C.Structure):
 _core = None
 
 
+def _addons():
+    """The folders of `robosim packs`."""
+    home = os.environ.get("ROBOSIM_PACKS") or os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "robosim-packs")
+    return [f"{home}/{n}" for n in sorted(os.listdir(home)) if os.path.isfile(f"{home}/{n}/.pack")] if os.path.isdir(home) else []
+
+
 def _load():
     global _core
     if _core:
@@ -92,7 +98,8 @@ def _load():
     os.environ.setdefault("GZ_IP", "127.0.0.1")
     os.environ.setdefault("GZ_PARTITION", f"robosim_{os.getpid()}")
     front("ROBOSIM_WIND_PATH", _ROOT + "/wind")
-    front("GZ_SIM_RESOURCE_PATH", _ROOT + "/assets/models", _ROOT + "/vehicles", _ROOT + "/worlds", _ROOT + "/px4/models", _ROOT + "/px4/worlds")
+    front("GZ_SIM_RESOURCE_PATH", _ROOT + "/assets/models", _ROOT + "/vehicles", _ROOT + "/worlds", _ROOT + "/px4/models", _ROOT + "/px4/worlds",
+          *(f"{folder}/{kind}" for folder in _addons() for kind in ("models", "worlds")))
     if package:
         front("GZ_SIM_SYSTEM_PLUGIN_PATH", _ROOT + "/px4/plugins", _ROOT + "/lib/gz-sim-8/plugins")
         os.environ["GZ_SIM_PHYSICS_ENGINE_PATH"] = _ROOT + "/lib/gz-physics-7/engine-plugins"

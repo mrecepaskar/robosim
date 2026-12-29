@@ -25,6 +25,7 @@ mkdir -p "$OUT/engine/Robosim/Content/Certificates"
 cp "${UE_ROOT:-$HOME/UnrealEngine-5.9}/Engine/Content/Certificates/ThirdParty/cacert.pem" "$OUT/engine/Robosim/Content/Certificates/"
 
 cp -a "$ROOT/config" "$ROOT/api" "$ROOT/ros" "$ROOT/docs" "$ROOT/README.md" "$ROOT/README.tr.md" "$ROOT/worlds" "$ROOT/scenarios" "$ROOT/wind" "$ROOT/vehicles" "$OUT/"; cp -a "$ROOT/assets/models" "$ROOT/assets/ui" "$OUT/assets/"; rm -rf "$OUT/api/__pycache__"
+"$ROOT/scripts/packs.py" --outside | while read -r one; do rm -rf "${OUT:?}/${one:?}"; done; rm "$OUT/config/addons.json"  # add-ons: docs/addons.md
 cp "$ROOT/packaging/robosim" "$ROOT"/packaging/{NOTICE,LICENSE}.txt "$OUT/"; cp "$ROOT/packaging/gz" /usr/libexec/gz/transport13/gz-transport-{topic,service} "$OUT/bin/"
 cp "$ROOT/build/robosim-headless" "$OUT/bin/"; cp -L "$ROOT/build/librobosim_core.so" "$OUT/lib/"
 "$ROOT/scripts/get_gz_transport.sh"; cp -L "$ROOT/build/gz-transport/out/lib/libgz-transport13.so.13" "$OUT/lib/"  # instead of Ubuntu's: third_party/gz-transport

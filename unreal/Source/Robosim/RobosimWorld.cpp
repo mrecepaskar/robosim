@@ -873,6 +873,7 @@ void ARobosimWorld::FillMesh(UStaticMesh& Mesh, FMeshDescription& Description, c
 	TVertexAttributesRef<FVector3f> Positions = Attributes.GetVertexPositions();
 	TVertexInstanceAttributesRef<FVector3f> Normals = Attributes.GetVertexInstanceNormals();
 	TVertexInstanceAttributesRef<FVector2f> Uvs = Attributes.GetVertexInstanceUVs();
+	Uvs.SetNumChannels(2);
 
 	for (size_t S = 0; S < Source.submesh_count; ++S)
 	{
@@ -895,7 +896,13 @@ void ARobosimWorld::FillMesh(UStaticMesh& Mesh, FMeshDescription& Description, c
 			Positions[Vertex] = FVector3f(P[0], -P[1], P[2]) * 100.f;
 			const FVertexInstanceID Corner = Description.CreateVertexInstance(Vertex);
 			Normals[Corner] = FVector3f(N[0], -N[1], N[2]);
-			if (Sub.uvs) Uvs.Set(Corner, 0, FVector2f(Sub.uvs[2 * I], Sub.uvs[2 * I + 1]));
+			FVector2f Uv = Sub.uvs ? FVector2f(Sub.uvs[2 * I], Sub.uvs[2 * I + 1]) : FVector2f::ZeroVector;
+			// Leaves tell in the whole part of v, 64 to 95, how much of the sky reaches them through their tree: scripts/assets/trees.py.
+			const float Whole = FMath::FloorToFloat(Uv.Y);
+			const bool bShaded = Whole >= 64 && Whole < 96;
+			if (bShaded) Uv.Y -= Whole;
+			Uvs.Set(Corner, 0, Uv);
+			Uvs.Set(Corner, 1, FVector2f(bShaded ? (Whole - 64) / 31 : 1, 0));
 			Corners.Add(Corner);
 		}
 		// Mirroring y already turns counter-clockwise into Unreal's front side.
@@ -951,6 +958,31 @@ UMaterialInterface* ARobosimWorld::MakeMaterial(const float* Diffuse, float Meta
 	return Material;
 }
 
+namespace
+{
+	/** Stretches what differs from the mean of 8 x 8 pixels around it. */
+	void KeepContrast(FImage& Image, float Factor)
+	{
+		const int32 W = Image.SizeX, H = Image.SizeY, CW = FMath::Max(W / 4, 1), CH = FMath::Max(H / 4, 1);
+		const TArrayView64<FColor> Pixels = Image.AsBGRA8();
+		TArray<float> Mean;
+		Mean.SetNumZeroed(CW * CH);
+		const auto Bright = [](const FColor& C) { return 0.3f * C.R + 0.59f * C.G + 0.11f * C.B + 1; };
+		for (int32 Y = 0; Y < CH * 4; ++Y)
+			for (int32 X = 0; X < CW * 4; ++X) Mean[Y / 4 * CW + X / 4] += Bright(Pixels[int64(Y) * W + X]) / 16;
+		for (int32 Y = 0; Y < H; ++Y)
+			for (int32 X = 0; X < W; ++X)
+			{
+				const float U = FMath::Clamp((X + 0.5f) / 4 - 0.5f, 0.0f, CW - 1.001f), V = FMath::Clamp((Y + 0.5f) / 4 - 0.5f, 0.0f, CH - 1.001f);
+				const float* M = &Mean[int32(V) * CW + int32(U)];
+				const float Around = FMath::BiLerp(M[0], M[1], M[CW], M[CW + 1], FMath::Frac(U), FMath::Frac(V));
+				FColor& C = Pixels[int64(Y) * W + X];
+				const float Scale = FMath::Clamp(FMath::Pow(Bright(C) / Around, Factor - 1), 0.3f, 1.8f);
+				C.R = FMath::Min(C.R * Scale, 255.0f), C.G = FMath::Min(C.G * Scale, 255.0f), C.B = FMath::Min(C.B * Scale, 255.0f);
+			}
+	}
+}
+
 UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
 {
 	const FString Key = (bColor ? TEXT("c|") : TEXT("l|")) + File;
@@ -984,6 +1016,9 @@ UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
 	{
 		FImage Half;
 		Image.ResizeTo(Half, FMath::Max(Image.SizeX / 2, 1), FMath::Max(Image.SizeY / 2, 1), Format, Gamma);
+		// The mean of many leaves is one flat green, but in a real crown some of them always lie in the shadow of others, however far it is:
+		// what differs from its surroundings differs a little more in each smaller copy.
+		if (Leaves.Contains(Texture) && Half.SizeX >= 32 && Half.SizeY >= 32) KeepContrast(Half, 1.5f);
 		FTexture2DMipMap* Mip = new FTexture2DMipMap(Half.SizeX, Half.SizeY, 1);
 		Texture->GetPlatformData()->Mips.Add(Mip);
 		Mip->BulkData.Lock(LOCK_READ_WRITE);

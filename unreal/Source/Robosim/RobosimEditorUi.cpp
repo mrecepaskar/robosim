@@ -821,8 +821,9 @@ void SRobosimEditor::Construct(const FArguments&, TSharedRef<FRobosimEditor> InE
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(FMargin(320, Top, 300, 46))
 		[SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[DrawBox()] + SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 6, 0, 0)[AgentBox()]]
 		+ SOverlay::Slot()[ContextMenu()]
-		+ SOverlay::Slot()[HelpBox()]
 		+ SOverlay::Slot()[HomeBox()]
+		+ SOverlay::Slot()[PacksBox()]
+		+ SOverlay::Slot()[HelpBox()]
 		+ SOverlay::Slot()[DialogBox()]
 	];
 	Filter(FText());
@@ -1579,6 +1580,12 @@ void SRobosimEditor::Tick(const FGeometry& Geometry, const double Time, const fl
 		TopicRows->RequestListRefresh();
 	}
 	if (NumAssets != E->Library().Num()) Filter(FText::FromString(WantedAsset));
+	if (NumPacks != E->Packs.Num() || PacksVersion != E->PacksVersion)
+	{
+		NumPacks = E->Packs.Num(), PacksVersion = E->PacksVersion;
+		NumAssets = -1, bHomeListed = false;
+		ListPacks();
+	}
 	if (E->bHome && !bHomeListed) ListHome();
 	if (!E->bHome) bHomeListed = false;
 	if (LastSettings != E->Settings || LastForm != E->Form || LastPart != E->Part)

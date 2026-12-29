@@ -395,6 +395,12 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 	if (What == TEXT("home")) return Editor.bHome;
 	if (What == TEXT("nohome")) return !Editor.bHome;
 	if (What == TEXT("world")) return FPaths::GetBaseFilename(Editor.World()->GetWorldFile()) == Name;
+	if (What == TEXT("pack")) // name, away, coming, here or old
+	{
+		static const TCHAR* const States[] = {TEXT("away"), TEXT("coming"), TEXT("here"), TEXT("old")};
+		const auto* Known = Editor.PackOf(Name);
+		return Known && W.IsValidIndex(3) && W[3] == States[int32(Known->State)];
+	}
 	if (What == TEXT("asset")) return Editor.Library().ContainsByPredicate([&](const auto& A) { return A->Name == Name; });
 	if (What == TEXT("part") || What == TEXT("nopart")) return (What == TEXT("part")) == Editor.Parts.ContainsByPredicate([&](const auto& P) { return P->Name == Name; }); // of the model whose window is open
 	if (What == TEXT("flight")) return Editor.FlightOf(Name) && Editor.FlightOf(Name)->bReady;

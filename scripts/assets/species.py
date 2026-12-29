@@ -41,11 +41,11 @@ SPECIES = {
     "aleppo_pine": ever("Halep çamı", "Pinus halepensis", height=17, width=10, years=60, trunk=.45, base=.32, widest=.48, roof=1.8, limbs=15, angle=(74, 35), leader=.72, clump=.12, gaps=.0, young="cone",
                         bark=("pine_bark", 1.3, (.95, .85, .80)), needle=dict(kind="pine", long=0.072, many=886, brush=0.11, shoots=9, curl=.12), colour=(.088, .124, .044), cones=(1.0, .08, (.17, .08, .035)), whorls=.60, whorl_angle=(80, 42)),
     "oriental_spruce": ever("Doğu ladini", "Picea orientalis", height=32, width=7.5, years=110, trunk=.65, base=.06, whorl=True, whorls=.55, whorl_angle=(104, 46),
-                            bark=("pine_bark", 1.2, (.72, .72, .74)), needle=dict(kind="spruce", long=.0085, many=2600, wide=.0009), colour=(.022, .042, .018), cones=(.7, .07, (.19, .10, .05))),
+                            bark=("pine_bark", 1.2, (0.45, 0.45, 0.46)), needle=dict(kind="spruce", long=.0085, many=2600, wide=.0009), colour=(.022, .042, .018), cones=(.25, .07, (.19, .10, .05))),
     "nordmann_fir": ever("Uludağ göknarı", "Abies nordmanniana", height=32, width=8.5, years=120, trunk=.80, base=.07, whorl=True, whorls=.62, whorl_angle=(98, 54),
-                         bark=("chinese_hackberry_bark", 1.6, (.80, .80, .82)), needle=dict(kind="fir", long=.026, many=900, wide=.0013), colour=(.024, .048, .024)),
+                         bark=("chinese_hackberry_bark", 1.6, (0.50, 0.50, 0.51)), needle=dict(kind="fir", long=.026, many=900, wide=.0013), colour=(.024, .048, .024)),
     "taurus_fir": ever("Toros göknarı", "Abies cilicica", height=25, width=7.0, years=110, trunk=.60, base=.05, whorl=True, whorls=.58, whorl_angle=(96, 50),
-                       bark=("chinese_hackberry_bark", 1.6, (.95, .93, .92)), needle=dict(kind="fir", long=.030, many=760, wide=.0011), colour=(.040, .068, .034)),
+                       bark=("chinese_hackberry_bark", 1.6, (0.59, 0.58, 0.57)), needle=dict(kind="fir", long=.030, many=760, wide=.0011), colour=(.040, .068, .034)),
     "cedar": ever("Toros sediri", "Cedrus libani", height=24, width=15, years=150, trunk=1.0, base=.16, widest=.30, foot=.60, roof=3.2, limbs=24, angle=(88, 58), leader=.90, droop=-.02, plates=1.9, gaps=-.5, young="cone",
                   bark=("jolcham_oak_bark_01", 1.0, (.62, .60, .60)), needle=dict(kind="cedar", long=.024), colour=(.034, .062, .040), cones=(.6, .075, (.23, .17, .10)), whorls=.60, whorl_angle=(86, 48)),
     "cypress": ever("Servi", "Cupressus sempervirens", height=20, width=2.8, years=70, trunk=.40, base=.03, widest=.30, limbs=46, angle=(22, 9), leader=.97, droop=-.30,
@@ -169,14 +169,22 @@ SPECIES = {
                       leaf=dict(width=0.28, **SMOOTH, veins=6, stalk=.1), size=.065, colour=(.150, .180, .118), under=((.34, .37, .31), .45), autumn=(OLIVE, TAN, TAN), out=(4.1, 4.9), turn=(10.6, 11.5), fall=(11.0, 12.4), dense=2.04),
 }
 
+# Trees that died standing: bark beetles and dry summers leave some in every real forest.
+_S = SPECIES
+SPECIES["dead_spruce"] = {**_S["oriental_spruce"], "tr": "Kurumuş ladin", "latin": "Picea, dead", "colour": (.175, .140, .115), "leafy": .50, "base": .16, "cones": (0,), "twig": (.21, .18, .155), "skin": .3,
+                          "needle": dict(kind="spruce", long=.0085, many=420, wide=.0008), "bark": ("pine_bark", 1.2, (1.0, .95, .92))}
+SPECIES["dead_pine"] = {**_S["turkish_pine"], "tr": "Kurumuş çam", "latin": "Pinus, dead", "colour": (.200, .108, .055), "leafy": .55, "cones": (.8, .09, (.14, .09, .06)), "twig": (.20, .165, .135), "skin": .3,
+                        "needle": dict(kind="pine", long=.10, many=330, brush=.12, shoots=7, curl=.3)}
+SPECIES["dead_oak"] = {**_S["turkey_oak"], "tr": "Kurumuş meşe", "latin": "Quercus, dead", "autumn": (BROWN, BROWN, TAN), "out": (1, 1.01), "turn": (1, 1.01), "fall": (1.02, 1.03), "late": .10, "twig": (.20, .175, .150), "skin": .3}
+
 # What grows together. Shares of the trees; what stands under them.
 FORESTS = {
-    "turkish_pine": dict(tr="Kızılçam ormanı", where="Taurus, 0 to 1200 m", trees=dict(turkish_pine=.93, black_pine=.03, greek_juniper=.04), under=dict(kermes_oak=.34, laurel=.14, strawberry_tree=.22, terebinth=.14, carob=.08, olive=.08), apart=5.2, floor="dry"),
-    "black_pine": dict(tr="Karaçam ormanı", where="Anatolia, 900 to 1700 m", trees=dict(black_pine=.90, scots_pine=.06, turkey_oak=.04), under=dict(greek_juniper=.6, sessile_oak=.4), apart=5.0, floor="dry"),
-    "scots_pine": dict(tr="Sarıçam ormanı", where="Sarıkamış, 1500 to 2400 m", trees=dict(scots_pine=.93, aspen=.05, birch=.02), under=dict(rowan=.6, aspen=.4), apart=4.6, floor="grass"),
-    "cedar": dict(tr="Sedir ormanı", where="Taurus, 1200 to 2000 m", trees=dict(cedar=.62, taurus_fir=.18, greek_juniper=.14, black_pine=.06), under=dict(greek_juniper=.7, terebinth=.3), apart=7.5, floor="rock"),
-    "black_sea": dict(tr="Karadeniz karışık ormanı", where="Kaçkar and Bolu, 400 to 1600 m", trees=dict(oriental_beech=.42, oriental_spruce=.16, nordmann_fir=.18, sweet_chestnut=.10, hornbeam=.08, sycamore_maple=.04, silver_linden=.02), under=dict(hazel=.55, rowan=.15, yew=.15, laurel=.15), apart=5.6, floor="moss"),
-    "oak": dict(tr="Meşe ormanı", where="Istranca and inner Anatolia, 200 to 1300 m", trees=dict(turkey_oak=.38, sessile_oak=.30, pedunculate_oak=.14, hornbeam=.12, field_maple=.06), under=dict(hazel=.4, field_maple=.3, judas_tree=.1, hornbeam=.2), apart=5.8, floor="leaves"),
-    "river": dict(tr="Dere boyu", where="along rivers everywhere", trees=dict(oriental_plane=.24, white_willow=.24, alder=.20, white_poplar=.14, ash=.10, elm=.08), under=dict(hazel=.4, fig=.3, oleaster=.3), apart=7.0, floor="grass"),
-    "sweetgum": dict(tr="Sığla ormanı", where="Köyceğiz and Marmaris, 0 to 400 m", trees=dict(sweetgum=.86, alder=.08, oriental_plane=.06), under=dict(laurel=.7, fig=.3), apart=5.0, floor="leaves"),
+    "turkish_pine": dict(tr="Kızılçam ormanı", where="Taurus, 0 to 1200 m", trees=dict(dead_pine=.016, turkish_pine=.93, black_pine=.03, greek_juniper=.04), under=dict(kermes_oak=.34, laurel=.14, strawberry_tree=.22, terebinth=.14, carob=.08, olive=.08), apart=5.2, floor="dry"),
+    "black_pine": dict(tr="Karaçam ormanı", where="Anatolia, 900 to 1700 m", trees=dict(dead_pine=.014, black_pine=.90, scots_pine=.06, turkey_oak=.04), under=dict(greek_juniper=.6, sessile_oak=.4), apart=5.0, floor="dry"),
+    "scots_pine": dict(tr="Sarıçam ormanı", where="Sarıkamış, 1500 to 2400 m", trees=dict(dead_pine=.010, scots_pine=.93, aspen=.05, birch=.02), under=dict(rowan=.6, aspen=.4), apart=4.6, floor="grass"),
+    "cedar": dict(tr="Sedir ormanı", where="Taurus, 1200 to 2000 m", trees=dict(dead_spruce=.012, cedar=.62, taurus_fir=.18, greek_juniper=.14, black_pine=.06), under=dict(greek_juniper=.7, terebinth=.3), apart=7.5, floor="rock"),
+    "black_sea": dict(tr="Karadeniz karışık ormanı", where="Kaçkar and Bolu, 400 to 1600 m", trees=dict(dead_spruce=.018, dead_oak=.006, oriental_beech=.42, oriental_spruce=.16, nordmann_fir=.18, sweet_chestnut=.10, hornbeam=.08, sycamore_maple=.04, silver_linden=.02), under=dict(hazel=.55, rowan=.15, yew=.15, laurel=.15), apart=4.9, floor="moss"),
+    "oak": dict(tr="Meşe ormanı", where="Istranca and inner Anatolia, 200 to 1300 m", trees=dict(dead_oak=.016, turkey_oak=.38, sessile_oak=.30, pedunculate_oak=.14, hornbeam=.12, field_maple=.06), under=dict(hazel=.4, field_maple=.3, judas_tree=.1, hornbeam=.2), apart=5.8, floor="leaves"),
+    "river": dict(tr="Dere boyu", where="along rivers everywhere", trees=dict(dead_oak=.010, oriental_plane=.24, white_willow=.24, alder=.20, white_poplar=.14, ash=.10, elm=.08), under=dict(hazel=.4, fig=.3, oleaster=.3), apart=7.0, floor="grass"),
+    "sweetgum": dict(tr="Sığla ormanı", where="Köyceğiz and Marmaris, 0 to 400 m", trees=dict(dead_oak=.008, sweetgum=.86, alder=.08, oriental_plane=.06), under=dict(laurel=.7, fig=.3), apart=5.0, floor="leaves"),
 }

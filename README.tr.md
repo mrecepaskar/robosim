@@ -57,6 +57,11 @@ kazançları kendine ait; hepsi burada kalkıştan inişe uçuruldu. [Sayıları
 Evleri, çiftliği ve parkıyla bir köy; ayrıca [şehir, gerçek yükseklik verisinden bir dağ vadisi, havaalanı, fabrika ve sanayi sahası](docs/images/worlds.jpg).
 Gazebo için yaptığınız SDF dünyaları ve modelleri de açılır.
 
+### Ek paket olarak ormanlar
+![İki mevsimde dört orman](docs/images/forests.jpg)
+Türkiye'nin sekiz ormanı ve 58 ağaç türü, yılın her ayında; [gerçek dron görüntüleriyle](docs/trees.md#beside-real-pictures) yan yana konarak yapıldı. Büyük oldukları için her biri
+[ayrı iner](docs/addons.md): pencereden ya da `robosim packs` ile.
+
 ### Kurmak için 220 model
 ![Kütüphanedeki bütün modeller](docs/images/library_all.jpg)
 Vernikli boyası, camı ve iç döşemesi olan arabalar, dal dal büyütülmüş ağaçlar, evler, yollar, trafik levhaları, gece yanan sokak lambaları, çitler, kayalar, rüzgâr

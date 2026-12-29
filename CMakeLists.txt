@@ -345,6 +345,7 @@ add_test(NAME api COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/api_test.py ${CMAKE_
 add_test(NAME physics COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/physics_test.py ${CMAKE_BINARY_DIR}/physics_test dart mujoco jolt)
 set_tests_properties(api PROPERTIES TIMEOUT 90)
 add_test(NAME scenario COMMAND python3 -B ${CMAKE_SOURCE_DIR}/tests/scenario_test.py ${CMAKE_SOURCE_DIR}/api)
+add_test(NAME packs COMMAND python3 -B ${CMAKE_SOURCE_DIR}/tests/packs_test.py)
 add_test(NAME python COMMAND robosim-headless ${CMAKE_SOURCE_DIR}/tests/python.sdf --config ${CMAKE_SOURCE_DIR}/config/server.config --speed 0 --duration 6 --track box)
 set_tests_properties(python PROPERTIES TIMEOUT 60 PASS_REGULAR_EXPRESSION "6.000,0.0000,0.0000,1.5000"
   ENVIRONMENT "GZ_PARTITION=robosim_python_test;GZ_IP=127.0.0.1;GZ_SIM_SYSTEM_PLUGIN_PATH=${CMAKE_SOURCE_DIR}/tests/python")

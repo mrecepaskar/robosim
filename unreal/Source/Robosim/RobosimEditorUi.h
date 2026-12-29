@@ -118,6 +118,11 @@ private:
 	TSharedPtr<class SWrapBox> WorldTiles, VehicleTiles;
 	FString HomeWorld, HomeVehicle, HomeLink, HomeSky, HomePhysics;
 	bool bHomeListed = false;
+	int32 NumPacks = 0, PacksVersion = 0;
+	TSharedPtr<class SVerticalBox> PackRows;
+	TSharedRef<SWidget> PacksBox();
+	TSharedRef<SWidget> PackState(const FString& Name);
+	void ListPacks();
 	// Pushes and messages
 	double PushValues[7] = {0, 0, 10, 0, 0, 0, 0.5}; // force, torque, seconds
 	bool bPushOwn = false;

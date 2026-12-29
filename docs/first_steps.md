@@ -9,7 +9,7 @@ in the package's folder.
 `robosim` alone opens the start screen: a world, a vehicle, Start. In the window, `H` lists the keys. Or straight from the terminal:
 
 ```bash
-robosim --list          # worlds and vehicles
+robosim --list          # worlds and vehicles; `robosim packs` has more worlds, see addons.md
 robosim city
 ```
 

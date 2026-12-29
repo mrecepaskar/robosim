@@ -7,7 +7,7 @@
 
 namespace
 {
-	constexpr double Cloud = 1200; // metres, where it comes from
+	constexpr double CloudBase = 1200; // metres, where it comes from
 	constexpr double Lasts = 0.7;  // seconds
 
 	/** A flash is three or four strokes through the same channel, each gone within some hundredths of a second. */
@@ -78,7 +78,7 @@ void FRobosimLightning::Strike(int32 Which, const FVector& Foot, const FVector& 
 			Old = New;
 		}
 	};
-	const FVector Top = Foot + FVector(Random.FRandRange(-350, 350), Random.FRandRange(-350, 350), Cloud) * 100;
+	const FVector Top = Foot + FVector(Random.FRandRange(-350, 350), Random.FRandRange(-350, 350), CloudBase) * 100;
 	Walk(Top, Foot, Wide, 60, Walk, 0);
 	Bolt->ClearInstances();
 	Bolt->AddInstances(Pieces, false, true);
@@ -104,7 +104,7 @@ void FRobosimLightning::Tick(const rs_environment& Now, const FVector& Eye)
 	const double Left = FMath::Exp(-Now.extinction * Far), Lux = FMath::Min(1e10 / (Far * Far), 60000.0) * Strength * FMath::Pow(Left, 0.3);
 	Light->SetIntensity(Lux);
 	Shine = Lux * 0.25 / UE_PI;
-	Light->SetWorldRotation((Eye - (Foot + FVector(0, 0, Cloud * 60))).Rotation());
+	Light->SetWorldRotation((Eye - (Foot + FVector(0, 0, CloudBase * 60))).Rotation());
 	Light->SetVisibility(Strength > 0.01);
 	Glow->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.8f, 0.88f, 1.f) * float(3e5 * Strength * FMath::Max(Left, 0.02)));
 	Bolt->SetVisibility(Strength > 0.03);

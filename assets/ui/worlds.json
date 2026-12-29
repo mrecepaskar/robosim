@@ -39,48 +39,48 @@
   "title": "Black Sea forest",
   "about": "Beeches, firs, spruces and chestnuts on steep slopes",
   "place": 7,
-  "view": [-34, -26, 9, 0, 0, 5]
+  "view": [-17, -13, 5, 12, 9, 5]
  },
  "forest_turkish_pine": {
   "title": "Turkish pine forest",
   "about": "Pines and evergreen bushes of the Taurus",
   "place": 8,
-  "view": [-34, -26, 9, 0, 0, 5]
+  "view": [-17, -13, 5, 12, 9, 5]
  },
  "forest_oak": {
   "title": "Oak forest",
   "about": "Three oaks, hornbeams and maples",
   "place": 9,
-  "view": [-34, -26, 9, 0, 0, 5]
+  "view": [-17, -13, 5, 12, 9, 5]
  },
  "forest_cedar": {
   "title": "Cedar forest",
   "about": "Cedars, firs and junipers among rocks",
   "place": 10,
-  "view": [-34, -26, 9, 0, 0, 5]
+  "view": [-17, -13, 5, 12, 9, 5]
  },
  "forest_river": {
   "title": "Woods at a river",
   "about": "Planes, willows, alders and poplars at the water",
   "place": 11,
-  "view": [-34, -26, 9, 0, 0, 5]
+  "view": [-17, -13, 5, 12, 9, 5]
  },
  "forest_black_pine": {
   "title": "Black pine forest",
   "about": "High pines of inner Anatolia",
   "place": 12,
-  "view": [-34, -26, 9, 0, 0, 5]
+  "view": [-17, -13, 5, 12, 9, 5]
  },
  "forest_scots_pine": {
   "title": "Scots pine forest",
   "about": "Pines with orange trunks, 2150 m high",
   "place": 13,
-  "view": [-34, -26, 9, 0, 0, 5]
+  "view": [-17, -13, 5, 12, 9, 5]
  },
  "forest_sweetgum": {
   "title": "Sweetgum forest",
   "about": "Oriental sweetgums in a wet valley",
   "place": 14,
-  "view": [-34, -26, 9, 0, 0, 5]
+  "view": [-17, -13, 5, 12, 9, 5]
  }
 }

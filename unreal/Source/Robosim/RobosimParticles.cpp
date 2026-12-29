@@ -10,7 +10,7 @@
 
 namespace
 {
-	constexpr int32 Values = 8; // of one puff: colour, seed, age, width, height; as in make_materials.py
+	constexpr int32 PuffValues = 8; // of one puff: colour, seed, age, width, height; as in make_materials.py
 }
 
 FRobosimParticles::FRobosimParticles(ARobosimWorld& InRobots, const FRobosimApi& InApi) : Robots(InRobots), Api(InApi) {}
@@ -65,7 +65,7 @@ void FRobosimParticles::Show(const rs_emitter& E, FCloud& To, const FVector& Eye
 		To.Part->SetMobility(EComponentMobility::Movable);
 		To.Part->SetStaticMesh(Sheet);
 		To.Part->SetMaterial(0, To.Material);
-		To.Part->SetNumCustomDataFloats(Values);
+		To.Part->SetNumCustomDataFloats(PuffValues);
 		To.Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		To.Part->SetCastShadow(false);
 		To.Part->RegisterComponent();
@@ -90,7 +90,7 @@ void FRobosimParticles::Show(const rs_emitter& E, FCloud& To, const FVector& Eye
 	TArray<FTransform> Places;
 	TArray<float> Data;
 	Places.Reserve(Order.Num());
-	Data.Reserve(Order.Num() * Values);
+	Data.Reserve(Order.Num() * PuffValues);
 	for (const auto& [Far, I] : Order)
 	{
 		const rs_particle& P = E.particles[I];

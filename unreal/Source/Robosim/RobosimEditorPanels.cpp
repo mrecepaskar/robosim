@@ -54,13 +54,6 @@ namespace
 		return Found ? *Found : TEXT("circle");
 	}
 
-	/** A picture that fills its place, or an icon when there is none. */
-	TSharedRef<SWidget> Cover(const FString& File, const FString& Instead, float Corner = 5)
-	{
-		if (const FSlateBrush* B = Picture(File, Corner)) return SNew(SScaleBox).Stretch(EStretch::ScaleToFill).Clipping(EWidgetClipping::ClipToBounds)[SNew(SImage).Image(B)];
-		return SNew(SBox).HAlign(HAlign_Center).VAlign(VAlign_Center)[IconImage(Instead, 30, FSlateColor(Faint))];
-	}
-
 	/** What can be chosen for a setting, or nothing: then it is typed. */
 	TArray<FString> Choices(const FRobosimEditor::FSetting& S)
 	{
@@ -627,6 +620,11 @@ TSharedRef<SWidget> SRobosimEditor::HomeBox()
 	const auto Go = [this, E]
 	{
 		if (HomeWorld.IsEmpty()) return;
+		if (HomeWorld.StartsWith(TEXT("pack:")))
+		{
+			if (const auto* P = E->PackOf(HomeWorld.Mid(5)); P && P->State != FRobosimEditor::EPack::Coming) E->Pack(TEXT("add"), P->Name);
+			return;
+		}
 		E->Start(HomeWorld, HomeVehicle, HomeLink, HomeSky, HomePhysics);
 	};
 	const auto Head = [](const TCHAR* Number, const FText& Title, const FText& More)
@@ -660,6 +658,8 @@ TSharedRef<SWidget> SRobosimEditor::HomeBox()
 						]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[IconButton(FString(TEXT("folder-open")), TEXT("HomeOpen"), LOCTEXT("HomeOpenTip", "A world of your own (.sdf)"),
 							[E] { E->bHome = false; E->Dialog = FRobosimEditor::EDialog::Open; }, true, false, LOCTEXT("HomeOpen", "Open a file"))]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).Visibility(When([E] { return E->Packs.Num() > 0; }))[IconButton(FString(TEXT("download")), TEXT("HomePacks"), LOCTEXT("HomePacksTip", "More worlds and models to download"),
+							[E] { E->bPacks = true; }, true, false, LOCTEXT("HomePacks", "Add-ons"))]]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[IconButton(FString(TEXT("circle-help")), TEXT("HomeHelp"), LOCTEXT("HomeHelpTip", "Keys and mouse"), [E] { E->bHelp = true; }, true, false, LOCTEXT("HomeHelp", "Keys"))]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[IconButton(FString(TEXT("book-open")), TEXT("HomeDocs"), LOCTEXT("HomeDocsTip", "Opens the documentation in the browser"),
 							Open(TEXT("https://github.com/mrecepaskar/robosim/tree/main/docs")), true, false, LOCTEXT("HomeDocs", "Documentation"))]
@@ -701,8 +701,14 @@ TSharedRef<SWidget> SRobosimEditor::HomeBox()
 							.OnClicked_Lambda([Go] { Go(); return FReply::Handled(); })
 							[
 								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 9, 0)[IconImage(FString(TEXT("play")), 17, FSlateColor(FLinearColor::White))]
-								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(LOCTEXT("StartNow", "Start"), 13, true, FLinearColor::White)]
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 9, 0)[IconImage(TAttribute<FString>::CreateLambda([this] { return FString(HomeWorld.StartsWith(TEXT("pack:")) ? TEXT("download") : TEXT("play")); }), 17, FSlateColor(FLinearColor::White))]
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Font(Font(13, true)).ColorAndOpacity(FLinearColor::White).Text_Lambda([this, E]
+								{
+									if (!HomeWorld.StartsWith(TEXT("pack:"))) return LOCTEXT("StartNow", "Start");
+									const auto* P = E->PackOf(HomeWorld.Mid(5));
+									if (P && P->State == FRobosimEditor::EPack::Coming) return FText::Format(LOCTEXT("StartComing", "Downloading {0}"), FText::AsPercent(P->Share));
+									return FText::Format(LOCTEXT("StartFetch", "Download {0}"), SizeOfFile(E->PackDownload(HomeWorld.Mid(5))));
+								})]
 							]
 						]
 					]
@@ -732,10 +738,41 @@ void SRobosimEditor::ListHome()
 	};
 	WorldTiles->ClearChildren();
 	const TArray<FRobosimEditor::FWorldCard> Worlds = E->WorldCards();
+	if (HomeWorld.StartsWith(TEXT("pack:"))) // it came while its card was chosen
+		if (const auto* P = E->PackOf(HomeWorld.Mid(5)); P && P->Worlds.Num() && (P->State == FRobosimEditor::EPack::Here || P->State == FRobosimEditor::EPack::Old))
+			for (const FRobosimEditor::FWorldCard& W : Worlds)
+				if (FPaths::GetBaseFilename(W.File) == P->Worlds[0]) HomeWorld = W.File;
+	if (!HomeWorld.IsEmpty() && !HomeWorld.StartsWith(TEXT("pack:")) && !FPaths::FileExists(HomeWorld)) HomeWorld.Reset(); // of an add-on that was deleted
 	if (HomeWorld.IsEmpty() && Worlds.Num()) HomeWorld = Worlds[0].File;
+	const auto AddOns = [&]
+	{
+		for (const FRobosimEditor::FPack& P : E->Packs)
+		{
+			if (P.Worlds.IsEmpty() || Worlds.ContainsByPredicate([&](const auto& W) { return FPaths::GetBaseFilename(W.File) == P.Worlds[0]; })) continue;
+			const TSharedRef<SWidget> Shot = Cover(P.Picture, TEXT("map"), 4);
+			Shot->SetRenderOpacity(0.45f);
+			WorldTiles->AddSlot().VAlign(VAlign_Top)[Card(
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().FillHeight(1)[Shot]
+				+ SVerticalBox::Slot().AutoHeight().Padding(8, 5, 8, 7)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(P.Title)).Font(Font(10, true)).ColorAndOpacity(FLinearColor::White).OverflowPolicy(ETextOverflowPolicy::Ellipsis)]
+					+ SVerticalBox::Slot().AutoHeight()[PackState(P.Name)]
+				],
+				FVector2D(187, 156), TEXT("World_") + P.Worlds[0], P.Title + TEXT("\n") + P.About, [this, Name = P.Name] { return HomeWorld == TEXT("pack:") + Name; },
+				[this, E = E.Get(), Name = P.Name](bool bTwice)
+				{
+					HomeWorld = TEXT("pack:") + Name;
+					if (const auto* Now = E->PackOf(Name); bTwice && Now && Now->State == FRobosimEditor::EPack::Away) E->Pack(TEXT("add"), Name);
+				})];
+		}
+	};
+	bool bAddOns = false;
 	for (const FRobosimEditor::FWorldCard& W : Worlds)
 	{
 		const bool bBig = !W.Picture.IsEmpty();
+		if (!bBig && !bAddOns) bAddOns = true, AddOns(); // after ours with pictures, before the others
 		const TSharedRef<SVerticalBox> Text = SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(W.Title)).Font(Font(10, true)).ColorAndOpacity(FLinearColor::White).OverflowPolicy(ETextOverflowPolicy::Ellipsis)]
 			+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(W.About)).Font(Font(8)).ColorAndOpacity(Ink * 0.75f).OverflowPolicy(ETextOverflowPolicy::Ellipsis)];
@@ -745,6 +782,7 @@ void SRobosimEditor::ListHome()
 		WorldTiles->AddSlot().VAlign(VAlign_Top)[Card(Content, FVector2D(187, bBig ? 156 : 50), TEXT("World_") + FPaths::GetBaseFilename(W.File), W.Title + TEXT("\n") + W.About + TEXT("\n") + W.File, [this, File = W.File] { return HomeWorld == File; },
 			[this, E = E.Get(), File = W.File](bool bTwice) { HomeWorld = File; if (bTwice) E->Start(HomeWorld, HomeVehicle, HomeLink, HomeSky, HomePhysics); })];
 	}
+	if (!bAddOns) AddOns();
 	VehicleTiles->ClearChildren();
 	const auto Vehicle = [&](const FString& Name, const FString& Title, const FString& About, const FString& Shot, const TCHAR* Instead)
 	{

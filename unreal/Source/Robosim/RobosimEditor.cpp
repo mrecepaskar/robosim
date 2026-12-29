@@ -1160,7 +1160,7 @@ bool FRobosimEditor::Key(const FKey& K, bool bCtrl, bool bShift)
 	else if (K == EKeys::Delete) Remove();
 	else if (K == EKeys::SpaceBar) TogglePause();
 	else if (K == EKeys::Escape && Context) Context.Reset();
-	else if (K == EKeys::Escape && (bHelp || bMenu || bPublish || bFlyTo)) bHelp = bMenu = bPublish = bFlyTo = false;
+	else if (K == EKeys::Escape && (bPacks || bHelp || bMenu || bPublish || bFlyTo)) bPacks = bHelp = bMenu = bPublish = bFlyTo = false;
 	else if (K == EKeys::Escape && Drawing != EDraw::None) Drawing = EDraw::None, Corners.Reset(), Aim.Reset();
 	else if (K == EKeys::Escape && !Planning.IsEmpty()) Planning.Reset(), PlanHeld = INDEX_NONE;
 	else if (K == EKeys::Escape && !SettingsOf.IsEmpty()) CloseSettings();

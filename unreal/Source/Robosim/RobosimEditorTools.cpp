@@ -93,6 +93,8 @@ TArray<FRobosimEditor::FWorldCard> FRobosimEditor::WorldCards() const
 			(*About)->TryGetNumberField(TEXT("place"), C.Place);
 			if (const FString Shot = RobosimUi::UiFolder() / TEXT("worlds") / Name + TEXT(".jpg"); FPaths::FileExists(Shot)) C.Picture = Shot;
 		}
+		else if (const FPack* P = Packs.FindByPredicate([&](const FPack& One) { return One.Worlds.Contains(Name) && File.Contains(TEXT("/") + One.Name + TEXT("/worlds/")); }))
+			C.Title = P->Title, C.About = P->About, C.Picture = P->Picture;
 		else C.About = C.bOwn ? TEXT("Saved ") + IFileManager::Get().GetTimeStamp(*File).ToString(TEXT("%Y-%m-%d %H:%M")) : TEXT("World of PX4");
 		Out.Add(C);
 	}
@@ -219,6 +221,7 @@ FLinearColor FRobosimEditor::TrailColor(const FString& Name) const
 void FRobosimEditor::TickTools(float)
 {
 	const double Time = FPlatformTime::Seconds();
+	TickPacks();
 	if (bLookAtWorld && Robots->ModelNames().Num()) bLookAtWorld = false, LookAtWorld();
 	if (Later && Time > Later->Since + 1 && Robots->ModelNames().Num())
 	{

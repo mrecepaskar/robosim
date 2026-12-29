@@ -3,6 +3,8 @@
 58 species that grow in Turkey, each at any age, height and time of the year, and forests of them. They are not scans: every tree grows by
 the habit of its species, every leaf is drawn after its botanical shape. Another seed is another tree.
 
+Sixteen of them come with robosim. The others and the forests are [add-ons](addons.md): `robosim packs add trees`, `robosim packs add forest_black_sea`.
+
 ## A tree
 
 ```xml
@@ -107,6 +109,8 @@ A leaf image `X.png` of your own model changes with the seasons when a text file
 | `autumn R G B  R G B  R G B` | the colours leaves go through, linear |
 | `twig R G B` | the colour of the twigs |
 
+The whole number of a leaf's v coordinate tells how much of the sky it sees: 64 (none) to 95 (all of it). What lies deep in a crown is dark, also from afar.
+
 ## Forests
 
 ![Four forests at two times of the year](images/forests.jpg)
@@ -129,4 +133,36 @@ A leaf image `X.png` of your own model changes with the seasons when a text file
 
 A forest is 2.5 km wide and has stands as real ones do: thickets, grown forest, and old trees with room around them. Each species is common in some
 parts and rare in others. Broad trees grow at the edges of glades and of the road, bushes and seedlings where light falls. The origin is a glade beside
-the road; the trunks around it can be hit.
+the road; the trunks around it can be hit. One to three trees of a hundred are dead (`tree_dead_spruce`, `tree_dead_pine`, `tree_dead_oak`), and brown leaves lie on the ground from October on.
+
+## Beside real pictures
+
+The forests are meant for training data, so they are compared with pictures of real drones and not with what looks nice. `scripts/compare_pictures.py REAL... -- SIMULATED...`
+measures both sets. Here: 15 pictures of a mixed forest in Lithuania, taken straight down from 100 m, and three of `forest_black_sea` from the same height
+with the same angle of view, in August.
+
+| 15 real, 3 simulated pictures | real | from, to | robosim |
+|---|---|---|---|
+| lightness of the darkest twentieth, 0 to 100 | 8.4 | 5.4 to 14.1 | 12.5 |
+| lightness of the middle | 48.6 | 39.4 to 51.7 | 45.3 |
+| lightness of the lightest twentieth | 83.3 | 81.0 to 84.2 | 86.0 |
+| share of nearly black, % | 10.6 | 5.7 to 20.6 | 7.8 |
+| colourfulness of what is lit | 26.1 | 18.4 to 33.4 | 31.8 |
+| colourfulness of the shadows | 7.3 | 6.4 to 11.7 | 12.6 |
+| hue of what is lit, degrees; 90 yellow, 180 green | 125.0 | 116.4 to 132.6 | 124.4 |
+| hues of what is lit: from the 10th to the 90th of a hundred, degrees | 29.8 | 17.4 to 111.8 | 14.4 |
+| contrast of leaves: up to 2 pixels | 8.9 | 7.8 to 9.3 | 6.4 |
+| contrast of boughs: 2 to 10 pixels | 8.6 | 7.9 to 9.1 | 8.7 |
+| contrast of crowns: 10 to 60 pixels | 11.7 | 10.6 to 13.7 | 12.0 |
+
+Seven of the eleven lie where eight of ten real pictures lie. Outside: shadows have a little too much colour, the lightest parts are a little too light, the greens in the sun are more
+alike than in that forest, and single leaves have less contrast. From the start, three things made the most difference: dark gaps between and inside the crowns, far trees with four pictures of their own
+instead of one, and the sharpening that every camera does.
+
+What you will still notice: meadows are smooth from close by, boughs of firs look broad from 20 to 50 m, and trees do not move in the wind.
+
+For training, mix as many places, seasons and hours as you can: [a study of detection in forests](https://pmc.ncbi.nlm.nih.gov/articles/PMC13356082/) found that more different scenes helped more than more
+pictures. Models trained on simulated pictures alone [lose much on real ones](https://arxiv.org/abs/2604.13722), so add some real ones.
+[UE5-Forest](https://arxiv.org/abs/2603.15304) is a similar work with scanned trees.
+
+The real pictures: [Zenodo 17311327](https://zenodo.org/records/17311327), CC BY 4.0; they are not part of robosim.

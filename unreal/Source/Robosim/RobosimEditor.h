@@ -44,6 +44,17 @@ public:
 	bool bHome = false;
 	struct FWorldCard { FString File, Title, About, Picture; bool bOwn = false; int32 Place = 100; };
 	TArray<FWorldCard> WorldCards() const;
+
+	// Add-ons, RobosimPacks.cpp: what config/packs.json lists, and how far api/robosim_packs.py is with it
+	enum class EPack : uint8 { Away, Coming, Here, Old };
+	struct FPack { FString Name, Title, About, Picture, Sum, Error; double Size = 0, Share = 0, Coming = 0; /* bytes, with what it needs */ TArray<FString> Needs, Worlds; EPack State = EPack::Away; };
+	TArray<FPack> Packs;
+	bool bPacks = false; // their list is open
+	int32 PacksVersion = 0; // grows when one came or went
+	const FPack* PackOf(const FString& Name) const { return Packs.FindByPredicate([&](const FPack& P) { return P.Name == Name; }); }
+	double PackDownload(const FString& Name) const; // bytes, with those that it needs and that are not here
+	/** "add" or "remove". */
+	void Pack(const TCHAR* What, const FString& Name);
 	/** Opens a world, if it is another one, and starts PX4 for a vehicle in it. */
 	void Start(const FString& File, const FString& Vehicle, const FString& Datalink, const FString& Sky, const FString& Physics);
 	/** The engine asked for by ROBOSIM_PHYSICS; empty: the usual one. */
@@ -327,6 +338,10 @@ private:
 	bool OnHandle(const FVector2D& At, FVector& Out) const; // the mouse on the grabbed axis or plane
 	void FindAssets();
 	void TickTools(float DeltaSeconds);
+	void ReadPacks();
+	void TickPacks();
+	double PacksRead = 0;
+	bool bPacksChanged = false;
 	void ReadLinks();
 	void OpenedAnother(const FString& Path);
 	void LookAtWorld(); // from the place that worlds.json has for it

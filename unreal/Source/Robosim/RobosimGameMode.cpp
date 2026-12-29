@@ -67,9 +67,13 @@ void ARobosimGameMode::StartPlay()
 	Look->Settings.bOverride_AutoExposureBias = true;
 	Look->Settings.AutoExposureBias = -0.3f; // keeps white parts from burning out in the sun
 	Look->Settings.bOverride_LocalExposureShadowContrastScale = true;
-	Look->Settings.LocalExposureShadowContrastScale = 0.6f; // the eye sees into shadows, too
+	Look->Settings.LocalExposureShadowContrastScale = 0.88f; // a camera sees less in the shadows than the eye
+	Look->Settings.bOverride_ColorSaturationShadows = true;
+	Look->Settings.ColorSaturationShadows = FVector4(1, 1, 1, 0.3); // and hardly any colour
+	Look->Settings.bOverride_ColorCorrectionShadowsMax = true;
+	Look->Settings.ColorCorrectionShadowsMax = 0.15f;
 	Look->Settings.bOverride_LocalExposureHighlightContrastScale = true;
-	Look->Settings.LocalExposureHighlightContrastScale = 0.8f;
+	Look->Settings.LocalExposureHighlightContrastScale = 0.88f;
 	Look->Settings.bOverride_MotionBlurAmount = true;
 	Look->Settings.MotionBlurAmount = 0.25f;
 

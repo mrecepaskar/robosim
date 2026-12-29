@@ -45,6 +45,9 @@ namespace RobosimUi
 
 	/** A picture file as a brush, loaded when it is asked for the first time; null when it cannot be read. */
 	const FSlateBrush* Picture(const FString& File, float Corner = 5);
+	/** A picture that fills its place, or an icon when there is none. */
+	TSharedRef<SWidget> Cover(const FString& File, const FString& Instead, float Corner = 5);
+	FText SizeOfFile(double Bytes); // 120 MB, 1.2 GB
 	/** Where the pictures of the panels are: .../assets/ui */
 	FString UiFolder();
 	TArray<FString> ResourceFolders();

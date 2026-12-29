@@ -60,6 +60,11 @@ aerodynamics and gains, each flown here from take-off to landing. [Their numbers
 A village with houses, a farm and a park, a [city, an alpine valley from real height data, an airfield, a factory hall and an industrial yard](docs/images/worlds.jpg).
 Your own SDF worlds and models from Gazebo open, too.
 
+### Forests, as add-ons
+![Four forests at two times of the year](docs/images/forests.jpg)
+Eight forests of Turkey and 58 kinds of trees through the whole year, set beside [real pictures from drones](docs/trees.md#beside-real-pictures). They are large, so each is
+[a download of its own](docs/addons.md), in the window or with `robosim packs`.
+
 ### 220 models to build with
 ![All models of the library](docs/images/library_all.jpg)
 Cars with clear coat, glass and an interior, trees grown branch by branch, houses, roads, traffic signs, street lamps that shine at night, fences, rocks,

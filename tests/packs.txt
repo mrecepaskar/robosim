@@ -1,0 +1,42 @@
+# Add-ons in the window: scripts/packs_window_test.sh serves two small ones
+wait 2
+expect home
+expect pack wood away
+shot OUT/1_away.png
+# The card of a world that is not here: the button at the bottom fetches it and what it needs
+click @World_village
+wheel -12
+wait 0.7
+click @World_wood
+wait 0.5
+shot OUT/2_chosen.png
+click @Start
+wait 1.5
+expect home
+shot OUT/3_coming.png
+wait 8
+expect pack trees here
+expect pack wood here
+expect asset tree_of_test
+shot OUT/4_here.png
+click @Start
+wait 5
+expect nohome
+expect world wood
+expect pose wood_box 0 0 0.5 0.1
+shot OUT/5_world.png
+# The list, and away with it
+click @Home
+wait 1
+click @HomePacks
+wait 0.5
+shot OUT/6_list.png
+click @PackRemove_wood
+wait 2
+expect pack wood away
+expect pack trees here
+click @PacksClose
+wait 0.5
+shot OUT/7_gone.png
+click @HomeClose
+expect nohome

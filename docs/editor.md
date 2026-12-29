@@ -52,7 +52,7 @@ the radio and, if you want, another [physics engine](physics.md), and press Star
 | Camera | Hold the right button to look and fly with `WASD`, `Q`, `E`; middle button to pan; wheel to come closer |
 
 It is off while the camera follows a model or records. `scripts/editor_test.sh` works it with
-simulated mouse and keys and checks the result (`tests/window.txt`, `tests/fly.txt`, `tests/fly_mission.txt`, `tests/draw.txt`, `tests/topics.txt`, `tests/change.txt`, `tests/hands.txt`, `tests/insight.txt`, `tests/look.txt`, `tests/devices.txt`, `tests/dataset.txt` and `tests/settings.txt` are more scripts for it); it needs a graphics card but no screen.
+simulated mouse and keys and checks the result (`tests/window.txt`, `tests/fly.txt`, `tests/fly_mission.txt`, `tests/draw.txt`, `tests/topics.txt`, `tests/change.txt`, `tests/hands.txt`, `tests/insight.txt`, `tests/look.txt`, `tests/devices.txt`, `tests/dataset.txt` and `tests/settings.txt` are more scripts for it; `scripts/packs_window_test.sh` fetches an add-on with the mouse); it needs a graphics card but no screen.
 
 ## People, smoke and marks
 

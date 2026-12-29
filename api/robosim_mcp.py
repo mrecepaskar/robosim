@@ -26,7 +26,14 @@ if not os.path.exists(ROOT + "/robosim") and os.path.exists(ROOT + "/dist/robosi
     ROOT += "/dist/robosim"  # run from the source tree: use the package built there
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "robosim")
 SESSIONS = STATE + "/sessions"
-LIBRARY = [ROOT + "/assets/models", ROOT + "/vehicles", ROOT + "/px4/models"]
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import robosim_packs as packs  # noqa: E402
+
+
+def library():
+    return [ROOT + "/assets/models", ROOT + "/vehicles", ROOT + "/px4/models", *packs.folders()[0]]
+
+
 NAN = float("nan")
 
 
@@ -469,10 +476,24 @@ def picture_of(path, kind="image/jpeg"):
 @tool("Worlds that can be opened, vehicles that PX4 can fly, and models that can be put into a world.")
 def list_library():
     out = subprocess.run([ROOT + "/robosim", "--list"], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
-    models = sorted({n for folder in LIBRARY if os.path.isdir(folder) for n in os.listdir(folder) if os.path.isfile(f"{folder}/{n}/model.sdf")})
+    models = sorted({n for folder in library() if os.path.isdir(folder) for n in os.listdir(folder) if os.path.isfile(f"{folder}/{n}/model.sdf")})
     own = os.path.expanduser("~/robosim/worlds")
     saved = [f"{own}/{n}" for n in sorted(os.listdir(own))] if os.path.isdir(own) else []
     return f"{out}saved worlds: {', '.join(saved) or 'none'}\nmodels: {', '.join(models)}"
+
+
+@tool("Add-ons: worlds and models that are too large for the package, such as forests of Turkish trees. Without arguments: the list with sizes and what is here. "
+      "They come from the internet and take disk space: tell the user the size and ask before fetching.",
+      add=(string("name of an add-on to fetch, with those it needs"), False), remove=(string("name of one to delete from the disk"), False))
+def addons(add=None, remove=None):
+    try:
+        if remove:
+            packs.remove([remove])
+        got = packs.add([add]) if add else []
+        rows = [f"{p['name']} ({p['title']}: {p['about']}), {p['size'] / 1e6:.0f} MB, {p['state']}" + (f", needs {' '.join(p['needs'])}" if p["needs"] else "") for p in packs.listing()]
+    except packs.Failed as error:
+        raise Failed(str(error)) from None
+    return (f"fetched: {' '.join(got) or 'nothing, it was here already'}\n" if add else "") + "\n".join(rows)
 
 
 @tool("Opens the simulator with a world and, if wanted, PX4 with a vehicle. Returns when it is ready, or after 100 s with what it is doing. "
@@ -1000,7 +1021,7 @@ def add_model(position, model=None, sdf=None, shape=None, size=(1, 1, 1), colour
         raise Failed("give exactly one of model, sdf and shape")
     before = set(sim.models())
     if model:
-        found = [f"{folder}/{model}/model.sdf" for folder in LIBRARY if os.path.isfile(f"{folder}/{model}/model.sdf")]
+        found = [f"{folder}/{model}/model.sdf" for folder in library() if os.path.isfile(f"{folder}/{model}/model.sdf")]
         path = found[0] if found else os.path.abspath(os.path.expanduser(model))
         if not os.path.isfile(path):
             raise Failed(f"no model called {model}; list_library shows them")

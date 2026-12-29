@@ -292,7 +292,8 @@ def fly(scenario, case, out, first, record):
     """Returns the row of the report."""
     import robosim
     began = time.monotonic()
-    world = robosim.World(next(w for w in (scenario["world"], f"{agent.ROOT}/worlds/{scenario['world']}.sdf", f"{agent.ROOT}/px4/worlds/{scenario['world']}.sdf") if os.path.isfile(w)),
+    world = robosim.World(next(w for w in (scenario["world"], f"{agent.ROOT}/worlds/{scenario['world']}.sdf", f"{agent.ROOT}/px4/worlds/{scenario['world']}.sdf",
+                                    *(f"{folder}/{scenario['world']}.sdf" for folder in agent.packs.folders()[1])) if os.path.isfile(w)),
                           record=f"{out}/recording" if record else None)
     if case["later"]:  # the same wind, but another part of it
         world.step(round(case["later"] / world.dt))

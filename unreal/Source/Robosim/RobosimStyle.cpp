@@ -10,6 +10,7 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SToolTip.h"
 #include "Widgets/Text/STextBlock.h"
@@ -116,6 +117,12 @@ namespace RobosimUi
 				SNew(STextBlock).Text(Text).Font(bSmall ? Font(8) : Font(10, true))
 				.ColorAndOpacity_Lambda([On, Enabled] { return FSlateColor(On.Get() ? Accent : Enabled.Get() ? Ink : Faint); })
 			];
+	}
+
+	TSharedRef<SWidget> Cover(const FString& File, const FString& Instead, float Corner)
+	{
+		if (const FSlateBrush* B = Picture(File, Corner)) return SNew(SScaleBox).Stretch(EStretch::ScaleToFill).Clipping(EWidgetClipping::ClipToBounds)[SNew(SImage).Image(B)];
+		return SNew(SBox).HAlign(HAlign_Center).VAlign(VAlign_Center)[IconImage(Instead, 30, FSlateColor(Faint))];
 	}
 
 	TArray<FString> ResourceFolders()

@@ -1,0 +1,15 @@
+{
+"url": "https://github.com/mrecepaskar/robosim/releases/download/packs-1",
+"package": ["tree_birch", "tree_bush", "tree_cypress", "tree_fir_large", "tree_fir_slim", "tree_hornbeam", "tree_linden", "tree_maple", "tree_maple_autumn", "tree_oak", "tree_olive", "tree_palm", "tree_palm_small", "tree_poplar", "tree_spruce", "tree_willow"],
+"packs": {
+ "trees": {"title": "Tree library", "about": "58 kinds of trees and shrubs in three ages, and dead trees; the forests are made of them", "models": ["tree_*"]},
+ "forest_black_sea": {"title": "Black Sea forest", "about": "Beeches, firs, spruces and chestnuts on steep slopes", "needs": ["trees"], "models": ["forest_black_sea_*"], "worlds": ["forest_black_sea"]},
+ "forest_turkish_pine": {"title": "Turkish pine forest", "about": "Pines and evergreen bushes of the Taurus", "needs": ["trees"], "models": ["forest_turkish_pine_*"], "worlds": ["forest_turkish_pine"]},
+ "forest_oak": {"title": "Oak forest", "about": "Three oaks, hornbeams and maples", "needs": ["trees"], "models": ["forest_oak_*"], "worlds": ["forest_oak"]},
+ "forest_cedar": {"title": "Cedar forest", "about": "Cedars, firs and junipers among rocks", "needs": ["trees"], "models": ["forest_cedar_*"], "worlds": ["forest_cedar"]},
+ "forest_river": {"title": "Woods at a river", "about": "Planes, willows, alders and poplars at the water", "needs": ["trees"], "models": ["forest_river_*"], "worlds": ["forest_river"]},
+ "forest_black_pine": {"title": "Black pine forest", "about": "High pines of inner Anatolia", "needs": ["trees"], "models": ["forest_black_pine_*"], "worlds": ["forest_black_pine"]},
+ "forest_scots_pine": {"title": "Scots pine forest", "about": "Pines with orange trunks, 2150 m high", "needs": ["trees"], "models": ["forest_scots_pine_*"], "worlds": ["forest_scots_pine"]},
+ "forest_sweetgum": {"title": "Sweetgum forest", "about": "Oriental sweetgums in a wet valley", "needs": ["trees"], "models": ["forest_sweetgum_*"], "worlds": ["forest_sweetgum"]}
+}
+}

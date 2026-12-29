@@ -10,6 +10,7 @@ usage: robosim [WORLD] [options] [-- Unreal arguments]
        robosim test FILE             flies the scenario of FILE in each of its winds and weathers, without a window, and judges it; docs/scenarios.md
        robosim show FILE             flies the same scenario live in the window, such as: robosim show twenty
        robosim do TOOL key=value ... flies and changes the robosim that runs: takeoff, land, fly_to to=[10,0,5]; "robosim do" lists all
+       robosim packs                 add-ons: more worlds and models. "robosim packs add NAME" fetches one, "robosim packs" lists them; docs/addons.md
        robosim mcp    lets an AI agent use robosim (Model Context Protocol):  claude mcp add robosim -- robosim mcp
 
   WORLD             a name from --list, or a path to an .sdf file (default: industrial_yard)
@@ -39,13 +40,17 @@ END
 airframes() { for f in "$HERE"/vehicles/*/px4.params; do f="${f%/px4.params}"; echo "${f##*/}"; done
   for f in "$PX4_ETC"/init.d-posix/airframes/*_gz_*; do f="${f##*/}"; [[ $f == *.post ]] || echo "${f#*_gz_}"; done | sort; }
 fail() { echo "robosim: $*" >&2; exit 1; }
-case "${1:-}" in mcp|do|test|show) command -v python3 >/dev/null || fail "\"$1\" needs python3: sudo apt install python3" ;; esac
+case "${1:-}" in mcp|do|test|show|packs) command -v python3 >/dev/null || fail "\"$1\" needs python3: sudo apt install python3" ;; esac
 [ "${1:-}" = mcp ] && exec python3 "$HERE/api/robosim_mcp.py"
 [ "${1:-}" = do ] && { shift; exec python3 "$HERE/api/robosim_mcp.py" --do "$@"; }
 [ "${1:-}" = test ] && { shift; exec python3 -B "$HERE/api/robosim_test.py" "$@"; }
 [ "${1:-}" = show ] && { shift; exec python3 -B "$HERE/api/robosim_show.py" "$@"; }
+[ "${1:-}" = packs ] && { shift; exec python3 -B "$HERE/api/robosim_packs.py" "$@"; }
 [ $# = 0 ] && START_SCREEN=1 || START_SCREEN=
 
+# Add-ons lie outside of this folder, so that a new version finds them. Those not fetched yet are named too: the window may fetch them later.
+export ROBOSIM_PACKS="${ROBOSIM_PACKS:-${XDG_DATA_HOME:-$HOME/.local/share}/robosim-packs}"
+PACKS=(); while read -r p; do PACKS+=("$ROBOSIM_PACKS/$p"); done < <(sed -n 's/^ "\([a-z0-9_]*\)": {.*/\1/p' "${ROBOSIM_PACKS_LIST:-$HERE/config/packs.json}" 2>/dev/null)
 PX4_BIN="$HERE/px4/bin/px4"; PX4_ETC="$HERE/px4/etc"; PX4_MODELS="$HERE/px4/models"; PX4_WORLDS="$HERE/px4/worlds"; PX4_PLUGINS="$HERE/px4/plugins"
 use_px4_tree() {  # everything from the user's PX4, so that changed models and airframes count too
   local t b; t="$(realpath -e "$1" 2>/dev/null)" && [ -d "$t/ROMFS" ] || fail "$1 is not a PX4 source tree"
@@ -74,7 +79,8 @@ while [ $# -gt 0 ]; do
     --physics) case "${2:-}" in dart|bullet|bullet-featherstone|mujoco|jolt) export ROBOSIM_PHYSICS="$2"; shift ;; *) fail "--physics is dart, bullet, bullet-featherstone, mujoco or jolt" ;; esac ;;
     --no-gcs) NO_GCS=1 ;;
     --headless) HEADLESS=1 ;;
-    --list) echo "worlds:"; for w in "$HERE"/worlds/*.sdf "$PX4_WORLDS"/*.sdf; do echo "  $(basename "$w" .sdf)"; done
+    --list) echo "worlds:"; for w in "$HERE"/worlds/*.sdf "${PACKS[@]/%//worlds}"/*.sdf "$PX4_WORLDS"/*.sdf; do [ -f "$w" ] && echo "  $(basename "$w" .sdf)"; done
+            for p in "${PACKS[@]}"; do [ -d "$p" ] || { echo "more, to be fetched (robosim packs tells what they are):"; for q in "${PACKS[@]}"; do [ -d "$q" ] || echo "  ${q##*/}"; done; break; }; done
             echo "vehicles:"; airframes | sed 's/^/  /'; exit ;;
     -h|--help) usage; exit ;;
     --) shift; EXTRA=("$@"); break ;;
@@ -166,8 +172,9 @@ if [ -n "$JOIN" ]; then
   exit
 fi
 
-for w in "$WORLD" "$HERE/worlds/$WORLD.sdf" "$PX4_WORLDS/$WORLD.sdf"; do [ -f "$w" ] || [ -f "$w/state.tlog" ] && break; done
+for w in "$WORLD" "$HERE/worlds/$WORLD.sdf" "${PACKS[@]/%//worlds/$WORLD.sdf}" "$PX4_WORLDS/$WORLD.sdf"; do [ -f "$w" ] || [ -f "$w/state.tlog" ] && break; done
 [ -d "$w" ] && [ -n "$VEHICLE$RECORD" ] && fail "a recording only plays: neither --px4 nor --record go with it"
+[ -f "$w" ] || [ -f "$w/state.tlog" ] || [[ " ${PACKS[*]##*/} " != *" $WORLD "* ]] || fail "$WORLD is an add-on that is not here yet. To fetch it: robosim packs add $WORLD"
 [ -f "$w" ] || [ -f "$w/state.tlog" ] || fail "no world called $WORLD (see --list)"
 WORLD="$(realpath "$w")"
 
@@ -177,6 +184,7 @@ export GZ_IP="${GZ_IP:-127.0.0.1}"
 export ROBOSIM_VIDEO_PORT="${ROBOSIM_VIDEO_PORT:-8554}"  # rtsp:// and http:// for every camera, see docs/video.md; 0: none
 # Folders the user added stay in front.
 export GZ_SIM_RESOURCE_PATH="${GZ_SIM_RESOURCE_PATH:+$GZ_SIM_RESOURCE_PATH:}$HERE/assets/models:$HERE/vehicles:$PX4_MODELS:$HERE/worlds:$PX4_WORLDS"
+for p in "${PACKS[@]}"; do GZ_SIM_RESOURCE_PATH+=":$p/models:$p/worlds"; done
 export ROBOSIM_WIND_PATH="${ROBOSIM_WIND_PATH:+$ROBOSIM_WIND_PATH:}$HERE/wind"  # measured winds
 export GZ_SIM_SYSTEM_PLUGIN_PATH="${GZ_SIM_SYSTEM_PLUGIN_PATH:+$GZ_SIM_SYSTEM_PLUGIN_PATH:}$PX4_PLUGINS:$HERE/lib/gz-sim-8/plugins"
 export GZ_SIM_PHYSICS_ENGINE_PATH="$HERE/lib/gz-physics-7/engine-plugins"

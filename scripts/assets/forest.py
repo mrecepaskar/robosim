@@ -27,7 +27,7 @@ MIDDLE = POINTS // 2
 FLOORS = {
     "dry": ("forest_leaves_04", 2.2, (20, 46, 76), (54, 90, 102), (76, 100, 120), "rock_face_03"),
     "leaves": ("dry_decay_leaves", 2.2, (17, 44, 62), (38, 74, 66), (62, 82, 98), "aerial_rocks_02"),
-    "moss": ("forrest_ground_01", 2.2, (16, 44, 56), (36, 74, 60), (58, 74, 86), "aerial_rocks_02"),
+    "moss": ("forrest_ground_01", 2.2, (17, 45, 43), (36, 74, 60), (58, 74, 86), "aerial_rocks_02"),
     "grass": ("leafy_grass", 2.4, (32, 62, 58), (42, 84, 74), (68, 90, 104), "aerial_rocks_02"),
     "rock": ("rocky_trail", 2.4, (62, 78, 88), (58, 86, 90), (84, 100, 112), "rock_face_03"),
 }
@@ -129,22 +129,22 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
                 rows.setdefault((s, k), []).append(np.column_stack([at[m], z[m], rng.uniform(0, 6.28, m.sum()), scale[m]]))
 
     far = lambda at, near=750, least=.42: np.clip(1.08 - (np.hypot(*at.T) - near) / 700, least, 1)
-    for which, apart in ((THICKET, .62), (GROWN, 1.0), (OLD, 1.42)):
+    for which, apart in ((THICKET, .62), (GROWN, 1.0), (OLD, 1.25)):
         at = grid(f["apart"] * apart / density ** .5, rng)
         r, c = cell(at)
         ok = (stage[r, c] == which) & ~free[r, c] & ~cliff[r, c] & (rng.random(len(at)) < far(at) * (.95 if which != THICKET else .9))
         at, r, c = at[ok], r[ok], c[ok]
         border = (edge[r, c] < 6) & (rng.random(len(at)) < .7)
         dice = rng.random(len(at))
-        kind = {THICKET: np.where(dice < .82, "pole", "young"), GROWN: np.where(dice < .86, "forest", "pole"), OLD: np.where(dice < .45, "old", "forest")}[which]
+        kind = {THICKET: np.where(dice < .82, "pole", "young"), GROWN: np.where(dice < .46, "forest", np.where(dice < .84, "forest2", "pole")), OLD: np.where(dice < .12, "old", np.where(dice < .64, "forest", "forest2"))}[which]
         kind = np.where(border & (which != THICKET), "", kind)
-        size = rng.normal(1, .11, len(at)).clip(.68, 1.28) * (.88 + .24 * n(60, 11)[r, c])
+        size = rng.normal(1, .15, len(at)).clip(.58, 1.38) * (.88 + .24 * n(60, 11)[r, c])
         thin = far(at)  # those that stand for more are a little larger
         plant(at, choose(f["trees"], at, 0, 3.2), kind, size * (1 + .16 * (1 - thin)))
     # Bushes and seedlings: many in the light, few in the dark of a thicket.
     at = grid(4.6, rng)
     r, c = cell(at)
-    light = np.where(free[r, c], .22, np.where(edge[r, c] < 9, .55, np.where(stage[r, c] == THICKET, .04, np.where(stage[r, c] == OLD, .30, .13))))
+    light = np.where(free[r, c], .55 * (n(28, 18)[r, c] > .60), np.where(edge[r, c] < 9, .55, np.where(stage[r, c] == THICKET, .04, np.where(stage[r, c] == OLD, .30, .13))))
     ok = (rng.random(len(at)) < light * np.clip(1.3 - np.hypot(*at.T) / 1100, .12, 1)) & (road[r, c] > 4.5) & (off[r, c] > 12) & (np.hypot(*at.T) > 17) & ~cliff[r, c]
     at = at[ok]
     seedling = rng.random(len(at)) < .32
@@ -160,11 +160,21 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     colour = np.array(floor, float) * (.72 + .56 * patches)
     lawn = np.clip(cv2.GaussianBlur(big, (0, 0), 2.2) * 1.5 - .35 + .5 * (patches[..., 0] - .5), 0, 1)[..., None]
     colour += (np.array(grass) * (.78 + .44 * wide(n(12, 14))[..., None]) - colour) * lawn
+    dry = np.clip(1.6 * (.6 * wide(n(17, 21)) + .4 * wide(n(5, 22))) - .55, 0, 1)[..., None] * lawn
+    colour += (np.array(grass) * (1.05, 1.12, 1.62) - colour) * dry * .8
     track, bank = wide(np.minimum(road, 99)), wide(np.minimum(off, 99))
     ruts = np.clip(1.6 - abs(track - 1.0) / .75, 0, 1) * .55 + np.clip(2.6 - track, 0, 1) * .45
     colour += (np.array(earth) * (.86 + .28 * patches) - colour) * ruts[..., None]
     colour += (np.array((78, 92, 100)) * (.7 + .6 * wide(n(5, 15))[..., None]) - colour) * np.clip((13.5 - bank) / 3, 0, 1)[..., None]
-    zero = landscape(f"{title}_ground", ground, STEP, (MIDDLE, MIDDLE), np.clip(colour, 0, 255), [(image, size, 0), (rock, 10, 43)], CREDIT)
+    # Where leaves fall the picture is transparent: the material strews them there in autumn, and grain and moss all year.
+    shed = sum(share for s, share in f["trees"].items() if "fall" in SPECIES[s])
+    under = np.clip(cv2.GaussianBlur(big, (0, 0), 3) * -1.1 + 1, .3, 1)[..., None] * (1 - ruts[..., None]) * np.clip((bank[..., None] - 12) / 6, 0, 1)
+    tufts = np.random.default_rng(5).normal(0, 1, (2048, 2048)).astype(np.float32)    # grass of two seasons, herbs, molehills
+    tufts = .10 * tufts + .55 * cv2.GaussianBlur(tufts, (0, 0), 1.6) + .8 * cv2.GaussianBlur(tufts, (0, 0), 4)
+    colour = colour * np.exp(.55 * tufts[..., None] * (.3 + .7 * lawn))
+    colour = colour * (1 - .5 * under)      # little of the sky reaches the floor of a forest
+    colour = np.dstack([np.clip(colour, 0, 255), 255 * (1 - under * (.22 + .78 * min(1, shed * 1.3)))])
+    zero = landscape(f"{title}_ground", ground, STEP, (MIDDLE, MIDDLE), colour, [(image, size, 0), (rock, 10, 43)], CREDIT)
     assert abs(zero) < 1e-6
 
     # ---- the trees ----
@@ -194,7 +204,8 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     file = CACHE / "baked" / f"grass_{f['floor']}.png"
     scan = np.asarray(Image.open(blades[0][1]["color"]).convert("RGBA"), float)
     solid = scan[..., 3] > 128
-    aim = np.array(grass[::-1]) * 1.25
+    aim = np.array(grass[::-1]) * .95
+    scan[..., :3] *= (np.maximum(scan[..., :3].mean(-1, keepdims=True), 4) / scan[solid][:, :3].mean()) ** -.55   # its lightest blades would shine like snow
     Image.fromarray(np.dstack([np.clip(.35 * scan[..., :3] * aim.mean() / scan[solid][:, :3].mean() + .65 * scan[..., :3].mean(-1, keepdims=True) / scan[solid][:, :3].mean() * aim, 0, 255), scan[..., 3]]).astype(np.uint8), "RGBA").save(file)
     for i in range(3):
         patch = []
