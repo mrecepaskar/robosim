@@ -8,6 +8,7 @@
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
+#include "Curves/CurveFloat.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
@@ -73,6 +74,11 @@ void ARobosimGameMode::StartPlay()
 	Look->Settings.bOverride_WhiteTemp = true;
 	Look->Settings.bOverride_AutoExposureBias = true;
 	Look->Settings.AutoExposureBias = -0.3f; // keeps white parts from burning out in the sun
+	// In the shade of a forest a camera does not make a sunny day of what little light there is: its pictures are darker there, and so are the trunks.
+	// By light (EV100), f-stops; only by day, see RobosimWeather.cpp.
+	UCurveFloat* Shade = NewObject<UCurveFloat>(Look);
+	for (const auto& [Light, Stops] : {TPair<float, float>(5, 0), {8, -0.9f}, {9.8f, -0.9f}, {11.2f, 0.5f}, {12.7f, 0.5f}, {14.5f, 0}}) Shade->FloatCurve.AddKey(Light, Stops);
+	Look->Settings.AutoExposureBiasCurve = Shade;
 	Look->Settings.bOverride_LocalExposureShadowContrastScale = true;
 	Look->Settings.LocalExposureShadowContrastScale = 1.f; // shadows stay as deep as in real pictures
 	Look->Settings.bOverride_ColorSaturationShadows = true;

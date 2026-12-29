@@ -137,6 +137,8 @@ A forest is 2.5 km wide and has stands as real ones do: thickets, grown forest, 
 the road; the trunks around it can be hit. Under the trees it is dark: little of the sky reaches the floor and the trunks. Outside the 2.5 km lie wooded hills up to the horizon, a mesh
 that nothing can hit, whose colours follow the season where most trees shed their leaves. Some trees are dead: tall grey ones, in closed groups in the stands of their kind as bark beetles
 leave them (`tree_dead_spruce`, `tree_dead_pine`, `tree_dead_oak`), about 10 of 100 in `forest_black_sea` and 1 to 2 elsewhere; one of forty broad trees turns yellowish in summer, and brown leaves lie on the ground from October on.
+Grass and herbs go on for 2 to 10 m below the first trees of a glade. The feet of the trunks are dark with soil and carry moss, most of it on the north side. Trunks in a stand lean and sway a little.
+A dead spruce has lost its needles: from afar one sees through its boughs.
 
 ## In the wind
 
@@ -151,7 +153,8 @@ picture would double its time; in films they move. What things hit stays where i
 
 A tree is drawn in six steps, the farther the simpler: all its leaves, boughs from about 50 m on, then fewer and larger ones from 75, 120, 330 and 750 m on (metres for a tree of
 14 m; tall ones change later). Every step is a crown of boughs, never a picture of a whole tree: such a picture takes the light in another way, and one sees the tree change.
-One step fades into the next, and all have the same height and width.
+One step fades into the next, and all have the same height and width. A picture of a bough holds as many twigs as its surface is wide, so leaves keep their size:
+with too few of them a far crown looks like a lettuce.
 Twigs and needles are thinner than a pixel from some ten metres on: the smaller copies of their images are made so that each shows as much of a twig as the image itself does.
 Without that a crown fades away when one comes near, and a bare trunk is left. So a quarter of a million trees and bushes fit into one picture. On a Radeon RX 7800 XT the window shows
 `forest_black_sea` at 1920 x 1080 with about 28 pictures a second from the ground in the middle of it, and a film of the best quality from the air takes 0.13 s a picture.

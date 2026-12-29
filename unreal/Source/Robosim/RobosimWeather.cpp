@@ -111,6 +111,7 @@ void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVe
 	// What droplets throw to all sides of the sun's light that comes through the clouds; twice, because it is
 	// scattered more than once and mostly forward.
 	const double Height = Sun ? -Sun->GetForwardVector().Z : 0;
+	if (Look) Look->Settings.bOverride_AutoExposureBiasCurve = Height > 0.12 && Now.weather.clouds < 0.7; // below closed clouds an open field is as dim as a sunny wood
 	Sunlit = Height <= 0 ? 0 : Sun->Intensity * FMath::Exp(-0.15 / FMath::Max(Height, 0.02)) * (1 - 0.95 * Now.weather.clouds) / (2 * UE_DOUBLE_PI);
 	if (FMemory::Memcmp(&Now.weather, &Shown, sizeof Shown) != 0 || bByHeight != bool(Now.temperature_given)) Show(Now, Sun);
 	Blow(Now, Moment);

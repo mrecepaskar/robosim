@@ -75,7 +75,7 @@ All in SI units and radians, in the frame of the link: x forwards, y left, z up.
 | `ramp` | Seconds that the speed controller takes from nothing to full throttle | 0.1 |
 | `highest_current` | Amperes that it lets through the motor | no limit |
 | `motor_number`, `max_command` | The entry of the command and its value at full throttle | 0, 1000 |
-| `visual_slowdown` | The drawn propeller turns this many times slower | 10 |
+| `visual_slowdown` | The drawn propeller turns this many times slower; faster than 30 rad/s it is drawn as the haze that eyes and cameras see | 10 |
 
 ## Topics
 

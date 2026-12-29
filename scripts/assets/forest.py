@@ -27,8 +27,8 @@ POINTS, STEP = 1025, 2.5
 MIDDLE = POINTS // 2
 # image and its size in metres, colours (linear-looking BGR) of the floor, of glades and of the road, image of the steep places
 FLOORS = {
-    "dry": ("forest_leaves_04", 2.2, (33, 58, 84), (62, 88, 97), (76, 100, 120), "rock_face_03"),
-    "leaves": ("dry_decay_leaves", 2.2, (31, 57, 78), (56, 88, 80), (62, 82, 98), "aerial_rocks_02"),
+    "dry": ("forest_leaves_04", 2.2, (39, 60, 78), (62, 88, 97), (76, 100, 120), "rock_face_03"),
+    "leaves": ("dry_decay_leaves", 2.2, (37, 57, 70), (56, 88, 80), (62, 82, 98), "aerial_rocks_02"),
     "moss": ("forrest_ground_01", 2.2, (25, 56, 56), (54, 88, 78), (58, 74, 86), "aerial_rocks_02"),
     "grass": ("leafy_grass", 2.4, (32, 62, 58), (56, 92, 84), (68, 90, 104), "aerial_rocks_02"),
     "rock": ("rocky_trail", 2.4, (62, 78, 88), (58, 86, 90), (84, 100, 112), "rock_face_03"),
@@ -166,8 +166,9 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
 
     # ---- its colours from above ----
     image, size, floor, grass, earth, rock = FLOORS[f["floor"]]
-    big = cv2.resize(free.astype(np.float32), (2048, 2048), interpolation=cv2.INTER_LINEAR)
     wide = lambda a: cv2.resize(a.astype(np.float32), (2048, 2048), interpolation=cv2.INTER_LINEAR)
+    # Light falls in from the side: grass and herbs go on below the first trees, some metres here, hardly any there.
+    big = np.clip(1 - (wide(edge) - 11 * wide(n(15, 25)) ** 1.5) / 3.5, 0, 1)
     patches = wide(n(22, 12) * .6 + n(8, 13) * .4)[..., None]
     colour = np.array(floor, float) * (.72 + .56 * patches)
     lawn = np.clip(cv2.GaussianBlur(big, (0, 0), 2.2) * 1.5 - .35 + .5 * (patches[..., 0] - .5), 0, 1)[..., None]
@@ -185,7 +186,7 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     tufts = .10 * tufts + .55 * cv2.GaussianBlur(tufts, (0, 0), 1.6) + .8 * cv2.GaussianBlur(tufts, (0, 0), 4)
     colour = colour * np.exp(.55 * tufts[..., None] * (.3 + .7 * lawn))
     colour = colour * (1 - .38 * under)      # little of the sky reaches the floor of a forest
-    colour = np.dstack([np.clip(colour, 0, 255), 255 * (1 - under * (.5 + .5 * min(1, shed * 1.3)))])
+    colour = np.dstack([np.clip(colour, 0, 255), 255 * (1 - under * (.76 + .24 * min(1, shed * 1.3)))])
     zero = landscape(f"{title}_ground", ground, STEP, (MIDDLE, MIDDLE), colour, [(image, size, 0), (rock, 10, 43)], CREDIT)
     assert abs(zero) < 1e-6
     beyond(title, f["trees"], grass, ground, STEP, high, 100 * own + 70)

@@ -133,6 +133,7 @@ void ARobosimWorld::OpenWorld(const FString& File)
 	Glows.Reset();
 	GlowMaterials.Reset();
 	Markers.Reset();
+	Spin.Reset();
 	Particles.Reset();
 	SceneVersion = 0;
 	SimTime = 0;
@@ -271,6 +272,7 @@ void ARobosimWorld::EndPlay(const EEndPlayReason::Type Reason)
 {
 	Clear();
 	Markers.Reset();
+	Spin.Reset();
 	Particles.Reset();
 	Lightning.Reset();
 	Weather.Reset();
@@ -317,6 +319,7 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 		{
 			const FQuat* Aim = Aims.Find(P.id);
 			(*Part)->SetWorldLocationAndRotation(Pose.GetLocation(), Aim ? Pose.GetRotation() * *Aim : Pose.GetRotation());
+			if (Spin) Spin->Turn(P.id, SimTime);
 		}
 	}
 	if (Walkers.Num()) MoveActors();
@@ -663,6 +666,7 @@ void ARobosimWorld::Rebuild()
 		if (Alive.Contains(It.Key())) continue;
 		if (It.Value()) RemovePart(It.Value());
 		Walkers.Remove(It.Key());
+		if (Spin) Spin->Forget(It.Key());
 		Glows.Remove(It.Key());
 		It.RemoveCurrent();
 	}
@@ -835,6 +839,11 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 		if (!bFilm) Part->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;
 	}
 	Part->RegisterComponent();
+	if (V.shape == RS_SHAPE_MESH && !V.still && !V.frames && !Many)
+	{
+		if (!Spin) Spin = MakeUnique<FRobosimSpin>(*this, Api);
+		Spin->Add(V.id, V, Part);
+	}
 	return Part;
 }
 

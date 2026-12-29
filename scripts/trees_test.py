@@ -134,10 +134,13 @@ for name in ("nordmann_fir", "oriental_beech"):
     sky = np.floor((1 - up) / 128)     # a file of the kind OBJ counts from below
     check(f"{name}: its wood knows how much of the sky it sees", sky.min() >= 1 and sky.max() <= 16 and len(set(sky)) > 4, f"{sky.min():.0f} to {sky.max():.0f}")
 
-crown = f"{ROOT}/assets/models/tree_dead_spruce/meshes/tree_crown"
-near, far = (points(crown + end)[1].reshape(-1, 2) for end in (".obj", "_far1.obj"))
-whole = float((1 - np.modf(far[:, 1] % 1)[0] > .75).mean())     # the lowest quarter of the sheet holds pictures of whole boughs, bright and closed as those of living trees
-check("a dead spruce has the same twigs from afar as near by", whole < .01, f"{whole:.0%} of them others")
+sheets = [cv2.imread(f"{ROOT}/assets/models/tree_{name}/textures/{name}_sheet.png", cv2.IMREAD_UNCHANGED) for name in ("dead_spruce", "oriental_spruce")]
+boughs = [s[s.shape[0] * 3 // 4:, s.shape[1] // 4:s.shape[1] * 3 // 4] for s in sheets]     # the lowest quarter of the sheet holds pictures of whole boughs
+holes = lambda b: float((cv2.morphologyEx((b[..., 3] > 128).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((31, 31))) > (b[..., 3] > 128)).sum() / (b[..., 3] > 128).sum())
+dead, alive = map(holes, boughs)
+check("from afar one sees through the boughs of a dead spruce", dead > .6 and dead > 1.5 * alive, f"gaps {dead:.2f} of the wood, of a living one {alive:.2f}")
+twigs = [np.median(p[p[..., 3] > 128][:, :3].mean(1)) for p in (sheets[0][:len(sheets[0]) * 3 // 4], boughs[0])]
+check("and they are as bright as its twigs near by", .75 < twigs[1] / twigs[0] < 1.33, f"{twigs[1] / twigs[0]:.2f}")
 
 
 def leaf(name, level):

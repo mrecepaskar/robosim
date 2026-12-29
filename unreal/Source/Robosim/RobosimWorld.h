@@ -6,6 +6,7 @@
 #include "RobosimCore.h"
 #include "RobosimLightning.h"
 #include "RobosimMarkers.h"
+#include "RobosimSpin.h"
 #include "RobosimParticles.h"
 #include "RobosimWeather.h"
 #include "RobosimWorld.generated.h"
@@ -161,6 +162,7 @@ private:
 	TUniquePtr<FRobosimRunner> Runner;
 	TUniquePtr<FRobosimWeather> Weather;
 	TUniquePtr<FRobosimMarkers> Markers;
+	TUniquePtr<FRobosimSpin> Spin; // propellers
 	TUniquePtr<FRobosimLightning> Lightning;
 	UPROPERTY() TObjectPtr<class URobosimSound> Sound;
 	TUniquePtr<FRobosimParticles> Particles;
