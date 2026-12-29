@@ -1028,6 +1028,52 @@ namespace
 				C.R = FMath::Min(C.R * Scale, 255.0f), C.G = FMath::Min(C.G * Scale, 255.0f), C.B = FMath::Min(C.B * Scale, 255.0f);
 			}
 	}
+
+	/** The images of plants are sheets of 4 x 4 twigs, see scripts/assets/trees.py. */
+	constexpr int32 Cells = 4;
+
+	/** Of each twig the share of the pixels that M_Foliage draws when all its cover is multiplied by Factor, see make_materials.py. */
+	double Drawn(const TStaticArray<int64, 256>& Many, double Factor)
+	{
+		double Sum = 0, All = 0;
+		for (int32 A = 0; A < 256; ++A) Sum += Many[A] * FMath::Clamp((1.2 * FMath::Min(A * Factor / 255, 1.0) - 0.375) / 0.25, 0.0, 1.0), All += Many[A];
+		return All ? Sum / All : 0;
+	}
+
+	TStaticArray<int64, 256> Covers(const FImage& Image, int32 Cell)
+	{
+		TStaticArray<int64, 256> Many(InPlace, 0);
+		const int32 W = Image.SizeX / Cells, H = Image.SizeY / Cells;
+		const TConstArrayView64<FColor> Pixels = Image.AsBGRA8();
+		for (int32 Y = 0; Y < H; ++Y)
+			for (int32 X = 0; X < W; ++X) ++Many[Pixels[int64(Cell / Cells * H + Y) * Image.SizeX + Cell % Cells * W + X].A];
+		return Many;
+	}
+
+	/** Bare twigs and needles are narrower than a pixel of the smaller copies, whose cover is then so low that nothing would be drawn: a tree
+		that one comes near to would lose its crown. So each copy shows as much of a twig as the image itself does. */
+	void KeepTwigs(FImage& Image, const TArray<double>& Shares)
+	{
+		const int32 W = Image.SizeX / Cells, H = Image.SizeY / Cells;
+		const TArrayView64<FColor> Pixels = Image.AsBGRA8();
+		for (int32 Cell = 0; Cell < Shares.Num(); ++Cell)
+		{
+			const TStaticArray<int64, 256> Many = Covers(Image, Cell);
+			if (Shares[Cell] < 0.005 || Drawn(Many, 1) >= Shares[Cell]) continue;
+			double Low = 1, High = 8;
+			for (int32 I = 0; I < 12; ++I)
+			{
+				const double Middle = (Low + High) / 2;
+				(Drawn(Many, Middle) < Shares[Cell] ? Low : High) = Middle;
+			}
+			for (int32 Y = 0; Y < H; ++Y)
+				for (int32 X = 0; X < W; ++X)
+				{
+					uint8& A = Pixels[int64(Cell / Cells * H + Y) * Image.SizeX + Cell % Cells * W + X].A;
+					A = uint8(FMath::Min(A * High + 0.5, 255.0));
+				}
+		}
+	}
 }
 
 UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
@@ -1048,9 +1094,7 @@ UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
 	UTexture2D* Texture = UTexture2D::CreateTransient(Image.SizeX, Image.SizeY, Format == ERawImageFormat::G8 ? PF_G8 : PF_B8G8R8A8, NAME_None,
 		TConstArrayView64<uint8>(Image.RawData.GetData(), Image.RawData.Num()));
 	Texture->SRGB = bColor;
-	// The smaller copies of a leaf image keep the mean of its holes; the material draws
-	// that share of the pixels, so trees neither lose their leaves in the distance nor
-	// turn into blots.
+	// The smaller copies of a leaf image show as much of it as the image itself, so trees neither lose their leaves in the distance nor turn into blots.
 	if (bColor)
 		for (const FColor& C : Image.AsBGRA8())
 			if (C.A < 85)
@@ -1058,6 +1102,9 @@ UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
 				Leaves.Add(Texture);
 				break;
 			}
+	TArray<double> Shares;
+	if (Leaves.Contains(Texture))
+		for (int32 Cell = 0; Cell < Cells * Cells; ++Cell) Shares.Add(Drawn(Covers(Image, Cell), 1));
 	// Without the smaller copies, surfaces flicker in the distance.
 	while (Image.SizeX > 1 || Image.SizeY > 1)
 	{
@@ -1068,8 +1115,10 @@ UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
 		if (Leaves.Contains(Texture) && Half.SizeX >= 32 && Half.SizeY >= 32) KeepContrast(Half, 1.5f);
 		FTexture2DMipMap* Mip = new FTexture2DMipMap(Half.SizeX, Half.SizeY, 1);
 		Texture->GetPlatformData()->Mips.Add(Mip);
+		FImage Shown = Half;    // the next copy is made of the true cover
+		if (Shares.Num() && Half.SizeX >= 2 * Cells && Half.SizeY >= 2 * Cells) KeepTwigs(Shown, Shares);
 		Mip->BulkData.Lock(LOCK_READ_WRITE);
-		FMemory::Memcpy(Mip->BulkData.Realloc(Half.RawData.Num()), Half.RawData.GetData(), Half.RawData.Num());
+		FMemory::Memcpy(Mip->BulkData.Realloc(Shown.RawData.Num()), Shown.RawData.GetData(), Shown.RawData.Num());
 		Mip->BulkData.Unlock();
 		Image = MoveTemp(Half);
 	}

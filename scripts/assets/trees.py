@@ -116,7 +116,7 @@ def crown(s, p, parent, r, rng, own=0.0135):
             face = np.cross(across, to)
             if face[2] < 0:
                 face, across = -face, -across
-            long = long_ * rng.uniform(.85, 1.25) * (np.clip((s["height"] + .8 - p[i][2]) / 3.5, .4, 1) if s.get("cone") else 1) * (1 + .5 * weep)
+            long = long_ * rng.uniform(.85, 1.25) * (np.clip((s["height"] + .8 - p[i][2]) / 3.5, .85, 1) if s.get("cone") else 1) * (1 + .5 * weep)
             slim = .72 if kind in ("fir", "spruce") else 1     # a frond, not a leaf
             hang = rng.uniform(.08, .26) * long * (1 - .6 * bool(brush or weep))
             c, d = rng.integers(TILES - side_ + 1, size=2)
@@ -217,7 +217,7 @@ def boughs(p, lines, top, rng, twig, share, wider):
     """The crown of a conifer from afar: each branch that leaves the stem is one picture of a whole bough along its curve, and a narrow one that
     hangs from it. So one sees from above the star that it is, with dark between its rays, and not a ball."""
     stem = {0, *max(lines, key=lambda one: p[one[1][-1]][2] - p[one[1][0]][2])[1]}
-    middle = top.p.reshape(-1, 6, 3).mean(1)
+    middle, highest = top.p.reshape(-1, 6, 3).mean(1), top.p[:, 2].max()
     near = cKDTree(middle)
     normal, shade = top.n.reshape(-1, 6, 3)[:, 0], np.floor(top.uv.reshape(-1, 6, 2)[:, 0, 1])
     out_p, out_n, out_uv = [], [], []
@@ -229,6 +229,7 @@ def boughs(p, lines, top, rng, twig, share, wider):
             way = np.array([way[0], way.mean(0), way[-1]])
         long = np.linalg.norm(np.diff(way, axis=0), axis=1).sum()
         spine = np.array([way[0], way[len(way) // 2], way[-1] + unit(way[-1] - way[-2]) * 2.8 * twig])     # as far as the sprays at its tip reach
+        spine[2, 2] = min(spine[2, 2], highest)
         to = unit(spine[2] - spine[0])
         flat = unit(np.cross(to, UP) + 1e-6)
         _, close = near.query(spine + [0, 0, .05], k=5)
@@ -239,7 +240,7 @@ def boughs(p, lines, top, rng, twig, share, wider):
             across = np.cos(roll) * flat + np.sin(roll) * np.cross(flat, to)
             face = unit(np.cross(across, to))
             face = face if face[2] >= 0 else -face
-            width = (.48 * long + .7 * twig) * wide * wider
+            width = (.48 * long + .7 * twig * min(1, .25 + (highest - spine[2, 2]) / 3)) * wide * wider     # and the tip of the tree is thin
             flip = rng.random() < .5
             for i, t in enumerate((0, .5, 1)):
                 for x in (0, 1):
@@ -411,7 +412,7 @@ def steps(name, high, stem, crowns):
     k, needles = float(np.clip(high / 14, .55, 1.7)), "needle" in SPECIES[name]
     light = sparse(crowns[1], *((.5, 1.3) if SPECIES[name].get("whorl") else (.36, 1.5)))
     far = sparse(light, .45, 1.75)
-    return {"stem": [(round(24 * k), stem), (round((210 if needles else 165) * k), None)],
+    return {"stem": [(round((24 if "dead" not in name else 75) * k), stem), (round((210 if needles else 165) * k), None)],
             "crown": [(round(46 * k), crowns[0]), (round(74 * k), crowns[1]), (round(122 * k), light), (round(330 * k), far), (round(750 * k), sparse(far, .5, 1.4))]}
 
 

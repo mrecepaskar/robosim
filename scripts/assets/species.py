@@ -171,10 +171,10 @@ SPECIES = {
 
 # Trees that died standing: bark beetles and dry summers leave some in every real forest.
 _S = SPECIES
-SPECIES["dead_spruce"] = {**_S["oriental_spruce"], "tr": "Kurumuş ladin", "latin": "Picea, dead", "colour": (.165, .145, .135), "tone": (.95, .93, 1), "leafy": .85, "base": .16, "cones": (0,), "twig": (.21, .18, .155), "skin": .3,
-                          "needle": dict(kind="spruce", long=.0085, many=420, wide=.0008), "bark": ("pine_bark", 1.2, (1.0, .95, .92))}
+SPECIES["dead_spruce"] = {**_S["oriental_spruce"], "tr": "Kurumuş ladin", "latin": "Picea, dead", "colour": (.165, .145, .135), "tone": (.95, .93, 1), "leafy": .55, "base": .16, "cones": (0,), "twig": (.21, .18, .155), "skin": .3,
+                          "needle": dict(kind="spruce", long=.024, many=240, wide=.0012), "bark": ("pine_bark", 1.2, (1.05, 1.5, 2.4))}
 SPECIES["dead_pine"] = {**_S["turkish_pine"], "tr": "Kurumuş çam", "latin": "Pinus, dead", "colour": (.200, .108, .055), "leafy": .55, "cones": (.8, .09, (.14, .09, .06)), "twig": (.20, .165, .135), "skin": .3,
-                        "needle": dict(kind="pine", long=.10, many=330, brush=.12, shoots=7, curl=.3)}
+                        "needle": dict(kind="pine", long=.10, many=800, brush=.14, shoots=9, curl=.3)}
 SPECIES["dead_oak"] = {**_S["turkey_oak"], "tr": "Kurumuş meşe", "latin": "Quercus, dead", "autumn": (BROWN, BROWN, TAN), "out": (1, 1.01), "turn": (1, 1.01), "fall": (1.02, 1.03), "late": .10, "twig": (.20, .175, .150), "skin": .3}
 
 # How the leaves of a species differ from those of the others when a whole crown is seen from the air: birches are yellowish, alders and firs bluish, limes grey.

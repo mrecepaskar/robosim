@@ -151,7 +151,9 @@ picture would double its time; in films they move. What things hit stays where i
 
 A tree is drawn in six steps, the farther the simpler: all its leaves, boughs from about 50 m on, then fewer and larger ones from 75, 120, 330 and 750 m on (metres for a tree of
 14 m; tall ones change later). Every step is a crown of boughs, never a picture of a whole tree: such a picture takes the light in another way, and one sees the tree change.
-One step fades into the next. So a quarter of a million trees and bushes fit into one picture. On a Radeon RX 7800 XT the window shows
+One step fades into the next, and all have the same height and width.
+Twigs and needles are thinner than a pixel from some ten metres on: the smaller copies of their images are made so that each shows as much of a twig as the image itself does.
+Without that a crown fades away when one comes near, and a bare trunk is left. So a quarter of a million trees and bushes fit into one picture. On a Radeon RX 7800 XT the window shows
 `forest_black_sea` at 1920 x 1080 with about 28 pictures a second from the ground in the middle of it, and a film of the best quality from the air takes 0.13 s a picture.
 More speed: `foliage.LODDistanceScale=0.5` halves these distances, for a tenth less time.
 
