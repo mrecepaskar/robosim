@@ -1112,7 +1112,8 @@ UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
 				break;
 			}
 	TArray<double> Shares;
-	if (Leaves.Contains(Texture))
+	const bool bTwigs = !bColor && File.EndsWith(TEXT("_season.png"));    // its cover is that of the bare twigs: without them a wood in winter is a field of poles
+	if (Leaves.Contains(Texture) || bTwigs)
 		for (int32 Cell = 0; Cell < Cells * Cells; ++Cell) Shares.Add(Drawn(Covers(Image, Cell), 1));
 	// Without the smaller copies, surfaces flicker in the distance.
 	while (Image.SizeX > 1 || Image.SizeY > 1)

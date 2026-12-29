@@ -344,6 +344,7 @@ def surface(name="M_Surface", paint=False, wood=False):
     if wood:
         sways(m, 0)
         lib.connect_material_property(custom(m, "return lerp(0.08, 1, S.x * S.x);", {"S": (shade, "")}, "FLOAT1", 500, 1400), "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+        lib.connect_material_property(custom(m, "return 0.5 * saturate(S.x * 1.2 - 0.1);", {"S": (shade, "")}, "FLOAT1", 500, 1500), "", unreal.MaterialProperty.MP_SPECULAR)    # nor does it mirror the sky
     m.set_editor_property("two_sided", True)  # robot meshes are often open shells
     m.set_editor_property("used_with_instanced_static_meshes", True)
     finish(m)
@@ -507,12 +508,17 @@ def foliage(name="M_Foliage", seasons=False):
                      "float bough = 0.6 * sin(q.x + 1.7 * sin(q.y * 0.61 + q.z * 0.37)) + 0.6 * sin(q.y * 1.13 + 1.9 * sin(q.z * 0.71 + q.x * 0.43)) + 0.5 * sin(q.z * 1.31 + 1.5 * sin(q.x * 0.83));\n"
                      "green *= (1 + 0.12 * bough) * (1 + bough * float3(0.10, 0, -0.14));\n"
                      "green = lerp(dot(green, float3(0.3, 0.59, 0.11)), green, " + ("lerp(lerp(0.28, 0.52, B), 0.68, Shade.x)) * 0.80" if seasons else "lerp(lerp(0.30, 0.58, B), 0.86, Shade.x)) * 0.61") + " * (1 - 0.3 * Now.x);\n"
+                     "green *= lerp(1, float3(1.12, 1.0, 0.60), B * (1 - Shade.x));\n"      # below the crowns it went through leaves: it is not as blue as the sky
                      + ("" if seasons else "float dead = saturate(5 * (C.r / max(C.g, 0.01) - 1));\n"      # its bare grey twigs shade each other less than needles do
                           "green *= lerp(frac(R * 91.7) > 0.98 ? float3(1.9, 1.4, 0.8) : 1, 3.0, dead);\n") +     # a conifer that is dying is yellow first
-                     "return lerp(green, float3(0.8, 0.83, 0.87), Snow.x * smoothstep(0.1, 0.7, normalize(V).z + 0.5 * (dot(C, 0.33) - 0.2) + 0.3 * R));",
+                     # Snow lies in cushions as large as a bough on what looks up and out of the crown; on bare twigs there is only a thin line of it.
+                     ("float bare = saturate(5 * (C.r / max(C.g, 0.01) - 0.95));\n" if seasons else "float bare = 0.5 * dead;\n") +
+                     "float lies = smoothstep(-0.25, 0.75, normalize(V).z + 0.28 * bough + 0.35 * (Shade.x - 0.6)) * lerp(0.92, 0.38, bare);\n"
+                     "return lerp(green, float3(0.8, 0.83, 0.87), Snow.x * lies);",
                   {"C": colour_pin, "B": below, "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), ""), "Shade": (shade, ""), "P": (node(m, "WorldPosition", -900, 2250), "")}, "FLOAT3", -450, 100)
     lib.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    through = custom(m, "return C * lerp(float3(0.33, 0.38, 0.07), float3(2.2, 2.0, 0.6), B * saturate(6 * (C.g / max(C.r, 1e-4) - 1)));      // not through dead twigs", {"C": (tint, ""), "B": below}, "FLOAT3", -200, 300)
+    through = custom(m, "return C * lerp(lerp(float3(0.33, 0.38, 0.07), float3(2.2, 2.0, 0.6), B * saturate(6 * (C.g / max(C.r, 1e-4) - 1))),      // not through dead twigs\n"
+                      "                0.3, saturate(8 * (C.b / max(C.g, 1e-4) - 0.9)));      // and white through snow", {"C": (tint, ""), "B": below}, "FLOAT3", -200, 300)
     lib.connect_material_property(through, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     lib.connect_material_property(custom(m, "return lerp(lerp(0.10, 0.55, B), 1, Shade.x * Shade.x);", {"Shade": (shade, ""), "B": below}, "FLOAT1", -200, 400), "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
     # Where the image is half solid, half of the pixels are drawn, others in every frame.

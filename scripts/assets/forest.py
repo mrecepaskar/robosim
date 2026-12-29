@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 
+import grow
 import trees
 from beyond import beyond, stands
 from build import CREDIT, OUT, noise
@@ -63,6 +64,30 @@ def grid(apart, rng):
     x = x + (np.arange(len(x)) % 2)[:, None] * apart / 2
     at = np.stack([x, y], -1).reshape(-1, 2)
     return np.clip(at + rng.normal(0, .24, at.shape) * apart, -half, half)
+
+
+def deadwood(rng):
+    """Six shapes of what lies on the floor of a forest, along x: two twigs, two limbs, two thin trunks; and how long they are."""
+    out = []
+    for long, thick, arms in ((1.1, .011, 7), (1.6, .015, 9), (2.6, .04, 7), (3.4, .055, 6), (5.0, .075, 5), (6.5, .10, 4)):
+        t = np.linspace(-.5, .5, 7)
+        bend = lambda much, n: np.cumsum(rng.normal(0, much, n)) * long / n
+        line = np.column_stack([t * long, bend(.10, 7), np.abs(bend(.05, 7)) + .5 * thick])
+        pieces = [(line, thick * np.linspace(1, .45, 7), 6 if thick > .03 else 4)]
+        for _ in range(arms):      # side twigs, most of them flat on the ground
+            k, side = rng.integers(1, 6), rng.choice((-1, 1))
+            reach, turn = long * rng.uniform(.10, .34) * (.6 if thick > .06 else 1), rng.uniform(.4, 1.1)
+            tip = line[k] + reach * np.array([np.cos(turn), side * np.sin(turn), 0])
+            tip[2] = max(rng.normal(.10, .12) * reach, .01)
+            middle = (line[k] + tip) / 2 + rng.normal(0, .06, 3) * reach
+            pieces.append((np.array([line[k], middle, tip]), thick * np.array([.5, .35, .15]), 4 if thick > .03 else 3))
+        made, base = [], 0
+        for points, radii, sides in pieces:
+            one = grow.tube(points, radii, sides, .5, rng)
+            made.append((*one[:3], one[3] + base))
+            base += len(one[0])
+        out.append((Part("", *[np.concatenate([m[i] for m in made]) for i in range(4)]), long))
+    return out
 
 
 def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relief=None, seed=1):
@@ -225,11 +250,21 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
         plants_[f"grass{i}"] = ({"all": (near, maps_)}, np.column_stack([at, rise(at), rng.uniform(0, 6.28, len(at)), rng.uniform(.6, 1.15, len(at))]), {"all": [(20, far), (90, None)]})
     if f["floor"] in ("moss", "leaves", "grass"):
         for i, (shape, maps) in enumerate(ferns):
-            at = np.clip(rng.normal(0, 85, (12000, 2)), -240, 240)
+            at = np.clip(rng.normal(0, 100, (18000, 2)), -260, 260)
             r, c = cell(at)
-            ok = (rng.random(len(at)) < (n(18, 16)[r, c] > .50) * (.8 if f["floor"] == "moss" else .3)) & ~free[r, c]
+            ok = (rng.random(len(at)) < (n(18, 16)[r, c] > .50) * (.8 if f["floor"] == "moss" else .5)) & ~free[r, c]
             at = at[ok]
             plants_[f"fern{i}"] = ({"all": (shape, maps)}, np.column_stack([at, rise(at), rng.uniform(0, 6.28, len(at)), rng.uniform(.7, 1.5, len(at))]), {"all": [(70, None)]})
+    # What the crowns let fall: twigs, limbs and thin trunks. They lie along the slope, so that both ends touch the ground.
+    down, right = np.gradient(ground, STEP)
+    for i, (shape, long) in enumerate(deadwood(np.random.default_rng(100 * own + 31))):
+        at = np.clip(rng.normal(0, 85, ((9000, 5000, 1500)[i // 2], 2)), -240, 240)
+        r, c = cell(at)
+        level = np.degrees(np.arctan(np.hypot(down, right)))[r, c]
+        ok = ~free[r, c] & ~cliff[r, c] & (road[r, c] > 6) & (level < 40) & (rng.random(len(at)) < .15 + .85 * (n(24, 32)[r, c] > .5))
+        at, r, c = at[ok], r[ok], c[ok]
+        yaw = np.where(level[ok] < 6, rng.uniform(0, 6.28, len(at)), np.arctan2(right[r, c], down[r, c]) + rng.normal(0, .12, len(at)) + np.pi * rng.integers(0, 2, len(at)))
+        plants_[f"deadwood{i}"] = ({"all": (shape, trees.bark(max(f["trees"], key=f["trees"].get)))}, np.column_stack([at, rise(at), yaw, rng.uniform(.6, 1.3, len(at))]), {"all": [((28, 60, 110)[i // 2], None)]})
     scatter(OUT, f"{title}_floor", plants_, CREDIT)
     w.put(f"{title}_floor")
     # Rocks, fallen trunks and stumps.

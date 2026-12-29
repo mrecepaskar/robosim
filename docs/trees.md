@@ -138,7 +138,8 @@ the road; the trunks around it can be hit. Under the trees it is dark: little of
 that nothing can hit, whose colours follow the season where most trees shed their leaves. Some trees are dead: tall grey ones, in closed groups in the stands of their kind as bark beetles
 leave them (`tree_dead_spruce`, `tree_dead_pine`, `tree_dead_oak`), about 10 of 100 in `forest_black_sea` and 1 to 2 elsewhere; one of forty broad trees turns yellowish in summer, and brown leaves lie on the ground from October on.
 Grass and herbs go on for 2 to 10 m below the first trees of a glade. The feet of the trunks are dark with soil and carry moss, most of it on the north side. Trunks in a stand lean and sway a little.
-A dead spruce has lost its needles: from afar one sees through its boughs.
+A dead spruce has lost its needles: from afar one sees through its boughs. Twigs, limbs and thin trunks lie on the floor within 240 m of the origin.
+In winter broad trees are bare, and snow lies in cushions on needles, thinly on twigs, and on the ground between them.
 
 ## In the wind
 

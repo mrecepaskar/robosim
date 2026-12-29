@@ -412,7 +412,7 @@ RS_API size_t rs_poses_at(const rs_world *world, int64_t moment_ns, rs_entity_po
 RS_API int64_t rs_next_moment(rs_world *world, double passed);
 
 /* Heights of the highest drawn surface over a grid of columns * rows points, in rows along x
- * from (x, y) on, -1e30 where there is none. For whoever needs to know where rain falls.
+ * from (x, y) on, -1e30 where there is none. For whoever needs to know where rain and snow fall: trees do not count.
  * Returns 0 when it succeeds. May be called from any thread; keeps rs_raycast waiting for a
  * row at most. */
 RS_API int rs_top(const rs_world *world, double x, double y, double step, uint32_t columns, uint32_t rows, float *out);
