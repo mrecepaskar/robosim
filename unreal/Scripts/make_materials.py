@@ -511,7 +511,7 @@ def foliage(name="M_Foliage", seasons=False):
                      "float among = B * saturate(1.6 - D / 5000) * saturate(6 * (C.g / max(C.r, 1e-4) - 1));\n"
                      # The green of whole crowns is dull, the yellow and red of autumn is not; a single tree that turns in summer is pale.
                      "float autumn = 0.85 * smoothstep(9.0, 10.0, Now.w) * saturate(4 * (C.r / max(C.g, 1e-4) - 0.85)) * saturate(2.5 * (1 - C.b / max(C.r, 1e-4)) - 1);\n"
-                     "float3 green = C * T * lerp(0.42, 1.04, b) * lerp(" + warm + ", " + cool + ", a) * lerp(lerp(0.19, 0.32, B), 1.03, pow(Shade.x, 1.3));\n"
+                     "float3 green = C * T * lerp(0.42, 1.04, b) * lerp(" + warm + ", " + cool + ", a) * lerp(lerp(0.17, 0.32, B), 1.22, pow(Shade.x, 1.8));\n"
                      # and no two boughs
                      "float3 q = P / 100 * 6.283 / 1.1 + 40 * R;\n"
                      "float bough = 0.6 * sin(q.x + 1.7 * sin(q.y * 0.61 + q.z * 0.37)) + 0.6 * sin(q.y * 1.13 + 1.9 * sin(q.z * 0.71 + q.x * 0.43)) + 0.5 * sin(q.z * 1.31 + 1.5 * sin(q.x * 0.83));\n"

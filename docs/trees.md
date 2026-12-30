@@ -171,20 +171,20 @@ with the same angle of view, in August.
 
 | 15 real, 3 simulated pictures | real | from, to | robosim |
 |---|---|---|---|
-| lightness of the darkest twentieth, 0 to 100 | 8.4 | 5.4 to 14.1 | 13.2 |
-| lightness of the middle | 48.6 | 39.4 to 51.7 | 37.3 |
-| lightness of the lightest twentieth | 83.3 | 81.0 to 84.2 | 79.9 |
-| share of nearly black, % | 10.6 | 5.7 to 20.6 | 7.6 |
-| colourfulness of what is lit | 26.1 | 18.4 to 33.4 | 30.6 |
-| colourfulness of the shadows | 7.3 | 6.4 to 11.7 | 10.4 |
+| lightness of the darkest twentieth, 0 to 100 | 8.4 | 5.4 to 14.1 | 12.0 |
+| lightness of the middle | 48.6 | 39.4 to 51.7 | 35.8 |
+| lightness of the lightest twentieth | 83.3 | 81.0 to 84.2 | 81.8 |
+| share of nearly black, % | 10.6 | 5.7 to 20.6 | 9.4 |
+| colourfulness of what is lit | 26.1 | 18.4 to 33.4 | 30.9 |
+| colourfulness of the shadows | 7.3 | 6.4 to 11.7 | 9.8 |
 | hue of what is lit, degrees; 90 yellow, 180 green | 125.0 | 116.4 to 132.6 | 125.6 |
-| hues of what is lit: from the 10th to the 90th of a hundred, degrees | 29.8 | 17.4 to 111.8 | 17.1 |
-| contrast of leaves: up to 2 pixels | 8.9 | 7.8 to 9.3 | 8.1 |
-| contrast of boughs: 2 to 10 pixels | 8.6 | 7.9 to 9.1 | 7.4 |
-| contrast of crowns: 10 to 60 pixels | 11.7 | 10.6 to 13.7 | 10.1 |
+| hues of what is lit: from the 10th to the 90th of a hundred, degrees | 29.8 | 17.4 to 111.8 | 17.3 |
+| contrast of leaves: up to 2 pixels | 8.9 | 7.8 to 9.3 | 8.2 |
+| contrast of boughs: 2 to 10 pixels | 8.6 | 7.9 to 9.1 | 7.5 |
+| contrast of crowns: 10 to 60 pixels | 11.7 | 10.6 to 13.7 | 10.6 |
 
-Six of the eleven lie where eight of ten real pictures lie, the other five just outside: straight from above the forest is still a little darker than that one,
-boughs and crowns stand out a little less, and the greens in the sun are more alike than in most of those pictures.
+Eight of the eleven lie where eight of ten real pictures lie, the other three just outside: straight from above the middle tones are still darker than in that forest,
+boughs stand out a little less, and the greens in the sun are more alike than in most of those pictures.
 
 A wood whose trees are all alike looks made. So the mixture is measured in films from the side, too, against ten pictures from the film of a real drone in sun:
 
@@ -204,10 +204,10 @@ Shadows and greens were set after six real drone films from Europe, North Americ
 
 | | real films | before | robosim |
 |---|---|---|---|
-| share of nearly black (L* below 8), % | 0.3 to 2.7; one 23.5 | 8 to 14 | 0 to 1.9 |
-| green (a*) at L* 25 to 40; five films in leaf | -9.8 to -21.9 | -8.2 to -9.3 | -10.2 to -11.9 |
-| green (a*) at L* 40 to 60; the same | -12.5 to -31.0 | -10.4 to -12.2 | -12.9 to -14.9 |
-| middle lightness among the trunks | 34 to 43 | 53 in a wood of oaks | 34 to 42 |
+| share of nearly black (L* below 8), % | 0.3 to 2.7; one 23.5 | 8 to 14 | 0 to 2.6 |
+| green (a*) at L* 25 to 40; five films in leaf | -9.8 to -21.9 | -8.2 to -9.3 | -10.2 to -11.8 |
+| green (a*) at L* 40 to 60; the same | -12.5 to -31.0 | -10.4 to -12.2 | -13.2 to -14.9 |
+| middle lightness among the trunks | 34 to 43 | 53 in a wood of oaks | 34 to 39 |
 
 In films the leaves keep still: what differs between two pictures after the motion of the camera is taken away is 0.05 to 0.14 of the contrast, in the real films 0.07 to 0.14.
 `scripts/trees_test.py` watches it.
