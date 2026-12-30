@@ -417,7 +417,7 @@ void ARobosimWorld::HoldTrees(const TArray<FVector4>& Way)
 		All->SetVisibility(Way.IsEmpty());
 		if (Way.IsEmpty()) continue;
 
-		struct FShare { TArray<FTransform> Where; TArray<float> Tall; TArray<FInstancedStaticMeshRandomSeed> Seeds; };
+		struct FShare { TArray<FTransform> Where; TArray<FInstancedStaticMeshRandomSeed> Seeds; };
 		TArray<FShare> Shares;
 		Shares.SetNum(Grove.From.Num() + 1);
 		const FTransform Place = All->GetComponentTransform();
@@ -440,7 +440,6 @@ void ARobosimWorld::HoldTrees(const TArray<FVector4>& Way)
 			++Count[Level];
 			Shares[Level].Seeds.Add({Shares[Level].Where.Num(), SeedAt(Tree.GetLocation() * All->GetComponentScale(), Grove.Model)});
 			Shares[Level].Where.Add(Tree);
-			Shares[Level].Tall.Add(All->PerInstanceSMCustomData[I]);
 		}
 		for (int32 Level = 0; Level < Shares.Num(); ++Level)
 		{
@@ -454,9 +453,7 @@ void ARobosimWorld::HoldTrees(const TArray<FVector4>& Way)
 			Some->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Some->ForcedLodModel = Level + 1;
 			Some->AdditionalRandomSeeds = MoveTemp(Shares[Level].Seeds);
-			Some->NumCustomDataFloats = 1;
 			Some->AddInstances(Shares[Level].Where, false);
-			for (int32 I = 0; I < Shares[Level].Tall.Num(); ++I) Some->SetCustomData(I, {Shares[Level].Tall[I]}, I + 1 == Shares[Level].Tall.Num());
 			Some->SetWorldPositionOffsetDisableDistance(All->WorldPositionOffsetDisableDistance);
 			Some->SetEvaluateWorldPositionOffset(bPlantsMove);
 			Some->SetBoundsScale(All->BoundsScale);
@@ -873,6 +870,15 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 	if (V.frames) Walkers.Add(V.id, {Text(V.mesh), V.frames});
 	if (V.shape != RS_SHAPE_MESH) Mesh = Shapes[V.shape];
 	if (!Mesh) return nullptr;
+	Tall = 0;
+	if (Growth != EGrowth::None)
+	{
+		// How high the tree is, in whole metres: by that it swings. Its wood and its leaves, X_stem.obj and X_crown.obj, must get the same number.
+		// It belongs to the material and is not read for each copy at each corner, which costs speed.
+		FString Tree = File;
+		if (int32 At; Tree.FindLastChar(TEXT('_'), At)) Tree.LeftInline(At);
+		Tall = Heights.FindOrAdd(Tree, FMath::Max(FMath::RoundToInt32(Mesh->GetBoundingBox().Max.Z * Scale.Z / 100), 1));
+	}
 
 	// Copies with simpler meshes for the distance go over into them pixel by pixel: only the hierarchical kind can do that. The others would change at once.
 	const bool bLevels = Growth != EGrowth::None && Mesh->GetNumLODs() > 1;
@@ -902,7 +908,7 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 	}
 	if (Many)
 	{
-		Many->NumCustomDataFloats = Finish == RS_FINISH_PAINT ? 3 : Growth != EGrowth::None ? 1 : 0;
+		Many->NumCustomDataFloats = Finish == RS_FINISH_PAINT ? 3 : 0;
 		TArray<FTransform> Where;
 		Where.Reserve(Copies.Num());
 		for (const rs_instance& I : Copies)
@@ -910,15 +916,6 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 		if (Growth != EGrowth::None)
 			for (int32 I = 0; I < Where.Num(); ++I) Many->AdditionalRandomSeeds.Add({I, SeedAt(Where[I].GetLocation() * Scale, ModelOf.FindRef(V.id))});
 		Many->AddInstances(Where, false);
-		if (Growth != EGrowth::None)
-		{
-			// How high each tree is, in metres: by that it swings. Its wood and its leaves, X_stem.obj and X_crown.obj, must get the same number.
-			FString Tree = Text(V.mesh);
-			if (int32 At; Tree.FindLastChar(TEXT('_'), At)) Tree.LeftInline(At);
-			const FBox Box = Mesh->GetBoundingBox();
-			const float Tall = Heights.FindOrAdd(Tree, float(Box.Max.Z * Scale.Z / 100));
-			for (int32 I = 0; I < Copies.Num(); ++I) Many->SetCustomData(I, {Tall * float(Copies[I].scale)}, I + 1 == Copies.Num());
-		}
 		if (Finish == RS_FINISH_PAINT)
 			for (int32 I = 0; I < Copies.Num(); ++I) Many->SetCustomData(I, MakeArrayView(Copies[I].color, 3), I + 1 == Copies.Num());
 		// Grass and stones too small to be seen are left out in the distance.
@@ -1104,8 +1101,8 @@ void ARobosimWorld::FillMesh(UStaticMesh& Mesh, FMeshDescription& Description, c
 UMaterialInterface* ARobosimWorld::MakeMaterial(const float* Diffuse, float Metallic, float Roughness, const char* ColorMap,
 	const char* NormalMap, const char* RoughnessMap, const char* MetalnessMap, bool bGround)
 {
-	const FString Key = FString::Printf(TEXT("%.4f %.4f %.4f %.4f %.4f %d %d %d %d %.3f|%s|%s|%s|%s"), Diffuse[0], Diffuse[1], Diffuse[2], Metallic, Roughness,
-		bGround, bStill, int32(Finish), int32(Growth), Hidden, *Text(ColorMap), *Text(NormalMap), *Text(RoughnessMap), *Text(MetalnessMap));
+	const FString Key = FString::Printf(TEXT("%.4f %.4f %.4f %.4f %.4f %d %d %d %d %d %.3f|%s|%s|%s|%s"), Diffuse[0], Diffuse[1], Diffuse[2], Metallic, Roughness,
+		bGround, bStill, int32(Finish), int32(Growth), Tall, Hidden, *Text(ColorMap), *Text(NormalMap), *Text(RoughnessMap), *Text(MetalnessMap));
 	if (const TObjectPtr<UMaterialInterface>* Known = Materials.Find(Key)) return *Known;
 	const bool bLeaves = !bGround && Finish == RS_FINISH_PLAIN && ColorMap && *ColorMap && Leaves.Contains(LoadTexture(Text(ColorMap), true));
 	rs_season Year;
@@ -1141,6 +1138,7 @@ UMaterialInterface* ARobosimWorld::MakeMaterial(const float* Diffuse, float Meta
 	Material->SetScalarParameterValue(TEXT("Roughness"), Roughness);
 	Material->SetScalarParameterValue(TEXT("Puddles"), bStill ? 1 : 0);
 	Material->SetScalarParameterValue(TEXT("Sway"), Growth == EGrowth::None ? 0 : 1);
+	Material->SetScalarParameterValue(TEXT("Tall"), Tall);
 	return Material;
 }
 

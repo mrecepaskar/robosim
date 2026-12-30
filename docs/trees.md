@@ -166,9 +166,10 @@ place where the camera comes nearest to it. Along with a vehicle nobody knows th
 eight times farther off. A picture of a bough holds as many twigs as its surface is wide, so leaves keep their size:
 with too few of them a far crown looks like a lettuce.
 Twigs and needles are thinner than a pixel from some ten metres on: the smaller copies of their images are made so that each shows as much of a twig as the image itself does. Nearer than 140 m larger copies are taken, for in the small ones
-the twigs of a dead tree run together into something like pale leaves.
+the twigs of a dead tree run together into something like pale leaves; in the window a little less than in films, since it costs speed.
+On the twigs of firs and spruces each shoot has its own light and the needles are dark at their feet: in one even green such a twig looks near by like the lobed leaf of an oak.
 Without that a crown fades away when one comes near, and a bare trunk is left. So a quarter of a million trees and bushes fit into one picture. On a Radeon RX 7800 XT the window shows
-`forest_black_sea` at 1920 x 1080 with 30 to 40 pictures a second from the ground in the middle of it, and a film of the best quality from the air takes 0.13 s a picture.
+`forest_black_sea` at 1920 x 1080 with 35 to 39 pictures a second from the ground in the middle of it, and a film of the best quality from the air takes 0.13 s a picture.
 In the window a tree still changes at these distances: twice as far costs a quarter of the speed, four times as far half of it (`foliage.LODDistanceScale=2`, in the console).
 
 ## Beside real pictures

@@ -147,6 +147,8 @@ class Twig:
         self.scale = self.fine / (reach * 1.04)
         self.leaves, self.bare, self.bloom = Layer(self.fine, 5), Layer(self.fine, 1), Layer(self.fine, 3)
         self.lines = []
+        self.deep = .215                 # how much each leaf above takes of the light
+        self.under = ()                  # farther shadows, pixels
 
     def pixel(self, p):
         return ((p[:, 0] + self.reach * .52) * self.scale).astype(int), (self.fine - 1 - (p[:, 1] + self.reach * .01) * self.scale).astype(int)
@@ -208,10 +210,10 @@ class Twig:
         p = np.asarray(at) + np.column_stack([x, y, z]) * radius
         layer.put(*self.pixel(p), p[:, 2], np.column_stack([light[:, None] * np.array(colour), np.full(len(x), number), np.zeros(len(x))])[:, :layer.v.shape[1]])
 
-    def needles(self, line, long, many, forward=.6, flat=0.0, from_=0.0, wide=.0009, tone=(1, 1), curl=0.0, bunch=1, foot_=.72, tip=1.12, star=False):
+    def needles(self, line, long, many, forward=.6, flat=0.0, from_=0.0, wide=.0009, tone=(1, 1), curl=0.0, bunch=1, foot_=.72, tip=1.12, star=False, vary=.18):
         """many needles on a metre of a shoot. forward: how much they lean to its tip; flat: 0 all around, 1 in two rows; bunch: how many sit together;
         foot_, tip: light at both ends of a needle;
-        star: a rosette on a shoot that points to the eye."""
+        star: a rosette on a shoot that points to the eye; vary: how unlike in light one needle is to the next."""
         rng, n = self.rng, len(line)
         length = np.linalg.norm(np.diff(line, axis=0), axis=1).sum()
         count = max(3, int(length * (1 - from_) * many / bunch))
@@ -234,7 +236,7 @@ class Twig:
         flat_ = unit(np.cross(needle, UP))
         p = foot[:, None] + needle[:, None] * along[None, :, None] + flat_[:, None] * (across * (1 - along ** 4) * wide)[None, :, None]
         p[..., 2] -= curl * long * along ** 2
-        bright = np.exp(rng.normal(0, .18, count)) * (tone[0] + (tone[1] - tone[0]) * t / n)
+        bright = np.exp(rng.normal(0, vary, count)) * (tone[0] + (tone[1] - tone[0]) * t / n)
         light = bright[:, None] * (foot_ + (tip - foot_) * along)[None] * (1 - .25 * np.abs(across))[None]
         p = p.reshape(-1, 3)
         self.leaves.put(*self.pixel(p), p[:, 2], np.column_stack([light.reshape(-1, 1) * self.colour, np.zeros((len(p), 2))]))
@@ -249,9 +251,9 @@ class Twig:
         # Leaves throw shadows on those below them.
         deep = np.where(solid, np.maximum(self.leaves.top, self.bare.top), -1).reshape(n, n)
         shadow = np.zeros((n, n))
-        for k in (4, 9, 15, 22):
+        for k in (4, 9, 15, 22, *self.under):
             shadow += np.clip((np.roll(deep, (k, k // 2), (0, 1)) - deep - .004) / .012, 0, 1)
-        rgb = rgb * (1 - .215 * np.clip(shadow, 0, 4)).ravel()[:, None]
+        rgb = rgb * np.maximum(1 - self.deep * np.clip(shadow, 0, 4), .10).ravel()[:, None]
         mean = lambda v, w: (two(v * w[:, None]).sum((1, 3))) / np.maximum(two(w.astype(float)).sum((1, 3)), 1e-3)
         cover = lambda w: two(w.astype(float)).mean((1, 3))[..., 0]
         # The number of a leaf must not be mixed with that of the next one.
@@ -334,20 +336,27 @@ def spray(rng, s, scans, cell, reach):
                 cord(start, rng.normal(.30 * v, .05), reach * (.92 if not v else .72), 2)
         else:                   # spruce, fir, yew: along all twigs
             flat = 1.0 if kind == "fir" else 0.0
-            lean = 1.25 if flat else .5
+            lean, long = 1.25 if flat else .5, long * (.80 if flat else 1)
+            # Dark where they stand on the shoot, light at their ends, no two alike: as one even green a twig looks near by like the lobed leaf of an oak.
+            own_ = dict(wide=n.get("wide", .0009) * (.72 if flat else .85), foot_=.22 if flat else .34, tip=1.55, vary=.42 if flat else .34)
+            many, twig.deep, twig.under = n["many"] * .72, .32 if flat else .24, (34, 52)
+            # Nearly all needles are thinner than a pixel from some metres on. What one sees of a bough then are its shoots, each in its own light, and the dark between them.
+            def tones(low, high):
+                k = np.exp(rng.normal(0, .55 if flat else .38))
+                return low * k, high * k
             line, angle = twig.shoot(start, rng.normal(0, .04), reach * .90, 0, .0032)
-            twig.needles(line, long, n["many"], lean, flat, wide=n.get("wide", .0009), tone=(.85, 1.2))
-            for t in np.arange(.06, .93, .15 if flat else .095):
+            twig.needles(line, long, many, lean, flat, **own_, tone=(.40 if flat else .60, 1.25))
+            for t in np.arange(.06, .93, .105 if flat else .095):
                 i = int(t * len(line))
                 for u in (-1, 1):
                     own = reach * (.47 - .36 * t) * rng.uniform(.55, 1.12)
                     side, turn = twig.shoot(line[i], angle[i] + u * rng.normal(.82, .09), own, rng.normal(-.05, .10), .0018)
-                    twig.needles(side, long, n["many"], lean, flat, wide=n.get("wide", .0009), tone=(.8, 1.35))
-                    for w in (np.arange(.35, .8, .3) if flat else np.arange(.25, .8, .2)) if own > .11 else ():
+                    twig.needles(side, long, many * .85, lean, flat, **own_, tone=tones(.30 if flat else .45, 1.75))
+                    for w in (np.arange(.28, .85, .22) if flat else np.arange(.25, .8, .2)) if own > .11 else ():
                         j = int(w * len(side))
                         for q in (-1, 1):
                             last, _ = twig.shoot(side[j], turn[j] + q * rng.normal(.8, .1), own * .40 * (1.1 - w), rng.normal(0, .08), .0014)
-                            twig.needles(last, long * .95, n["many"], lean, flat, wide=n.get("wide", .0009), tone=(.9, 1.4))
+                            twig.needles(last, long * .95, many, lean, flat, **own_, tone=tones(.60, 1.60))
         for _ in range(rng.poisson(s.get("cones", (0,))[0])):
             line, *_ = twig.lines[rng.integers(min(len(twig.lines), 8))]
             for k in range(6):

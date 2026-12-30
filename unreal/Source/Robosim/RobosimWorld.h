@@ -211,12 +211,13 @@ private:
 		TArray<TWeakObjectPtr<class UInstancedStaticMeshComponent>> Held;
 	};
 	TArray<FGrove> Groves;
-	TMap<FString, float> Heights; // of the trees, metres
+	TMap<FString, int32> Heights; // of the trees, metres
 	TArray<FVector4> HeldFor;
 	int32 GrovesHeld = 0;
 	bool bCollects = false;
 	void SetReach(const FGrove& Grove) const;
 	enum class EGrowth { None, Leaves, Wood } Growth = EGrowth::None; // of the visual that is built just now
+	int32 Tall = 0; // of the same, when it is a plant, metres
 
 	struct FWalker { FString Mesh; uint32 Frames = 0, Wanted = 0, Shown = 0; };
 	TMap<uint64, FWalker> Walkers;

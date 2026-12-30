@@ -331,13 +331,14 @@ def cluster(sheet, wide, seed, kind):
     own = n / wide
     spots = []                                              # place, heading, size, how far out
     if kind == "fan":
+        thin = np.clip((sheet["a"] > .5).mean() / .17, .6, 1)    # the thinner the twigs, the closer they stand: the bough is as full as with others
         last = .97 - 1 / wide                               # the tip of the bough is in the picture, too
-        for t in np.arange(.02, last, .30 / wide):
+        for t in np.arange(.02, last, .30 * thin / wide):
             spots.append((np.array([rng.normal(0, .01), t]), rng.normal(0, .1), 1, t))
             for v in (-1, 1):
                 long = (.47 - .38 * t / last) * rng.uniform(.7, 1.1) * min(1, .55 + 2.2 * t)
                 angle = v * rng.normal(.98, .1)
-                for u in np.arange(.36 / wide, max(long - .5 / wide, .37 / wide), .36 / wide):
+                for u in np.arange(.36 / wide, max(long - .5 / wide, .37 / wide), .36 * thin / wide):
                     spots.append((np.array([0, t]) + u * np.array([np.sin(angle), np.cos(angle)]), angle * rng.uniform(.75, 1.05), .85, .25 + .55 * t / last + 1.1 * u))
     else:
         # Many small twigs at random: large ones, or such that keep away from each other, are blots and polka dots from afar.

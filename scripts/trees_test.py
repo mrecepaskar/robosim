@@ -154,6 +154,9 @@ for name in ("nordmann_fir", "oriental_beech"):
     check(f"{name}: its wood knows how much of the sky it sees", sky.min() >= 1 and sky.max() <= 16 and len(set(sky)) > 4, f"{sky.min():.0f} to {sky.max():.0f}")
 
 sheets = [cv2.imread(f"{ROOT}/assets/models/tree_{name}/textures/{name}_sheet.png", cv2.IMREAD_UNCHANGED) for name in ("dead_spruce", "oriental_spruce")]
+near = cv2.imread(f"{ROOT}/assets/models/tree_nordmann_fir/textures/nordmann_fir_sheet.png", cv2.IMREAD_UNCHANGED)[:1536, :1536].astype(float)
+light = ((near[..., :3] / 255) ** 2.2 @ [.1, .6, .3])[near[..., 3] > 200]
+check("on a twig of a fir one tells needles and shoots apart, it is no lobed leaf", light.std() / light.mean() > 0.7, f"contrast {light.std() / light.mean():.2f}")
 boughs = [s[s.shape[0] * 3 // 4:, s.shape[1] // 4:s.shape[1] * 3 // 4] for s in sheets]     # the lowest quarter of the sheet holds pictures of whole boughs
 holes = lambda b: float((cv2.morphologyEx((b[..., 3] > 128).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((31, 31))) > (b[..., 3] > 128)).sum() / (b[..., 3] > 128).sum())
 dead, alive = map(holes, boughs)

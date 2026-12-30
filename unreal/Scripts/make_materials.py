@@ -276,7 +276,7 @@ def sways(m, leaf, x=-900, y=5000):
     lib.connect_material_expressions(node(m, "Constant3Vector", x - 200, y + 100, constant=unreal.LinearColor(0, 0, 0, 0)), "", to, "")
     where |= {"B": (to, ""), "Eye": (node(m, "CameraPositionWS", x, y + 200), ""), "R": (node(m, "PerInstanceRandom", x, y + 300), ""),
               "Sway": (node(m, "ScalarParameter", x, y + 400, parameter_name="Sway", default_value=0.0), ""), "Leaf": (node(m, "Constant", x, y + 500, r=leaf), ""),
-              "Tall": (node(m, "PerInstanceCustomData", x, y + 550, data_index=0, const_default_value=15.0), "")}
+              "Tall": (node(m, "ScalarParameter", x, y + 550, parameter_name="Tall", default_value=15.0), "")}
     one = lambda name, k: (node(m, "CollectionParameter", x, y + 600 + 100 * k, collection=WEATHER, parameter_name=name), "")
     now, before = (custom(m, SWAY, {**where, "Wind": one("Wind", 0), "Far": one("Plants", 3), "Air": one(name, k + 1)}, "FLOAT3", x + 400, y + 300 * k) for k, name in enumerate(("Air", "AirBefore")))
     either = node(m, "PreviousFrameSwitch", x + 700, y)     # so that the picture before is known where it was
@@ -468,11 +468,11 @@ struct Rough
 } Twigs;
 float3 p = P / 100 + 40 * R + 5000, n = 0;
 float w = length(ddx(P) + ddy(P)) / 100;
-for (int k = 0; k < 3; ++k)
+for (int k = 0; k < 4; ++k)
 {
-    float size = k == 0 ? 0.62 : k == 1 ? 0.27 : 0.11;
+    float size = k == 0 ? 0.62 : k == 1 ? 0.27 : k == 2 ? 0.11 : 0.045;
     float seen = saturate(size / max(3 * w, 0.001) - 0.5);
-    if (seen > 0) n += seen * (k == 0 ? 0.8 : k == 1 ? 1.8 : 2.9) * Twigs.At(p / size);
+    if (seen > 0) n += seen * (k == 0 ? 0.8 : k == 1 ? 1.8 : k == 2 ? 2.9 : 3.6) * Twigs.At(p / size);
 }
 return normalize(normalize(N) + 0.70 * n);
 """
@@ -501,8 +501,10 @@ def foliage(name="M_Foliage", seasons=False):
     else:
         image = sample(m, "BaseColorMap", -900, 250)
         # The smaller copies of twigs and needles run together into blots like pale leaves. Near by, larger ones are taken, and the many samples of a pixel over time smooth them.
+        # In the window, whose reach is smaller, this is done less: it costs speed.
         image.set_editor_property("mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_BIAS)
-        finer = custom(m, "return -3 * saturate(1.6 - D / 9000);", {"D": (node(m, "PixelDepth", -1300, 300), "")}, "FLOAT1", -1100, 300)
+        finer = custom(m, "return lerp(-1, -3, saturate((Far.x - 150) / 100)) * saturate(1.6 - D / 9000);", {"D": (node(m, "PixelDepth", -1300, 300), ""),
+                       "Far": (node(m, "CollectionParameter", -1300, 400, collection=WEATHER, parameter_name="Plants"), "")}, "FLOAT1", -1100, 300)
         if not lib.connect_material_expressions(finer, "", image, "MipBias"):
             raise RuntimeError("no pin MipBias")
         colour_pin, cover_pin = (image, "RGB"), (image, "A")
