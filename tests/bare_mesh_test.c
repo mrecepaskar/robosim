@@ -91,6 +91,30 @@ int main(int argc, char **argv) {
   CHECK(rs_mesh_instances(shining, copies, 4) == 3 && copies[0].yaw == 0.5f && copies[0].color[1] == 1);
   CHECK(copies[1].scale == 2 && copies[1].color[2] == 0.3f && copies[2].x == 7 && copies[2].color[0] == 1);
 
+  /* rain and snow fall between the branches of a tree, not through a thing that only stands there many times */
+  char stem[1024], text[1500];
+  const char *const names[3] = {"stem.obj", "stem.obj.instances", "crown.obj"};
+  for (int tree = 1; tree >= 0; tree--) {
+    for (int i = 0; i < 3; i++) {
+      snprintf(stem, sizeof stem, "%s.%s_%s", argv[3], tree ? "ash" : "bin", names[i]);
+      remove(stem);
+      if (i == 2 && !tree) break;
+      FILE *out = fopen(stem, "w");
+      CHECK(out && fputs(i == 1 ? "0 0 0 0 1\n" : "v -1 -1 9\nv 1 -1 9\nv 1 1 9\nv -1 1 9\nf 1 2 3\nf 1 3 4\n", out) >= 0 && !fclose(out));
+    }
+    snprintf(text, sizeof text, "<sdf version='1.9'><model name='%s'><static>true</static><link name='l'><visual name='v'><geometry><mesh><uri>file://%s.%s_stem.obj</uri></mesh></geometry></visual></link></model></sdf>",
+             tree ? "ash" : "bin", argv[3], tree ? "ash" : "bin");
+    const rs_pose there = {{tree ? 20 : 30, 0, 0}, {1, 0, 0, 0}};
+    CHECK(rs_spawn(w, text, NULL, &there, err, sizeof err));
+    float top = 0;
+    for (int i = 0; i < 100 && fabs(top - 9) > 0.01; i++) {
+      rs_step(w, 2);
+      CHECK(!rs_top(w, tree ? 20.2 : 30.2, 0.1, 1, 1, 1, &top));
+    }
+    if (tree ? top > 0.01 : fabs(top - 9) > 0.01) printf("%s: the highest thing is at %g m\n", tree ? "tree" : "post", top);
+    CHECK(tree ? top < 0.01 : fabs(top - 9) < 0.01);
+  }
+
   const char *good = "<mass>1</mass><inertia><ixx>0.1</ixx><iyy>0.1</iyy><izz>0.1</izz></inertia>", *box_shape = "<box><size>1 1 1</size></box>";
   char mesh[1200], empty[1024];
   CHECK(refused(w, "<box><size>1 0 1</size></box>", good, "size of the box"));

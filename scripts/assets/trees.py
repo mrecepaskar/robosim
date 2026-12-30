@@ -116,7 +116,7 @@ def crown(s, p, parent, r, rng, own=0.0135):
             face = np.cross(across, to)
             if face[2] < 0:
                 face, across = -face, -across
-            long = long_ * rng.uniform(.85, 1.25) * (np.clip((s["height"] + .8 - p[i][2]) / 3.5, .4, 1) if s.get("cone") else 1) * (1 + .5 * weep)
+            long = long_ * rng.uniform(.85, 1.25) * (np.clip((s["height"] + .8 - p[i][2]) / 3.5, .85, 1) if s.get("cone") else 1) * (1 + .5 * weep)
             slim = .72 if kind in ("fir", "spruce") else 1     # a frond, not a leaf
             hang = rng.uniform(.08, .26) * long * (1 - .6 * bool(brush or weep))
             c, d = rng.integers(TILES - side_ + 1, size=2)
@@ -193,11 +193,20 @@ def light(top, stem, crowd, *more):
     return sky
 
 
+def leaning(p, rng, much):
+    """In a forest hardly a trunk is plumb: it leans to where there was light, and turned up again when there was light elsewhere."""
+    turn, high = rng.uniform(0, 6.28, 2), p[:, 2].max()
+    z = np.maximum(p[:, 2], 0)
+    out = lambda a: np.array([np.cos(a), np.sin(a), 0])
+    return p + much * (rng.uniform(.03, .07) * z[:, None] * out(turn[0]) + rng.uniform(.012, .022) * high * np.sin(z / high * rng.uniform(4, 6.5))[:, None] * out(turn[1]))
+
+
 def tree(name, age, crowd=0.0, height=None, seed=1):
     """Wood near and far, crown; metres, standing on the origin; and what sized() says."""
     s = sized(name, age, crowd, height, seed)
     rng = np.random.default_rng(seed)
     p, parent = grow.conifer(s, rng) if s.get("cone") else grow.skeleton(s, rng)
+    p = leaning(p, np.random.default_rng([seed, 41]), 0 if not crowd else .35 if s.get("needle", {}).get("kind") in ("fir", "spruce") else 1)
     r = grow.thickness(parent, s["trunk"], .0045 / s["scale"] ** .5)
     p, lines = grow.chains(p, parent, r)
     s["tile"] = s["bark"][1] / s["scale"]
@@ -208,7 +217,11 @@ def tree(name, age, crowd=0.0, height=None, seed=1):
     for part in (near, far, top):
         part.p = part.p * s["scale"]
     light(top, near, crowd, far)
-    if s.get("cone"):
+    if s.get("bare"):
+        s["far"] = [boughs(p * s["scale"], [*lines, *lines], top, rng, .45 * s["long"], 1, wider) for wider in (1.25, 1.35)]
+    elif name.startswith("dead") and s.get("cone"):   # boughs without needles are no closed surfaces: from afar they are fewer and larger ones of the same twigs
+        s["far"] = [sparse(top, .5, 1.36), sparse(top, .29, 1.75)]
+    elif s.get("cone"):
         s["far"] = [boughs(p * s["scale"], lines, top, rng, .55 * s["long"], *how) for how in ((1, 1.3), (.85, 1.6))]
     return near, far, top, s
 
@@ -217,7 +230,7 @@ def boughs(p, lines, top, rng, twig, share, wider):
     """The crown of a conifer from afar: each branch that leaves the stem is one picture of a whole bough along its curve, and a narrow one that
     hangs from it. So one sees from above the star that it is, with dark between its rays, and not a ball."""
     stem = {0, *max(lines, key=lambda one: p[one[1][-1]][2] - p[one[1][0]][2])[1]}
-    middle = top.p.reshape(-1, 6, 3).mean(1)
+    middle, highest = top.p.reshape(-1, 6, 3).mean(1), top.p[:, 2].max()
     near = cKDTree(middle)
     normal, shade = top.n.reshape(-1, 6, 3)[:, 0], np.floor(top.uv.reshape(-1, 6, 2)[:, 0, 1])
     out_p, out_n, out_uv = [], [], []
@@ -229,6 +242,7 @@ def boughs(p, lines, top, rng, twig, share, wider):
             way = np.array([way[0], way.mean(0), way[-1]])
         long = np.linalg.norm(np.diff(way, axis=0), axis=1).sum()
         spine = np.array([way[0], way[len(way) // 2], way[-1] + unit(way[-1] - way[-2]) * 2.8 * twig])     # as far as the sprays at its tip reach
+        spine[2, 2] = min(spine[2, 2], highest)
         to = unit(spine[2] - spine[0])
         flat = unit(np.cross(to, UP) + 1e-6)
         _, close = near.query(spine + [0, 0, .05], k=5)
@@ -239,7 +253,7 @@ def boughs(p, lines, top, rng, twig, share, wider):
             across = np.cos(roll) * flat + np.sin(roll) * np.cross(flat, to)
             face = unit(np.cross(across, to))
             face = face if face[2] >= 0 else -face
-            width = (.48 * long + .7 * twig) * wide * wider
+            width = (.48 * long + .7 * twig * min(1, .25 + (highest - spine[2, 2]) / 3)) * wide * wider     # and the tip of the tree is thin
             flip = rng.random() < .5
             for i, t in enumerate((0, .5, 1)):
                 for x in (0, 1):
@@ -308,7 +322,7 @@ def facing(p, share):
 
 def cluster(sheet, wide, seed, kind):
     """A whole bough in one picture, as it looks from afar: `wide` times as large as a spray, CELL x CELL pixels. It begins below in the middle.
-    kind: "fan" for the flat boughs of firs, else a loose crowd of twigs that all reach outward. Light at the tips, dark within."""
+    kind: "fan" for the flat boughs of firs, else ("tufts": closer) a loose crowd of twigs that all reach outward. Light at the tips, dark within."""
     rng, n = np.random.default_rng(seed), 2 * CELL
     flat = lambda v: v if v.ndim == 3 else v[..., None]
     layers = [(("rgb", "id", "vein"), sheet["a"]), (("wood",), sheet["wood_a"]), (("bloom",), sheet["bloom_a"])]
@@ -323,17 +337,15 @@ def cluster(sheet, wide, seed, kind):
             for v in (-1, 1):
                 long = (.47 - .38 * t / last) * rng.uniform(.7, 1.1) * min(1, .55 + 2.2 * t)
                 angle = v * rng.normal(.98, .1)
-                for u in np.arange(.10, max(long - .5 / wide, .11), .36 / wide):
+                for u in np.arange(.36 / wide, max(long - .5 / wide, .37 / wide), .36 / wide):
                     spots.append((np.array([0, t]) + u * np.array([np.sin(angle), np.cos(angle)]), angle * rng.uniform(.75, 1.05), .85, .25 + .55 * t / last + 1.1 * u))
     else:
-        places = []                                         # far from each other: from afar the gaps between twigs are what one sees of them
+        # Many small twigs at random: large ones, or such that keep away from each other, are blots and polka dots from afar.
         cover = (sheet["a"] > .5).mean()                  # many thin twigs, few that are full of broad leaves
-        for _ in range(max(3, int(np.clip(.52 / cover, 1.1, 3.0) * wide ** 2))):
-            turn, far = rng.uniform(-1.5, 1.5, 24), np.sqrt(rng.random(24))
-            at = np.column_stack([(.5 - .50 / wide) * far * np.sin(turn), .02 + (.98 - .85 / wide) * far * np.cos(turn) ** .5])
-            best = np.argmax(np.min(np.linalg.norm(at[:, None] - np.array(places)[None], axis=2), 1)) if places else 0
-            places.append(at[best])
-            spots.append((at[best], turn[best] * .6 + rng.normal(0, .3), rng.uniform(.52, .85), far[best] + rng.uniform(-.3, .3)))
+        for _ in range(max(3, int(2.6 * np.clip(.52 / cover, 1.1, 3.0) * (1.7 if kind == "tufts" else 1) * wide ** 2))):
+            turn, far = rng.uniform(-1.5, 1.5), np.sqrt(rng.random())
+            at = np.array([(.5 - .50 / wide) * far * np.sin(turn), .02 + (.98 - .85 / wide) * far * np.cos(turn) ** .5])
+            spots.append((at, turn * .6 + rng.normal(0, .5), np.clip(.40 * np.exp(rng.normal(0, .25)), .25, .7), far + rng.uniform(-.3, .3)))
     spots.sort(key=lambda s: s[3] + rng.normal(0, .12))
     for (x, y), turn, size, far in spots:
         size = size * own / CELL
@@ -341,7 +353,7 @@ def cluster(sheet, wide, seed, kind):
         cos, sin = np.cos(turn) * size, np.sin(turn) * size
         x, y = n * (.5 + x), n * (.985 - y)                 # there the foot of the twig comes to lie
         move = np.array([[cos, -sin, x - cos * CELL / 2 + sin * CELL * .98], [sin, cos, y - sin * CELL / 2 - cos * CELL * .98]])
-        light = (.26 + 1.1 * np.clip(far, 0, 1)) * np.exp(rng.normal(0, .34))
+        light = (.26 + 1.1 * np.clip(far, 0, 1)) * np.exp(rng.normal(0, .24))
         for to, v in zip(out, data):
             if v.shape[2] == 4 and not v[..., 3].any():
                 continue
@@ -358,6 +370,48 @@ def cluster(sheet, wide, seed, kind):
     shown = cover[0] > .5
     rgb = green[..., :3] * sheet["rgb"][sheet["a"] > .5].mean() / max(green[..., :3][shown].mean(), 1e-4)
     return dict(rgb=rgb, a=cover[0], id=ids, vein=green[..., 4], wood=wood[..., 0], wood_a=np.minimum(cover[1] * 1.5, 1), bloom=flower, bloom_a=cover[2])
+
+
+def bare(s, seed, long):
+    """A bough without needles in one picture, `long` metres from its foot below to its tip: a limb, side twigs that sink towards their ends, twiglets on these.
+    One sees through it."""
+    rng, n = np.random.default_rng(seed), 4 * CELL
+    light, cover = np.zeros((n, n), np.float32), np.zeros((n, n), np.uint8)
+    metre = n * .96 / long
+
+    def line(at, to, thick, bright):
+        width = max(thick * metre, 5)                        # what is thinner than a pixel would vanish from afar
+        way = np.round(np.array([at, to]) * [n, -n] + [n / 2, n * .985]).astype(np.int32)
+        for picture, v in ((light, bright), (cover, 1)):
+            cv2.line(picture, tuple(map(int, way[0])), tuple(map(int, way[1])), v, int(round(width)))
+
+    bend = rng.normal(0, .05)
+    spine = lambda t: np.array([bend * np.sin(2.6 * t), t * .96])
+    apart = .050 / long
+    for t in np.arange(.04, .97, apart):
+        for v in (-1, 1):
+            if rng.random() < .16:                           # broken off
+                continue
+            reach = (.40 * (1 - t) ** .8 + .05) * min(1, .45 + 2.4 * t) * rng.uniform(.45, 1.1)
+            angle, at = v * rng.normal(1.08, .16), spine(t + rng.uniform(0, apart))
+            bright = rng.uniform(.65, 1.25)
+            steps_ = max(2, int(reach * long / .10))
+            for k in range(steps_):
+                angle += v * rng.normal(-.05, .09)
+                to = at + reach / steps_ * np.array([np.sin(angle), np.cos(angle)])
+                line(at, to, .011 * (1 - .6 * k / steps_), bright)
+                for w in (-1, 1, -1, 1):
+                    if rng.random() < .85:
+                        turn = angle + w * rng.uniform(.5, 1.0)
+                        line(to, to + rng.uniform(.05, .16) / long * np.array([np.sin(turn), np.cos(turn)]), .004, bright * rng.uniform(.8, 1.15))
+                at = to
+    for t in np.arange(0, 1, .02):
+        line(spine(t), spine(t + .02), .040 * (1 - t) + .008, .95)
+    small = lambda v: v.reshape(CELL, 4, CELL, 4).mean((1, 3))
+    a = small(cover.astype(np.float32))
+    rgb = (small(light) / np.maximum(a, 1e-3))[..., None] * np.array(s["colour"])
+    none = np.zeros((CELL, CELL), np.float32)
+    return dict(rgb=rgb, a=np.minimum(a * 1.5, 1), id=none, vein=none, wood=none, wood_a=none, bloom=np.zeros((CELL, CELL, 3), np.float32), bloom_a=none)
 
 
 def upper(part, start):
@@ -394,6 +448,14 @@ def fewer(top, share, level):
     return Part("", p.reshape(-1, 3), n.reshape(-1, 3), uv.reshape(-1, 2), (top.index[:4] + 6 * np.arange(len(pick))[:, None, None]).reshape(-1, 3))
 
 
+def pictured(s):
+    """How many sprays wide the two pictures of boughs are. The surfaces that show them are large, and larger still in the levels made of them:
+    a picture of too few twigs would have leaves as long as an arm there, and a crown would look like a lettuce."""
+    if s.get("needle", {}).get("kind") in ("fir", "spruce"):
+        return 3.2, 6.0
+    return BOUGHS if s.get("whorl") else (3.6, 5.8)
+
+
 def sparse(part, share, wider):
     """A crown for some hundred metres: a few of the sprays of a far one, larger in the same measure. A picture of a whole tree would be
     cheaper, but it takes the light in another way: one would see it change."""
@@ -409,9 +471,14 @@ def sparse(part, share, wider):
 def steps(name, high, stem, crowns):
     """From how many metres on a tree is drawn how: [(metres, mesh)] of its wood and of its crown."""
     k, needles = float(np.clip(high / 14, .55, 1.7)), "needle" in SPECIES[name]
+    if SPECIES[name].get("bare"):    # thin boughs, larger than they are, would look like leaves
+        light = sparse(crowns[1], .5, 1.2)
+        far = sparse(light, .45, 1.3)
+        return {"stem": [(round(75 * k), stem), (round(330 * k), None)],
+                "crown": [(round(34 * k), crowns[0]), (round(74 * k), crowns[1]), (round(122 * k), light), (round(330 * k), far), (round(750 * k), sparse(far, .5, 1.3))]}
     light = sparse(crowns[1], *((.5, 1.3) if SPECIES[name].get("whorl") else (.36, 1.5)))
     far = sparse(light, .45, 1.75)
-    return {"stem": [(round(24 * k), stem), (round((210 if needles else 165) * k), None)],
+    return {"stem": [(round((24 if "dead" not in name else 75) * k), stem), (round((210 if needles else 165) * k), None)],
             "crown": [(round(46 * k), crowns[0]), (round(74 * k), crowns[1]), (round(122 * k), light), (round(330 * k), far), (round(750 * k), sparse(far, .5, 1.4))]}
 
 
@@ -472,7 +539,7 @@ def bake(name, kinds=None, file=None, height=None, seed=None):
             out[kind][0].update(stem=(low, maps), upper=(thin, bark(name, "bark_high")))
             levels.update(stem=[(levels["stem"][0][0], low_far), levels["stem"][1]], upper=[(levels["stem"][0][0], thin_far), levels["stem"][1]])
         print(f"  {file} {kind or 'grown'}: {age:.0f} years, {high:.1f} m, trunk {2 * out[kind][2]:.2f} m, {len(near.index)} + {len(top.index)} triangles", flush=True)
-    write_sheet(name, BAKED, f"{file}_sheet", sheet, [cluster(sheet, wide, 5 + k, "fan" if s.get("needle", {}).get("kind") in ("fir", "spruce", "cedar") else "") for k, wide in enumerate(CLUSTERS if not s.get("whorl") else BOUGHS)])
+    write_sheet(name, BAKED, f"{file}_sheet", sheet, [bare(s, 5 + k, 1.9 + 1.7 * k) if s.get("bare") else cluster(sheet, wide, 5 + k, "fan" if s.get("needle", {}).get("kind") in ("fir", "spruce") else "tufts" if s.get("needle", {}).get("kind") == "cedar" else "") for k, wide in enumerate(pictured(s))])
     kept.write_bytes(pickle.dumps(out))
     return out
 

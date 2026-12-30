@@ -115,7 +115,7 @@ class RayScene {
   // Moves the shapes; `poses` must hold every visual, others are ignored.
   void Move(const std::vector<rs_entity_pose> &poses);
   // Distance to the first surface between tmin and tmax, or infinity. dir is a unit vector.
-  // `hit` gets the visual, when there is one. Rain and snow fall through leaves.
+  // `hit` gets the visual, when there is one. Without `leaves` there are neither leaves nor the trees that carry them: rain and snow fall between.
   // `facing` gets the cosine between the ray and the normal of the surface, 0 at an edge.
   double Cast(const Vec3 &origin, const Vec3 &dir, double tmin, double tmax, rs_id *hit = nullptr, bool leaves = true, double *facing = nullptr) const;
   // Whether anything stands in the way; quicker than Cast.
@@ -138,6 +138,7 @@ class RayScene {
     std::shared_ptr<const TriangleMesh> mesh;
     std::shared_ptr<const Alpha> alpha;  // leaves: only this part of the surface is there
     std::shared_ptr<const Heights> ground;
+    bool wood = false;  // the stem and the branches of a plant
     bool copy = false;  // one of many, standing at `local` in the visual, turned by `yaw`
     Vec3 local{};
     double yaw = 0;

@@ -8,6 +8,7 @@
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
+#include "Curves/CurveFloat.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
@@ -73,14 +74,19 @@ void ARobosimGameMode::StartPlay()
 	Look->Settings.bOverride_WhiteTemp = true;
 	Look->Settings.bOverride_AutoExposureBias = true;
 	Look->Settings.AutoExposureBias = -0.3f; // keeps white parts from burning out in the sun
+	// In the shade of a forest a camera does not make a sunny day of what little light there is: its pictures are darker there, and so are the trunks.
+	// By light (EV100), f-stops; only by day, see RobosimWeather.cpp.
+	UCurveFloat* Shade = NewObject<UCurveFloat>(Look);
+	for (const auto& [Light, Stops] : {TPair<float, float>(4, 0), {6, -1.3f}, {8, -1.0f}, {9.8f, -0.6f}, {11.2f, 0.95f}, {12.9f, 0.95f}, {14.5f, 0}}) Shade->FloatCurve.AddKey(Light, Stops);
+	Look->Settings.AutoExposureBiasCurve = Shade;
 	Look->Settings.bOverride_LocalExposureShadowContrastScale = true;
-	Look->Settings.LocalExposureShadowContrastScale = 1.f; // shadows stay as deep as in real pictures
+	Look->Settings.LocalExposureShadowContrastScale = 0.88f; // a drone camera opens its shadows a little
 	Look->Settings.bOverride_ColorSaturationShadows = true;
-	Look->Settings.ColorSaturationShadows = FVector4(1, 1, 1, 0.3); // and hardly any colour
+	Look->Settings.ColorSaturationShadows = FVector4(1, 1, 1, 0.55); // and has less colour in them
 	Look->Settings.bOverride_ColorCorrectionShadowsMax = true;
 	Look->Settings.ColorCorrectionShadowsMax = 0.15f;
 	Look->Settings.bOverride_LocalExposureHighlightContrastScale = true;
-	Look->Settings.LocalExposureHighlightContrastScale = 0.74f; // and keeps the sunlit tops of trees from turning white
+	Look->Settings.LocalExposureHighlightContrastScale = 0.88f; // and keeps the sunlit tops of trees from turning white
 	Look->Settings.bOverride_MotionBlurAmount = true;
 	Look->Settings.MotionBlurAmount = 0.25f;
 
@@ -156,7 +162,7 @@ void ARobosimPawn::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	const ARobosimGameMode* Mode = GetWorld()->GetAuthGameMode<ARobosimGameMode>();
 	if (Mode && Mode->Editor) Mode->Editor->Tick(DeltaSeconds);
-	const ARobosimWorld* Robots = Mode ? Mode->Robots : nullptr;
+	ARobosimWorld* Robots = Mode ? Mode->Robots : nullptr;
 	if (!Robots) return;
 
 	const bool bOnPath = AlongPath(*Robots);
@@ -236,6 +242,7 @@ void ARobosimPawn::ReadPath()
 	if (Changed == PathRead || !FFileHelper::LoadFileToStringArray(Lines, *PathFile)) return;
 	PathRead = Changed;
 	Takes.Reset();
+	bWayKnown = false;
 	bool bNew = true;
 	for (const FString& Line : Lines)
 	{
@@ -252,7 +259,50 @@ void ARobosimPawn::ReadPath()
 	}
 }
 
-bool ARobosimPawn::AlongPath(const ARobosimWorld& Robots)
+namespace
+{
+	/** Between which points of a take a time lies, and how far on the way from one to the other. */
+	struct FBetween { int32 K, Next; double Part; };
+
+	template <typename T>
+	FBetween BetweenAt(const TArray<T>& Keys, double Time)
+	{
+		int32 K = 0;
+		while (K + 2 < Keys.Num() && Keys[K + 1].Time <= Time) ++K;
+		const int32 Next = FMath::Min(K + 1, Keys.Num() - 1);
+		const double Span = Keys[Next].Time - Keys[K].Time;
+		return {K, Next, Span > 0 ? FMath::Clamp((Time - Keys[K].Time) / Span, 0.0, 1.0) : 0};
+	}
+
+	/** Through all points without a jump in speed; at both ends the camera comes to rest only if it is told to. */
+	template <typename T, typename F>
+	auto Through(const TArray<T>& Keys, const FBetween& On, F Value)
+	{
+		const T &A = Keys[On.K], &B = Keys[On.Next], &Before = Keys[FMath::Max(On.K - 1, 0)], &After = Keys[FMath::Min(On.K + 2, Keys.Num() - 1)];
+		const double Span = B.Time - A.Time;
+		const auto Leave = On.K > 0 && B.Time > Before.Time ? (Value(B) - Value(Before)) * (Span / (B.Time - Before.Time)) : Value(B) - Value(A);
+		const auto Arrive = On.K + 2 < Keys.Num() && After.Time > A.Time ? (Value(After) - Value(A)) * (Span / (After.Time - A.Time)) : Value(B) - Value(A);
+		return FMath::CubicInterp(Value(A), Leave, Value(B), Arrive, On.Part);
+	}
+}
+
+TArray<FVector4> ARobosimPawn::WayOf(const TArray<FKey>& Keys)
+{
+	TArray<FVector4> Out;
+	for (const FKey& Key : Keys)
+		if (!Key.Model.IsEmpty() && !Key.Model.StartsWith(TEXT("@"))) return Out; // along with a model
+	const int32 Pieces = FMath::Clamp(4 * (Keys.Num() - 1), 32, 256);
+	for (int32 I = 0; I <= Pieces; ++I)
+	{
+		const FBetween On = BetweenAt(Keys, FMath::Lerp(Keys[0].Time, Keys.Last().Time, double(I) / Pieces));
+		const FVector Eye = Through(Keys, On, [](const FKey& Key) { return Key.Eye; });
+		const double Fov = Through(Keys, On, [](const FKey& Key) { return Key.Fov; });
+		Out.Emplace(Eye, FMath::Tan(FMath::DegreesToRadians(30.0)) / FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(Fov, 5.0, 150.0) / 2)));
+	}
+	return Out;
+}
+
+bool ARobosimPawn::AlongPath(ARobosimWorld& Robots)
 {
 	if (PathFile.IsEmpty()) return false;
 	if (const double Now = FPlatformTime::Seconds(); Now > NextLook) NextLook = Now + 0.25, ReadPath(); // it may be written while the film runs
@@ -264,23 +314,15 @@ bool ARobosimPawn::AlongPath(const ARobosimWorld& Robots)
 		if (Takes[I][0].Time <= Began) Now = I; // the last that has begun; it holds its end until the next one
 	if (Now < 0) return false;
 	const TArray<FKey>& Keys = Takes[Now];
-	int32 K = 0;
-	while (K + 2 < Keys.Num() && Keys[K + 1].Time <= Time) ++K;
-	const FKey& A = Keys[K];
-	const FKey& B = Keys[FMath::Min(K + 1, Keys.Num() - 1)];
-	const FKey& Before = Keys[FMath::Max(K - 1, 0)];
-	const FKey& After = Keys[FMath::Min(K + 2, Keys.Num() - 1)];
-	const double Span = B.Time - A.Time, Part = Span > 0 ? FMath::Clamp((Time - A.Time) / Span, 0.0, 1.0) : 0;
-	// Through all points without a jump in speed; at both ends the camera comes to rest only if it is told to.
-	auto Curve = [&](auto Value)
-	{
-		const auto Leave = K > 0 && B.Time > Before.Time ? (Value(B) - Value(Before)) * (Span / (B.Time - Before.Time)) : Value(B) - Value(A);
-		const auto Arrive = K + 2 < Keys.Num() && After.Time > A.Time ? (Value(After) - Value(A)) * (Span / (After.Time - A.Time)) : Value(B) - Value(A);
-		return FMath::CubicInterp(Value(A), Leave, Value(B), Arrive, Part);
-	};
+	const FBetween On = BetweenAt(Keys, Time);
+	const FKey &A = Keys[On.K], &B = Keys[On.Next];
+	const double Part = On.Part;
+	auto Curve = [&](auto Value) { return Through(Keys, On, Value); };
 	FVector Eye = Curve([](const FKey& Key) { return Key.Eye; }), At = Curve([](const FKey& Key) { return Key.At; });
 	const bool bCut = Now != Take;
 	Take = Now;
+	if (bCut || !bWayKnown) Way = WayOf(Keys), bWayKnown = true;
+	if (Robots.IsFilm()) Robots.HoldTrees(Way);
 	const bool bStands = A.Model.StartsWith(TEXT("@")); // the eye stands in the world and only looks at the model
 	if (FTransform Model; !A.Model.IsEmpty() && Robots.FindModel(A.Model.RightChop(bStands), Model))
 	{

@@ -35,6 +35,7 @@ ctest --test-dir build --output-on-failure
 scripts/px4_flight_test.sh robosim 0   # take off, hover, land; about a minute
 scripts/px4_flight_test.sh gazebo 1    # the same flight on stock Gazebo
 scripts/trees_test.py                  # a tree without wind, in a wind and at night, drawn offscreen; about a minute
+scripts/spin_test.py                   # a slow and a fast propeller, drawn offscreen; about half a minute
 scripts/ros2_check.sh
 ```
 

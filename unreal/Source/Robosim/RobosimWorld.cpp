@@ -53,6 +53,17 @@ namespace
 		Part->DestroyComponent();
 	}
 
+	/** The same chance for all parts of a tree, whichever component draws them: from its place in its model. */
+	int32 SeedAt(const FVector& Where, uint64 Model)
+	{
+		const uint32 Seed = HashCombine(GetTypeHash(Model), HashCombine(GetTypeHash(FMath::RoundToInt32(Where.X)), GetTypeHash(FMath::RoundToInt32(Where.Y))));
+		return int32(Seed ? Seed : 1);
+	}
+
+	// So many times farther off do the simpler meshes of trees begin where time does not count, in films and in training data: there a change
+	// is hard to see. In the window twice as far would cost a quarter of the speed.
+	constexpr float FarReach = 8;
+
 	constexpr double LargePlane = 20.0; // metres; larger planes are drawn as ground
 }
 
@@ -65,6 +76,8 @@ ARobosimWorld::ARobosimWorld()
 void ARobosimWorld::BeginPlay()
 {
 	Super::BeginPlay();
+	FString Folder;
+	bCollects = FParse::Value(FCommandLine::Get(), TEXT("RobosimDataset="), Folder); // as FRobosimRunner reads it
 	PaintMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Paint.M_Paint"));
 	GlassMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Glass.M_Glass"));
 	WireMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Wire.M_Wire"));
@@ -123,7 +136,7 @@ void ARobosimWorld::OpenWorld(const FString& File)
 		if (Part) RemovePart(Part);
 	Captures.Reset();
 	Cameras.Reset();
-	Parts.Reset(), Solid.Reset(), Plants.Reset();
+	Parts.Reset(), Solid.Reset(), Plants.Reset(), Groves.Reset();
 	PoseOf.Reset();
 	Models.Reset();
 	Names.Reset();
@@ -133,6 +146,7 @@ void ARobosimWorld::OpenWorld(const FString& File)
 	Glows.Reset();
 	GlowMaterials.Reset();
 	Markers.Reset();
+	Spin.Reset();
 	Particles.Reset();
 	SceneVersion = 0;
 	SimTime = 0;
@@ -271,6 +285,7 @@ void ARobosimWorld::EndPlay(const EEndPlayReason::Type Reason)
 {
 	Clear();
 	Markers.Reset();
+	Spin.Reset();
 	Particles.Reset();
 	Lightning.Reset();
 	Weather.Reset();
@@ -317,6 +332,7 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 		{
 			const FQuat* Aim = Aims.Find(P.id);
 			(*Part)->SetWorldLocationAndRotation(Pose.GetLocation(), Aim ? Pose.GetRotation() * *Aim : Pose.GetRotation());
+			if (Spin) Spin->Turn(P.id, SimTime);
 		}
 	}
 	if (Walkers.Num()) MoveActors();
@@ -329,6 +345,7 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	if (!Weather) Weather = MakeUnique<FRobosimWeather>(*this, Api);
 	const APlayerController* Viewer = GetWorld()->GetFirstPlayerController();
 	const FVector Eye = Viewer && Viewer->GetPawn() ? Viewer->GetPawn()->GetActorLocation() : FVector::ZeroVector;
+	Weather->PlantsReach = SwayReach() / 100;
 	Weather->Tick(W, SceneVersion, Eye, Sun, SimTime);
 	// Plants that stand still keep their shadows from picture to picture.
 	if (const bool bBlows = Weather->WindSpeed() > 0.05; bBlows != bPlantsMove)
@@ -355,12 +372,101 @@ void ARobosimWorld::StartFilm(int32 InSamples, int32 Slow)
 {
 	bFilm = true;
 	for (const TWeakObjectPtr<UStaticMeshComponent>& Plant : Plants)
-		if (Plant.IsValid()) Plant->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Auto, Plant->MarkRenderStateDirty();
+		if (Plant.IsValid()) Plant->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Auto, Plant->SetWorldPositionOffsetDisableDistance(SwayReach()), Plant->MarkRenderStateDirty();
+	for (const FGrove& Grove : Groves) SetReach(Grove);
 	Samples = InSamples;
 	FilmRate = int64(kFilmRate) * Slow;
 	URobosimCapture::bPatient = true;
 	FApp::SetUseFixedTimeStep(true);
 	FApp::SetFixedDeltaTime(1.0 / (FilmRate * Samples));
+}
+
+void ARobosimWorld::SetReach(const FGrove& Grove) const
+{
+	UInstancedStaticMeshComponent* All = Grove.All.Get();
+	if (!All) return;
+	const float Reach = bFilm || bCollects ? FarReach : 1;
+	All->SetLODDistanceScale(Reach);
+	if (Grove.Gone > 0) All->SetCullDistances(int32(Grove.Gone * Reach * 0.9), int32(Grove.Gone * Reach));
+}
+
+void ARobosimWorld::Collect(bool bNow)
+{
+	bCollects = bNow;
+	for (const TWeakObjectPtr<UStaticMeshComponent>& Plant : Plants)
+		if (Plant.IsValid()) Plant->SetWorldPositionOffsetDisableDistance(SwayReach());
+	for (const FGrove& Grove : Groves) SetReach(Grove);
+}
+
+void ARobosimWorld::HoldTrees(const TArray<FVector4>& Way)
+{
+	if (Way == HeldFor && GrovesHeld == Groves.Num()) return;
+	const double Began = FPlatformTime::Seconds();
+	Groves.RemoveAll([](const FGrove& Grove) { return !Grove.All.IsValid(); });
+	Plants.RemoveAll([](const TWeakObjectPtr<UStaticMeshComponent>& Plant) { return !Plant.IsValid(); });
+	HeldFor = Way;
+	GrovesHeld = Groves.Num();
+	TArray<int32> Count;
+	Count.SetNumZeroed(MAX_STATIC_MESH_LODS + 1);
+	for (FGrove& Grove : Groves)
+	{
+		UInstancedStaticMeshComponent* All = Grove.All.Get();
+		for (const TWeakObjectPtr<UInstancedStaticMeshComponent>& Old : Grove.Held)
+			if (Old.IsValid()) Plants.Remove(Old.Get()), Old->DestroyComponent();
+		Grove.Held.Reset();
+		All->SetVisibility(Way.IsEmpty());
+		if (Way.IsEmpty()) continue;
+
+		struct FShare { TArray<FTransform> Where; TArray<FInstancedStaticMeshRandomSeed> Seeds; };
+		TArray<FShare> Shares;
+		Shares.SetNum(Grove.From.Num() + 1);
+		const FTransform Place = All->GetComponentTransform();
+		const FVector Middle = All->GetStaticMesh()->GetBounds().Origin;
+		for (int32 I = 0; I < All->GetInstanceCount(); ++I)
+		{
+			FTransform Tree;
+			All->GetInstanceTransform(I, Tree);
+			const FVector At = Place.TransformPosition(Tree.TransformPosition(Middle));
+			double Near = MAX_dbl;
+			for (int32 K = 0; K < Way.Num(); ++K)
+			{
+				const FVector4 &A = Way[K], &B = Way[FMath::Min(K + 1, Way.Num() - 1)];
+				Near = FMath::Min(Near, FMath::PointDistToSegment(At, FVector(A), FVector(B)) / FMath::Max(A.W, B.W));
+			}
+			Near /= Tree.GetMaximumAxisScale();
+			if (Grove.Gone > 0 && Near > Grove.Gone) { ++Count.Last(); continue; }
+			int32 Level = 0;
+			while (Level < Grove.From.Num() && Near >= Grove.From[Level]) ++Level;
+			++Count[Level];
+			Shares[Level].Seeds.Add({Shares[Level].Where.Num(), SeedAt(Tree.GetLocation() * All->GetComponentScale(), Grove.Model)});
+			Shares[Level].Where.Add(Tree);
+		}
+		for (int32 Level = 0; Level < Shares.Num(); ++Level)
+		{
+			if (Shares[Level].Where.IsEmpty()) continue;
+			UInstancedStaticMeshComponent* Some = NewObject<UInstancedStaticMeshComponent>(this);
+			Some->SetMobility(EComponentMobility::Movable);
+			Some->SetupAttachment(All); // and goes with it
+			Some->SetStaticMesh(All->GetStaticMesh());
+			for (int32 I = 0; I < All->GetNumMaterials(); ++I) Some->SetMaterial(I, All->GetMaterial(I));
+			Some->SetCastShadow(All->CastShadow);
+			Some->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Some->ForcedLodModel = Level + 1;
+			Some->AdditionalRandomSeeds = MoveTemp(Shares[Level].Seeds);
+			Some->AddInstances(Shares[Level].Where, false);
+			Some->SetWorldPositionOffsetDisableDistance(All->WorldPositionOffsetDisableDistance);
+			Some->SetEvaluateWorldPositionOffset(bPlantsMove);
+			Some->SetBoundsScale(All->BoundsScale);
+			Some->ShadowCacheInvalidationBehavior = All->ShadowCacheInvalidationBehavior;
+			Some->RegisterComponent();
+			Grove.Held.Add(Some);
+			Plants.Add(Some);
+		}
+	}
+	if (Way.IsEmpty() || Groves.IsEmpty()) return;
+	FString Said;
+	for (int32 I = 0; I < 8; ++I) Said += FString::Printf(TEXT(" %d"), Count[I]);
+	ROBOSIM_LOG(Display, TEXT("Trees keep their meshes in this take: parts by mesh%s, %d too far, %.2f s"), *Said, Count.Last(), FPlatformTime::Seconds() - Began);
 }
 
 void ARobosimWorld::SkipFilmTo(double Seconds, double Pace)
@@ -663,6 +769,7 @@ void ARobosimWorld::Rebuild()
 		if (Alive.Contains(It.Key())) continue;
 		if (It.Value()) RemovePart(It.Value());
 		Walkers.Remove(It.Key());
+		if (Spin) Spin->Forget(It.Key());
 		Glows.Remove(It.Key());
 		It.RemoveCurrent();
 	}
@@ -797,14 +904,29 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 		Where.Reserve(Copies.Num());
 		for (const rs_instance& I : Copies)
 			Where.Emplace(FRotator(0, -FMath::RadiansToDegrees(I.yaw), 0), FVector(I.x, -I.y, I.z) * 100 / Scale, FVector(I.scale));
+		if (Growth != EGrowth::None)
+			for (int32 I = 0; I < Where.Num(); ++I) Many->AdditionalRandomSeeds.Add({I, SeedAt(Where[I].GetLocation() * Scale, ModelOf.FindRef(V.id))});
 		Many->AddInstances(Where, false);
 		if (Finish == RS_FINISH_PAINT)
 			for (int32 I = 0; I < Copies.Num(); ++I) Many->SetCustomData(I, MakeArrayView(Copies[I].color, 3), I + 1 == Copies.Num());
 		// Grass and stones too small to be seen are left out in the distance.
 		const float Radius = Mesh->GetBounds().SphereRadius * Scale.GetMax();
 		if (Radius < 150) Many->SetCullDistances(Radius * 250, Radius * 350);
+		FGrove Grove;
+		// LoadMesh reckons with half the diagonal of the box, Unreal with the sphere around the mesh: it changes so much nearer.
+		const double Round = Mesh->GetBounds().SphereRadius / Mesh->GetBounds().BoxExtent.Length();
 		for (const rs_mesh_level& L : Fetch<rs_mesh_level>([&](rs_mesh_level* Out, size_t N) { return Api.rs_mesh_levels(V.mesh, Out, N); }))
-			if (!*L.mesh) Many->SetCullDistances(L.distance * 90, L.distance * 100);
+			if (*L.mesh) Grove.From.Add(L.distance * 100 * Round);
+			else Grove.Gone = L.distance * 100;
+		if (bLevels)
+		{
+			Grove.From.SetNum(FMath::Min(Grove.From.Num(), Mesh->GetNumLODs() - 1));
+			Grove.All = Many;
+			Grove.Model = ModelOf.FindRef(V.id);
+			SetReach(Grove);
+			Groves.Add(MoveTemp(Grove));
+		}
+		else if (Grove.Gone > 0) Many->SetCullDistances(int32(Grove.Gone * 0.9), int32(Grove.Gone));
 	}
 	if (rs_glow Look; V.shape == RS_SHAPE_MESH && Api.rs_mesh_glow(V.mesh, &Look))
 	{
@@ -828,13 +950,18 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 		Look && (Look->Parent == WoodMaterial || Look->Parent == FoliageMaterial || Look->Parent == SeasonMaterial))
 	{
 		Plants.Add(Part);
-		Part->SetWorldPositionOffsetDisableDistance(14000); // as in the material
+		Part->SetWorldPositionOffsetDisableDistance(SwayReach()); // the material fades it out before
 		Part->SetEvaluateWorldPositionOffset(bPlantsMove);
 		Part->SetBoundsScale(1.05f);
 		// To draw the shadows of a forest anew in every picture doubles its time. Only a film has it.
 		if (!bFilm) Part->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;
 	}
 	Part->RegisterComponent();
+	if (V.shape == RS_SHAPE_MESH && !V.still && !V.frames && !Many)
+	{
+		if (!Spin) Spin = MakeUnique<FRobosimSpin>(*this, Api);
+		Spin->Add(V.id, V, Part);
+	}
 	return Part;
 }
 
@@ -1028,6 +1155,52 @@ namespace
 				C.R = FMath::Min(C.R * Scale, 255.0f), C.G = FMath::Min(C.G * Scale, 255.0f), C.B = FMath::Min(C.B * Scale, 255.0f);
 			}
 	}
+
+	/** The images of plants are sheets of 4 x 4 twigs, see scripts/assets/trees.py. */
+	constexpr int32 Cells = 4;
+
+	/** Of each twig the share of the pixels that M_Foliage draws when all its cover is multiplied by Factor, see make_materials.py. */
+	double Drawn(const TStaticArray<int64, 256>& Many, double Factor)
+	{
+		double Sum = 0, All = 0;
+		for (int32 A = 0; A < 256; ++A) Sum += Many[A] * FMath::Clamp((1.2 * FMath::Min(A * Factor / 255, 1.0) - 0.375) / 0.25, 0.0, 1.0), All += Many[A];
+		return All ? Sum / All : 0;
+	}
+
+	TStaticArray<int64, 256> Covers(const FImage& Image, int32 Cell)
+	{
+		TStaticArray<int64, 256> Many(InPlace, 0);
+		const int32 W = Image.SizeX / Cells, H = Image.SizeY / Cells;
+		const TConstArrayView64<FColor> Pixels = Image.AsBGRA8();
+		for (int32 Y = 0; Y < H; ++Y)
+			for (int32 X = 0; X < W; ++X) ++Many[Pixels[int64(Cell / Cells * H + Y) * Image.SizeX + Cell % Cells * W + X].A];
+		return Many;
+	}
+
+	/** Bare twigs and needles are narrower than a pixel of the smaller copies, whose cover is then so low that nothing would be drawn: a tree
+		that one comes near to would lose its crown. So each copy shows as much of a twig as the image itself does. */
+	void KeepTwigs(FImage& Image, const TArray<double>& Shares)
+	{
+		const int32 W = Image.SizeX / Cells, H = Image.SizeY / Cells;
+		const TArrayView64<FColor> Pixels = Image.AsBGRA8();
+		for (int32 Cell = 0; Cell < Shares.Num(); ++Cell)
+		{
+			const TStaticArray<int64, 256> Many = Covers(Image, Cell);
+			if (Shares[Cell] < 0.005 || Drawn(Many, 1) >= Shares[Cell]) continue;
+			double Low = 1, High = 8;
+			for (int32 I = 0; I < 12; ++I)
+			{
+				const double Middle = (Low + High) / 2;
+				(Drawn(Many, Middle) < Shares[Cell] ? Low : High) = Middle;
+			}
+			for (int32 Y = 0; Y < H; ++Y)
+				for (int32 X = 0; X < W; ++X)
+				{
+					uint8& A = Pixels[int64(Cell / Cells * H + Y) * Image.SizeX + Cell % Cells * W + X].A;
+					A = uint8(FMath::Min(A * High + 0.5, 255.0));
+				}
+		}
+	}
 }
 
 UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
@@ -1048,9 +1221,7 @@ UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
 	UTexture2D* Texture = UTexture2D::CreateTransient(Image.SizeX, Image.SizeY, Format == ERawImageFormat::G8 ? PF_G8 : PF_B8G8R8A8, NAME_None,
 		TConstArrayView64<uint8>(Image.RawData.GetData(), Image.RawData.Num()));
 	Texture->SRGB = bColor;
-	// The smaller copies of a leaf image keep the mean of its holes; the material draws
-	// that share of the pixels, so trees neither lose their leaves in the distance nor
-	// turn into blots.
+	// The smaller copies of a leaf image show as much of it as the image itself, so trees neither lose their leaves in the distance nor turn into blots.
 	if (bColor)
 		for (const FColor& C : Image.AsBGRA8())
 			if (C.A < 85)
@@ -1058,6 +1229,10 @@ UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
 				Leaves.Add(Texture);
 				break;
 			}
+	TArray<double> Shares;
+	const bool bTwigs = !bColor && File.EndsWith(TEXT("_season.png"));    // its cover is that of the bare twigs: without them a wood in winter is a field of poles
+	if (Leaves.Contains(Texture) || bTwigs)
+		for (int32 Cell = 0; Cell < Cells * Cells; ++Cell) Shares.Add(Drawn(Covers(Image, Cell), 1));
 	// Without the smaller copies, surfaces flicker in the distance.
 	while (Image.SizeX > 1 || Image.SizeY > 1)
 	{
@@ -1065,11 +1240,13 @@ UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
 		Image.ResizeTo(Half, FMath::Max(Image.SizeX / 2, 1), FMath::Max(Image.SizeY / 2, 1), Format, Gamma);
 		// The mean of many leaves is one flat green, but in a real crown some of them always lie in the shadow of others, however far it is:
 		// what differs from its surroundings differs a little more in each smaller copy.
-		if (Leaves.Contains(Texture) && Half.SizeX >= 32 && Half.SizeY >= 32) KeepContrast(Half, 1.5f);
+		if (Leaves.Contains(Texture) && Half.SizeX >= 32 && Half.SizeY >= 32) KeepContrast(Half, 1.15f);
 		FTexture2DMipMap* Mip = new FTexture2DMipMap(Half.SizeX, Half.SizeY, 1);
 		Texture->GetPlatformData()->Mips.Add(Mip);
+		FImage Shown = Half;    // the next copy is made of the true cover
+		if (Shares.Num() && Half.SizeX >= 2 * Cells && Half.SizeY >= 2 * Cells) KeepTwigs(Shown, Shares);
 		Mip->BulkData.Lock(LOCK_READ_WRITE);
-		FMemory::Memcpy(Mip->BulkData.Realloc(Half.RawData.Num()), Half.RawData.GetData(), Half.RawData.Num());
+		FMemory::Memcpy(Mip->BulkData.Realloc(Shown.RawData.Num()), Shown.RawData.GetData(), Shown.RawData.Num());
 		Mip->BulkData.Unlock();
 		Image = MoveTemp(Half);
 	}

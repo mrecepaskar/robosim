@@ -6,6 +6,7 @@
 #include "RobosimCore.h"
 #include "RobosimLightning.h"
 #include "RobosimMarkers.h"
+#include "RobosimSpin.h"
 #include "RobosimParticles.h"
 #include "RobosimWeather.h"
 #include "RobosimWorld.generated.h"
@@ -88,6 +89,8 @@ public:
 	static constexpr int32 kFilmRate = 60, kFilmSamples = 4;
 	void StartFilm(int32 InSamples, int32 Slow);
 	bool IsFilm() const { return bFilm; }
+	/** How far from the camera plants still move, cm: in a film as far as one can see it, in the window as far as it costs little. */
+	float SwayReach() const { return bFilm || bCollects ? 32000 : 14000; }
 	int32 FilmSamples() const { return Samples; }
 	/** The frame and the picture of it that this tick shows. The picture is -1 while the time stands. */
 	int64 FilmFrame() const { return FilmTick / Samples; }
@@ -95,6 +98,14 @@ public:
 	int64 FilmTime(int64 Tick) const { return (Tick / Samples * 2 * Samples + Tick % Samples) * 1000000000 / (2 * Samples * FilmRate); }
 	/** The next picture is the first one at or after this time of the simulation, which hurries there: so many times real time, or as fast as it can (-1). */
 	void SkipFilmTo(double Seconds, double Pace);
+	/**
+	 * A tree has simpler meshes for the distance. In a take of a film whose way is known, each one keeps a single mesh from the first picture to the
+	 * last: the one for the place where the camera comes nearest to it. `Way`: where the eye goes, and in W how much longer than that of
+	 * the standard view (60 degrees) its lens is. Empty: the meshes change with the distance again.
+	 */
+	void HoldTrees(const TArray<FVector4>& Way);
+	/** The cameras take training data, or no longer: trees then go over into simpler ones only far away. */
+	void Collect(bool bNow);
 	/** When the shutter opened for this frame. */
 	double FilmOpened() const { return FilmTime(FilmFrame() * Samples) * 1e-9; }
 
@@ -161,6 +172,7 @@ private:
 	TUniquePtr<FRobosimRunner> Runner;
 	TUniquePtr<FRobosimWeather> Weather;
 	TUniquePtr<FRobosimMarkers> Markers;
+	TUniquePtr<FRobosimSpin> Spin; // propellers
 	TUniquePtr<FRobosimLightning> Lightning;
 	UPROPERTY() TObjectPtr<class URobosimSound> Sound;
 	TUniquePtr<FRobosimParticles> Particles;
@@ -189,6 +201,20 @@ private:
 	/** What sways in the wind, and whether there is any. */
 	TArray<TWeakObjectPtr<class UStaticMeshComponent>> Plants;
 	bool bPlantsMove = false;
+	/** Plants with simpler meshes for the distance, and the components that show them while HoldTrees holds them. */
+	struct FGrove
+	{
+		TWeakObjectPtr<class UInstancedStaticMeshComponent> All;
+		uint64 Model = 0;
+		TArray<double> From; // cm, from where on the second mesh is meant, the third and so on
+		double Gone = 0; // cm, from where on there is none; 0: always one
+		TArray<TWeakObjectPtr<class UInstancedStaticMeshComponent>> Held;
+	};
+	TArray<FGrove> Groves;
+	TArray<FVector4> HeldFor;
+	int32 GrovesHeld = 0;
+	bool bCollects = false;
+	void SetReach(const FGrove& Grove) const;
 	enum class EGrowth { None, Leaves, Wood } Growth = EGrowth::None; // of the visual that is built just now
 
 	struct FWalker { FString Mesh; uint32 Frames = 0, Wanted = 0, Shown = 0; };

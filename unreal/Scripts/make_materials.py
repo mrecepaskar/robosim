@@ -81,7 +81,8 @@ def shared_assets():
     # Fall: rain in mm/h, seconds of the world, how far the wind has come (metres, x and y).
     # Wind: m/s, and how long the shutter is open. Viewer: how fast whoever looks moves, m/s.
     # Air: seconds of the world, how far the wind has come (metres, x and y), its speed. AirBefore: the same a picture earlier.
-    for name in ("Now", "CoverPlace", "Snow", "Fall", "Wind", "Viewer", "Air", "AirBefore"):
+    # Plants: how far off they still move, metres.
+    for name in ("Now", "CoverPlace", "Snow", "Fall", "Wind", "Viewer", "Air", "AirBefore", "Plants"):
         v = unreal.CollectionVectorParameter()
         v.set_editor_property("parameter_name", name)
         v.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
@@ -182,11 +183,13 @@ def snowed(material, x, y, still):
                                    "Still": still, **weather_inputs(material, x - 400, y + 200)}, "FLOAT1", x, y)
 
 
-def under_snow(material, flat, color, roughness, normal, still):
-    """The same three with snow on them. `flat` is the normal of snow without waves, in the frame of the normals."""
+def under_snow(material, flat, color, roughness, normal, still, sky=None):
+    """The same three with snow on them. `flat` is the normal of snow without waves, in the frame of the normals.
+    `sky` is how much of it trees leave to the ground: snow below them is darker and bluer."""
     s = (snowed(material, 0, 2600, still), "")
     where = (node(material, "WorldPosition", 0, 2900), "")
-    return ((custom(material, SNOW_COLOR, {"C": color, "S": s}, "FLOAT3", 500, 0), ""),
+    white = SNOW_COLOR.replace("0.87)", "0.87) * lerp(float3(0.42, 0.47, 0.56), 1, Sky)") if sky else SNOW_COLOR
+    return ((custom(material, white, {"C": color, "S": s, **({"Sky": sky} if sky else {})}, "FLOAT3", 500, 0), ""),
             (custom(material, SNOW_ROUGHNESS, {"C": roughness, "S": s}, "FLOAT1", 500, 300), ""),
             (custom(material, SNOW_NORMAL.replace("FLAT", flat), {"C": normal, "S": s, "P": where, "V": (node(material, "VertexNormalWS", 0, 3000), "")}, "FLOAT3", 500, 600), ""))
 
@@ -214,35 +217,54 @@ def finish_wet(m, color, roughness, normal, metallic, puddles):
         lib.connect_material_property(value[0], "", to)
 
 
-# How far the wind moves a point of a plant, centimetres. The same for wood and leaves, so that they stay together: the trunk leans with the wind
-# and swings in its own time, boughs go up and down. Only leaves flutter. The gusts are waves that come along with the wind, 1600 m is their lap.
+# How far the wind moves a point of a plant, centimetres. The same for wood and leaves, so that they stay together: a trunk is a spring with its
+# foot in the ground. A gust bends it along the wind, and when it is over the trunk swings back, beyond where it stands in calm air, and comes to rest slowly;
+# across the wind it swings less. Two Scots pines of 9.5 and 13.5 m were measured to bend by 2 to 5 cm at the middle of the crown in 4 to 8 m/s (Peltola), so what one
+# sees in a light wind are the ends: the thin top whips, boughs go up and down, now here, now there. Only leaves flutter. The gusts are waves that come along with the wind, 1600 m is their lap.
 SWAY = """
 float v = Air.w;
 if (Sway <= 0 || v < 0.05) return 0;
 float3 q = (P - B) / 100;
 float away = length(P - Eye) / 100;
-float near = saturate((140 - away) / 40);
+float near = saturate((Far.x - away) / (0.3 * max(Far.x, 1)));
 if (near <= 0) return 0;
 float t = Air.x, high = max(q.z, 0), reach = length(q.xy);
 float2 along = Wind.xy / max(length(Wind.xy), 1e-3), across = float2(-along.y, along.x);
 float2 b = (B.xy / 100 - Air.yz) * 6.28319 / 1600;
 float gust = 0.45 * sin(dot(b, float2(9, 5))) + 0.35 * sin(dot(b, float2(-14, 23)) + 1) + 0.2 * sin(dot(b, float2(41, 37)) + 2);
 float own = 6.28319 * frac(R * 7.77), pace = 6.28319 * lerp(0.20, 0.36, frac(R * 3.3));
-float lean = 3.3e-5 * v * v / (1 + v * v / 400) * pow(high, 1.6) * (1 + 0.5 * gust);
+float lean = 2.2e-5 * v * v / (1 + v * v / 400) * pow(high, 1.6) * (1 + 0.5 * gust);
 float3 o = 0;
-o.xy = along * lean * (0.75 + 0.45 * sin(pace * t + own)) + across * lean * 0.3 * sin(1.17 * pace * t + 2 * own);
+float swell = 0.65 + 0.35 * sin(0.23 * pace * t + 3 * own);  // the swinging grows and dies away
+o.xy = along * lean * (0.65 + 0.8 * swell * sin(pace * t + own)) + across * lean * 0.4 * swell * sin(1.17 * pace * t + 2 * own);
 o.z = -dot(o.xy, o.xy) / (2 * max(high, 1));
 float air = v / (1 + v / 25) * (1 + 0.4 * gust);
+float whip = 0.0012 * air * high * pow(saturate(high / 25), 2);
+o.xy += along * whip * sin(3.1 * pace * t + 5 * own) + across * whip * 0.6 * sin(2.7 * pace * t + own);
 float bough = 4.4 * t + 1.3 * q.x + 0.9 * q.y + 1.1 * q.z + own;
-o.z += 0.006 * air * reach * sin(bough);
-o.xy += along * 0.004 * air * reach * sin(0.83 * bough + 1);
+float part = 0.6 + 0.4 * sin(0.9 * t - 0.5 * q.x + 0.7 * q.y - 0.4 * q.z + 2 * own);
+o.z += 0.010 * air * part * reach * sin(bough);
+o.xy += along * 0.007 * air * part * reach * (0.3 + sin(0.83 * bough + 1));
 if (Leaf > 0)
 {
-    o += 0.0045 * air * sin(13 * t + 7 * q.yzx + 3 * sin(5.3 * t + 2.1 * q.zxy) + own) * saturate(3 * high);
+    o += 0.008 * air * part * sin(13 * t + 7 * q.yzx + 3 * sin(5.3 * t + 2.1 * q.zxy) + own) * saturate(3 * high);
     if (high < 3) o.xy += along * 0.035 * air * high * exp(-high) * (0.6 + 0.8 * gust + 0.5 * sin(6 * t - 2 * dot(P.xy, along) / 100));  // grass and herbs
 }
 return o * 100 * near;
 """
+
+
+def foot(m, x, y):
+    """How high a point of a plant is above its foot, centimetres, and the chance of the plant; for the pixels."""
+    spaces, to = unreal.MaterialPositionTransformSource, node(m, "TransformPosition", x, y + 1000)
+    to.set_editor_property("transform_source_type", spaces.TRANSFORMPOSSOURCE_INSTANCE)
+    to.set_editor_property("transform_type", spaces.TRANSFORMPOSSOURCE_WORLD)
+    lib.connect_material_expressions(node(m, "Constant3Vector", x - 200, y + 1000, constant=unreal.LinearColor(0, 0, 0, 0)), "", to, "")
+    high = custom(m, "return P.z - B.z;", {"P": (node(m, "WorldPosition", x, y + 1100, world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS), ""), "B": (to, "")},
+                  "FLOAT1", x + 300, y + 1000)
+    over = node(m, "VertexInterpolator", x + 500, y + 1000)
+    assert lib.connect_material_expressions(high, "", over, "")
+    return over, node(m, "PerInstanceRandom", x + 300, y + 1200)
 
 
 def sways(m, leaf, x=-900, y=5000):
@@ -255,7 +277,7 @@ def sways(m, leaf, x=-900, y=5000):
     where |= {"B": (to, ""), "Eye": (node(m, "CameraPositionWS", x, y + 200), ""), "R": (node(m, "PerInstanceRandom", x, y + 300), ""),
               "Sway": (node(m, "ScalarParameter", x, y + 400, parameter_name="Sway", default_value=0.0), ""), "Leaf": (node(m, "Constant", x, y + 500, r=leaf), "")}
     one = lambda name, k: (node(m, "CollectionParameter", x, y + 600 + 100 * k, collection=WEATHER, parameter_name=name), "")
-    now, before = (custom(m, SWAY, {**where, "Wind": one("Wind", 0), "Air": one(name, k + 1)}, "FLOAT3", x + 400, y + 300 * k) for k, name in enumerate(("Air", "AirBefore")))
+    now, before = (custom(m, SWAY, {**where, "Wind": one("Wind", 0), "Far": one("Plants", 3), "Air": one(name, k + 1)}, "FLOAT3", x + 400, y + 300 * k) for k, name in enumerate(("Air", "AirBefore")))
     either = node(m, "PreviousFrameSwitch", x + 700, y)     # so that the picture before is known where it was
     assert lib.connect_material_expressions(now, "", either, "Current Frame") and lib.connect_material_expressions(before, "", either, "Previous Frame")
     lib.connect_material_property(either, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
@@ -269,6 +291,19 @@ float on = smoothstep(0, 0.05, Share * saturate(Night * 1.3 - 0.3 * frac(R * 57.
 float dim = 0.25 + 0.75 * frac(R * 91.7);
 float3 tone = lerp(float3(1.0, 0.60, 0.28), float3(0.80, 0.88, 1.0), step(0.85, frac(R * 37.1)));
 return G * tone * on * dim * (0.85 + 0.3 * frac(P.z / 300)); // the lamps hang from the ceiling
+"""
+
+
+# The foot of a tree: dark with the soil that rain throws up, and above it moss, higher and thicker towards the north (+y), in patches.
+FOOT = """
+float high = max(H, 0) / 100, chance = frac(R * 17.3);
+float3 q = P / 100;
+float patchy = 0.5 + 0.22 * sin(q.x * 7.1 + 2 * sin(q.z * 3.3 + q.y * 5)) + 0.18 * sin(q.y * 8.3 + q.z * 4.1) + 0.14 * sin(q.z * 13 + q.x * 17 - q.y * 11);
+float north = 0.45 + 0.55 * saturate(0.5 + 0.7 * N.y);
+float moss = smoothstep(0.35, 0.75, patchy + 0.75 * exp(-high / (0.35 + 1.3 * chance * north)) - 0.10) * exp(-high / (0.8 + 3.0 * chance * north)) * saturate(1.7 - 1.7 * S.x);
+float light = dot(C, float3(0.3, 0.6, 0.1));
+C = lerp(C, float3(0.055, 0.075, 0.026) * (0.6 + 2 * light), 0.8 * moss);
+return C * lerp(1, 0.5, exp(-high / 0.13));
 """
 
 
@@ -287,7 +322,13 @@ def surface(name="M_Surface", paint=False, wood=False):
         both = custom(m, "return C * O;", {"C": (both, ""), "O": (own, "")}, "FLOAT3", -100, 100)
     if wood:    # what the crown leaves of the sky, see FillMesh in RobosimWorld.cpp
         shade = node(m, "TextureCoordinate", -700, -300, coordinate_index=1)
-        both = custom(m, "return C * lerp(0.6, 1, S.x);", {"C": (both, ""), "S": (shade, "")}, "FLOAT3", -100, 100)
+        both = custom(m, "// The light below a crown went through leaves: it is not as blue as the sky, and among the trunks no bark is as pale as in the open.\n"
+                         "float among = saturate(1.6 - D / 5000) * saturate(1.5 - 1.2 * S.x);\n"
+                         "return C * lerp(float3(0.17, 0.145, 0.11), 0.70, S.x) * lerp(1, float3(0.52, 0.47, 0.38), among);",
+                      {"C": (both, ""), "S": (shade, ""), "D": (node(m, "PixelDepth", -700, -400), "")}, "FLOAT3", -100, 100)
+        base, chance = foot(m, -900, 5000)
+        both = custom(m, FOOT, {"C": (both, ""), "S": (shade, ""), "H": (base, ""), "R": (chance, ""), "N": (node(m, "VertexNormalWS", -900, 6400), ""),
+                                "P": (node(m, "WorldPosition", -900, 6500), "")}, "FLOAT3", 100, 100)
     out = {"Color": (both, "")}
     for name, value, y in (("Metallic", 0.0, 500), ("Roughness", 0.5, 800)):
         p = node(m, "ScalarParameter", -700, y, parameter_name=name, default_value=value)
@@ -315,8 +356,26 @@ def surface(name="M_Surface", paint=False, wood=False):
     if wood:
         sways(m, 0)
         lib.connect_material_property(custom(m, "return lerp(0.08, 1, S.x * S.x);", {"S": (shade, "")}, "FLOAT1", 500, 1400), "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+        lib.connect_material_property(custom(m, "return 0.5 * saturate(S.x * 1.2 - 0.1);", {"S": (shade, "")}, "FLOAT1", 500, 1500), "", unreal.MaterialProperty.MP_SPECULAR)    # nor does it mirror the sky
     m.set_editor_property("two_sided", True)  # robot meshes are often open shells
     m.set_editor_property("used_with_instanced_static_meshes", True)
+    finish(m)
+
+
+def swept():
+    """The haze of a propeller that turns: as much of the light behind it is kept as the blades fill of each ring, see RobosimSpin.cpp."""
+    m = new_material("M_Swept")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+    m.set_editor_property("two_sided", True)
+    lib.connect_material_property(node(m, "VectorParameter", -700, 0, parameter_name="BaseColor", default_value=unreal.LinearColor(0.2, 0.2, 0.2, 1)), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    lib.connect_material_property(node(m, "Constant", -300, 200, r=0.6), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    rings = {f"S{i}": (node(m, "VectorParameter", -700, 300 + 150 * i, parameter_name=f"Share{i}", default_value=unreal.LinearColor(0, 0, 0, 0)), "RGBA") for i in range(4)}
+    share = custom(m, "float s[16] = {S0.x, S0.y, S0.z, S0.w, S1.x, S1.y, S1.z, S1.w, S2.x, S2.y, S2.z, S2.w, S3.x, S3.y, S3.z, S3.w};\n"
+                      "float r = length(At - 0.5) * 32, k = clamp(r - 0.5, 0, 14.999);\n"
+                      "return r < 16 ? lerp(s[int(k)], s[int(k) + 1], frac(k)) * smoothstep(16, 15.6, r) : 0;",
+                   {"At": (node(m, "TextureCoordinate", -700, 200), ""), **rings}, "FLOAT1", -300, 300)
+    lib.connect_material_property(share, "", unreal.MaterialProperty.MP_OPACITY)
     finish(m)
 
 
@@ -414,7 +473,7 @@ for (int k = 0; k < 3; ++k)
     float seen = saturate(size / max(3 * w, 0.001) - 0.5);
     if (seen > 0) n += seen * (k == 0 ? 0.8 : k == 1 ? 1.8 : 2.9) * Twigs.At(p / size);
 }
-return normalize(normalize(N) + 1.05 * n);
+return normalize(normalize(N) + 0.70 * n);
 """
 
 
@@ -444,28 +503,48 @@ def foliage(name="M_Foliage", seasons=False):
     # No two plants have quite the same green: some are bluer, some yellower, some darker. Inside a crown there is less light.
     sky = weather_inputs(m, -900, 1100)
     shade = node(m, "TextureCoordinate", -900, 2050, coordinate_index=1)
+    # Who stands below a crown sees the light that comes through its leaves, who flies above it the shadow between them.
+    eye = node(m, "CameraVectorWS", -900, 2450)
+    below = (custom(m, "return smoothstep(0.30, -0.22, E.z);", {"E": (eye, "")}, "FLOAT1", -450, 2450), "")
     # Needles in the sun are yellowish green, those of a silvery tree are not.
-    warm, cool = ("float3(1.14, 1.0, 0.60)", "float3(0.70, 0.96, 1.00)") if seasons else ("lerp(1, float3(1.34, 1.05, 0.56), Yellow)", "lerp(1, float3(1.05, 1.0, 0.80), Yellow)")
+    warm, cool = ("float3(1.24, 1.0, 0.46)", "float3(0.72, 0.95, 1.02)") if seasons else ("lerp(1, float3(1.40, 1.05, 0.48), Yellow)", "lerp(1, float3(0.94, 1.0, 0.98), Yellow)")
     tint = custom(m, "float b = frac(R * 23.7);\n"
                      # The soil makes the greens of a slope yellower or bluer than those of the next.
                      "float2 g = P.xy / 100 / 31;\n"
                      "float soil = 0.5 * sin(g.x + 1.6 * sin(g.y * 0.63)) + 0.5 * sin(g.y * 1.17 + 1.8 * sin(g.x * 0.71 + 2));\n"
                      "float a = saturate(frac(R * 7.31) + 0.22 * soil);\n"
                      "float Yellow = saturate(2 * (C.g - C.b) / max(C.g, 0.01));\n"
-                     "float3 green = C * T * lerp(0.50, 0.94, b) * lerp(" + warm + ", " + cool + ", a) * lerp(0.32, 0.92, pow(Shade.x, 1.3));\n"
+                     # Among the trunks nearly all light went through leaves; from the air it is that of the sky.
+                     "float among = B * saturate(1.6 - D / 5000) * saturate(6 * (C.g / max(C.r, 1e-4) - 1));\n"
+                     # The green of whole crowns is dull, the yellow and red of autumn is not; a single tree that turns in summer is pale.
+                     "float autumn = 0.85 * smoothstep(9.0, 10.0, Now.w) * saturate(4 * (C.r / max(C.g, 1e-4) - 0.85)) * saturate(2.5 * (1 - C.b / max(C.r, 1e-4)) - 1);\n"
+                     "float3 green = C * T * lerp(0.42, 1.04, b) * lerp(" + warm + ", " + cool + ", a) * lerp(lerp(0.17, 0.32, B), 1.22, pow(Shade.x, 1.8));\n"
                      # and no two boughs
                      "float3 q = P / 100 * 6.283 / 1.1 + 40 * R;\n"
                      "float bough = 0.6 * sin(q.x + 1.7 * sin(q.y * 0.61 + q.z * 0.37)) + 0.6 * sin(q.y * 1.13 + 1.9 * sin(q.z * 0.71 + q.x * 0.43)) + 0.5 * sin(q.z * 1.31 + 1.5 * sin(q.x * 0.83));\n"
                      "green *= (1 + 0.12 * bough) * (1 + bough * float3(0.10, 0, -0.14));\n"
-                     "green = lerp(dot(green, float3(0.3, 0.59, 0.11)), green, " + ("lerp(0.56, 0.80, Shade.x)) * 0.80" if seasons else "lerp(0.66, 1.02, Shade.x)) * 0.61") + " * (1 - 0.3 * Now.x);\n"
+                     "green = lerp(dot(green, float3(0.3, 0.59, 0.11)), green, " + ("lerp(lerp(lerp(0.40, 0.52, B), 0.76, Shade.x) + 0.17 * among, 1.05, autumn)) * 0.80" if seasons else "(lerp(lerp(0.42, 0.58, B), 0.93, Shade.x) + 0.06 * among)) * 0.61") + " * (1 - 0.3 * Now.x);\n"
+                     "green.r *= lerp(0.95, 1, saturate(4 * (C.r / max(C.g, 1e-4) - 0.85)));\n"      # measured against five real drone films
+                     "green *= lerp(1, float3(1.12, 1.0, 0.60), max(B * (1 - Shade.x), 0.35 * among));\n"      # below the crowns it went through leaves: it is not as blue as the sky
                      + ("" if seasons else "float dead = saturate(5 * (C.r / max(C.g, 0.01) - 1));\n"      # its bare grey twigs shade each other less than needles do
-                          "green *= lerp(frac(R * 91.7) > 0.98 ? float3(1.9, 1.4, 0.8) : 1, 3.0, dead);\n") +     # a conifer that is dying is yellow first
-                     "return lerp(green, float3(0.8, 0.83, 0.87), Snow.x * smoothstep(0.1, 0.7, normalize(V).z + 0.5 * (dot(C, 0.33) - 0.2) + 0.3 * R));",
-                  {"C": colour_pin, "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), ""), "Shade": (shade, ""), "P": (node(m, "WorldPosition", -900, 2250), "")}, "FLOAT3", -450, 100)
+                          "green *= lerp(frac(R * 91.7) > 0.98 ? float3(1.9, 1.4, 0.8) : 1, lerp(3.0, 1.5, saturate(2 * (C.r / max(C.g, 0.01) - 1.2))), dead);\n") +     # a conifer that is dying is yellow first
+                     # Snow lies in cushions as large as a bough on what looks up and out of the crown; on bare twigs there is only a thin line of it.
+                     ("float bare = saturate(5 * (C.r / max(C.g, 0.01) - 0.95));\n" if seasons else "float bare = 0.5 * dead;\n") +
+                     "float3 u = q / 2.6;\n"
+                     "float cushion = 0.6 * sin(u.x + 1.5 * sin(u.y * 0.67 + u.z * 0.41)) + 0.6 * sin(u.y * 1.09 + 1.6 * sin(u.z * 0.59 + u.x * 0.47)) + 0.4 * sin(u.z * 1.27 + 1.4 * sin(u.x * 0.79));\n"
+                     "float lies = smoothstep(-0.55, 0.75, normalize(V).z + 0.10 * bough + 0.40 * cushion + 0.35 * (Shade.x - 0.6)) * lerp(0.92, 0.38, bare);\n"
+                     # Below a closed sky only this gives a white crown its shape: the snow between and below the boughs is blue-grey,
+                     # and rime makes the needles beside it grey, not black.
+                     "float high = saturate(0.55 + 0.45 * normalize(V).z + 0.06 * bough + 0.34 * cushion) * lerp(0.22, 1, smoothstep(0.15, 0.95, Shade.x));\n"
+                     "float3 white = float3(0.8, 0.83, 0.87) * lerp(float3(0.20, 0.24, 0.32), 1, high);\n"
+                     "green = lerp(green, float3(0.30, 0.33, 0.38) * lerp(0.35, 1, Shade.x), 0.68 * Snow.x * (1 - bare));\n"
+                     "return lerp(green, white, Snow.x * lies);",
+                  {"C": colour_pin, "B": below, "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), ""), "Shade": (shade, ""), "P": (node(m, "WorldPosition", -900, 2250), ""), "D": (node(m, "PixelDepth", -900, 2650), "")}, "FLOAT3", -450, 100)
     lib.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    through = custom(m, "return C * float3(0.33, 0.38, 0.07);", {"C": (tint, "")}, "FLOAT3", -200, 300)
+    through = custom(m, "return C * lerp(lerp(float3(0.33, 0.38, 0.07), " + ("float3(2.2, 2.0, 0.6)" if seasons else "float3(0.9, 0.85, 0.3)") + ", B * saturate(6 * (C.g / max(C.r, 1e-4) - 1))),      // not through dead twigs\n"
+                      "                0.3, saturate(8 * (C.b / max(C.g, 1e-4) - 0.9)));      // and white through snow", {"C": (tint, ""), "B": below}, "FLOAT3", -200, 300)
     lib.connect_material_property(through, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
-    lib.connect_material_property(custom(m, "return lerp(0.10, 1, Shade.x * Shade.x);", {"Shade": (shade, "")}, "FLOAT1", -200, 400), "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    lib.connect_material_property(custom(m, "return lerp(lerp(0.10, 0.55, B), 1, Shade.x * Shade.x);", {"Shade": (shade, ""), "B": below}, "FLOAT1", -200, 400), "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
     # Where the image is half solid, half of the pixels are drawn, others in every frame.
     # A spray seen from its edge would be a streak: it fades there. Wooded hills far away, which are no spray, do not sway either.
     holes = custom(m, "float3 face = cross(ddx(P), ddy(P));\n"
@@ -486,7 +565,7 @@ def foliage(name="M_Foliage", seasons=False):
                                   "", unreal.MaterialProperty.MP_ROUGHNESS)
     # The wax of a leaf mirrors a little of the sky, which takes colour out of the green; more, and leaves before a low sun turn white.
     # Far off the leaves of a crown shadow each other's mirrors: what is left would be a white column before the sun.
-    shine = custom(m, "return " + ("0.06" if seasons else "0.03") + " * Shade.x * saturate(1.3 - D / 7000);", {"Shade": (shade, ""), "D": (node(m, "PixelDepth", -900, 1500), "")}, "FLOAT1", -200, 800)
+    shine = custom(m, "return " + ("0.06" if seasons else "0.03") + " * Shade.x * (1 - 0.7 * B) * saturate(1.3 - D / 7000);", {"Shade": (shade, ""), "B": below, "D": (node(m, "PixelDepth", -900, 1500), "")}, "FLOAT1", -200, 800)
     lib.connect_material_property(shine, "", unreal.MaterialProperty.MP_SPECULAR)
     sways(m, 1)
     finish(m)
@@ -590,7 +669,7 @@ struct Layer
         bend = lerp(bend, b * hasNormal, amount);
     }
 } L;
-// Fallen leaves, four deep, each with a colour, a tilt and a dark gap below its edge. Those smaller than a pixel leave their mean, which is 1.
+// Fallen leaves, four deep, each with a colour, a tilt and a dark gap below its edge. Those smaller than a pixel leave their mean.
 struct Litter
 {
     float2 Two(float2 c) { float3 a = frac(c.xyx * float3(0.1031, 0.1030, 0.0973)); a += dot(a, a.yzx + 33.33); return frac((a.xx + a.yz) * a.zy); }
@@ -619,7 +698,7 @@ struct Litter
             }
         }
         bend = lerp(bend, float3(lean, 0), 0.8 * seen * share);
-        return lerp(1, color, seen);
+        return lerp(0.78, color, seen);
     }
 } Fallen;
 // A meadow: tufts of a hand's breadth to a metre, each a cushion with a light and a dark side, a dark foot and a green of its own; between them
@@ -684,17 +763,21 @@ if (wood > 0.01)
     wood = saturate(2 * wood - 1);  // meadows have grain, but no leaves
     float small = N.Octave(p + 21, 1.9, w) + 0.8 * N.Octave(p + 33, 0.63, w) + 0.6 * N.Octave(p + 2, 0.21, w) + 0.4 * N.Octave(p + 12, 0.07, w);
     float month = Now.w;
-    float lies = month > 7 ? smoothstep(10.2, 11.5, month) : 1 - 0.75 * smoothstep(3.6, 5.6, month);
-    float3 fallen = month > 7 ? lerp(float3(0.150, 0.078, 0.030), float3(0.285, 0.165, 0.050), saturate(0.5 + 0.7 * N.Octave(p + 71, 0.9, w) + 0.5 * N.Octave(p + 77, 7, w))) : float3(0.120, 0.082, 0.052);
+    float fresh = smoothstep(10.2, 11.5, month);     // on what is left of the last year
+    float lies = month > 7 ? lerp(0.65, 1, fresh) : 1 - 0.35 * smoothstep(3.6, 5.6, month);
+    float3 fallen = lerp(float3(0.112, 0.088, 0.064), lerp(float3(0.150, 0.078, 0.030), float3(0.285, 0.165, 0.050), saturate(0.5 + 0.7 * N.Octave(p + 71, 0.9, w) + 0.5 * N.Octave(p + 77, 7, w))), fresh);
     fallen *= Fallen.Lie(p, sqrt(length(ddx(p)) * length(ddy(p))), saturate(wood * lies), bend);
     float moss = smoothstep(0.05, 0.7, N.Octave(p + 60, 5.3, w) + 0.5 * N.Octave(p + 64, 1.3, w));
     color = lerp(color, dot(color, 0.333) * float3(0.80, 1.35, 0.50), 0.55 * moss * wood);
     color = lerp(color, fallen, saturate(1.6 * wood * lies - 0.35 * moss - 0.25 * saturate(small)));
     float open = 1 - wood;
     small += open * (0.5 * small + 0.9 * N.Octave(p + 5, 0.11, 0.6 * w) + 0.8 * N.Octave(p + 8, 0.035, 0.6 * w));    // tussocks and blades
+    float late = max(smoothstep(8.5, 11, month), 1 - smoothstep(2.5, 4.5, month));     // a meadow is pale and brownish from autumn to spring
+    color = lerp(color, dot(color, float3(0.3, 0.6, 0.1)) * float3(1.12, 1.0, 0.55), 0.6 * late * open * grain);
     color *= lerp(1, exp(0.42 * small - 0.1), grain);
     color *= lerp(1, Turf.Grow(p, w, bend), open * grain * saturate(1.2 * Sky));
-    color *= lerp(0.55, 1, Sky);
+    // That light went through leaves; an eye among the trunks finds the floor dark brown, not as pale as from the air.
+    color *= lerp(lerp(float3(0.40, 0.31, 0.20), float3(0.62, 0.55, 0.42), saturate(D / 5000 - 0.6)), 1, Sky);
 }
 if (L.Colored <= 0) color *= 1 + 0.35 * (N.Octave(p + 80, 210, w) + 0.6 * N.Octave(p + 31, 57, w) + 0.3 * N.Octave(p + 3, 11, w));
 Normal = normalize(up + bend);
@@ -1001,12 +1084,12 @@ def terrain():
     none = (node(m, "Constant", -450, 600, r=0), "")
     state = (wet(m, -450, 1700, none), "")
     out = under_snow(m, "normalize(V) + float3(-slope, 0)", (custom(m, WET_COLOR, {"C": (code, "return"), "R": dry, "M": none, "S": state}, "FLOAT3", 0, 0), ""),
-                (custom(m, WET_ROUGHNESS, {"R": dry, "S": state}, "FLOAT1", 0, 300), ""), (code, "Normal"), (node(m, "Constant", -450, 800, r=1), ""))
+                (custom(m, WET_ROUGHNESS, {"R": dry, "S": state}, "FLOAT1", 0, 300), ""), (code, "Normal"), (node(m, "Constant", -450, 800, r=1), ""), (code, "Sky"))
     kind = unreal.MaterialProperty
     for value, to in zip(out, (kind.MP_BASE_COLOR, kind.MP_ROUGHNESS, kind.MP_NORMAL)):
         lib.connect_material_property(value[0], "", to)
     # From afar stalks and grains hide each other's mirrors: a meadow before the sun does not turn white. A wet one shines.
-    far = custom(m, "return 0.25 * lerp(1 - 0.85 * smoothstep(500, 15000, D), 1, Now.x);", {"D": inputs["D"], "Now": inputs["Now"]}, "FLOAT1", -450, 500)
+    far = custom(m, "return 0.25 * lerp(1 - 0.85 * smoothstep(500, 15000, D), 1, Now.x) * lerp(0.15, 1, Sky);", {"D": inputs["D"], "Now": inputs["Now"], "Sky": (code, "Sky")}, "FLOAT1", -450, 500)
     lib.connect_material_property(far, "", unreal.MaterialProperty.MP_SPECULAR)
     finish(m)
 
@@ -1277,6 +1360,7 @@ surface()
 surface("M_Paint", paint=True)
 surface("M_Wood", wood=True)
 glass()
+swept()
 foliage()
 foliage("M_Season", True)
 terrain()

@@ -12,7 +12,9 @@ import cv2
 import numpy as np
 from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
+from scipy.spatial import cKDTree
 
+import grow
 import trees
 from beyond import beyond, stands
 from build import CREDIT, OUT, noise
@@ -27,10 +29,10 @@ POINTS, STEP = 1025, 2.5
 MIDDLE = POINTS // 2
 # image and its size in metres, colours (linear-looking BGR) of the floor, of glades and of the road, image of the steep places
 FLOORS = {
-    "dry": ("forest_leaves_04", 2.2, (20, 46, 76), (54, 90, 102), (76, 100, 120), "rock_face_03"),
-    "leaves": ("dry_decay_leaves", 2.2, (17, 44, 62), (44, 96, 90), (62, 82, 98), "aerial_rocks_02"),
-    "moss": ("forrest_ground_01", 2.2, (17, 45, 43), (42, 98, 88), (58, 74, 86), "aerial_rocks_02"),
-    "grass": ("leafy_grass", 2.4, (32, 62, 58), (46, 100, 92), (68, 90, 104), "aerial_rocks_02"),
+    "dry": ("forest_leaves_04", 2.2, (39, 60, 78), (62, 88, 97), (76, 100, 120), "rock_face_03"),
+    "leaves": ("dry_decay_leaves", 2.2, (37, 57, 70), (56, 88, 80), (62, 82, 98), "aerial_rocks_02"),
+    "moss": ("forrest_ground_01", 2.2, (25, 56, 56), (54, 88, 78), (58, 74, 86), "aerial_rocks_02"),
+    "grass": ("leafy_grass", 2.4, (32, 62, 58), (56, 92, 84), (68, 90, 104), "aerial_rocks_02"),
     "rock": ("rocky_trail", 2.4, (62, 78, 88), (58, 86, 90), (84, 100, 112), "rock_face_03"),
 }
 # relief in metres, latitude, longitude and height above the sea, a stream or none
@@ -65,6 +67,62 @@ def grid(apart, rng):
     return np.clip(at + rng.normal(0, .24, at.shape) * apart, -half, half)
 
 
+def deadwood(rng):
+    """Six shapes of what lies on the floor of a forest, along x: two twigs, two limbs, two thin trunks; and how long they are."""
+    out = []
+    for long, thick, arms in ((1.1, .011, 7), (1.6, .015, 9), (2.6, .04, 7), (3.4, .055, 6), (5.0, .075, 5), (6.5, .10, 4)):
+        t = np.linspace(-.5, .5, 7)
+        bend = lambda much, n: np.cumsum(rng.normal(0, much, n)) * long / n
+        line = np.column_stack([t * long, bend(.10, 7), np.abs(bend(.05, 7)) + .5 * thick])
+        pieces = [(line, thick * np.linspace(1, .45, 7), 6 if thick > .03 else 4)]
+        for _ in range(arms):      # side twigs, most of them flat on the ground
+            k, side = rng.integers(1, 6), rng.choice((-1, 1))
+            reach, turn = long * rng.uniform(.10, .34) * (.6 if thick > .06 else 1), rng.uniform(.4, 1.1)
+            tip = line[k] + reach * np.array([np.cos(turn), side * np.sin(turn), 0])
+            tip[2] = max(rng.normal(.10, .12) * reach, .01)
+            middle = (line[k] + tip) / 2 + rng.normal(0, .06, 3) * reach
+            pieces.append((np.array([line[k], middle, tip]), thick * np.array([.5, .35, .15]), 4 if thick > .03 else 3))
+        made, base = [], 0
+        for points, radii, sides in pieces:
+            one = grow.tube(points, radii, sides, .5, rng)
+            made.append((*one[:3], one[3] + base))
+            base += len(one[0])
+        out.append((Part("", *[np.concatenate([m[i] for m in made]) for i in range(4)]), long))
+    return out
+
+
+def rotten(title, maps):
+    """The bark of what has lain on the damp floor for years: as dark and brown as the leaves around it, whatever the tree was."""
+    picture = np.asarray(Image.open(maps["color"]).convert("RGB"), float) / 255
+    picture = picture ** 2.2
+    grey = picture.mean(2, keepdims=True)
+    picture = (.4 * picture / picture.mean((0, 1)) + .6 * grey / grey.mean()) * (.052, .042, .031)
+    file = CACHE / "baked" / f"{title}_deadwood.jpg"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray((np.clip(picture, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(file, quality=88)
+    return dict(maps, color=file)
+
+
+def rivals(at, wide, tall, share, rng):
+    """Which trees have a place in the sun. Crowns touch, they do not grow through each other: of two that would, the taller one wins.
+    share: how much of the two radii has to lie between the stems."""
+    near = cKDTree(at)
+    lives = np.ones(len(at), bool)
+    order = np.argsort(-tall * np.exp(rng.normal(0, .12, len(at))))
+    rank = np.empty(len(at), int)
+    rank[order] = np.arange(len(at))
+    pairs = near.query_pairs(share.max() * wide.max(), output_type="ndarray")
+    apart = np.hypot(*(at[pairs[:, 0]] - at[pairs[:, 1]]).T)
+    pairs = pairs[apart < np.minimum(*share[pairs].T) * wide[pairs].sum(1) / 2]
+    strong = np.where(rank[pairs[:, 0]] < rank[pairs[:, 1]], pairs[:, 0], pairs[:, 1])
+    weak = pairs.sum(1) - strong
+    by = np.argsort(rank[strong], kind="stable")
+    for a, b in zip(strong[by].tolist(), weak[by].tolist()):     # the strongest first: whoever has lost already takes nobody's light
+        if lives[a]:
+            lives[b] = False
+    return lives
+
+
 def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relief=None, seed=1):
     f, (high, *place, stream) = FORESTS[name], PLACES[name]
     high = high if relief is None else relief
@@ -83,6 +141,10 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     if stream:  # a valley along x, whose floor is level
         bed = 46 * np.sin(x / 170) + 18 * np.sin(x / 61 + 1) + 62
         off = abs(y - bed) / np.sqrt(1 + (46 / 170 * np.cos(x / 170) + 18 / 61 * np.cos(x / 61 + 1)) ** 2)
+        # No bank is a line drawn with a ruler: the stream swings from side to side, is wide here and narrow there, and has coves and spits.
+        swing = 34 * (n(80, 40) - .5)
+        off = abs((y - bed) * off / np.maximum(abs(y - bed), 1e-6) - swing) * (1 + .9 * (n(45, 41) - .5)) + 9 * (n(13, 42) - .5)
+        off = np.maximum(off, 0)
         side = np.clip((off - 45) / 420, 0, 1) ** 1.3
         ground = high * side * (.35 + land) + 140 * rim * np.clip(off / 260, 0, 1) + 1.6 * n(40, 4) * np.clip(off / 25, 0, 1)
         ground -= 2.6 * np.exp(-(off / 11) ** 4)
@@ -138,8 +200,9 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
                 rows.setdefault((s, k), []).append(those[np.hypot(*(those[:, :2] - along).T) > 5])
 
     far = lambda at, near=750, least=.42: np.clip(1.08 - (np.hypot(*at.T) - near) / 700, least, 1)
+    all_ = []
     for which, apart in ((THICKET, .62), (GROWN, 1.0), (OLD, 1.25)):
-        at = grid(f["apart"] * apart / density ** .5, rng)
+        at = grid(f["apart"] * .9 * apart / density ** .5, rng)
         r, c = cell(at)
         ok = (stage[r, c] == which) & ~free[r, c] & ~cliff[r, c] & (rng.random(len(at)) < far(at) * (.95 if which != THICKET else .9))
         at, r, c = at[ok], r[ok], c[ok]
@@ -152,7 +215,37 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
         species = choose(f["trees"], at, 0)
         # Old trees die, not poles: they stand tall over the young wood that takes their place.
         kind = np.where((np.char.find(species, "dead") >= 0) & np.isin(kind, ("pole", "young")), np.where(dice < .5, "forest", "forest2"), kind)
-        plant(at, species, kind, size * (1 + .16 * (1 - thin)))
+        all_.append((at, species, kind, size * (1 + .16 * (1 - thin)), np.full(len(at), .62 if which == THICKET else .76)))
+    at, species, kind, size, share = map(np.concatenate, zip(*all_))
+    shapes = {}
+
+    def crowns(species, kind, size):
+        wide, tall = np.zeros(len(size)), np.zeros(len(size))
+        for s in np.unique(species):
+            for k in np.unique(kind[species == s]):
+                if (s, k) not in shapes:
+                    for one, (parts, high_, *_) in ready(s).items():
+                        flat = parts["crown"][0].p[:, :2]
+                        shapes[s, one] = 2 * np.percentile(np.hypot(*(flat - np.median(flat, axis=0)).T), 90), high_
+                m = (species == s) & (kind == k)
+                wide[m], tall[m] = np.array(shapes[s, k])[:, None] * size[m]
+        return wide, tall
+
+    wide, tall = crowns(species, kind, size)
+    lives = rivals(at, wide, tall, share, rng)
+    plant(at[lives], species[lives], kind[lives], size[lives])
+    # Where a gap is left younger ones come up, lower than the others; and some hold out in the shade.
+    lost = ~lives & (np.char.find(species, "dead") < 0)
+    kind, size = np.where(lost, "pole", kind), np.where(lost, size * rng.uniform(.62, .95, len(at)), size)
+    young, low = crowns(species[lost], kind[lost], size[lost])
+    wide[lost], tall[lost] = young, low
+    tall[lives] += 1000
+    both = np.flatnonzero(lives | lost)
+    fills = both[rivals(at[both], wide[both], tall[both], np.where(lives, share, .62)[both], rng)]
+    fills = fills[~lives[fills]]
+    plant(at[fills], species[fills], kind[fills], size[fills])
+    below = np.flatnonzero(lost & (rng.random(len(at)) < .06))
+    plant(at[below], species[below], kind[below], size[below] * .65)
     # Bushes and seedlings: many in the light, few in the dark of a thicket.
     at = grid(4.6, rng)
     r, c = cell(at)
@@ -166,14 +259,15 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
 
     # ---- its colours from above ----
     image, size, floor, grass, earth, rock = FLOORS[f["floor"]]
-    big = cv2.resize(free.astype(np.float32), (2048, 2048), interpolation=cv2.INTER_LINEAR)
     wide = lambda a: cv2.resize(a.astype(np.float32), (2048, 2048), interpolation=cv2.INTER_LINEAR)
+    # Light falls in from the side: grass and herbs go on below the first trees, some metres here, hardly any there.
+    big = np.clip(1 - (wide(edge) - 11 * wide(n(15, 25)) ** 1.5) / 3.5, 0, 1)
     patches = wide(n(22, 12) * .6 + n(8, 13) * .4)[..., None]
     colour = np.array(floor, float) * (.72 + .56 * patches)
     lawn = np.clip(cv2.GaussianBlur(big, (0, 0), 2.2) * 1.5 - .35 + .5 * (patches[..., 0] - .5), 0, 1)[..., None]
     colour += (np.array(grass) * (.78 + .44 * wide(n(12, 14))[..., None]) - colour) * lawn
     dry = np.clip(1.6 * (.6 * wide(n(17, 21)) + .4 * wide(n(5, 22))) - .55, 0, 1)[..., None] * lawn
-    colour += (np.array(grass) * (1.05, 1.12, 1.62) - colour) * dry * .8
+    colour += (np.array(grass) * (1.32, 1.26, 1.44) - colour) * dry * .8      # straw, not orange
     track, bank = wide(np.minimum(road, 99)), wide(np.minimum(off, 99))
     ruts = np.clip(1.6 - abs(track - 1.0) / .75, 0, 1) * .55 + np.clip(2.6 - track, 0, 1) * .45
     colour += (np.array(earth) * (.86 + .28 * patches) - colour) * ruts[..., None]
@@ -184,8 +278,8 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     tufts = np.random.default_rng(5).normal(0, 1, (2048, 2048)).astype(np.float32)    # grass of two seasons, herbs, molehills
     tufts = .10 * tufts + .55 * cv2.GaussianBlur(tufts, (0, 0), 1.6) + .8 * cv2.GaussianBlur(tufts, (0, 0), 4)
     colour = colour * np.exp(.55 * tufts[..., None] * (.3 + .7 * lawn))
-    colour = colour * (1 - .5 * under)      # little of the sky reaches the floor of a forest
-    colour = np.dstack([np.clip(colour, 0, 255), 255 * (1 - under * (.5 + .5 * min(1, shed * 1.3)))])
+    colour = colour * (1 - .50 * under)      # little of the sky reaches the floor of a forest
+    colour = np.dstack([np.clip(colour, 0, 255), 255 * (1 - under * (.76 + .24 * min(1, shed * 1.3)))])
     zero = landscape(f"{title}_ground", ground, STEP, (MIDDLE, MIDDLE), colour, [(image, size, 0), (rock, 10, 43)], CREDIT)
     assert abs(zero) < 1e-6
     beyond(title, f["trees"], grass, ground, STEP, high, 100 * own + 70)
@@ -219,16 +313,27 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     for i, (near, far) in enumerate(tufts_):
         at = np.clip(rng.normal(0, 42, (16000, 2)), -150, 150)
         r, c = cell(at)
-        ok = (rng.random(len(at)) < np.where(free[r, c], .95, .30 if f["floor"] in ("grass", "moss") else .08)) & (road[r, c] > 2.2) & (off[r, c] > 12)
+        ok = (rng.random(len(at)) < np.where(free[r, c], .95, {"grass": .34, "moss": .32, "leaves": .20}.get(f["floor"], .08))) & (road[r, c] > 2.2) & (off[r, c] > 12)
         at = at[ok]
-        plants_[f"grass{i}"] = ({"all": (near, maps_)}, np.column_stack([at, rise(at), rng.uniform(0, 6.28, len(at)), rng.uniform(.6, 1.15, len(at))]), {"all": [(20, far), (90, None)]})
+        plants_[f"grass{i}"] = ({"all": (near, maps_)}, np.column_stack([at, rise(at), rng.uniform(0, 6.28, len(at)), rng.uniform(.6, 1.15, len(at))]), {"all": [(20, far), (60, None)]})
     if f["floor"] in ("moss", "leaves", "grass"):
         for i, (shape, maps) in enumerate(ferns):
-            at = np.clip(rng.normal(0, 85, (12000, 2)), -240, 240)
+            at = np.clip(rng.normal(0, 100, (24000, 2)), -260, 260)
             r, c = cell(at)
-            ok = (rng.random(len(at)) < (n(18, 16)[r, c] > .50) * (.8 if f["floor"] == "moss" else .3)) & ~free[r, c]
+            ok = (rng.random(len(at)) < np.clip(6 * (n(18, 16)[r, c] - .40), 0, 1) * (.8 if f["floor"] == "moss" else .65)) & ~free[r, c]
             at = at[ok]
             plants_[f"fern{i}"] = ({"all": (shape, maps)}, np.column_stack([at, rise(at), rng.uniform(0, 6.28, len(at)), rng.uniform(.7, 1.5, len(at))]), {"all": [(70, None)]})
+    # What the crowns let fall: twigs, limbs and thin trunks. They lie along the slope, so that both ends touch the ground.
+    down, right = np.gradient(ground, STEP)
+    lying = rotten(title, trees.bark(max(f["trees"], key=f["trees"].get)))
+    for i, (shape, long) in enumerate(deadwood(np.random.default_rng(100 * own + 31))):
+        at = np.clip(rng.normal(0, 85, ((9000, 4200, 420)[i // 2], 2)), -240, 240)
+        r, c = cell(at)
+        level = np.degrees(np.arctan(np.hypot(down, right)))[r, c]
+        ok = ~free[r, c] & ~cliff[r, c] & (road[r, c] > 6) & (level < 40) & (rng.random(len(at)) < .15 + .85 * (n(24, 32)[r, c] > .5))
+        at, r, c = at[ok], r[ok], c[ok]
+        yaw = np.where(level[ok] < 6, rng.uniform(0, 6.28, len(at)), np.arctan2(right[r, c], down[r, c]) + rng.normal(0, np.where(level[ok] < 15, .7, .45)) + np.pi * rng.integers(0, 2, len(at)))
+        plants_[f"deadwood{i}"] = ({"all": (shape, lying)}, np.column_stack([at, rise(at) - .01, yaw, rng.uniform(.6, 1.3, len(at))]), {"all": [((28, 60, 110)[i // 2], None)]})
     scatter(OUT, f"{title}_floor", plants_, CREDIT)
     w.put(f"{title}_floor")
     # Rocks, fallen trunks and stumps.
@@ -243,14 +348,23 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
         a = np.arange(-STEP * (MIDDLE - 2), STEP * (MIDDLE - 2), 6.0)
         b = 46 * np.sin(a / 170) + 18 * np.sin(a / 61 + 1) + 62
         d = np.gradient(b, a)
-        side = np.column_stack([-d, np.ones_like(d)]) / np.hypot(d, 1)[:, None] * 12
-        z = float(np.median(rise(np.column_stack([a, b])))) + 1.1
+        side = np.column_stack([-d, np.ones_like(d)]) / np.hypot(d, 1)[:, None] * 40
+        z = float(np.median(ground[off < 4])) + 1.1
         p = np.concatenate([np.column_stack([a, b]) - side, np.column_stack([a, b]) + side])
         p = np.column_stack([p, np.full(len(p), z)])
         k, i = len(a), np.arange(len(a) - 1)
         index = np.concatenate([np.column_stack([i, i + 1, i + k + 1]), np.column_stack([i, i + k + 1, i + k])])
+        # One sees the gravel where it is shallow, and a green dark where it is deep.
+        deep = np.clip((z - ground) / 1.0, 0, 1)
+        deep = cv2.resize(np.clip(deep + .7 * (n(9, 43) - .5) * (deep > 0), 0, 1).astype(np.float32), (2048, 2048), interpolation=cv2.INTER_CUBIC)[..., None]
+        tone = np.array((.062, .058, .040)) * (1 - deep) + np.array((.014, .022, .015)) * deep
         water = ModelWriter(OUT, f"{title}_water")
-        water.add("water", [Part("", p, np.tile([0, 0, 1.0], (len(p), 1)), p[:, :2] / 4, index)], diffuse=(.045, .062, .048), roughness=.06)
+        picture = CACHE / "baked" / f"{title}_water.png"
+        picture.parent.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(picture), (np.clip(tone[..., ::-1], 0, 1) ** (1 / 2.2) * 255).astype(np.uint8))
+        whole = STEP * (POINTS - 1)
+        uv = np.column_stack([.5 + p[:, 0] / whole, .5 - p[:, 1] / whole])
+        water.add("water", [Part("", p, np.tile([0, 0, 1.0], (len(p), 1)), uv, index)], {"color": picture}, roughness=.06)
         water.save(CREDIT)
         w.put(f"{title}_water")
     w.save()

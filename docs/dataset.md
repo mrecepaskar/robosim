@@ -34,7 +34,7 @@ Boxes and masks hold what can be seen, not what another thing hides.
 Masks and depth are rays through the same lens, from the place where the camera was when its picture was drawn. So they fit
 to the pixel, also with `<distortion>` and with fisheye lenses (where depth is the distance along the ray). Rays do not know
 smoke or what lies behind glass, and the depth is that without weather. All colour cameras are used, whether anybody listens to them or not; a picture is late
-rather than lost: when the disk or the processor cannot keep up, the window waits. One of 1280 x 720 takes about 0.3 s.
+rather than lost: trees change into simpler ones only far away then, so a forest needs more time, and when the disk or the processor cannot keep up, the window waits. One of 1280 x 720 takes about 0.3 s.
 `annotations.json` is brought up to date every second, so little is lost when the program is stopped hard.
 
 `data.yaml` names the same pictures for training and validation. Better take another world, or another flight, to validate.

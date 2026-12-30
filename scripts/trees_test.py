@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Films one tree without wind, in a wind and at night: it stands still, it sways, the night is dark from its first second on,
-and its leaves neither flicker nor change at once while the camera flies.
+its leaves neither flicker nor change at once while the camera flies, no crown vanishes when one comes near,
+and in a take every tree keeps its mesh.
+The crowns of a wood do not grow through each other.
 
-    scripts/trees_test.py [FOLDER]      needs the built Unreal project; about two minutes, one picture card"""
+    scripts/trees_test.py [FOLDER]      needs the built Unreal project; about three minutes, one picture card"""
 import os
 import re
 import signal
@@ -24,17 +26,19 @@ def check(what, ok, seen):
     print(f"{'ok  ' if ok else 'FAIL'} {what}: {seen}", flush=True)
 
 
-def film(name, wind="", sun="-0.45 0.55 -0.75", way="6 -34 -10 6 0 0 16 60\n7.5 -34 -10 6 0 0 16 60\n"):
-    """The pictures of 1.5 s, grey."""
+def film(name, wind="", sun="-0.45 0.55 -0.75", way="6 -34 -10 6 0 0 16 60\n7.5 -34 -10 6 0 0 16 60\n", trees=(("oriental_plane", 0),)):
+    """The pictures, grey. trees: species and their x."""
     os.makedirs(OUT, exist_ok=True)
     world, path, video = (f"{OUT}/{name}{end}" for end in (".sdf", ".txt", ".mp4"))
+    size = 200 + 4 * max(x for _, x in trees)
+    stand = "".join(f'<include><uri>model://tree_{one}</uri><name>{one}</name><pose>{x} 0 0 0 0 0</pose></include>' for one, x in trees)
     with open(world, "w") as f:
         f.write(f"""<sdf version="1.9" xmlns:robosim="https://robosim.dev"><world name="{name}">
 <robosim:weather sky="clear" season="summer"/>{wind}
 <physics type="ode"><max_step_size>0.004</max_step_size><real_time_factor>1</real_time_factor></physics>
 <light name="sun" type="directional"><pose>0 0 100 0 0 0</pose><direction>{sun}</direction><diffuse>0.9 0.9 0.9 1</diffuse></light>
-<model name="floor"><static>true</static><link name="l"><visual name="v"><geometry><plane><size>200 200</size></plane></geometry></visual></link></model>
-<include><uri>model://tree_oriental_plane</uri><pose>0 0 0 0 0 0</pose></include></world></sdf>""")
+<model name="floor"><static>true</static><link name="l"><visual name="v"><geometry><plane><size>{size} {size}</size></plane></geometry></visual></link></model>
+{stand}</world></sdf>""")
     with open(path, "w") as f:
         f.write(way)
     if os.path.exists(video):
@@ -102,11 +106,16 @@ def points(file):
     return [np.array(rows[key], float) for key in ("v", "vt")]
 
 
-def girth(file, sheet, low, high):
-    """Half the width of a crown in its lower, middle and upper part, the heights in metres of its ends given: of what one sees of it, not of the clear corners of its pictures."""
+def triangles(file):
+    """The places of the corners of each triangle, and their texture coordinates."""
     at, uv = points(file)
     corners = np.array([[[int(n or 0) - 1 for n in c.split("/")[:2]] for c in line.split()[1:4]] for line in open(file) if line.startswith("f ")])
-    p, t = at[corners[..., 0]], uv[corners[..., 1]]
+    return at[corners[..., 0]], uv[corners[..., 1]]
+
+
+def girth(file, sheet, low, high):
+    """Half the width of a crown in its lower, middle and upper part, the heights in metres of its ends given: of what one sees of it, not of the clear corners of its pictures."""
+    p, t = triangles(file)
     size = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
     rng = np.random.default_rng(1)
     one, a, b = rng.choice(len(p), 300000, p=size / size.sum()), np.sqrt(rng.random(300000)), rng.random(300000)
@@ -126,6 +135,31 @@ for name in ("nordmann_fir", "oriental_beech"):
     up = points(f"{ROOT}/assets/models/tree_{name}/meshes/tree_stem.obj")[1][:, 1]
     sky = np.floor((1 - up) / 128)     # a file of the kind OBJ counts from below
     check(f"{name}: its wood knows how much of the sky it sees", sky.min() >= 1 and sky.max() <= 16 and len(set(sky)) > 4, f"{sky.min():.0f} to {sky.max():.0f}")
+
+sheets = [cv2.imread(f"{ROOT}/assets/models/tree_{name}/textures/{name}_sheet.png", cv2.IMREAD_UNCHANGED) for name in ("dead_spruce", "oriental_spruce")]
+boughs = [s[s.shape[0] * 3 // 4:, s.shape[1] // 4:s.shape[1] * 3 // 4] for s in sheets]     # the lowest quarter of the sheet holds pictures of whole boughs
+holes = lambda b: float((cv2.morphologyEx((b[..., 3] > 128).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((31, 31))) > (b[..., 3] > 128)).sum() / (b[..., 3] > 128).sum())
+dead, alive = map(holes, boughs)
+check("from afar one sees through the boughs of a dead spruce", dead > .6 and dead > 1.5 * alive, f"gaps {dead:.2f} of the wood, of a living one {alive:.2f}")
+twigs = [np.median(p[p[..., 3] > 128][:, :3].mean(1)) for p in (sheets[0][:len(sheets[0]) * 3 // 4], boughs[0])]
+check("and they are as bright as its twigs near by", .75 < twigs[1] / twigs[0] < 1.33, f"{twigs[1] / twigs[0]:.2f}")
+
+
+def leaf(name, level):
+    """How many times as large as they are the leaves of a crown are drawn there."""
+    sys.path.insert(0, ROOT + "/scripts/assets")
+    import trees
+    p, t = triangles(f"{ROOT}/assets/models/tree_{name}/meshes/tree_crown_far{level}.obj")
+    size = lambda q: np.sqrt(abs(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])))
+    one = trees.SPECIES[name]
+    whole = (1 - t[..., 1] % 1).mean(1) > .75
+    shows = np.where(whole, np.where(t[..., 0].mean(1) < .5, *trees.pictured(one)), 1) * 4 * trees.reaches(one)     # metres in a sheet of such pictures
+    return float(np.median(np.sqrt(np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)) / size(t) / shows))
+
+
+for name in ("oriental_beech", "sessile_oak", "oriental_spruce"):
+    large = [leaf(name, level) for level in range(3)]
+    check(f"{name}: leaves do not grow with the distance", max(large) < 2.2, " ".join(f"{v:.1f}" for v in large))
 
 
 def mixed():
@@ -152,6 +186,20 @@ def mixed():
     check("dead trees stand in groups", near > 4 * dead.mean(), f"beside a dead tree {near:.0%} are dead, of all {dead.mean():.0%}")
 
 
+def crowns():
+    """Of a crowded wood stay those whose crowns have room, and every tree that goes had a stronger neighbour."""
+    sys.path.insert(0, ROOT + "/scripts/assets")
+    from forest import rivals
+    rng = np.random.default_rng(1)
+    at, wide, share = rng.uniform(0, 200, (4000, 2)), rng.uniform(4, 14, 4000), np.full(4000, .76)
+    lives = rivals(at, wide, 2 * wide, share, rng)
+    apart = np.hypot(*(at[:, None] - at[None, lives]).transpose(2, 0, 1)) / (wide[:, None] + wide[None, lives]) * 2
+    apart[np.flatnonzero(lives), np.arange(lives.sum())] = 9
+    check("no two crowns grow through each other", apart[lives].min() >= .76, f"{apart[lives].min():.2f} of both radii")
+    check("whoever had room stays", (apart[~lives].min(1) < .76).all(), f"{lives.sum()} of 4000 trees")
+
+
+crowns()
 sheets = [f"{ROOT}/assets/models/tree_{name}/textures/{name}_sheet.png" for name in ("black_pine", "turkish_pine", "sessile_oak", "oriental_beech", "hazel", "alder", "ash")]
 full = float(np.mean([filled(one) for one in sheets]))
 check("boughs of far trees have gaps", 0.25 < full < 0.65, f"{full:.0%} filled")
@@ -166,6 +214,28 @@ check("in a wind of 9 m/s it sways", sways > 3 * max(still, 0.3), f"{sways:.2f}"
 day, first, last = (float(p.mean()) for p in (calm[60], night[60], night[-1]))
 check("a second after it opened at night it is dark", first < 0.5 * day and first < 1.5 * last + 8, f"{first:.0f}, at last {last:.0f}, by day {day:.0f}")
 rest, sudden = flicker(glide)
+# One comes near to a tree from 150 m to 50 m, and in the same way to an empty place: what differs is the tree.
+near, turns = ("dead_spruce", "dead_pine", "scots_pine", "oriental_spruce"), 1.0
+places = [600 * k + 300 * empty for k in range(len(near)) for empty in (0, 1)]
+way = "\n".join("".join(f"{6 + (turns + .5) * i + turns * u:.3f} {x} {-d * .8:.2f} {12 + d * .6:.2f} {x} 0 12 50\n" for u, d in ((u, 150 * 3 ** -u) for u in np.linspace(0, 1, 11)))
+                for i, x in enumerate(places))
+come = film("come", way=way, trees=[(one, 600 * k) for k, one in enumerate(near)])
+each = len(come) // len(places)
+for k, one in enumerate(near):
+    seen = []
+    for i in range(0, each, 6):     # what lies within 11 m of the middle of the crown, so that none of it is ever outside the picture
+        r = int(1029 * 11 / (150 * 3 ** -(i / 60)))
+        a, b = (cv2.GaussianBlur(come[(2 * k + e) * each + i], (0, 0), 1)[max(270 - r, 0):270 + r, 480 - r:480 + r] for e in (0, 1))
+        seen.append((abs(a - b) > 8).mean())
+    check(f"{one}: its crown does not vanish when one comes near", min(seen) > .75 * max(seen), " ".join(f"{v / max(seen):.2f}" for v in seen))
+# A tree keeps in a take the mesh of the nearest place: who went away from it sees at last another one than who always stood there.
+back = [f"{{:.3f}} 0 {-d * .8:.2f} {12 + d * .6:.2f} 0 0 12 40" for d in (30, 80, 130)]
+way = "\n".join([back[2].format(6), back[2].format(7), "", *(line.format(8 + .5 * k) for k, line in enumerate(back)), back[2].format(9.5)]) + "\n"
+keep = film("keep", way=way, trees=(("scots_pine", 0),))
+cut = next(k for k in range(1, len(keep)) if np.abs(keep[k] - keep[k - 1]).mean() > 3)
+stood, went = (cv2.GaussianBlur(p[150:390, 360:600], (0, 0), 1) for p in (keep[cut - 5], keep[-3]))
+other = float(np.abs(stood - went)[np.abs(stood - np.median(stood)) > 12].mean())
+check("a tree keeps its mesh while the camera flies away", other > 6, f"differs by {other:.1f} from the simpler one")
 check("leaves do not flicker while the camera flies", rest < .04, f"{rest:.3f} of the contrast")
 check("no part of a crown changes at once", sudden < .01, f"{sudden:.1%}")
 sys.exit(failures > 0)

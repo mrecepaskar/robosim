@@ -302,14 +302,21 @@ def spray(rng, s, scans, cell, reach):
                 twig.needles(one, long, n["many"], n.get("forward", .8), from_=max(0, 1 - brush / max(length, .01)), wide=n.get("wide", .0007), curl=n.get("curl", .25), bunch=2, foot_=.22, tip=1.45)  # dark where they meet: from afar each brush still is one
         elif kind == "cedar":   # tufts on short shoots along flat branches
             shoots = [twig.shoot(start, rng.normal(0, .04), reach * .92, 0, .0035)[:2]]
-            for t in np.arange(.08, .92, .075):
+            # Unequal ones with sky between them: a full and even fan looks from afar like one leaf as long as an arm.
+            u = rng.choice([-1, 1])
+            for t in np.arange(.07, .93, .072):
                 line, angle = shoots[0]
                 i = int(t * len(line))
-                for u in (-1, 1):
-                    shoots.append(twig.shoot(line[i], angle[i] + u * rng.normal(1.0, .1), reach * (.47 - .36 * t) * rng.uniform(.7, 1.1), rng.normal(0, .05), .002))
+                own = min(reach * (.50 - .30 * t), reach * .46) * np.clip(np.exp(rng.normal(-.25, .45)), .25, 1.15)
+                side, turn = twig.shoot(line[i], angle[i] + u * rng.normal(.95, .20), own, rng.normal(0, .12), .002)[:2]
+                shoots.append((side, turn))
+                for w in (.42, .70) if own > .16 else ():
+                    j = int(w * len(side))
+                    shoots.append(twig.shoot(side[j], turn[j] + rng.choice([-1, 1]) * rng.normal(.85, .2), own * rng.uniform(.25, .5), rng.normal(0, .1), .0016)[:2])
+                u = -u if rng.random() < .8 else u
             for line, angle in shoots:
                 length = np.linalg.norm(np.diff(line, axis=0), axis=1).sum()
-                for t in np.arange(.02, length, .010):
+                for t in np.arange(.02, length, .014):
                     i = min(int(t / length * len(line)), len(line) - 1)
                     short = np.array([line[i] + UP * .0004 * k + [0, .0003 * k, 0] for k in range(4)])
                     twig.needles(short, long, 30 / .0012, .05, wide=.0012, star=True, foot_=.45, tip=1.3)

@@ -35,19 +35,19 @@ SPECIES = {
     "black_pine": ever("Karaçam", "Pinus nigra pallasiana", height=26, width=9.5, years=110, trunk=.60, base=.36, widest=.45, roof=2.6, limbs=20, angle=(88, 48), leader=.92, clump=.12, gaps=-.15, plates=1.6, young="cone",
                        bark=("pine_bark", 1.6, (.88, .86, .88)), needle=dict(kind="pine", long=0.106, many=1200, brush=0.13, shoots=8, curl=.05, wide=.0009), colour=(.040, .068, .026), cones=(.5, .06, (.20, .12, .055)), whorls=.60, whorl_angle=(92, 55)),
     "scots_pine": ever("Sarıçam", "Pinus sylvestris", height=26, width=8, years=100, trunk=.50, base=.50, widest=.45, roof=1.9, limbs=17, angle=(84, 40), leader=.90, clump=.13, gaps=-.02, young="cone", bark_high=(2.2, 1.10, .55),
-                       bark=("pine_bark", 1.4, (1.05, .85, .74)), needle=dict(kind="pine", long=0.049, many=1500, brush=0.21, shoots=11, curl=0), colour=(.058, .096, .056), cones=(.6, .042, (.17, .12, .07)), whorls=.52, whorl_angle=(86, 46)),
+                       bark=("pine_bark", 1.4, (1.05, .85, .74)), needle=dict(kind="pine", long=0.049, many=1500, brush=0.21, shoots=11, curl=0), colour=(.056, .088, .040), cones=(.6, .042, (.17, .12, .07)), whorls=.52, whorl_angle=(86, 46)),
     "stone_pine": ever("Fıstık çamı", "Pinus pinea", height=17, width=14, years=80, trunk=.60, base=.60, widest=.40, foot=.62, roof=2.0, limbs=18, angle=(62, 42), leader=.55, clump=.10, gaps=-.35,
                        bark=("pine_bark", 1.6, (1.12, .82, .70)), needle=dict(kind="pine", long=0.115, many=1096, brush=0.13, shoots=8, curl=.05), colour=(.050, .092, .028), cones=(.35, .10, (.21, .10, .045))),
     "aleppo_pine": ever("Halep çamı", "Pinus halepensis", height=17, width=10, years=60, trunk=.45, base=.32, widest=.48, roof=1.8, limbs=15, angle=(74, 35), leader=.72, clump=.12, gaps=.0, young="cone",
                         bark=("pine_bark", 1.3, (.95, .85, .80)), needle=dict(kind="pine", long=0.072, many=1300, brush=0.17, shoots=9, curl=.12), colour=(.088, .124, .044), cones=(1.0, .08, (.17, .08, .035)), whorls=.60, whorl_angle=(80, 42)),
     "oriental_spruce": ever("Doğu ladini", "Picea orientalis", height=32, width=7.5, years=110, trunk=.65, base=.06, whorl=True, whorls=.55, whorl_angle=(104, 46),
-                            bark=("pine_bark", 1.2, (0.45, 0.45, 0.46)), needle=dict(kind="spruce", long=.0085, many=2600, wide=.0009), colour=(.031, .058, .035), cones=(.25, .07, (.19, .10, .05))),
+                            bark=("pine_bark", 1.2, (0.45, 0.45, 0.46)), needle=dict(kind="spruce", long=.0085, many=2600, wide=.0009), colour=(.046, .087, .053), cones=(.25, .07, (.19, .10, .05))),
     "nordmann_fir": ever("Uludağ göknarı", "Abies nordmanniana", height=32, width=8.5, years=120, trunk=.80, base=.07, whorl=True, whorls=.62, whorl_angle=(98, 54),
-                         bark=("chinese_hackberry_bark", 1.6, (0.50, 0.50, 0.51)), needle=dict(kind="fir", long=.026, many=900, wide=.0013), colour=(.031, .063, .040)),
+                         bark=("chinese_hackberry_bark", 1.6, (0.50, 0.50, 0.51)), needle=dict(kind="fir", long=.026, many=900, wide=.0013), colour=(.046, .095, .060)),
     "taurus_fir": ever("Toros göknarı", "Abies cilicica", height=25, width=7.0, years=110, trunk=.60, base=.05, whorl=True, whorls=.58, whorl_angle=(96, 50),
-                       bark=("chinese_hackberry_bark", 1.6, (0.59, 0.58, 0.57)), needle=dict(kind="fir", long=.030, many=760, wide=.0011), colour=(.037, .067, .044)),
+                       bark=("chinese_hackberry_bark", 1.6, (0.59, 0.58, 0.57)), needle=dict(kind="fir", long=.030, many=760, wide=.0011), colour=(.054, .097, .064)),
     "cedar": ever("Toros sediri", "Cedrus libani", height=24, width=15, years=150, trunk=1.0, base=.16, widest=.30, foot=.60, roof=3.2, limbs=24, angle=(88, 58), leader=.90, droop=-.02, plates=1.9, gaps=-.5, young="cone",
-                  bark=("jolcham_oak_bark_01", 1.0, (.62, .60, .60)), needle=dict(kind="cedar", long=.024), colour=(.034, .062, .040), cones=(.6, .075, (.23, .17, .10)), whorls=.60, whorl_angle=(86, 48)),
+                  bark=("jolcham_oak_bark_01", 1.0, (.62, .60, .60)), needle=dict(kind="cedar", long=.024), colour=(.043, .077, .050), cones=(.6, .075, (.23, .17, .10)), whorls=.60, whorl_angle=(86, 48)),
     "cypress": ever("Servi", "Cupressus sempervirens", height=20, width=2.8, years=70, trunk=.40, base=.03, widest=.30, limbs=46, angle=(22, 9), leader=.97, droop=-.30,
                     bark=("chinese_cedar_bark", 1.0, (.95, .90, .85)), needle=dict(kind="scale", long=.0030, many=6500, gap=.022), colour=(.024, .048, .021), room=.36, spray=.6, leafy=1.0, cones=(1.2, .028, (.17, .13, .08))),
     "arizona_cypress": ever("Mavi servi", "Cupressus arizonica", height=14, width=5.0, years=40, trunk=.35, base=.05, widest=.16, foot=.7, roof=1.2, round=.9, limbs=40, angle=(52, 26), leader=.97, droop=-.10,
@@ -58,7 +58,7 @@ SPECIES = {
                 bark=("chinese_cedar_bark", 1.0, (.95, .70, .58)), needle=dict(kind="fir", long=.024, many=800, wide=.0013), colour=(.020, .038, .015), room=.40, leafy=.9, cones=(1.0, .010, (.45, .03, .02))),
 
     # ---- forests of leaf trees ----
-    "oriental_beech": broad("Doğu kayını", "Fagus orientalis", height=30, width=15, years=120, trunk=.80, base=.26, widest=.44, limbs=20, angle=(64, 26), leader=.80, bark=("japanese_zelkova_bark", 1.6, (.61, .62, .62)),
+    "oriental_beech": broad("Doğu kayını", "Fagus orientalis", height=30, width=15, years=120, trunk=.80, base=.26, widest=.44, limbs=20, angle=(64, 26), leader=.80, bark=("japanese_zelkova_bark", 1.6, (.43, .435, .425)),
                             leaf=dict(width=.56, **SMOOTH, veins=10, stalk=.10), size=.090, colour=(.056, .100, .024), autumn=(YELLOW, ORANGE, RUST), out=(4.35, 4.9), turn=(9.9, 10.8), fall=(10.5, 11.7), late=.06, flat=True),
     "pedunculate_oak": broad("Saplı meşe", "Quercus robur", height=25, width=19, years=160, trunk=1.1, base=.20, widest=.38, limbs=16, angle=(82, 30), leader=.70, bark=("jolcham_oak_bark_01", 1.0, (1.0, 1.0, 1.0)),
                              leaf=dict(width=.62, **OAK, lobes=(4.6, .42, .8), veins=5, stalk=.05), size=.110, colour=(.060, .094, .028), autumn=(OLIVE, TAN, BROWN), out=(4.5, 5.2), turn=(10.2, 11.2), fall=(10.9, 12.3), late=.10),
@@ -93,7 +93,7 @@ SPECIES = {
     "field_maple": broad("Ova akçaağacı", "Acer campestre", height=13, width=9.5, years=70, trunk=.40, base=.16, widest=.44, limbs=18, angle=(62, 24), leader=.66, bark=("trident_maple_bark", 1.0, (.95, .88, .80)),
                          leaf=dict(kind="hand", fingers=[(0, 1.0, dict(width=.50, widest=.62, base=.8, tip=.5)), (52, .88, dict(width=.44, widest=.62, base=.8, tip=.5)), (104, .50, dict(width=.5, widest=.6, base=.8, tip=.5))], stalk=.6, veins=3), size=.062, paired=True, colour=(.058, .100, .028),
                          autumn=(YELLOW, GOLD, BROWN)),
-    "aspen": broad("Titrek kavak", "Populus tremula", height=20, width=8, years=45, trunk=.38, base=.34, widest=.45, limbs=20, angle=(56, 24), leader=.92, bark=("fever_tree_bark", 1.6, (.98, 1.04, 1.02)),
+    "aspen": broad("Titrek kavak", "Populus tremula", height=20, width=8, years=45, trunk=.38, base=.34, widest=.45, limbs=20, angle=(56, 24), leader=.92, bark=("fever_tree_bark", 1.6, (1.04, .94, 1.12)),
                    leaf=dict(width=1.02, widest=.45, base=.5, tip=.58, teeth=(10, .09), veins=5, stalk=.85), size=.052, colour=(.064, .102, .034), under=((.17, .21, .13), .18), autumn=(YELLOW, GOLD, BROWN), out=(3.9, 4.6), turn=(9.6, 10.4), fall=(10.1, 11.1), hang=.9),
     "birch": broad("Huş", "Betula pendula", skin=1.0, height=20, width=8.5, years=55, trunk=.35, base=.20, widest=.36, limbs=22, angle=(50, 20), leader=.92, droop=.18, bark=("birch", 1.0, (1.0, 1.0, 1.0)),
                    leaf=dict(width=0.78, widest=.30, base=.6, tip=1.25, teeth=(13, .12), veins=6, stalk=.40), size=.048, dense=1.3, colour=(.072, .118, .030), autumn=(YELLOW, YELLOW, GOLD), out=(4.0, 4.7), turn=(9.6, 10.4), fall=(10.1, 11.2), hang=.9, twig=(.085, .045, .035)),
@@ -171,10 +171,10 @@ SPECIES = {
 
 # Trees that died standing: bark beetles and dry summers leave some in every real forest.
 _S = SPECIES
-SPECIES["dead_spruce"] = {**_S["oriental_spruce"], "tr": "Kurumuş ladin", "latin": "Picea, dead", "colour": (.165, .145, .135), "tone": (.95, .93, 1), "leafy": .85, "base": .16, "cones": (0,), "twig": (.21, .18, .155), "skin": .3,
-                          "needle": dict(kind="spruce", long=.0085, many=420, wide=.0008), "bark": ("pine_bark", 1.2, (1.0, .95, .92))}
-SPECIES["dead_pine"] = {**_S["turkish_pine"], "tr": "Kurumuş çam", "latin": "Pinus, dead", "colour": (.200, .108, .055), "leafy": .55, "cones": (.8, .09, (.14, .09, .06)), "twig": (.20, .165, .135), "skin": .3,
-                        "needle": dict(kind="pine", long=.10, many=330, brush=.12, shoots=7, curl=.3)}
+SPECIES["dead_spruce"] = {**_S["oriental_spruce"], "tr": "Kurumuş ladin", "latin": "Picea, dead", "colour": (.182, .167, .152), "tone": (.96, .97, .88), "leafy": .8, "bare": True, "base": .16, "cones": (0,), "twig": (.21, .18, .155), "skin": .3,
+                          "needle": dict(kind="spruce", long=.024, many=190, wide=.0012), "bark": ("pine_bark", 1.2, (.95, 1.25, 1.75))}
+SPECIES["dead_pine"] = {**_S["turkish_pine"], "tr": "Kurumuş çam", "latin": "Pinus, dead", "colour": (.128, .070, .038), "leafy": .55, "cones": (.8, .09, (.14, .09, .06)), "twig": (.20, .165, .135), "skin": .3,
+                        "needle": dict(kind="pine", long=.10, many=800, brush=.14, shoots=9, curl=.3)}
 SPECIES["dead_oak"] = {**_S["turkey_oak"], "tr": "Kurumuş meşe", "latin": "Quercus, dead", "autumn": (BROWN, BROWN, TAN), "out": (1, 1.01), "turn": (1, 1.01), "fall": (1.02, 1.03), "late": .10, "twig": (.20, .175, .150), "skin": .3}
 
 # How the leaves of a species differ from those of the others when a whole crown is seen from the air: birches are yellowish, alders and firs bluish, limes grey.

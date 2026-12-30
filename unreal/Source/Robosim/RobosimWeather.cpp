@@ -111,6 +111,13 @@ void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVe
 	// What droplets throw to all sides of the sun's light that comes through the clouds; twice, because it is
 	// scattered more than once and mostly forward.
 	const double Height = Sun ? -Sun->GetForwardVector().Z : 0;
+	if (Look)
+	{
+		// By day some light strays within every lens: its blacks are dark grey, in five of six real drone films 0.3 to 3 % of a picture is below L* 8.
+		Look->Settings.bOverride_ColorOffsetShadows = true;
+		Look->Settings.ColorOffsetShadows = FVector4(0, 0, 0, 0.015 * FMath::SmoothStep(0.0, 0.15, double(Height)));
+	}
+	if (Look) Look->Settings.bOverride_AutoExposureBiasCurve = Height > 0.12 && Now.weather.clouds < 0.7; // below closed clouds an open field is as dim as a sunny wood
 	Sunlit = Height <= 0 ? 0 : Sun->Intensity * FMath::Exp(-0.15 / FMath::Max(Height, 0.02)) * (1 - 0.95 * Now.weather.clouds) / (2 * UE_DOUBLE_PI);
 	if (FMemory::Memcmp(&Now.weather, &Shown, sizeof Shown) != 0 || bByHeight != bool(Now.temperature_given)) Show(Now, Sun);
 	Blow(Now, Moment);
@@ -139,6 +146,7 @@ void FRobosimWeather::Blow(const rs_environment& Now, int64 Moment)
 	const bool bJump = FMath::Abs(Next.R - Air.R) > 1;  // another world, or a film that skips
 	Set->SetVectorParameterValue(TEXT("AirBefore"), bJump ? Next : Air);
 	Set->SetVectorParameterValue(TEXT("Air"), Next);
+	Set->SetVectorParameterValue(TEXT("Plants"), FLinearColor(PlantsReach, 0, 0, 0));
 	Air = Next;
 	if (Shown.rain <= 0 && Shown.snow <= 0) Set->SetVectorParameterValue(TEXT("Wind"), FLinearColor(Now.wind[0], -Now.wind[1], Now.wind[2], Shutter));
 }
@@ -207,8 +215,8 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 		// The eye takes fog, snow and a closed sky for bright, not for grey.
 		const float Pale = FMath::Max(1 - FMath::Exp(-300 * float(Now.extinction)), 0.15f * FMath::Square(Covered));
 		// Below a closed sky, many times brighter than the land, a camera lets the sky nearly burn out; in the sun it saves the bright leaves.
-		Look->Settings.AutoExposureHighPercent = FMath::Lerp(94.f, 75.f, FMath::Square(Covered));
-		Look->Settings.AutoExposureBias = FMath::Lerp(0.2f, -1.45f, FMath::Square(Covered)) + 1.1f * Pale + 0.8f * float(Shown.snow_cover)
+		Look->Settings.AutoExposureHighPercent = FMath::Lerp(84.f, 58.f, FMath::Square(Covered));
+		Look->Settings.AutoExposureBias = FMath::Lerp(0.2f, -1.45f, FMath::Square(Covered)) + 1.1f * Pale + 1.5f * float(Shown.snow_cover)
 			- 1.1f * FMath::Clamp(float(Shown.rain - 8) / 32, 0.f, 1.f); // but a storm is dark
 	}
 	const float Flakes = FMath::Clamp(FMath::Sqrt(Shown.snow / HeavySnow), 0.0, 1.0);

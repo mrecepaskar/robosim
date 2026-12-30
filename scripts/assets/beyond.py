@@ -13,12 +13,12 @@ FAR, SIZE, TILE = 15000.0, 2048, 3200.0  # metres to the horizon, pixels and met
 
 def stands(shares, wide, close, rng):
     """Which species grows where. A wood is no even mixture: each species has stands where it is common, with single trees of others among them, and
-    trees die in groups in the stands of their kind. wide, close: for each species a number from 0 to 1 at each place, alike over a stand and over a group."""
+    trees die in groups in the stands of their kind, where some of them stay green: beetles go from tree to tree. wide, close: for each species a number from 0 to 1 at each place, alike over a stand and over a group."""
     names = list(shares)
     score = np.empty((len(names), len(wide[0])))
     for i, s in enumerate(names):
         host = next((names.index(h) for h in HOSTS.get(s, ()) if h in names), i)
-        score[i] = 7 * (wide[host] - .5) + 20 * (close[i] - .5) if "dead" in s else 10 * (wide[i] - .5) + 2.5 * (close[i] - .5)
+        score[i] = 9 * (wide[host] - .5) + 27 * (.55 * wide[i] + .45 * close[i] - .5) if "dead" in s else 10 * (wide[i] - .5) + 2.5 * (close[i] - .5)
     score -= np.log(-np.log(rng.uniform(1e-9, 1, score.shape)))
     share = np.array(list(shares.values())) / sum(shares.values())
     bias = np.log(share)

@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <limits>
 #include <deque>
+#include <filesystem>
 #include <map>
 #include <mutex>
 #include <numeric>
@@ -243,6 +244,14 @@ Vec3 Rotate(const std::array<double, 9> &r, const Vec3 &v) {
           r[6] * v[0] + r[7] * v[1] + r[8] * v[2]};
 }
 
+// The parts of a plant lie side by side: ash_stem.obj, perhaps ash_upper.obj, and ash_crown.obj.
+static bool IsWood(const std::string &mesh) {
+  for (const std::string end : {"_stem.obj", "_upper.obj"})
+    if (mesh.size() > end.size() && !mesh.compare(mesh.size() - end.size(), end.size(), end))
+      return std::filesystem::exists(mesh.substr(0, mesh.size() - end.size()) + "_crown.obj");
+  return false;
+}
+
 RayScene::RayScene(const std::vector<rs_visual> &visuals) : visuals_(visuals) {
   for (uint32_t i = 0; i < visuals_.size(); ++i) {
     const rs_visual &v = visuals_[i];
@@ -266,6 +275,7 @@ RayScene::RayScene(const std::vector<rs_visual> &visuals) : visuals_(visuals) {
       if (!copies.empty()) {
         rs_mesh_instances(v.mesh, copies.data(), copies.size());
         item.copy = true;
+        item.wood = IsWood(v.mesh);
         for (const auto &c : copies) {
           item.local = {c.x, c.y, c.z};
           item.yaw = c.yaw;
@@ -612,7 +622,7 @@ bool RayScene::Look(const Vec3 &o, const Vec3 &d, double tmin, double tmax, doub
 double RayScene::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, rs_id *hit, bool leaves, double *facing) const {
   const Item *last = nullptr;
   const auto nearer = [&](const Item &item, double limit) {
-    if (item.alpha && !leaves) return limit;
+    if ((item.alpha || item.wood) && !leaves) return limit;
     const double t = CastItem(item, o, d, tmin, limit);
     if (t >= limit) return limit;
     if (hit) *hit = visuals_[item.visual].id;
