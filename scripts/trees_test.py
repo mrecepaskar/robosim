@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Films one tree without wind, in a wind and at night: it stands still, it sways, the night is dark from its first second on,
 its leaves neither flicker nor change at once while the camera flies, and no crown vanishes when one comes near.
+The crowns of a wood do not grow through each other.
 
     scripts/trees_test.py [FOLDER]      needs the built Unreal project; about three minutes, one picture card"""
 import os
@@ -184,6 +185,20 @@ def mixed():
     check("dead trees stand in groups", near > 4 * dead.mean(), f"beside a dead tree {near:.0%} are dead, of all {dead.mean():.0%}")
 
 
+def crowns():
+    """Of a crowded wood stay those whose crowns have room, and every tree that goes had a stronger neighbour."""
+    sys.path.insert(0, ROOT + "/scripts/assets")
+    from forest import rivals
+    rng = np.random.default_rng(1)
+    at, wide, share = rng.uniform(0, 200, (4000, 2)), rng.uniform(4, 14, 4000), np.full(4000, .76)
+    lives = rivals(at, wide, 2 * wide, share, rng)
+    apart = np.hypot(*(at[:, None] - at[None, lives]).transpose(2, 0, 1)) / (wide[:, None] + wide[None, lives]) * 2
+    apart[np.flatnonzero(lives), np.arange(lives.sum())] = 9
+    check("no two crowns grow through each other", apart[lives].min() >= .76, f"{apart[lives].min():.2f} of both radii")
+    check("whoever had room stays", (apart[~lives].min(1) < .76).all(), f"{lives.sum()} of 4000 trees")
+
+
+crowns()
 sheets = [f"{ROOT}/assets/models/tree_{name}/textures/{name}_sheet.png" for name in ("black_pine", "turkish_pine", "sessile_oak", "oriental_beech", "hazel", "alder", "ash")]
 full = float(np.mean([filled(one) for one in sheets]))
 check("boughs of far trees have gaps", 0.25 < full < 0.65, f"{full:.0%} filled")

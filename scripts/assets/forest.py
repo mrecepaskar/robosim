@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
+from scipy.spatial import cKDTree
 
 import grow
 import trees
@@ -102,6 +103,26 @@ def rotten(title, maps):
     return dict(maps, color=file)
 
 
+def rivals(at, wide, tall, share, rng):
+    """Which trees have a place in the sun. Crowns touch, they do not grow through each other: of two that would, the taller one wins.
+    share: how much of the two radii has to lie between the stems."""
+    near = cKDTree(at)
+    lives = np.ones(len(at), bool)
+    order = np.argsort(-tall * np.exp(rng.normal(0, .12, len(at))))
+    rank = np.empty(len(at), int)
+    rank[order] = np.arange(len(at))
+    pairs = near.query_pairs(share.max() * wide.max(), output_type="ndarray")
+    apart = np.hypot(*(at[pairs[:, 0]] - at[pairs[:, 1]]).T)
+    pairs = pairs[apart < np.minimum(*share[pairs].T) * wide[pairs].sum(1) / 2]
+    strong = np.where(rank[pairs[:, 0]] < rank[pairs[:, 1]], pairs[:, 0], pairs[:, 1])
+    weak = pairs.sum(1) - strong
+    by = np.argsort(rank[strong], kind="stable")
+    for a, b in zip(strong[by].tolist(), weak[by].tolist()):     # the strongest first: whoever has lost already takes nobody's light
+        if lives[a]:
+            lives[b] = False
+    return lives
+
+
 def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relief=None, seed=1):
     f, (high, *place, stream) = FORESTS[name], PLACES[name]
     high = high if relief is None else relief
@@ -179,8 +200,9 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
                 rows.setdefault((s, k), []).append(those[np.hypot(*(those[:, :2] - along).T) > 5])
 
     far = lambda at, near=750, least=.42: np.clip(1.08 - (np.hypot(*at.T) - near) / 700, least, 1)
+    all_ = []
     for which, apart in ((THICKET, .62), (GROWN, 1.0), (OLD, 1.25)):
-        at = grid(f["apart"] * apart / density ** .5, rng)
+        at = grid(f["apart"] * .9 * apart / density ** .5, rng)
         r, c = cell(at)
         ok = (stage[r, c] == which) & ~free[r, c] & ~cliff[r, c] & (rng.random(len(at)) < far(at) * (.95 if which != THICKET else .9))
         at, r, c = at[ok], r[ok], c[ok]
@@ -193,7 +215,37 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
         species = choose(f["trees"], at, 0)
         # Old trees die, not poles: they stand tall over the young wood that takes their place.
         kind = np.where((np.char.find(species, "dead") >= 0) & np.isin(kind, ("pole", "young")), np.where(dice < .5, "forest", "forest2"), kind)
-        plant(at, species, kind, size * (1 + .16 * (1 - thin)))
+        all_.append((at, species, kind, size * (1 + .16 * (1 - thin)), np.full(len(at), .62 if which == THICKET else .76)))
+    at, species, kind, size, share = map(np.concatenate, zip(*all_))
+    shapes = {}
+
+    def crowns(species, kind, size):
+        wide, tall = np.zeros(len(size)), np.zeros(len(size))
+        for s in np.unique(species):
+            for k in np.unique(kind[species == s]):
+                if (s, k) not in shapes:
+                    for one, (parts, high_, *_) in ready(s).items():
+                        flat = parts["crown"][0].p[:, :2]
+                        shapes[s, one] = 2 * np.percentile(np.hypot(*(flat - np.median(flat, axis=0)).T), 90), high_
+                m = (species == s) & (kind == k)
+                wide[m], tall[m] = np.array(shapes[s, k])[:, None] * size[m]
+        return wide, tall
+
+    wide, tall = crowns(species, kind, size)
+    lives = rivals(at, wide, tall, share, rng)
+    plant(at[lives], species[lives], kind[lives], size[lives])
+    # Where a gap is left younger ones come up, lower than the others; and some hold out in the shade.
+    lost = ~lives & (np.char.find(species, "dead") < 0)
+    kind, size = np.where(lost, "pole", kind), np.where(lost, size * rng.uniform(.62, .95, len(at)), size)
+    young, low = crowns(species[lost], kind[lost], size[lost])
+    wide[lost], tall[lost] = young, low
+    tall[lives] += 1000
+    both = np.flatnonzero(lives | lost)
+    fills = both[rivals(at[both], wide[both], tall[both], np.where(lives, share, .62)[both], rng)]
+    fills = fills[~lives[fills]]
+    plant(at[fills], species[fills], kind[fills], size[fills])
+    below = np.flatnonzero(lost & (rng.random(len(at)) < .06))
+    plant(at[below], species[below], kind[below], size[below] * .65)
     # Bushes and seedlings: many in the light, few in the dark of a thicket.
     at = grid(4.6, rng)
     r, c = cell(at)
@@ -263,7 +315,7 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
         r, c = cell(at)
         ok = (rng.random(len(at)) < np.where(free[r, c], .95, .30 if f["floor"] in ("grass", "moss") else .08)) & (road[r, c] > 2.2) & (off[r, c] > 12)
         at = at[ok]
-        plants_[f"grass{i}"] = ({"all": (near, maps_)}, np.column_stack([at, rise(at), rng.uniform(0, 6.28, len(at)), rng.uniform(.6, 1.15, len(at))]), {"all": [(20, far), (90, None)]})
+        plants_[f"grass{i}"] = ({"all": (near, maps_)}, np.column_stack([at, rise(at), rng.uniform(0, 6.28, len(at)), rng.uniform(.6, 1.15, len(at))]), {"all": [(20, far), (60, None)]})
     if f["floor"] in ("moss", "leaves", "grass"):
         for i, (shape, maps) in enumerate(ferns):
             at = np.clip(rng.normal(0, 100, (18000, 2)), -260, 260)
