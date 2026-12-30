@@ -525,12 +525,12 @@ def foliage(name="M_Foliage", seasons=False):
                      ("float bare = saturate(5 * (C.r / max(C.g, 0.01) - 0.95));\n" if seasons else "float bare = 0.5 * dead;\n") +
                      "float3 u = q / 2.6;\n"
                      "float cushion = 0.6 * sin(u.x + 1.5 * sin(u.y * 0.67 + u.z * 0.41)) + 0.6 * sin(u.y * 1.09 + 1.6 * sin(u.z * 0.59 + u.x * 0.47)) + 0.4 * sin(u.z * 1.27 + 1.4 * sin(u.x * 0.79));\n"
-                     "float lies = smoothstep(-0.35, 0.65, normalize(V).z + 0.16 * bough + 0.34 * cushion + 0.35 * (Shade.x - 0.6)) * lerp(0.92, 0.38, bare);\n"
+                     "float lies = smoothstep(-0.55, 0.75, normalize(V).z + 0.10 * bough + 0.40 * cushion + 0.35 * (Shade.x - 0.6)) * lerp(0.92, 0.38, bare);\n"
                      # Below a closed sky only this gives a white crown its shape: the snow between and below the boughs is blue-grey,
                      # and rime makes the needles beside it grey, not black.
-                     "float high = saturate(0.55 + 0.45 * normalize(V).z + 0.08 * bough + 0.26 * cushion) * lerp(0.30, 1, smoothstep(0.15, 0.95, Shade.x));\n"
+                     "float high = saturate(0.55 + 0.45 * normalize(V).z + 0.06 * bough + 0.34 * cushion) * lerp(0.22, 1, smoothstep(0.15, 0.95, Shade.x));\n"
                      "float3 white = float3(0.8, 0.83, 0.87) * lerp(float3(0.20, 0.24, 0.32), 1, high);\n"
-                     "green = lerp(green, float3(0.20, 0.22, 0.25), 0.38 * Snow.x * lerp(0.4, 1, Shade.x) * (1 - bare));\n"
+                     "green = lerp(green, float3(0.30, 0.33, 0.38) * lerp(0.35, 1, Shade.x), 0.68 * Snow.x * (1 - bare));\n"
                      "return lerp(green, white, Snow.x * lies);",
                   {"C": colour_pin, "B": below, "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), ""), "Shade": (shade, ""), "P": (node(m, "WorldPosition", -900, 2250), ""), "D": (node(m, "PixelDepth", -900, 2650), "")}, "FLOAT3", -450, 100)
     lib.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
