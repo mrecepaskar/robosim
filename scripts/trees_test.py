@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Films one tree without wind, in a wind and at night: it stands still, it sways, the night is dark from its first second on,
+"""Films one tree without wind, in a wind and at night: it stands still, it sways slowly, the night is dark from its first second on,
 its leaves neither flicker nor change at once while the camera flies, no crown vanishes when one comes near,
 and in a take every tree keeps its mesh.
 The crowns of a wood do not grow through each other.
@@ -72,6 +72,23 @@ def moved(pictures):
     """How much the crown differs after half a second, grey levels."""
     a, b = (cv2.GaussianBlur(pictures[k][60:330, 250:710], (0, 0), 1.5) for k in (45, 75))
     return float(np.abs(a - b).mean())
+
+
+def pace(pictures):
+    """How often the crown swings, in Hz: half of the power of its motion along the picture is slower than that."""
+    seen = [p.astype(np.uint8) for p in pictures[45::4]]
+    at = cv2.goodFeaturesToTrack(seen[0][60:330, 250:710], 400, .02, 6) + np.float32([250, 60])
+    way, good = [at[:, 0]], np.ones(len(at), bool)
+    for a, b in zip(seen, seen[1:]):
+        at, found, _ = cv2.calcOpticalFlowPyrLK(a, b, at, None, winSize=(21, 21), maxLevel=3)
+        good &= found[:, 0] > 0
+        way.append(at[:, 0])
+    x = np.array(way)[:, good, 0]
+    t = np.linspace(-1, 1, len(x))
+    x = x - np.stack([np.polyval(np.polyfit(t, one, 1), t) for one in x.T], 1)
+    x = x[:, x.std(0) > .25]
+    power = (np.abs(np.fft.rfft(x * np.hanning(len(x))[:, None], 1024, axis=0)) ** 2).sum(1)
+    return float(np.fft.rfftfreq(1024, 4 / 60)[np.searchsorted(np.cumsum(power) / power.sum(), .5)])
 
 
 def flicker(pictures):
@@ -205,12 +222,14 @@ full = float(np.mean([filled(one) for one in sheets]))
 check("boughs of far trees have gaps", 0.25 < full < 0.65, f"{full:.0%} filled")
 mixed()
 calm = film("calm")
-windy = film("windy", '<robosim:wind speed="9" direction="250"/>')
+windy = film("windy", '<robosim:wind speed="9" direction="250"/>', way="6 -34 -10 6 0 0 16 60\n14 -34 -10 6 0 0 16 60\n")
 night = film("night", sun="0.4 0.5 0.35")
 glide = film("glide", way="6 -70 -30 22 0 0 16 60\n7.5 -118 -36 26 0 0 16 60\n")     # over the distances where simpler meshes begin
 still, sways = moved(calm), moved(windy)
 check("without wind the tree stands still", still < 2.5, f"{still:.2f}")
 check("in a wind of 9 m/s it sways", sways > 3 * max(still, 0.3), f"{sways:.2f}")
+swings = pace(windy)
+check("a high tree swings slowly, as measured ones do", 0.1 < swings < 0.42, f"{swings:.2f} Hz")
 day, first, last = (float(p.mean()) for p in (calm[60], night[60], night[-1]))
 check("a second after it opened at night it is dark", first < 0.5 * day and first < 1.5 * last + 8, f"{first:.0f}, at last {last:.0f}, by day {day:.0f}")
 rest, sudden = flicker(glide)

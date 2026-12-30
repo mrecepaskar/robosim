@@ -140,15 +140,17 @@ the road; the trunks around it can be hit. Under the trees it is dark: little of
 that nothing can hit, whose colours follow the season where most trees shed their leaves. Some trees are dead: tall grey ones, in groups in the stands of their kind, with some green ones left, as bark beetles
 leave them (`tree_dead_spruce`, `tree_dead_pine`, `tree_dead_oak`), about 7 of 100 in `forest_black_sea` and 1 to 2 elsewhere; one of forty broad trees turns yellowish in summer, and brown leaves lie on the ground from October on.
 Grass and herbs go on for 2 to 10 m below the first trees of a glade. The feet of the trunks are dark with soil and carry moss, most of it on the north side. Trunks in a stand lean and sway a little.
-A dead spruce has lost its needles: from afar one sees through its boughs. Twigs, limbs and thin trunks lie on the floor within 240 m of the origin.
+A dead spruce has lost its needles: one sees through its boughs, near and from afar. Twigs, limbs and thin trunks lie on the floor within 240 m of the origin.
 In winter broad trees are bare, and snow lies in cushions on needles, thinly on twigs, and on the ground between them.
 
 ## In the wind
 
 Trees, bushes and grass move with the [wind](wind.md) that the vehicles feel, in its direction and as strongly as it blows at the moment, in gusts that come across the forest.
-A tree is a spring with its foot in the ground: a gust bends it along the wind, and when it is over the trunk swings back, beyond where it stands in calm air, once in 3 to 5 seconds; across the wind it
-swings less. Trunks bend little: two Scots pines of 9.5 and 13.5 m were measured to bend by less than 2 and 5 cm at the middle of the crown in 4 to 8 m/s. What one sees in a light wind are the
-ends: thin tops whip, boughs go up and down, now here, now there, and leaves flutter. Without wind all stand still. The forests have a light breeze of 3 m/s; `speed=0` ends it.
+A tree is a spring with its foot in the ground: a gust bends it along the wind, and when it is over the trunk swings back, beyond where it stands in calm air, and again; across the wind it
+swings less. The wind decides how far it swings, its height how often: about once in 5 seconds at 30 m (0.2 Hz), in 3 seconds at 10 m, with some difference from tree to tree. So it was measured:
+0.18 to 0.25 Hz for [tall beeches](https://besjournals.onlinelibrary.wiley.com/doi/10.1111/2041-210X.70173), 0.26 to 0.37 Hz for [Sitka spruces](https://felix-rz.github.io/pdf/2021_Review.pdf),
+0.34 Hz for a [silver maple](https://auf.isa-arbor.com/content/40/3/125). Trunks bend little: two Scots pines of 9.5 and 13.5 m were measured to bend by less than 2 and 5 cm at the middle of the crown in 4 to 8 m/s. What one sees in a light wind are the
+ends: thin tops, boughs that go up and down twice as often as the trunk, now here, now there, and leaves that flutter a little. Without wind all stand still. The forests have a light breeze of 3 m/s; `speed=0` ends it.
 
 In the window they move up to 140 m from the camera, in films and training data up to 320 m, a little less towards the end; farther away it would be less than a pixel. In the window the shadows of the trees stay where they are, since to draw them anew in each
 picture would double its time; in films they move. What things hit stays where it is, too: the physics does not know that a trunk leans.
@@ -163,9 +165,10 @@ that turns into another. So in a take of a film whose way is known ([video.md](v
 place where the camera comes nearest to it. Along with a vehicle nobody knows the way before; there, and while training data are taken ([dataset.md](dataset.md)), the steps begin
 eight times farther off. A picture of a bough holds as many twigs as its surface is wide, so leaves keep their size:
 with too few of them a far crown looks like a lettuce.
-Twigs and needles are thinner than a pixel from some ten metres on: the smaller copies of their images are made so that each shows as much of a twig as the image itself does.
+Twigs and needles are thinner than a pixel from some ten metres on: the smaller copies of their images are made so that each shows as much of a twig as the image itself does. Nearer than 140 m larger copies are taken, for in the small ones
+the twigs of a dead tree run together into something like pale leaves.
 Without that a crown fades away when one comes near, and a bare trunk is left. So a quarter of a million trees and bushes fit into one picture. On a Radeon RX 7800 XT the window shows
-`forest_black_sea` at 1920 x 1080 with 37 to 40 pictures a second from the ground in the middle of it, and a film of the best quality from the air takes 0.13 s a picture.
+`forest_black_sea` at 1920 x 1080 with 30 to 40 pictures a second from the ground in the middle of it, and a film of the best quality from the air takes 0.13 s a picture.
 In the window a tree still changes at these distances: twice as far costs a quarter of the speed, four times as far half of it (`foliage.LODDistanceScale=2`, in the console).
 
 ## Beside real pictures

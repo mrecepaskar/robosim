@@ -279,7 +279,7 @@ def sprays(name):
         s = dict(s, keep=float(np.log(1 - .34) / np.log(1 - max(full, .34))))
     out = {}
     for k in range(TILES * TILES):
-        one = leaves.spray(rng, s, scans, CELL, reach)
+        one = bare(s, 100 + k, reach, .4) if s.get("bare") else leaves.spray(rng, s, scans, CELL, reach)
         for key, v in one.items():
             out.setdefault(key, np.zeros((n, n, *v.shape[2:]), np.float32))[k // TILES * CELL:(k // TILES + 1) * CELL, k % TILES * CELL:(k % TILES + 1) * CELL] = v
     y, x = np.mgrid[0:CELL, 0:CELL] / CELL
@@ -372,30 +372,30 @@ def cluster(sheet, wide, seed, kind):
     return dict(rgb=rgb, a=cover[0], id=ids, vein=green[..., 4], wood=wood[..., 0], wood_a=np.minimum(cover[1] * 1.5, 1), bloom=flower, bloom_a=cover[2])
 
 
-def bare(s, seed, long):
+def bare(s, seed, long, fine=1.0):
     """A bough without needles in one picture, `long` metres from its foot below to its tip: a limb, side twigs that sink towards their ends, twiglets on these.
-    One sees through it."""
+    One sees through it. fine: how long its twiglets are and how thick its wood, against those of a whole bough."""
     rng, n = np.random.default_rng(seed), 4 * CELL
     light, cover = np.zeros((n, n), np.float32), np.zeros((n, n), np.uint8)
     metre = n * .96 / long
 
     def line(at, to, thick, bright):
-        width = max(thick * metre, 5)                        # what is thinner than a pixel would vanish from afar
+        width = max(fine * thick * metre, 5)                 # what is thinner than a pixel would vanish from afar
         way = np.round(np.array([at, to]) * [n, -n] + [n / 2, n * .985]).astype(np.int32)
         for picture, v in ((light, bright), (cover, 1)):
             cv2.line(picture, tuple(map(int, way[0])), tuple(map(int, way[1])), v, int(round(width)))
 
     bend = rng.normal(0, .05)
-    spine = lambda t: np.array([bend * np.sin(2.6 * t), t * .96])
-    apart = .050 / long
+    spine = lambda t: np.array([bend * np.sin(2.6 * t), t * .96 * room])
+    apart, room = .050 * fine ** .4 / long, .5 + .5 * fine ** .15    # twiglets at the tip and the sides stay within the picture
     for t in np.arange(.04, .97, apart):
         for v in (-1, 1):
             if rng.random() < .16:                           # broken off
                 continue
-            reach = (.40 * (1 - t) ** .8 + .05) * min(1, .45 + 2.4 * t) * rng.uniform(.45, 1.1)
+            reach = (.40 * room * (1 - t) ** .8 + .05) * min(1, .45 + 2.4 * t) * rng.uniform(.45, 1.1)
             angle, at = v * rng.normal(1.08, .16), spine(t + rng.uniform(0, apart))
             bright = rng.uniform(.65, 1.25)
-            steps_ = max(2, int(reach * long / .10))
+            steps_ = max(2, int(reach * long / (.10 * fine ** .6)))
             for k in range(steps_):
                 angle += v * rng.normal(-.05, .09)
                 to = at + reach / steps_ * np.array([np.sin(angle), np.cos(angle)])
@@ -403,10 +403,10 @@ def bare(s, seed, long):
                 for w in (-1, 1, -1, 1):
                     if rng.random() < .85:
                         turn = angle + w * rng.uniform(.5, 1.0)
-                        line(to, to + rng.uniform(.05, .16) / long * np.array([np.sin(turn), np.cos(turn)]), .004, bright * rng.uniform(.8, 1.15))
+                        line(to, to + rng.uniform(.05, .16) * fine / long * np.array([np.sin(turn), np.cos(turn)]), .004, bright * rng.uniform(.8, 1.15))
                 at = to
     for t in np.arange(0, 1, .02):
-        line(spine(t), spine(t + .02), .040 * (1 - t) + .008, .95)
+        line(spine(t), spine(t + .02), (.040 * (1 - t) + .008) * fine ** .7, .95)
     small = lambda v: v.reshape(CELL, 4, CELL, 4).mean((1, 3))
     a = small(cover.astype(np.float32))
     rgb = (small(light) / np.maximum(a, 1e-3))[..., None] * np.array(s["colour"])
@@ -475,7 +475,7 @@ def steps(name, high, stem, crowns):
         light = sparse(crowns[1], .5, 1.2)
         far = sparse(light, .45, 1.3)
         return {"stem": [(round(75 * k), stem), (round(330 * k), None)],
-                "crown": [(round(34 * k), crowns[0]), (round(74 * k), crowns[1]), (round(122 * k), light), (round(330 * k), far), (round(750 * k), sparse(far, .5, 1.3))]}
+                "crown": [(round(48 * k), crowns[0]), (round(74 * k), crowns[1]), (round(122 * k), light), (round(330 * k), far), (round(750 * k), sparse(far, .5, 1.3))]}
     light = sparse(crowns[1], *((.5, 1.3) if SPECIES[name].get("whorl") else (.36, 1.5)))
     far = sparse(light, .45, 1.75)
     return {"stem": [(round((24 if "dead" not in name else 75) * k), stem), (round((210 if needles else 165) * k), None)],
