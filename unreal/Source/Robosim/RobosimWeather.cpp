@@ -209,7 +209,7 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 		const float Pale = FMath::Max(1 - FMath::Exp(-300 * float(Now.extinction)), 0.15f * FMath::Square(Covered));
 		// Below a closed sky, many times brighter than the land, a camera lets the sky nearly burn out; in the sun it saves the bright leaves.
 		Look->Settings.AutoExposureHighPercent = FMath::Lerp(84.f, 58.f, FMath::Square(Covered));
-		Look->Settings.AutoExposureBias = FMath::Lerp(0.2f, -1.45f, FMath::Square(Covered)) + 1.1f * Pale + 0.8f * float(Shown.snow_cover)
+		Look->Settings.AutoExposureBias = FMath::Lerp(0.2f, -1.45f, FMath::Square(Covered)) + 1.1f * Pale + 1.5f * float(Shown.snow_cover)
 			- 1.1f * FMath::Clamp(float(Shown.rain - 8) / 32, 0.f, 1.f); // but a storm is dark
 	}
 	const float Flakes = FMath::Clamp(FMath::Sqrt(Shown.snow / HeavySnow), 0.0, 1.0);

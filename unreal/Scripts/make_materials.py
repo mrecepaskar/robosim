@@ -182,11 +182,13 @@ def snowed(material, x, y, still):
                                    "Still": still, **weather_inputs(material, x - 400, y + 200)}, "FLOAT1", x, y)
 
 
-def under_snow(material, flat, color, roughness, normal, still):
-    """The same three with snow on them. `flat` is the normal of snow without waves, in the frame of the normals."""
+def under_snow(material, flat, color, roughness, normal, still, sky=None):
+    """The same three with snow on them. `flat` is the normal of snow without waves, in the frame of the normals.
+    `sky` is how much of it trees leave to the ground: snow below them is darker and bluer."""
     s = (snowed(material, 0, 2600, still), "")
     where = (node(material, "WorldPosition", 0, 2900), "")
-    return ((custom(material, SNOW_COLOR, {"C": color, "S": s}, "FLOAT3", 500, 0), ""),
+    white = SNOW_COLOR.replace("0.87)", "0.87) * lerp(float3(0.42, 0.47, 0.56), 1, Sky)") if sky else SNOW_COLOR
+    return ((custom(material, white, {"C": color, "S": s, **({"Sky": sky} if sky else {})}, "FLOAT3", 500, 0), ""),
             (custom(material, SNOW_ROUGHNESS, {"C": roughness, "S": s}, "FLOAT1", 500, 300), ""),
             (custom(material, SNOW_NORMAL.replace("FLAT", flat), {"C": normal, "S": s, "P": where, "V": (node(material, "VertexNormalWS", 0, 3000), "")}, "FLOAT3", 500, 600), ""))
 
@@ -313,7 +315,10 @@ def surface(name="M_Surface", paint=False, wood=False):
         both = custom(m, "return C * O;", {"C": (both, ""), "O": (own, "")}, "FLOAT3", -100, 100)
     if wood:    # what the crown leaves of the sky, see FillMesh in RobosimWorld.cpp
         shade = node(m, "TextureCoordinate", -700, -300, coordinate_index=1)
-        both = custom(m, "return C * lerp(float3(0.17, 0.145, 0.11), 0.70, S.x);      // the light below a crown went through leaves: it is not as blue as the sky", {"C": (both, ""), "S": (shade, "")}, "FLOAT3", -100, 100)
+        both = custom(m, "// The light below a crown went through leaves: it is not as blue as the sky, and among the trunks no bark is as pale as in the open.\n"
+                         "float among = saturate(1.6 - D / 5000) * saturate(1.5 - 1.2 * S.x);\n"
+                         "return C * lerp(float3(0.17, 0.145, 0.11), 0.70, S.x) * lerp(1, float3(0.52, 0.47, 0.38), among);",
+                      {"C": (both, ""), "S": (shade, ""), "D": (node(m, "PixelDepth", -700, -400), "")}, "FLOAT3", -100, 100)
         base, chance = foot(m, -900, 5000)
         both = custom(m, FOOT, {"C": (both, ""), "S": (shade, ""), "H": (base, ""), "R": (chance, ""), "N": (node(m, "VertexNormalWS", -900, 6400), ""),
                                 "P": (node(m, "WorldPosition", -900, 6500), "")}, "FLOAT3", 100, 100)
@@ -504,19 +509,28 @@ def foliage(name="M_Foliage", seasons=False):
                      "float Yellow = saturate(2 * (C.g - C.b) / max(C.g, 0.01));\n"
                      # Among the trunks nearly all light went through leaves; from the air it is that of the sky.
                      "float among = B * saturate(1.6 - D / 5000) * saturate(6 * (C.g / max(C.r, 1e-4) - 1));\n"
+                     # The green of whole crowns is dull, the yellow and red of autumn is not; a single tree that turns in summer is pale.
+                     "float autumn = 0.85 * smoothstep(9.0, 10.0, Now.w) * saturate(4 * (C.r / max(C.g, 1e-4) - 0.85)) * saturate(2.5 * (1 - C.b / max(C.r, 1e-4)) - 1);\n"
                      "float3 green = C * T * lerp(0.42, 1.04, b) * lerp(" + warm + ", " + cool + ", a) * lerp(lerp(0.19, 0.32, B), 1.03, pow(Shade.x, 1.3));\n"
                      # and no two boughs
                      "float3 q = P / 100 * 6.283 / 1.1 + 40 * R;\n"
                      "float bough = 0.6 * sin(q.x + 1.7 * sin(q.y * 0.61 + q.z * 0.37)) + 0.6 * sin(q.y * 1.13 + 1.9 * sin(q.z * 0.71 + q.x * 0.43)) + 0.5 * sin(q.z * 1.31 + 1.5 * sin(q.x * 0.83));\n"
                      "green *= (1 + 0.12 * bough) * (1 + bough * float3(0.10, 0, -0.14));\n"
-                     "green = lerp(dot(green, float3(0.3, 0.59, 0.11)), green, " + ("(lerp(lerp(0.28, 0.52, B), 0.68, Shade.x) + 0.17 * among)) * 0.80" if seasons else "(lerp(lerp(0.30, 0.58, B), 0.86, Shade.x) + 0.06 * among)) * 0.61") + " * (1 - 0.3 * Now.x);\n"
+                     "green = lerp(dot(green, float3(0.3, 0.59, 0.11)), green, " + ("lerp(lerp(lerp(0.28, 0.52, B), 0.68, Shade.x) + 0.17 * among, 1.05, autumn)) * 0.80" if seasons else "(lerp(lerp(0.30, 0.58, B), 0.86, Shade.x) + 0.06 * among)) * 0.61") + " * (1 - 0.3 * Now.x);\n"
                      "green *= lerp(1, float3(1.12, 1.0, 0.60), max(B * (1 - Shade.x), 0.35 * among));\n"      # below the crowns it went through leaves: it is not as blue as the sky
                      + ("" if seasons else "float dead = saturate(5 * (C.r / max(C.g, 0.01) - 1));\n"      # its bare grey twigs shade each other less than needles do
                           "green *= lerp(frac(R * 91.7) > 0.98 ? float3(1.9, 1.4, 0.8) : 1, lerp(3.0, 1.5, saturate(2 * (C.r / max(C.g, 0.01) - 1.2))), dead);\n") +     # a conifer that is dying is yellow first
                      # Snow lies in cushions as large as a bough on what looks up and out of the crown; on bare twigs there is only a thin line of it.
                      ("float bare = saturate(5 * (C.r / max(C.g, 0.01) - 0.95));\n" if seasons else "float bare = 0.5 * dead;\n") +
-                     "float lies = smoothstep(-0.25, 0.75, normalize(V).z + 0.28 * bough + 0.35 * (Shade.x - 0.6)) * lerp(0.92, 0.38, bare);\n"
-                     "return lerp(green, float3(0.8, 0.83, 0.87), Snow.x * lies);",
+                     "float3 u = q / 2.6;\n"
+                     "float cushion = 0.6 * sin(u.x + 1.5 * sin(u.y * 0.67 + u.z * 0.41)) + 0.6 * sin(u.y * 1.09 + 1.6 * sin(u.z * 0.59 + u.x * 0.47)) + 0.4 * sin(u.z * 1.27 + 1.4 * sin(u.x * 0.79));\n"
+                     "float lies = smoothstep(-0.35, 0.65, normalize(V).z + 0.16 * bough + 0.34 * cushion + 0.35 * (Shade.x - 0.6)) * lerp(0.92, 0.38, bare);\n"
+                     # Below a closed sky only this gives a white crown its shape: the snow between and below the boughs is blue-grey,
+                     # and rime makes the needles beside it grey, not black.
+                     "float high = saturate(0.55 + 0.45 * normalize(V).z + 0.08 * bough + 0.26 * cushion) * lerp(0.30, 1, smoothstep(0.15, 0.95, Shade.x));\n"
+                     "float3 white = float3(0.8, 0.83, 0.87) * lerp(float3(0.20, 0.24, 0.32), 1, high);\n"
+                     "green = lerp(green, float3(0.20, 0.22, 0.25), 0.38 * Snow.x * lerp(0.4, 1, Shade.x) * (1 - bare));\n"
+                     "return lerp(green, white, Snow.x * lies);",
                   {"C": colour_pin, "B": below, "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), ""), "Shade": (shade, ""), "P": (node(m, "WorldPosition", -900, 2250), ""), "D": (node(m, "PixelDepth", -900, 2650), "")}, "FLOAT3", -450, 100)
     lib.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
     through = custom(m, "return C * lerp(lerp(float3(0.33, 0.38, 0.07), float3(2.2, 2.0, 0.6), B * saturate(6 * (C.g / max(C.r, 1e-4) - 1))),      // not through dead twigs\n"
@@ -753,7 +767,8 @@ if (wood > 0.01)
     color = lerp(color, dot(color, float3(0.3, 0.6, 0.1)) * float3(1.12, 1.0, 0.55), 0.6 * late * open * grain);
     color *= lerp(1, exp(0.42 * small - 0.1), grain);
     color *= lerp(1, Turf.Grow(p, w, bend), open * grain * saturate(1.2 * Sky));
-    color *= lerp(float3(0.62, 0.55, 0.42), 1, Sky);     // that light went through leaves
+    // That light went through leaves; an eye among the trunks finds the floor dark brown, not as pale as from the air.
+    color *= lerp(lerp(float3(0.40, 0.31, 0.20), float3(0.62, 0.55, 0.42), saturate(D / 5000 - 0.6)), 1, Sky);
 }
 if (L.Colored <= 0) color *= 1 + 0.35 * (N.Octave(p + 80, 210, w) + 0.6 * N.Octave(p + 31, 57, w) + 0.3 * N.Octave(p + 3, 11, w));
 Normal = normalize(up + bend);
@@ -1060,7 +1075,7 @@ def terrain():
     none = (node(m, "Constant", -450, 600, r=0), "")
     state = (wet(m, -450, 1700, none), "")
     out = under_snow(m, "normalize(V) + float3(-slope, 0)", (custom(m, WET_COLOR, {"C": (code, "return"), "R": dry, "M": none, "S": state}, "FLOAT3", 0, 0), ""),
-                (custom(m, WET_ROUGHNESS, {"R": dry, "S": state}, "FLOAT1", 0, 300), ""), (code, "Normal"), (node(m, "Constant", -450, 800, r=1), ""))
+                (custom(m, WET_ROUGHNESS, {"R": dry, "S": state}, "FLOAT1", 0, 300), ""), (code, "Normal"), (node(m, "Constant", -450, 800, r=1), ""), (code, "Sky"))
     kind = unreal.MaterialProperty
     for value, to in zip(out, (kind.MP_BASE_COLOR, kind.MP_ROUGHNESS, kind.MP_NORMAL)):
         lib.connect_material_property(value[0], "", to)

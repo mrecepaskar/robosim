@@ -278,7 +278,7 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     tufts = np.random.default_rng(5).normal(0, 1, (2048, 2048)).astype(np.float32)    # grass of two seasons, herbs, molehills
     tufts = .10 * tufts + .55 * cv2.GaussianBlur(tufts, (0, 0), 1.6) + .8 * cv2.GaussianBlur(tufts, (0, 0), 4)
     colour = colour * np.exp(.55 * tufts[..., None] * (.3 + .7 * lawn))
-    colour = colour * (1 - .38 * under)      # little of the sky reaches the floor of a forest
+    colour = colour * (1 - .50 * under)      # little of the sky reaches the floor of a forest
     colour = np.dstack([np.clip(colour, 0, 255), 255 * (1 - under * (.76 + .24 * min(1, shed * 1.3)))])
     zero = landscape(f"{title}_ground", ground, STEP, (MIDDLE, MIDDLE), colour, [(image, size, 0), (rock, 10, 43)], CREDIT)
     assert abs(zero) < 1e-6
@@ -313,14 +313,14 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     for i, (near, far) in enumerate(tufts_):
         at = np.clip(rng.normal(0, 42, (16000, 2)), -150, 150)
         r, c = cell(at)
-        ok = (rng.random(len(at)) < np.where(free[r, c], .95, .30 if f["floor"] in ("grass", "moss") else .08)) & (road[r, c] > 2.2) & (off[r, c] > 12)
+        ok = (rng.random(len(at)) < np.where(free[r, c], .95, {"grass": .34, "moss": .32, "leaves": .20}.get(f["floor"], .08))) & (road[r, c] > 2.2) & (off[r, c] > 12)
         at = at[ok]
         plants_[f"grass{i}"] = ({"all": (near, maps_)}, np.column_stack([at, rise(at), rng.uniform(0, 6.28, len(at)), rng.uniform(.6, 1.15, len(at))]), {"all": [(20, far), (60, None)]})
     if f["floor"] in ("moss", "leaves", "grass"):
         for i, (shape, maps) in enumerate(ferns):
-            at = np.clip(rng.normal(0, 100, (18000, 2)), -260, 260)
+            at = np.clip(rng.normal(0, 100, (24000, 2)), -260, 260)
             r, c = cell(at)
-            ok = (rng.random(len(at)) < (n(18, 16)[r, c] > .50) * (.8 if f["floor"] == "moss" else .5)) & ~free[r, c]
+            ok = (rng.random(len(at)) < np.clip(6 * (n(18, 16)[r, c] - .40), 0, 1) * (.8 if f["floor"] == "moss" else .65)) & ~free[r, c]
             at = at[ok]
             plants_[f"fern{i}"] = ({"all": (shape, maps)}, np.column_stack([at, rise(at), rng.uniform(0, 6.28, len(at)), rng.uniform(.7, 1.5, len(at))]), {"all": [(70, None)]})
     # What the crowns let fall: twigs, limbs and thin trunks. They lie along the slope, so that both ends touch the ground.

@@ -171,7 +171,7 @@ SPECIES = {
 
 # Trees that died standing: bark beetles and dry summers leave some in every real forest.
 _S = SPECIES
-SPECIES["dead_spruce"] = {**_S["oriental_spruce"], "tr": "Kurumuş ladin", "latin": "Picea, dead", "colour": (.182, .167, .152), "tone": (.95, .93, 1), "leafy": .8, "bare": True, "base": .16, "cones": (0,), "twig": (.21, .18, .155), "skin": .3,
+SPECIES["dead_spruce"] = {**_S["oriental_spruce"], "tr": "Kurumuş ladin", "latin": "Picea, dead", "colour": (.182, .167, .152), "tone": (1, .95, .87), "leafy": .8, "bare": True, "base": .16, "cones": (0,), "twig": (.21, .18, .155), "skin": .3,
                           "needle": dict(kind="spruce", long=.024, many=190, wide=.0012), "bark": ("pine_bark", 1.2, (.95, 1.25, 1.75))}
 SPECIES["dead_pine"] = {**_S["turkish_pine"], "tr": "Kurumuş çam", "latin": "Pinus, dead", "colour": (.128, .070, .038), "leafy": .55, "cones": (.8, .09, (.14, .09, .06)), "twig": (.20, .165, .135), "skin": .3,
                         "needle": dict(kind="pine", long=.10, many=800, brush=.14, shoots=9, curl=.3)}
@@ -193,7 +193,7 @@ FORESTS = {
     "black_pine": dict(tr="Karaçam ormanı", where="Anatolia, 900 to 1700 m", trees=dict(dead_pine=.015, black_pine=.79, scots_pine=.08, turkey_oak=.06, aspen=.025, greek_juniper=.03), under=dict(greek_juniper=.6, sessile_oak=.4), apart=5.0, floor="dry"),
     "scots_pine": dict(tr="Sarıçam ormanı", where="Sarıkamış, 1500 to 2400 m", trees=dict(dead_pine=.015, scots_pine=.835, aspen=.08, birch=.05, rowan=.02), under=dict(rowan=.6, aspen=.4), apart=4.6, floor="grass"),
     "cedar": dict(tr="Sedir ormanı", where="Taurus, 1200 to 2000 m", trees=dict(dead_spruce=.018, cedar=.56, taurus_fir=.19, greek_juniper=.14, black_pine=.075, turkey_oak=.017), under=dict(greek_juniper=.7, terebinth=.3), apart=7.5, floor="rock"),
-    "black_sea": dict(tr="Karadeniz karışık ormanı", where="Kaçkar and Bolu, 400 to 1600 m", trees=dict(dead_spruce=.090, dead_oak=.007, oriental_beech=.29, oriental_spruce=.19, nordmann_fir=.13, sweet_chestnut=.08, hornbeam=.06, alder=.065, birch=.055, sycamore_maple=.03, silver_linden=.02, aspen=.014), under=dict(hazel=.55, rowan=.15, yew=.15, laurel=.15), apart=4.9, floor="moss"),
+    "black_sea": dict(tr="Karadeniz karışık ormanı", where="Kaçkar and Bolu, 400 to 1600 m", trees=dict(dead_spruce=.060, dead_oak=.007, oriental_beech=.29, oriental_spruce=.19, nordmann_fir=.13, sweet_chestnut=.08, hornbeam=.06, alder=.065, birch=.055, sycamore_maple=.03, silver_linden=.02, aspen=.014), under=dict(hazel=.55, rowan=.15, yew=.15, laurel=.15), apart=4.9, floor="moss"),
     "oak": dict(tr="Meşe ormanı", where="Istranca and inner Anatolia, 200 to 1300 m", trees=dict(dead_oak=.016, turkey_oak=.33, sessile_oak=.27, pedunculate_oak=.14, hornbeam=.12, field_maple=.07, silver_linden=.03, aspen=.024), under=dict(hazel=.4, field_maple=.3, judas_tree=.1, hornbeam=.2), apart=5.8, floor="leaves"),
     "river": dict(tr="Dere boyu", where="along rivers everywhere", trees=dict(dead_oak=.014, oriental_plane=.24, white_willow=.24, alder=.20, white_poplar=.14, ash=.10, elm=.08), under=dict(hazel=.4, fig=.3, oleaster=.3), apart=7.0, floor="grass"),
     "sweetgum": dict(tr="Sığla ormanı", where="Köyceğiz and Marmaris, 0 to 400 m", trees=dict(dead_oak=.010, sweetgum=.79, alder=.11, oriental_plane=.07, white_willow=.02), under=dict(laurel=.7, fig=.3), apart=5.0, floor="leaves"),
