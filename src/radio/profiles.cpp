@@ -32,11 +32,18 @@ std::vector<Profile> profiles() {
   Profile q = p;
   q.name = "esp32c5_auto";
   q.rates = {{6, -95}, {9, -94}, {12, -93}, {18, -91}};  // data sheet, table 6-4
+  q.stream_rates = {{24, -87}, {36, -84}};
   all.push_back(q);
 
   p.name = "esp32c5_5g_6m";  // 5170 to 5250 MHz, the only 5 GHz part that drones may use at 200 mW
   p.frequency_mhz = 5200, p.tx_power_dbm = 18, p.eirp_limit_dbm = 23, p.sensitivity_dbm = -94;
   all.push_back(p);
+
+  q = p;
+  q.name = "esp32c5_5g_auto";
+  q.rates = {{6, -94}, {9, -93}, {12, -92}, {18, -90}};  // table 6-10
+  q.stream_rates = {{24, -87}, {36, -83}};
+  all.push_back(q);
 
   p = Profile{};  // 1 W module, turned down to 10 mW per MHz. Its two antennas are modelled as one, so diversity is missing.
   p.name = "microhard_pmddl2450";  // 8 MHz, BPSK 1/2; frame format and channel access are not published: assumed like Wi-Fi

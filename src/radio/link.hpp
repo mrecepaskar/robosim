@@ -80,6 +80,7 @@ struct Profile {
     double mbps, sensitivity_dbm;
   };
   std::vector<Rate> rates;       // the module can choose for every packet, slowest first; empty: always bit_rate_mbps
+  std::vector<Rate> stream_rates;  // for video, which must not take long but may get lost when somebody disturbs it
   double least_power_dbm{2};     // it cannot send more quietly
 
   double power_dbm(const Antenna& a) const { return std::min(tx_power_dbm, eirp_limit_dbm - a.peak_dbi); }
@@ -90,6 +91,9 @@ struct Profile {
 // the channel from everybody in earshot for as long as it lasts. But who could spoil it has to be in earshot.
 // `losses_db`: of cables and attenuators, all together. `margin_db`: for fading and tilted antennas.
 Profile quietest(const Profile& p, const Antenna& a, double metres, double losses_db, double margin_db = 12);
+// For a stream of long packets: the fastest rate that gets there with the given margin, then slower ones for packets that
+// did not. All with full power: at this rate the packet is short, and one that has to be repeated disturbs more.
+std::vector<Profile> from_fastest(const Profile& p, const Antenna& a, double metres, double losses_db, double margin_db = 12);
 
 struct Interferer {  // a jammer, a Wi-Fi access point, a camera link
   Vec3 position;

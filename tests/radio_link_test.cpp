@@ -289,6 +289,36 @@ TEST(Radio, SlowSenderReachesFurther) {
   EXPECT_NEAR(ether.statistics().station_airtime[1] / ether.statistics().station_airtime[0], slow.airtime(63) / find_profile("esp32c5_6m").airtime(63), 0.01);
 }
 
+TEST(Radio, StreamGivesWayAndTriesAgain) {
+  Ether ether(find_profile("esp32c5_5g_auto"), {}, 6);
+  for (int i = 0; i < 2; ++i) ether.add_station(centred(), {{60.0 * i, 0, 40}, {}});
+  const auto ways = from_fastest(ether.profile(), centred(), 60, 0);
+  ASSERT_GE(ways.size(), 3u);
+  for (size_t k = 1; k < ways.size(); ++k) EXPECT_LT(ways[k].bit_rate_mbps, ways[k - 1].bit_rate_mbps);
+  EXPECT_EQ(from_fastest(ether.profile(), centred(), 1e5, 0).front().bit_rate_mbps, 6);
+  // Sent so quietly that the fastest rate often fails and the slowest nearly never.
+  std::vector<Profile> quiet{ways.front(), ways.back()};
+  for (auto& p : quiet) p.tx_power_dbm = 2;
+  const auto got = [&](const std::vector<Profile>& how, bool stream, double from) {
+    ether.tune_stream(0, how), ether.tune(0, how.front());
+    int n = 0;
+    double late = 0;
+    for (int k = 0; k < 1000; ++k) {
+      const double t = from + 0.003 * k;
+      ether.move(1, {{140 + 0.01 * k, 0, 40}, {}});
+      if (stream) ether.send_stream(0, 1, k, 1000, t);
+      else ether.send(0, k, 1000, t);
+      if (k % 50 == 0) ether.send(0, 5000 + k, 63, t + 0.0001);
+      for (const auto& d : ether.advance(t + 0.003)) n += d.packet < 5000, late = d.packet >= 5000 ? std::max(late, d.time - t) : late;
+    }
+    EXPECT_LT(late, 0.006);
+    return n / 1000.0;
+  };
+  const double once = got(quiet, false, 0), repeated = got(quiet, true, 10);
+  EXPECT_LT(once, 0.9);
+  EXPECT_GT(repeated, 0.98);
+}
+
 TEST(Radio, SameSeedSameResult) {
   double last = -1;
   for (int run = 0; run < 2; ++run) {

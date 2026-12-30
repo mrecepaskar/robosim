@@ -41,13 +41,19 @@ class Ether {
   // `time` may lie ahead, but not before the last advance(). Do not round it to simulation steps: packets that
   // start at the same instant collide.
   void send(int station, uint64_t packet, int bytes, double time) { arrivals_.push({time + host_delay(), station, {packet, station, bytes, 0}}); }
+  // For one receiver that confirms every packet, as Wi-Fi does; without that the module sends it again, kTries times in all.
+  // Meant for a stream such as video beside short packets that everybody needs: with settings of its own (tune_stream), only
+  // when nothing else waits, and with room for more packets. That confirmations get lost is left out.
+  void send_stream(int station, int to, uint64_t packet, int bytes, double time) { arrivals_.push({time + host_delay(), station, {packet, station, bytes, 0, false, true, to}}); }
+  // `ways`: the settings for the first try, the second and so on.
+  void tune_stream(int station, const std::vector<Profile>& ways);
   std::vector<Delivery> advance(double time);  // everything up to this time, in no particular order
 
   // For what it sends from now on. When simplified, nobody farther away than `useful_m` is told of it, though it is
   // still in their way.
   void tune(int station, const Profile& sender, double useful_m = 1e9) {
     Station& s = stations_[station];
-    s.link = Link(sender, env_), measure(s), s.understood = std::min(s.understood, useful_m);
+    s.usual = voice(s, sender), s.usual.understood = std::min(s.usual.understood, useful_m);
   }
   // For thousands of stations: whoever is too far away to understand a packet hears it with the average strength for
   // the distance, without chance; and the path between two stations is calculated again only when they have moved.
@@ -55,8 +61,8 @@ class Ether {
   double occupied(int station) const { return stations_[station].occupied; }  // s, how long it has heard the channel in use, itself included
 
   Budget budget(int from, int to) const;
-  const Link& link(int station) const { return stations_[station].link; }  // for what it sends
-  double noise_mw(int from, int to) const { return stations_[from].link.noise_mw(stations_[to].pose, stations_[to].antenna); }
+  const Link& link(int station) const { return stations_[station].usual.link; }  // for what it sends
+  double noise_mw(int from, int to) const { return stations_[from].usual.link.noise_mw(stations_[to].pose, stations_[to].antenna); }
   const Statistics& statistics() const { return statistics_; }
   const Profile& profile() const { return profile_; }
 
@@ -67,19 +73,28 @@ class Ether {
     uint64_t number;
     int origin, bytes, hops;
     bool relay{true};  // one of those that others may pass on
+    bool stream{false};
+    int to{-1}, tries{1};  // of a stream
   };
   struct Waiting {
     Packet packet;
     double since;
     int copies;  // heard from others while waiting
   };
+  struct Voice {  // how a station sends
+    Link link;
+    double sent{0}, strength{0}, understood{1e9}, noticed{1e9};  // mW sent, and heard at 1 m; how far away it can be understood and noticed at most, m
+  };
   struct Station {
-    explicit Station(const Link& sender) : link(sender) {}
-    Link link;  // for what it sends
+    explicit Station(const Link& sender) : usual{sender} {}
+    Voice usual;
+    std::vector<Voice> stream;
+    const Voice& speaks(const Packet& p) const { return p.stream && !stream.empty() ? stream[std::min<size_t>(p.tries, stream.size()) - 1] : usual; }
     Antenna antenna;
     Pose pose;
     bool sends{true}, hears{true}, transmitting{false};
-    std::vector<Packet> queue;
+    std::vector<Packet> queue, streaming;
+    bool idle() const { return queue.empty() && streaming.empty(); }
     unsigned written{0};
     std::vector<Waiting> relays;          // to be passed on after a short wait
     double access{kNever};                // when it will transmit if nobody disturbs
@@ -87,7 +102,6 @@ class Ether {
     int busy{0}, slots{0};                // transmissions it hears now; back-off slots left
     int noises{0};                        // the same with its own
     double noise_since{0}, occupied{0};
-    double sent{0}, strength{0}, understood{1e9}, noticed{1e9};  // mW sent, and heard at 1 m; how far away it can be understood and noticed at most, m
     std::map<int, double> heard;              // when it last heard each station directly
     std::set<std::pair<int, uint64_t>> seen;  // to recognise copies
   };
@@ -100,7 +114,7 @@ class Ether {
   struct Transmission {
     int station;
     Packet packet;
-    double start, end;
+    double start, end, strength{0};
     struct Receiver {
       int station;
       double power, own;  // mW received, and the sum of everything that overlapped
@@ -117,12 +131,15 @@ class Ether {
     Vec3 calculated;                 // simplified: where they were then
   };
   static constexpr double kNever = 1e300, kCell = 20.0;
+  static constexpr int kTries = 4;
+  static constexpr size_t kStreaming = 64;
+  static constexpr double kConfirm = 50e-6;  // s, a pause of 16 us and 14 bytes at 24 Mbit/s
 
   double host_delay() { return 1e-3 * std::max(0.0, profile_.host_delay_ms + profile_.host_jitter_ms * normal_(rng_)); }
   bool relay_helps(int station, int writer, double now) const;
-  double received(int from, int to);
-  double average(const Station& from, const Station& to) const;  // mW
-  void measure(Station& s) const;
+  double received(int from, int to, const Voice& voice);
+  double average(double strength, const Station& from, const Station& to) const;  // mW
+  Voice voice(const Station& s, const Profile& p) const;
   void refresh_grid();
   template <class F>
   void around(int station, double metres, F&& f);  // all others, perhaps some that are farther away

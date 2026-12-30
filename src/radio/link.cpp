@@ -48,25 +48,49 @@ double dipole_gain(const Antenna& a, double sine) {
   return peak * std::max(pattern * pattern, from_db(a.null_db));
 }
 
+namespace {
+// Settings that get this far at one rate. The power may be more than allowed.
+Profile at_rate(const Profile& p, const Profile::Rate& r, double loss, double margin_db) {
+  Profile q = p;
+  q.bit_rate_mbps = r.mbps, q.sensitivity_dbm = r.sensitivity_dbm;
+  q.capture_db = p.capture_db + r.sensitivity_dbm - p.sensitivity_dbm;  // a faster packet needs a clearer signal
+  // Who is near enough to spoil it at the listener has to notice it and wait. The listener may be on that side, and
+  // several may talk at once far away: 5 dB for both, tried with grids of 1000 to 6000 stations.
+  const double noticed = p.access == Access::Csma ? p.sense_dbm + q.capture_db + 5 + loss : p.least_power_dbm;
+  q.tx_power_dbm = std::max({p.least_power_dbm, r.sensitivity_dbm + margin_db + loss, noticed});
+  return q;
+}
+double loss_over(const Profile& p, const Antenna& a, double metres, double losses_db) {
+  return 20 * std::log10(4 * kPi * std::max(metres, 1.0) * p.frequency_mhz / 299.792458) + losses_db - 2 * a.peak_dbi;
+}
+}  // namespace
+
 Profile quietest(const Profile& p, const Antenna& a, double metres, double losses_db, double margin_db) {
   if (p.rates.empty()) return p;
-  const double most = p.power_dbm(a), loss = 20 * std::log10(4 * kPi * std::max(metres, 1.0) * p.frequency_mhz / 299.792458) + losses_db - 2 * a.peak_dbi;
+  const double most = p.power_dbm(a), loss = loss_over(p, a, metres, losses_db);
   Profile best = p;
   double least = 1e300;
   for (const auto& r : p.rates) {
-    Profile q = p;
-    q.bit_rate_mbps = r.mbps, q.sensitivity_dbm = r.sensitivity_dbm;
-    q.capture_db = p.capture_db + r.sensitivity_dbm - p.sensitivity_dbm;  // a faster packet needs a clearer signal
-    // Who is near enough to spoil it at the listener has to notice it and wait. The listener may be on that side, and
-    // several may talk at once far away: 5 dB for both, tried with grids of 1000 to 6000 stations.
-    const double noticed = p.access == Access::Csma ? p.sense_dbm + q.capture_db + 5 + loss : p.least_power_dbm;
-    const double needed = std::max({p.least_power_dbm, r.sensitivity_dbm + margin_db + loss, noticed});
-    if (needed > most && &r != &p.rates.front()) continue;
-    q.tx_power_dbm = std::min(needed, most);
+    Profile q = at_rate(p, r, loss, margin_db);
+    if (q.tx_power_dbm > most && &r != &p.rates.front()) continue;
+    q.tx_power_dbm = std::min(q.tx_power_dbm, most);
     const double disturbed = (q.airtime(90) + p.gap_us * 1e-6) * from_db(q.tx_power_dbm);  // about the area
     if (disturbed < least) least = disturbed, best = q;
   }
   return best;
+}
+
+std::vector<Profile> from_fastest(const Profile& p, const Antenna& a, double metres, double losses_db, double margin_db) {
+  if (p.rates.empty()) return {p};
+  const double most = p.power_dbm(a), loss = loss_over(p, a, metres, losses_db);
+  std::vector<Profile> ways;
+  for (const auto* rates : {&p.rates, &p.stream_rates})
+    for (const auto& r : *rates) {
+      Profile q = at_rate(p, r, loss, margin_db);
+      if (q.tx_power_dbm > most && !ways.empty()) continue;
+      q.tx_power_dbm = most, ways.insert(ways.begin(), q);
+    }
+  return ways;
 }
 
 Link::Link(const Profile& p, const Environment& e) : profile_(p), env_(e) {

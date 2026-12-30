@@ -10,14 +10,14 @@ Ether::Ether(Profile profile, Environment environment, uint64_t seed)
 int Ether::add_station(const Antenna& antenna, const Pose& pose, const Profile* sender) {
   Station s{sender ? Link(*sender, env_) : link_};
   s.antenna = antenna, s.pose = pose, moved_ = true;
-  measure(s);
+  s.usual = voice(s, s.usual.link.profile());
   stations_.push_back(std::move(s));
   statistics_.station_airtime.push_back(0);
   return static_cast<int>(stations_.size()) - 1;
 }
 
 Budget Ether::budget(int from, int to) const {
-  return stations_[from].link.budget(stations_[from].pose, stations_[from].antenna, stations_[to].pose, stations_[to].antenna);
+  return stations_[from].usual.link.budget(stations_[from].pose, stations_[from].antenna, stations_[to].pose, stations_[to].antenna);
 }
 
 void Ether::simplify() {
@@ -25,17 +25,24 @@ void Ether::simplify() {
   channels_.reserve(200 * stations_.size());
 }
 
-void Ether::measure(Station& s) const {
-  const Profile& p = s.link.profile();
-  const double at_1m = p.power_dbm(s.antenna) + s.antenna.peak_dbi + 2.15 - env_.extra_loss_db - 20 * std::log10(4 * 3.14159265358979 / s.link.wavelength());
+Ether::Voice Ether::voice(const Station& s, const Profile& p) const {
+  Voice v{Link(p, env_)};
+  const double at_1m = p.power_dbm(s.antenna) + s.antenna.peak_dbi + 2.15 - env_.extra_loss_db - 20 * std::log10(4 * 3.14159265358979 / v.link.wavelength());
   const auto distance = [&](double dbm) { return std::pow(10.0, (at_1m - dbm) / (10 * env_.path_exponent)); };
-  s.sent = from_db(p.power_dbm(s.antenna)), s.strength = from_db(at_1m), s.understood = distance(p.sensitivity_dbm - 2), s.noticed = distance(profile_.sense_dbm);
+  v.sent = from_db(p.power_dbm(s.antenna)), v.strength = from_db(at_1m), v.understood = distance(p.sensitivity_dbm - 2), v.noticed = distance(profile_.sense_dbm);
+  return v;
 }
 
-double Ether::average(const Station& from, const Station& to) const {
+void Ether::tune_stream(int station, const std::vector<Profile>& ways) {
+  auto& s = stations_[station];
+  s.stream.clear();
+  for (const auto& p : ways) s.stream.push_back(voice(s, p));
+}
+
+double Ether::average(double strength, const Station& from, const Station& to) const {
   const Vec3 d = from.pose.position - to.pose.position;
   const double d2 = std::max(1.0, d.dot(d));
-  return from.strength / d2 * std::exp(static_cast<float>(1 - 0.5 * env_.path_exponent) * std::log(static_cast<float>(d2)));
+  return strength / d2 * std::exp(static_cast<float>(1 - 0.5 * env_.path_exponent) * std::log(static_cast<float>(d2)));
 }
 
 void Ether::refresh_grid() {
@@ -67,13 +74,13 @@ void Ether::around(int i, double metres, F&& f) {
 }
 
 // Power in mW with slow and fast fading. The chance part belongs to the pair of stations and changes with their movement.
-double Ether::received(int from, int to) {
+double Ether::received(int from, int to, const Voice& voice) {
   const int low = std::min(from, to), high = std::max(from, to);
   Channel& c = channels_[static_cast<uint64_t>(low) << 32 | static_cast<uint32_t>(high)];
   const Vec3 between = stations_[high].pose.position - stations_[low].pose.position;
   if (!simple_ || c.fresh || (between - c.calculated).norm() > 0.3) {
     const Budget b = budget(from, to);
-    const double sent = stations_[from].link.profile().power_dbm(stations_[from].antenna);
+    const double sent = stations_[from].usual.link.profile().power_dbm(stations_[from].antenna);
     // Scattered waves come from all around, so they also reach an antenna that points its hole at the sender.
     c.steady = from_db(b.power_dbm - sent), c.scattered = from_db(-b.free_space_db - env_.rice_k_db), c.calculated = between;
   }
@@ -83,7 +90,7 @@ double Ether::received(int from, int to) {
   step(c.re, fast), step(c.im, fast), step(c.shadow, slow);
   c.between = between, c.fresh = false;
   const double spread = std::sqrt(0.5 * c.scattered), re = std::sqrt(c.steady) + spread * c.re, im = spread * c.im;
-  return stations_[from].sent * (re * re + im * im) * from_db(env_.shadow_db * c.shadow);
+  return voice.sent * (re * re + im * im) * from_db(env_.shadow_db * c.shadow);
 }
 
 // Whether somebody we hear is probably out of the writer's reach and in ours.
@@ -98,6 +105,11 @@ bool Ether::relay_helps(int station, int writer, double now) const {
 void Ether::accept(const Arrival& a) {
   Station& s = stations_[a.station];
   if (!s.sends) return;
+  if (a.packet.stream) {
+    if (s.streaming.size() >= kStreaming) ++statistics_.dropped, s.streaming.erase(s.streaming.begin());
+    s.streaming.push_back(a.packet);
+    return plan(a.station, a.time);
+  }
   if (static_cast<int>(s.queue.size()) >= profile_.queue) {
     ++statistics_.dropped;
     s.queue.erase(s.queue.begin());  // old news is worthless
@@ -110,7 +122,7 @@ void Ether::accept(const Arrival& a) {
 // Decide when a station with something to say will say it.
 void Ether::plan(int i, double now) {
   Station& s = stations_[i];
-  if (s.queue.empty() || s.transmitting || s.access < kNever) return;
+  if (s.idle() || s.transmitting || s.access < kNever) return;
   if (profile_.access == Access::Tdma) {
     const double slot = profile_.airtime(profile_.tdma_bytes) + profile_.tdma_guard_us * 1e-6;
     const double frame = slot * static_cast<double>(stations_.size());
@@ -129,8 +141,11 @@ void Ether::start(int i, double now) {
   s.access = kNever, s.transmitting = true;
   hears_noise(s, now);
   Transmission t;
-  t.station = i, t.packet = s.queue.front(), t.start = now, t.end = now + s.link.profile().airtime(t.packet.bytes);
-  s.queue.erase(s.queue.begin());
+  auto& waiting = s.queue.empty() ? s.streaming : s.queue;
+  t.station = i, t.packet = waiting.front(), t.start = now;
+  waiting.erase(waiting.begin());
+  const Voice& voice = s.speaks(t.packet);
+  t.strength = voice.strength, t.end = now + voice.link.profile().airtime(t.packet.bytes) + (t.packet.stream ? kConfirm : 0);
   const double sense = from_db(profile_.sense_dbm);
   const auto notices = [&](Station& r, double power) {
     if (profile_.access != Access::Csma || power < sense) return false;
@@ -145,7 +160,7 @@ void Ether::start(int i, double now) {
     return true;
   };
   const auto receive = [&](int j) {
-    const double power = received(i, j);
+    const double power = received(i, j, voice);
     t.near.push_back({j, power, 0, stations_[j].transmitting, notices(stations_[j], power)});
   };
   if (!simple_) {
@@ -155,12 +170,12 @@ void Ether::start(int i, double now) {
   } else {
     if (moved_) refresh_grid();
     std::vector<int> near;
-    const double understood2 = s.understood * s.understood, noticed2 = s.noticed * s.noticed;
-    around(i, std::max(s.understood, s.noticed), [&](int j) {
+    const double understood2 = voice.understood * voice.understood, noticed2 = voice.noticed * voice.noticed;
+    around(i, std::max(voice.understood, voice.noticed), [&](int j) {
       const Vec3 d = stations_[j].pose.position - s.pose.position;
       const double d2 = d.dot(d);
       if (d2 < understood2) near.push_back(j);
-      else if (d2 < noticed2 && notices(stations_[j], average(s, stations_[j]))) t.far.push_back(j);
+      else if (d2 < noticed2 && notices(stations_[j], average(voice.strength, s, stations_[j]))) t.far.push_back(j);
     });
     std::sort(near.begin(), near.end());
     t.near.reserve(near.size());
@@ -175,7 +190,7 @@ void Ether::start(int i, double now) {
         continue;
       }
       while (known != by.near.end() && known->station < r.station) ++known;
-      r.own += known != by.near.end() && known->station == r.station ? known->power : average(stations_[by.station], stations_[r.station]);
+      r.own += known != by.near.end() && known->station == r.station ? known->power : average(by.strength, stations_[by.station], stations_[r.station]);
     }
   };
   for (auto& other : active_) disturb(other, t), disturb(t, other);
@@ -199,6 +214,8 @@ void Ether::finish(size_t index, std::vector<Delivery>& out) {
     if (--stations_[j].busy == 0) stations_[j].quiet_since = now, free.push_back(j);
   };
   for (const int j : t.far) quiet(j);
+  const Link& link = s.speaks(t.packet).link;
+  bool confirmed = !t.packet.stream;
   for (const auto& [j, strength, own, deaf, sensed] : t.near) {
     Station& r = stations_[j];
     if (sensed) quiet(j);
@@ -207,12 +224,13 @@ void Ether::finish(size_t index, std::vector<Delivery>& out) {
       ++statistics_.busy;
       continue;
     }
-    const double noise = s.link.noise_mw(r.pose, r.antenna), chance = uniform_(rng_);
-    if (chance < s.link.packet_loss_mw(strength, noise, own, t.packet.bytes)) {
-      ++(chance < s.link.packet_loss_mw(strength, noise, 0, t.packet.bytes) ? statistics_.weak : statistics_.collided);
+    const double noise = link.noise_mw(r.pose, r.antenna), chance = uniform_(rng_);
+    if (chance < link.packet_loss_mw(strength, noise, own, t.packet.bytes)) {
+      ++(chance < link.packet_loss_mw(strength, noise, 0, t.packet.bytes) ? statistics_.weak : statistics_.collided);
       continue;
     }
     ++statistics_.received;
+    if (j == t.packet.to) confirmed = true;
     if (profile_.relay_hops > 0) r.heard[t.station] = now;
     if (j == t.packet.origin) continue;
     for (auto& w : r.relays)
@@ -228,6 +246,7 @@ void Ether::finish(size_t index, std::vector<Delivery>& out) {
     }
     out.push_back({t.packet.origin, j, t.packet.number, now + host_delay(), to_db(strength), t.packet.hops});
   }
+  if (!confirmed && t.packet.tries < kTries) s.streaming.insert(s.streaming.begin(), t.packet), ++s.streaming.front().tries;
   for (const int j : free) plan(j, now);
 }
 
@@ -260,8 +279,8 @@ std::vector<Delivery> Ether::advance(double time) {
       s.relays.erase(w);
       if (due.copies < profile_.relay_enough + 1 && s.sends && static_cast<int>(s.queue.size()) < profile_.queue) s.queue.push_back(due.packet), plan(relays, next);
     } else if (starts >= 0) {
-      if (stations_[starts].sends && !stations_[starts].queue.empty()) start(starts, next);
-      else stations_[starts].access = kNever, stations_[starts].queue.clear();
+      if (stations_[starts].sends && !stations_[starts].idle()) start(starts, next);
+      else stations_[starts].access = kNever, stations_[starts].queue.clear(), stations_[starts].streaming.clear();
     } else {
       return out;
     }
