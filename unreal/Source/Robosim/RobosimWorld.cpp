@@ -53,6 +53,17 @@ namespace
 		Part->DestroyComponent();
 	}
 
+	/** The same chance for all parts of a tree, whichever component draws them: from its place in its model. */
+	int32 SeedAt(const FVector& Where, uint64 Model)
+	{
+		const uint32 Seed = HashCombine(GetTypeHash(Model), HashCombine(GetTypeHash(FMath::RoundToInt32(Where.X)), GetTypeHash(FMath::RoundToInt32(Where.Y))));
+		return int32(Seed ? Seed : 1);
+	}
+
+	// So many times farther off do the simpler meshes of trees begin where time does not count, in films and in training data: there a change
+	// is hard to see. In the window twice as far would cost a quarter of the speed.
+	constexpr float FarReach = 8;
+
 	constexpr double LargePlane = 20.0; // metres; larger planes are drawn as ground
 }
 
@@ -65,6 +76,8 @@ ARobosimWorld::ARobosimWorld()
 void ARobosimWorld::BeginPlay()
 {
 	Super::BeginPlay();
+	FString Folder;
+	bCollects = FParse::Value(FCommandLine::Get(), TEXT("RobosimDataset="), Folder); // as FRobosimRunner reads it
 	PaintMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Paint.M_Paint"));
 	GlassMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Glass.M_Glass"));
 	WireMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Wire.M_Wire"));
@@ -123,7 +136,7 @@ void ARobosimWorld::OpenWorld(const FString& File)
 		if (Part) RemovePart(Part);
 	Captures.Reset();
 	Cameras.Reset();
-	Parts.Reset(), Solid.Reset(), Plants.Reset();
+	Parts.Reset(), Solid.Reset(), Plants.Reset(), Groves.Reset();
 	PoseOf.Reset();
 	Models.Reset();
 	Names.Reset();
@@ -359,11 +372,98 @@ void ARobosimWorld::StartFilm(int32 InSamples, int32 Slow)
 	bFilm = true;
 	for (const TWeakObjectPtr<UStaticMeshComponent>& Plant : Plants)
 		if (Plant.IsValid()) Plant->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Auto, Plant->MarkRenderStateDirty();
+	for (const FGrove& Grove : Groves) SetReach(Grove);
 	Samples = InSamples;
 	FilmRate = int64(kFilmRate) * Slow;
 	URobosimCapture::bPatient = true;
 	FApp::SetUseFixedTimeStep(true);
 	FApp::SetFixedDeltaTime(1.0 / (FilmRate * Samples));
+}
+
+void ARobosimWorld::SetReach(const FGrove& Grove) const
+{
+	UInstancedStaticMeshComponent* All = Grove.All.Get();
+	if (!All) return;
+	const float Reach = bFilm || bCollects ? FarReach : 1;
+	All->SetLODDistanceScale(Reach);
+	if (Grove.Gone > 0) All->SetCullDistances(int32(Grove.Gone * Reach * 0.9), int32(Grove.Gone * Reach));
+}
+
+void ARobosimWorld::Collect(bool bNow)
+{
+	bCollects = bNow;
+	for (const FGrove& Grove : Groves) SetReach(Grove);
+}
+
+void ARobosimWorld::HoldTrees(const TArray<FVector4>& Way)
+{
+	if (Way == HeldFor && GrovesHeld == Groves.Num()) return;
+	const double Began = FPlatformTime::Seconds();
+	Groves.RemoveAll([](const FGrove& Grove) { return !Grove.All.IsValid(); });
+	Plants.RemoveAll([](const TWeakObjectPtr<UStaticMeshComponent>& Plant) { return !Plant.IsValid(); });
+	HeldFor = Way;
+	GrovesHeld = Groves.Num();
+	TArray<int32> Count;
+	Count.SetNumZeroed(MAX_STATIC_MESH_LODS + 1);
+	for (FGrove& Grove : Groves)
+	{
+		UInstancedStaticMeshComponent* All = Grove.All.Get();
+		for (const TWeakObjectPtr<UInstancedStaticMeshComponent>& Old : Grove.Held)
+			if (Old.IsValid()) Plants.Remove(Old.Get()), Old->DestroyComponent();
+		Grove.Held.Reset();
+		All->SetVisibility(Way.IsEmpty());
+		if (Way.IsEmpty()) continue;
+
+		struct FShare { TArray<FTransform> Where; TArray<FInstancedStaticMeshRandomSeed> Seeds; };
+		TArray<FShare> Shares;
+		Shares.SetNum(Grove.From.Num() + 1);
+		const FTransform Place = All->GetComponentTransform();
+		const FVector Middle = All->GetStaticMesh()->GetBounds().Origin;
+		for (int32 I = 0; I < All->GetInstanceCount(); ++I)
+		{
+			FTransform Tree;
+			All->GetInstanceTransform(I, Tree);
+			const FVector At = Place.TransformPosition(Tree.TransformPosition(Middle));
+			double Near = MAX_dbl;
+			for (int32 K = 0; K < Way.Num(); ++K)
+			{
+				const FVector4 &A = Way[K], &B = Way[FMath::Min(K + 1, Way.Num() - 1)];
+				Near = FMath::Min(Near, FMath::PointDistToSegment(At, FVector(A), FVector(B)) / FMath::Max(A.W, B.W));
+			}
+			Near /= Tree.GetMaximumAxisScale();
+			if (Grove.Gone > 0 && Near > Grove.Gone) { ++Count.Last(); continue; }
+			int32 Level = 0;
+			while (Level < Grove.From.Num() && Near >= Grove.From[Level]) ++Level;
+			++Count[Level];
+			Shares[Level].Seeds.Add({Shares[Level].Where.Num(), SeedAt(Tree.GetLocation() * All->GetComponentScale(), Grove.Model)});
+			Shares[Level].Where.Add(Tree);
+		}
+		for (int32 Level = 0; Level < Shares.Num(); ++Level)
+		{
+			if (Shares[Level].Where.IsEmpty()) continue;
+			UInstancedStaticMeshComponent* Some = NewObject<UInstancedStaticMeshComponent>(this);
+			Some->SetMobility(EComponentMobility::Movable);
+			Some->SetupAttachment(All); // and goes with it
+			Some->SetStaticMesh(All->GetStaticMesh());
+			for (int32 I = 0; I < All->GetNumMaterials(); ++I) Some->SetMaterial(I, All->GetMaterial(I));
+			Some->SetCastShadow(All->CastShadow);
+			Some->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Some->ForcedLodModel = Level + 1;
+			Some->AdditionalRandomSeeds = MoveTemp(Shares[Level].Seeds);
+			Some->AddInstances(Shares[Level].Where, false);
+			Some->SetWorldPositionOffsetDisableDistance(All->WorldPositionOffsetDisableDistance);
+			Some->SetEvaluateWorldPositionOffset(bPlantsMove);
+			Some->SetBoundsScale(All->BoundsScale);
+			Some->ShadowCacheInvalidationBehavior = All->ShadowCacheInvalidationBehavior;
+			Some->RegisterComponent();
+			Grove.Held.Add(Some);
+			Plants.Add(Some);
+		}
+	}
+	if (Way.IsEmpty() || Groves.IsEmpty()) return;
+	FString Said;
+	for (int32 I = 0; I < 8; ++I) Said += FString::Printf(TEXT(" %d"), Count[I]);
+	ROBOSIM_LOG(Display, TEXT("Trees keep their meshes in this take: parts by mesh%s, %d too far, %.2f s"), *Said, Count.Last(), FPlatformTime::Seconds() - Began);
 }
 
 void ARobosimWorld::SkipFilmTo(double Seconds, double Pace)
@@ -801,14 +901,29 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 		Where.Reserve(Copies.Num());
 		for (const rs_instance& I : Copies)
 			Where.Emplace(FRotator(0, -FMath::RadiansToDegrees(I.yaw), 0), FVector(I.x, -I.y, I.z) * 100 / Scale, FVector(I.scale));
+		if (Growth != EGrowth::None)
+			for (int32 I = 0; I < Where.Num(); ++I) Many->AdditionalRandomSeeds.Add({I, SeedAt(Where[I].GetLocation() * Scale, ModelOf.FindRef(V.id))});
 		Many->AddInstances(Where, false);
 		if (Finish == RS_FINISH_PAINT)
 			for (int32 I = 0; I < Copies.Num(); ++I) Many->SetCustomData(I, MakeArrayView(Copies[I].color, 3), I + 1 == Copies.Num());
 		// Grass and stones too small to be seen are left out in the distance.
 		const float Radius = Mesh->GetBounds().SphereRadius * Scale.GetMax();
 		if (Radius < 150) Many->SetCullDistances(Radius * 250, Radius * 350);
+		FGrove Grove;
+		// LoadMesh reckons with half the diagonal of the box, Unreal with the sphere around the mesh: it changes so much nearer.
+		const double Round = Mesh->GetBounds().SphereRadius / Mesh->GetBounds().BoxExtent.Length();
 		for (const rs_mesh_level& L : Fetch<rs_mesh_level>([&](rs_mesh_level* Out, size_t N) { return Api.rs_mesh_levels(V.mesh, Out, N); }))
-			if (!*L.mesh) Many->SetCullDistances(L.distance * 90, L.distance * 100);
+			if (*L.mesh) Grove.From.Add(L.distance * 100 * Round);
+			else Grove.Gone = L.distance * 100;
+		if (bLevels)
+		{
+			Grove.From.SetNum(FMath::Min(Grove.From.Num(), Mesh->GetNumLODs() - 1));
+			Grove.All = Many;
+			Grove.Model = ModelOf.FindRef(V.id);
+			SetReach(Grove);
+			Groves.Add(MoveTemp(Grove));
+		}
+		else if (Grove.Gone > 0) Many->SetCullDistances(int32(Grove.Gone * 0.9), int32(Grove.Gone));
 	}
 	if (rs_glow Look; V.shape == RS_SHAPE_MESH && Api.rs_mesh_glow(V.mesh, &Look))
 	{

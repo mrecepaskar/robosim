@@ -976,6 +976,7 @@ void FRobosimEditor::Open(const FString& Path)
 	Hands.Forget();
 	Insight.Forget();
 	CloseSettings();
+	if (!CollectFolder.IsEmpty() && Robots.IsValid()) Robots->Collect(false);
 	CollectFolder.Reset(); // the world that closes writes the rest
 	Robots->OpenWorld(Path);
 	OpenedAnother(Path);
@@ -1081,6 +1082,7 @@ void FRobosimEditor::ToggleCollect()
 		const FString Folder = CollectFolder;
 		const int64 Kept = Collected();
 		CollectFolder.Reset();
+		Robots->Collect(false);
 		Edit([](const FRobosimApi& Api, rs_world* W)
 		{
 			char Error[512] = "";
@@ -1098,6 +1100,7 @@ void FRobosimEditor::ToggleCollect()
 	}, [this, Folder]
 	{
 		CollectFolder = Folder;
+		Robots->Collect(true);
 		const bool bCameras = Robots->GetRunner() && Robots->GetApi().rs_cameras(Robots->GetRunner()->World(), nullptr, 0) > 0;
 		Say(bCameras ? TEXT("Keeping a picture of every camera each 0.5 s in ") + Folder : FString(TEXT("There is no camera in this world yet: add a robot that has one")), !bCameras);
 	});

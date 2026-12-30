@@ -156,12 +156,15 @@ picture would double its time; in films they move. What things hit stays where i
 
 A tree is drawn in six steps, the farther the simpler: all its leaves, boughs from about 50 m on, then fewer and larger ones from 75, 120, 330 and 750 m on (metres for a tree of
 14 m; tall ones change later). Every step is a crown of boughs, never a picture of a whole tree: such a picture takes the light in another way, and one sees the tree change.
-One step fades into the next, and all have the same height and width. A picture of a bough holds as many twigs as its surface is wide, so leaves keep their size:
+One step fades into the next, and all have the same height and width. Whoever looks at one tree for some seconds sees the change all the same, and in training data it is a tree
+that turns into another. So in a take of a film whose way is known ([video.md](video.md)) no tree changes: each keeps one mesh from the first picture to the last, the one for the
+place where the camera comes nearest to it. Along with a vehicle nobody knows the way before; there, and while training data are taken ([dataset.md](dataset.md)), the steps begin
+eight times farther off. A picture of a bough holds as many twigs as its surface is wide, so leaves keep their size:
 with too few of them a far crown looks like a lettuce.
 Twigs and needles are thinner than a pixel from some ten metres on: the smaller copies of their images are made so that each shows as much of a twig as the image itself does.
 Without that a crown fades away when one comes near, and a bare trunk is left. So a quarter of a million trees and bushes fit into one picture. On a Radeon RX 7800 XT the window shows
 `forest_black_sea` at 1920 x 1080 with 37 to 40 pictures a second from the ground in the middle of it, and a film of the best quality from the air takes 0.13 s a picture.
-More speed: `foliage.LODDistanceScale=0.5` halves these distances, for a tenth less time.
+In the window a tree still changes at these distances: twice as far costs a quarter of the speed, four times as far half of it (`foliage.LODDistanceScale=2`, in the console).
 
 ## Beside real pictures
 

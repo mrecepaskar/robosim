@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Films one tree without wind, in a wind and at night: it stands still, it sways, the night is dark from its first second on,
-its leaves neither flicker nor change at once while the camera flies, and no crown vanishes when one comes near.
+its leaves neither flicker nor change at once while the camera flies, no crown vanishes when one comes near,
+and in a take every tree keeps its mesh.
 The crowns of a wood do not grow through each other.
 
     scripts/trees_test.py [FOLDER]      needs the built Unreal project; about three minutes, one picture card"""
@@ -227,6 +228,14 @@ for k, one in enumerate(near):
         a, b = (cv2.GaussianBlur(come[(2 * k + e) * each + i], (0, 0), 1)[max(270 - r, 0):270 + r, 480 - r:480 + r] for e in (0, 1))
         seen.append((abs(a - b) > 8).mean())
     check(f"{one}: its crown does not vanish when one comes near", min(seen) > .75 * max(seen), " ".join(f"{v / max(seen):.2f}" for v in seen))
+# A tree keeps in a take the mesh of the nearest place: who went away from it sees at last another one than who always stood there.
+back = [f"{{:.3f}} 0 {-d * .8:.2f} {12 + d * .6:.2f} 0 0 12 40" for d in (30, 80, 130)]
+way = "\n".join([back[2].format(6), back[2].format(7), "", *(line.format(8 + .5 * k) for k, line in enumerate(back)), back[2].format(9.5)]) + "\n"
+keep = film("keep", way=way, trees=(("scots_pine", 0),))
+cut = next(k for k in range(1, len(keep)) if np.abs(keep[k] - keep[k - 1]).mean() > 3)
+stood, went = (cv2.GaussianBlur(p[150:390, 360:600], (0, 0), 1) for p in (keep[cut - 5], keep[-3]))
+other = float(np.abs(stood - went)[np.abs(stood - np.median(stood)) > 12].mean())
+check("a tree keeps its mesh while the camera flies away", other > 6, f"differs by {other:.1f} from the simpler one")
 check("leaves do not flicker while the camera flies", rest < .04, f"{rest:.3f} of the contrast")
 check("no part of a crown changes at once", sudden < .01, f"{sudden:.1%}")
 sys.exit(failures > 0)

@@ -96,6 +96,14 @@ public:
 	int64 FilmTime(int64 Tick) const { return (Tick / Samples * 2 * Samples + Tick % Samples) * 1000000000 / (2 * Samples * FilmRate); }
 	/** The next picture is the first one at or after this time of the simulation, which hurries there: so many times real time, or as fast as it can (-1). */
 	void SkipFilmTo(double Seconds, double Pace);
+	/**
+	 * A tree has simpler meshes for the distance. In a take of a film whose way is known, each one keeps a single mesh from the first picture to the
+	 * last: the one for the place where the camera comes nearest to it. `Way`: where the eye goes, and in W how much longer than that of
+	 * the standard view (60 degrees) its lens is. Empty: the meshes change with the distance again.
+	 */
+	void HoldTrees(const TArray<FVector4>& Way);
+	/** The cameras take training data, or no longer: trees then go over into simpler ones only far away. */
+	void Collect(bool bNow);
 	/** When the shutter opened for this frame. */
 	double FilmOpened() const { return FilmTime(FilmFrame() * Samples) * 1e-9; }
 
@@ -191,6 +199,20 @@ private:
 	/** What sways in the wind, and whether there is any. */
 	TArray<TWeakObjectPtr<class UStaticMeshComponent>> Plants;
 	bool bPlantsMove = false;
+	/** Plants with simpler meshes for the distance, and the components that show them while HoldTrees holds them. */
+	struct FGrove
+	{
+		TWeakObjectPtr<class UInstancedStaticMeshComponent> All;
+		uint64 Model = 0;
+		TArray<double> From; // cm, from where on the second mesh is meant, the third and so on
+		double Gone = 0; // cm, from where on there is none; 0: always one
+		TArray<TWeakObjectPtr<class UInstancedStaticMeshComponent>> Held;
+	};
+	TArray<FGrove> Groves;
+	TArray<FVector4> HeldFor;
+	int32 GrovesHeld = 0;
+	bool bCollects = false;
+	void SetReach(const FGrove& Grove) const;
 	enum class EGrowth { None, Leaves, Wood } Growth = EGrowth::None; // of the visual that is built just now
 
 	struct FWalker { FString Mesh; uint32 Frames = 0, Wanted = 0, Shown = 0; };

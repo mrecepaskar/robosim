@@ -62,10 +62,14 @@ private:
 	struct FKey { double Time; FVector Eye, At; double Fov; FString Model; double Stop, Season; };
 	void ReadPath();
 	/** True when a take holds at this time. */
-	bool AlongPath(const class ARobosimWorld& Robots);
+	bool AlongPath(class ARobosimWorld& Robots);
 	/** What an ear at the camera hears until this frame, into the file beside the video. */
 	void Hear(const class ARobosimWorld& Robots, int64 Frame);
 	TArray<TArray<FKey>> Takes;
+	/** Where the eye goes in a take, for ARobosimWorld::HoldTrees; nothing when only the simulation knows it. */
+	static TArray<FVector4> WayOf(const TArray<FKey>& Keys);
+	TArray<FVector4> Way;
+	bool bWayKnown = false; // it is that of this take
 	FString PathFile;
 	FDateTime PathRead;
 	FVector PathGoal = FVector::ZeroVector, Lag = FVector::ZeroVector; // where the model was at PathTime, and how far behind it the camera was
