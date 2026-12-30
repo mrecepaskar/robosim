@@ -500,7 +500,7 @@ def foliage(name="M_Foliage", seasons=False):
     eye = node(m, "CameraVectorWS", -900, 2450)
     below = (custom(m, "return smoothstep(0.30, -0.22, E.z);", {"E": (eye, "")}, "FLOAT1", -450, 2450), "")
     # Needles in the sun are yellowish green, those of a silvery tree are not.
-    warm, cool = ("float3(1.14, 1.0, 0.60)", "float3(0.78, 0.97, 0.80)") if seasons else ("lerp(1, float3(1.34, 1.05, 0.56), Yellow)", "lerp(1, float3(1.05, 1.0, 0.80), Yellow)")
+    warm, cool = ("float3(1.24, 1.0, 0.46)", "float3(0.72, 0.95, 1.02)") if seasons else ("lerp(1, float3(1.40, 1.05, 0.48), Yellow)", "lerp(1, float3(0.94, 1.0, 0.98), Yellow)")
     tint = custom(m, "float b = frac(R * 23.7);\n"
                      # The soil makes the greens of a slope yellower or bluer than those of the next.
                      "float2 g = P.xy / 100 / 31;\n"

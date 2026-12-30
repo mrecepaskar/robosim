@@ -77,16 +77,16 @@ void ARobosimGameMode::StartPlay()
 	// In the shade of a forest a camera does not make a sunny day of what little light there is: its pictures are darker there, and so are the trunks.
 	// By light (EV100), f-stops; only by day, see RobosimWeather.cpp.
 	UCurveFloat* Shade = NewObject<UCurveFloat>(Look);
-	for (const auto& [Light, Stops] : {TPair<float, float>(4, 0), {6, -1.4f}, {8, -1.2f}, {9.8f, -0.9f}, {11.2f, 0.5f}, {12.7f, 0.5f}, {14.5f, 0}}) Shade->FloatCurve.AddKey(Light, Stops);
+	for (const auto& [Light, Stops] : {TPair<float, float>(4, 0), {6, -1.3f}, {8, -1.0f}, {9.8f, -0.6f}, {11.2f, 0.95f}, {12.9f, 0.95f}, {14.5f, 0}}) Shade->FloatCurve.AddKey(Light, Stops);
 	Look->Settings.AutoExposureBiasCurve = Shade;
 	Look->Settings.bOverride_LocalExposureShadowContrastScale = true;
-	Look->Settings.LocalExposureShadowContrastScale = 0.75f; // a drone camera opens its shadows a little
+	Look->Settings.LocalExposureShadowContrastScale = 0.88f; // a drone camera opens its shadows a little
 	Look->Settings.bOverride_ColorSaturationShadows = true;
 	Look->Settings.ColorSaturationShadows = FVector4(1, 1, 1, 0.55); // and has less colour in them
 	Look->Settings.bOverride_ColorCorrectionShadowsMax = true;
 	Look->Settings.ColorCorrectionShadowsMax = 0.15f;
 	Look->Settings.bOverride_LocalExposureHighlightContrastScale = true;
-	Look->Settings.LocalExposureHighlightContrastScale = 0.74f; // and keeps the sunlit tops of trees from turning white
+	Look->Settings.LocalExposureHighlightContrastScale = 0.88f; // and keeps the sunlit tops of trees from turning white
 	Look->Settings.bOverride_MotionBlurAmount = true;
 	Look->Settings.MotionBlurAmount = 0.25f;
 
