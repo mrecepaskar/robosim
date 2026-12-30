@@ -113,7 +113,7 @@ void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVe
 	const double Height = Sun ? -Sun->GetForwardVector().Z : 0;
 	if (Look)
 	{
-		// By day some light strays within every lens: its blacks are dark grey, in real drone films 0.3 to 3 % of a picture is below L* 8.
+		// By day some light strays within every lens: its blacks are dark grey, in five of six real drone films 0.3 to 3 % of a picture is below L* 8.
 		Look->Settings.bOverride_ColorOffsetShadows = true;
 		Look->Settings.ColorOffsetShadows = FVector4(0, 0, 0, 0.015 * FMath::SmoothStep(0.0, 0.15, double(Height)));
 	}

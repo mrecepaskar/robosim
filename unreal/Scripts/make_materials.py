@@ -516,7 +516,8 @@ def foliage(name="M_Foliage", seasons=False):
                      "float3 q = P / 100 * 6.283 / 1.1 + 40 * R;\n"
                      "float bough = 0.6 * sin(q.x + 1.7 * sin(q.y * 0.61 + q.z * 0.37)) + 0.6 * sin(q.y * 1.13 + 1.9 * sin(q.z * 0.71 + q.x * 0.43)) + 0.5 * sin(q.z * 1.31 + 1.5 * sin(q.x * 0.83));\n"
                      "green *= (1 + 0.12 * bough) * (1 + bough * float3(0.10, 0, -0.14));\n"
-                     "green = lerp(dot(green, float3(0.3, 0.59, 0.11)), green, " + ("lerp(lerp(lerp(0.28, 0.52, B), 0.68, Shade.x) + 0.17 * among, 1.05, autumn)) * 0.80" if seasons else "(lerp(lerp(0.30, 0.58, B), 0.86, Shade.x) + 0.06 * among)) * 0.61") + " * (1 - 0.3 * Now.x);\n"
+                     "green = lerp(dot(green, float3(0.3, 0.59, 0.11)), green, " + ("lerp(lerp(lerp(0.40, 0.52, B), 0.76, Shade.x) + 0.17 * among, 1.05, autumn)) * 0.80" if seasons else "(lerp(lerp(0.42, 0.58, B), 0.93, Shade.x) + 0.06 * among)) * 0.61") + " * (1 - 0.3 * Now.x);\n"
+                     "green.r *= lerp(0.95, 1, saturate(4 * (C.r / max(C.g, 1e-4) - 0.85)));\n"      # measured against five real drone films
                      "green *= lerp(1, float3(1.12, 1.0, 0.60), max(B * (1 - Shade.x), 0.35 * among));\n"      # below the crowns it went through leaves: it is not as blue as the sky
                      + ("" if seasons else "float dead = saturate(5 * (C.r / max(C.g, 0.01) - 1));\n"      # its bare grey twigs shade each other less than needles do
                           "green *= lerp(frac(R * 91.7) > 0.98 ? float3(1.9, 1.4, 0.8) : 1, lerp(3.0, 1.5, saturate(2 * (C.r / max(C.g, 0.01) - 1.2))), dead);\n") +     # a conifer that is dying is yellow first

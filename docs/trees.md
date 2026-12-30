@@ -132,11 +132,13 @@ Wood (meshes whose names end in `_stem` or `_upper`, drawn in copies) tells the 
 ./forest.py oak --age 0.9 --density 0.7 --glades 0.2 --seed 5 --as old_oaks
 ```
 
+Trees compete: where two crowns would grow through each other the weaker tree is gone, and young ones fill the gaps.
+
 A forest is 2.5 km wide and has stands as real ones do: thickets, grown forest, and old trees with room around them. Each species has places of 30 to
 80 m where it is common, with single trees of others among them, and keeps its share of the whole. Broad trees grow at the edges of glades and of the road, bushes and seedlings where light falls. The origin is a glade beside
 the road; the trunks around it can be hit. Under the trees it is dark: little of the sky reaches the floor and the trunks. Outside the 2.5 km lie wooded hills up to the horizon, a mesh
-that nothing can hit, whose colours follow the season where most trees shed their leaves. Some trees are dead: tall grey ones, in closed groups in the stands of their kind as bark beetles
-leave them (`tree_dead_spruce`, `tree_dead_pine`, `tree_dead_oak`), about 10 of 100 in `forest_black_sea` and 1 to 2 elsewhere; one of forty broad trees turns yellowish in summer, and brown leaves lie on the ground from October on.
+that nothing can hit, whose colours follow the season where most trees shed their leaves. Some trees are dead: tall grey ones, in groups in the stands of their kind, with some green ones left, as bark beetles
+leave them (`tree_dead_spruce`, `tree_dead_pine`, `tree_dead_oak`), about 7 of 100 in `forest_black_sea` and 1 to 2 elsewhere; one of forty broad trees turns yellowish in summer, and brown leaves lie on the ground from October on.
 Grass and herbs go on for 2 to 10 m below the first trees of a glade. The feet of the trunks are dark with soil and carry moss, most of it on the north side. Trunks in a stand lean and sway a little.
 A dead spruce has lost its needles: from afar one sees through its boughs. Twigs, limbs and thin trunks lie on the floor within 240 m of the origin.
 In winter broad trees are bare, and snow lies in cushions on needles, thinly on twigs, and on the ground between them.
@@ -158,7 +160,7 @@ One step fades into the next, and all have the same height and width. A picture 
 with too few of them a far crown looks like a lettuce.
 Twigs and needles are thinner than a pixel from some ten metres on: the smaller copies of their images are made so that each shows as much of a twig as the image itself does.
 Without that a crown fades away when one comes near, and a bare trunk is left. So a quarter of a million trees and bushes fit into one picture. On a Radeon RX 7800 XT the window shows
-`forest_black_sea` at 1920 x 1080 with about 28 pictures a second from the ground in the middle of it, and a film of the best quality from the air takes 0.13 s a picture.
+`forest_black_sea` at 1920 x 1080 with 37 to 40 pictures a second from the ground in the middle of it, and a film of the best quality from the air takes 0.13 s a picture.
 More speed: `foliage.LODDistanceScale=0.5` halves these distances, for a tenth less time.
 
 ## Beside real pictures
@@ -197,6 +199,15 @@ The real forest had an outbreak of bark beetles; so many dead trees are not the 
 Films from the side, from a small aircraft and a multicopter in sun and below a closed sky, were set beside real ones, too:
 with a third of sky in the picture a real camera leaves a forest below closed clouds at a lightness of 15 to 30, here it is 10 to 25. From the start, four things made the most difference: dark gaps between and inside the crowns, boughs that keep their gaps when they are only a few pixels
 large (without them each looks like one huge leaf), far trees that are still crowns of boughs, and the sharpening that every camera does.
+
+Shadows and greens were set after six real drone films from Europe, North America and Japan, light and colour in CIELAB:
+
+| | real films | before | robosim |
+|---|---|---|---|
+| share of nearly black (L* below 8), % | 0.3 to 2.7; one 23.5 | 8 to 14 | 0 to 2.1 |
+| green (a*) at L* 25 to 40; five films in leaf | -9.8 to -21.9 | -8.2 to -9.3 | -10.3 to -12.1 |
+| green (a*) at L* 40 to 60; the same | -12.5 to -31.0 | -10.4 to -12.2 | -13.2 to -15.4 |
+| middle lightness among the trunks | 34 to 43 | 53 in a wood of oaks | 31 to 35 |
 
 In films the leaves keep still: what differs between two pictures after the motion of the camera is taken away is 0.05 to 0.14 of the contrast, in the real films 0.07 to 0.14.
 `scripts/trees_test.py` watches it.
