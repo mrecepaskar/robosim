@@ -58,7 +58,7 @@ SPECIES = {
                 bark=("chinese_cedar_bark", 1.0, (.95, .70, .58)), needle=dict(kind="fir", long=.024, many=800, wide=.0013), colour=(.020, .038, .015), room=.40, leafy=.9, cones=(1.0, .010, (.45, .03, .02))),
 
     # ---- forests of leaf trees ----
-    "oriental_beech": broad("Doğu kayını", "Fagus orientalis", height=30, width=15, years=120, trunk=.80, base=.26, widest=.44, limbs=20, angle=(64, 26), leader=.80, bark=("japanese_zelkova_bark", 1.6, (.61, .62, .62)),
+    "oriental_beech": broad("Doğu kayını", "Fagus orientalis", height=30, width=15, years=120, trunk=.80, base=.26, widest=.44, limbs=20, angle=(64, 26), leader=.80, bark=("japanese_zelkova_bark", 1.6, (.43, .435, .425)),
                             leaf=dict(width=.56, **SMOOTH, veins=10, stalk=.10), size=.090, colour=(.056, .100, .024), autumn=(YELLOW, ORANGE, RUST), out=(4.35, 4.9), turn=(9.9, 10.8), fall=(10.5, 11.7), late=.06, flat=True),
     "pedunculate_oak": broad("Saplı meşe", "Quercus robur", height=25, width=19, years=160, trunk=1.1, base=.20, widest=.38, limbs=16, angle=(82, 30), leader=.70, bark=("jolcham_oak_bark_01", 1.0, (1.0, 1.0, 1.0)),
                              leaf=dict(width=.62, **OAK, lobes=(4.6, .42, .8), veins=5, stalk=.05), size=.110, colour=(.060, .094, .028), autumn=(OLIVE, TAN, BROWN), out=(4.5, 5.2), turn=(10.2, 11.2), fall=(10.9, 12.3), late=.10),
@@ -171,8 +171,8 @@ SPECIES = {
 
 # Trees that died standing: bark beetles and dry summers leave some in every real forest.
 _S = SPECIES
-SPECIES["dead_spruce"] = {**_S["oriental_spruce"], "tr": "Kurumuş ladin", "latin": "Picea, dead", "colour": (.180, .164, .163), "tone": (.95, .93, 1), "leafy": .8, "bare": True, "base": .16, "cones": (0,), "twig": (.21, .18, .155), "skin": .3,
-                          "needle": dict(kind="spruce", long=.024, many=190, wide=.0012), "bark": ("pine_bark", 1.2, (1.05, 1.5, 2.4))}
+SPECIES["dead_spruce"] = {**_S["oriental_spruce"], "tr": "Kurumuş ladin", "latin": "Picea, dead", "colour": (.182, .167, .152), "tone": (.95, .93, 1), "leafy": .8, "bare": True, "base": .16, "cones": (0,), "twig": (.21, .18, .155), "skin": .3,
+                          "needle": dict(kind="spruce", long=.024, many=190, wide=.0012), "bark": ("pine_bark", 1.2, (.95, 1.25, 1.75))}
 SPECIES["dead_pine"] = {**_S["turkish_pine"], "tr": "Kurumuş çam", "latin": "Pinus, dead", "colour": (.200, .108, .055), "leafy": .55, "cones": (.8, .09, (.14, .09, .06)), "twig": (.20, .165, .135), "skin": .3,
                         "needle": dict(kind="pine", long=.10, many=800, brush=.14, shoots=9, curl=.3)}
 SPECIES["dead_oak"] = {**_S["turkey_oak"], "tr": "Kurumuş meşe", "latin": "Quercus, dead", "autumn": (BROWN, BROWN, TAN), "out": (1, 1.01), "turn": (1, 1.01), "fall": (1.02, 1.03), "late": .10, "twig": (.20, .175, .150), "skin": .3}

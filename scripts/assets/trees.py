@@ -322,7 +322,7 @@ def facing(p, share):
 
 def cluster(sheet, wide, seed, kind):
     """A whole bough in one picture, as it looks from afar: `wide` times as large as a spray, CELL x CELL pixels. It begins below in the middle.
-    kind: "fan" for the flat boughs of firs, else a loose crowd of twigs that all reach outward. Light at the tips, dark within."""
+    kind: "fan" for the flat boughs of firs, else ("tufts": closer) a loose crowd of twigs that all reach outward. Light at the tips, dark within."""
     rng, n = np.random.default_rng(seed), 2 * CELL
     flat = lambda v: v if v.ndim == 3 else v[..., None]
     layers = [(("rgb", "id", "vein"), sheet["a"]), (("wood",), sheet["wood_a"]), (("bloom",), sheet["bloom_a"])]
@@ -342,7 +342,7 @@ def cluster(sheet, wide, seed, kind):
     else:
         # Many small twigs at random: large ones, or such that keep away from each other, are blots and polka dots from afar.
         cover = (sheet["a"] > .5).mean()                  # many thin twigs, few that are full of broad leaves
-        for _ in range(max(3, int(2.6 * np.clip(.52 / cover, 1.1, 3.0) * wide ** 2))):
+        for _ in range(max(3, int(2.6 * np.clip(.52 / cover, 1.1, 3.0) * (1.7 if kind == "tufts" else 1) * wide ** 2))):
             turn, far = rng.uniform(-1.5, 1.5), np.sqrt(rng.random())
             at = np.array([(.5 - .50 / wide) * far * np.sin(turn), .02 + (.98 - .85 / wide) * far * np.cos(turn) ** .5])
             spots.append((at, turn * .6 + rng.normal(0, .5), np.clip(.40 * np.exp(rng.normal(0, .25)), .25, .7), far + rng.uniform(-.3, .3)))
@@ -451,7 +451,7 @@ def fewer(top, share, level):
 def pictured(s):
     """How many sprays wide the two pictures of boughs are. The surfaces that show them are large, and larger still in the levels made of them:
     a picture of too few twigs would have leaves as long as an arm there, and a crown would look like a lettuce."""
-    if s.get("needle", {}).get("kind") in ("fir", "spruce", "cedar"):
+    if s.get("needle", {}).get("kind") in ("fir", "spruce"):
         return 3.2, 6.0
     return BOUGHS if s.get("whorl") else (3.6, 5.8)
 
@@ -472,10 +472,10 @@ def steps(name, high, stem, crowns):
     """From how many metres on a tree is drawn how: [(metres, mesh)] of its wood and of its crown."""
     k, needles = float(np.clip(high / 14, .55, 1.7)), "needle" in SPECIES[name]
     if SPECIES[name].get("bare"):    # thin boughs, larger than they are, would look like leaves
-        light = sparse(crowns[1], .8, 1.08)
-        far = sparse(light, .7, 1.15)
+        light = sparse(crowns[1], .5, 1.2)
+        far = sparse(light, .45, 1.3)
         return {"stem": [(round(75 * k), stem), (round(330 * k), None)],
-                "crown": [(round(34 * k), crowns[0]), (round(74 * k), crowns[1]), (round(122 * k), light), (round(330 * k), far), (round(750 * k), sparse(far, .6, 1.25))]}
+                "crown": [(round(34 * k), crowns[0]), (round(74 * k), crowns[1]), (round(122 * k), light), (round(330 * k), far), (round(750 * k), sparse(far, .5, 1.3))]}
     light = sparse(crowns[1], *((.5, 1.3) if SPECIES[name].get("whorl") else (.36, 1.5)))
     far = sparse(light, .45, 1.75)
     return {"stem": [(round((24 if "dead" not in name else 75) * k), stem), (round((210 if needles else 165) * k), None)],
@@ -539,7 +539,7 @@ def bake(name, kinds=None, file=None, height=None, seed=None):
             out[kind][0].update(stem=(low, maps), upper=(thin, bark(name, "bark_high")))
             levels.update(stem=[(levels["stem"][0][0], low_far), levels["stem"][1]], upper=[(levels["stem"][0][0], thin_far), levels["stem"][1]])
         print(f"  {file} {kind or 'grown'}: {age:.0f} years, {high:.1f} m, trunk {2 * out[kind][2]:.2f} m, {len(near.index)} + {len(top.index)} triangles", flush=True)
-    write_sheet(name, BAKED, f"{file}_sheet", sheet, [bare(s, 5 + k, 1.9 + 1.7 * k) if s.get("bare") else cluster(sheet, wide, 5 + k, "fan" if s.get("needle", {}).get("kind") in ("fir", "spruce", "cedar") else "") for k, wide in enumerate(pictured(s))])
+    write_sheet(name, BAKED, f"{file}_sheet", sheet, [bare(s, 5 + k, 1.9 + 1.7 * k) if s.get("bare") else cluster(sheet, wide, 5 + k, "fan" if s.get("needle", {}).get("kind") in ("fir", "spruce") else "tufts" if s.get("needle", {}).get("kind") == "cedar" else "") for k, wide in enumerate(pictured(s))])
     kept.write_bytes(pickle.dumps(out))
     return out
 

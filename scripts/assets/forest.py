@@ -90,6 +90,18 @@ def deadwood(rng):
     return out
 
 
+def rotten(title, maps):
+    """The bark of what has lain on the damp floor for years: as dark and brown as the leaves around it, whatever the tree was."""
+    picture = np.asarray(Image.open(maps["color"]).convert("RGB"), float) / 255
+    picture = picture ** 2.2
+    grey = picture.mean(2, keepdims=True)
+    picture = (.4 * picture / picture.mean((0, 1)) + .6 * grey / grey.mean()) * (.052, .042, .031)
+    file = CACHE / "baked" / f"{title}_deadwood.jpg"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray((np.clip(picture, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(file, quality=88)
+    return dict(maps, color=file)
+
+
 def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relief=None, seed=1):
     f, (high, *place, stream) = FORESTS[name], PLACES[name]
     high = high if relief is None else relief
@@ -108,6 +120,10 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     if stream:  # a valley along x, whose floor is level
         bed = 46 * np.sin(x / 170) + 18 * np.sin(x / 61 + 1) + 62
         off = abs(y - bed) / np.sqrt(1 + (46 / 170 * np.cos(x / 170) + 18 / 61 * np.cos(x / 61 + 1)) ** 2)
+        # No bank is a line drawn with a ruler: the stream swings from side to side, is wide here and narrow there, and has coves and spits.
+        swing = 34 * (n(80, 40) - .5)
+        off = abs((y - bed) * off / np.maximum(abs(y - bed), 1e-6) - swing) * (1 + .9 * (n(45, 41) - .5)) + 9 * (n(13, 42) - .5)
+        off = np.maximum(off, 0)
         side = np.clip((off - 45) / 420, 0, 1) ** 1.3
         ground = high * side * (.35 + land) + 140 * rim * np.clip(off / 260, 0, 1) + 1.6 * n(40, 4) * np.clip(off / 25, 0, 1)
         ground -= 2.6 * np.exp(-(off / 11) ** 4)
@@ -257,14 +273,15 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
             plants_[f"fern{i}"] = ({"all": (shape, maps)}, np.column_stack([at, rise(at), rng.uniform(0, 6.28, len(at)), rng.uniform(.7, 1.5, len(at))]), {"all": [(70, None)]})
     # What the crowns let fall: twigs, limbs and thin trunks. They lie along the slope, so that both ends touch the ground.
     down, right = np.gradient(ground, STEP)
+    lying = rotten(title, trees.bark(max(f["trees"], key=f["trees"].get)))
     for i, (shape, long) in enumerate(deadwood(np.random.default_rng(100 * own + 31))):
-        at = np.clip(rng.normal(0, 85, ((9000, 5000, 1500)[i // 2], 2)), -240, 240)
+        at = np.clip(rng.normal(0, 85, ((9000, 4200, 420)[i // 2], 2)), -240, 240)
         r, c = cell(at)
         level = np.degrees(np.arctan(np.hypot(down, right)))[r, c]
         ok = ~free[r, c] & ~cliff[r, c] & (road[r, c] > 6) & (level < 40) & (rng.random(len(at)) < .15 + .85 * (n(24, 32)[r, c] > .5))
         at, r, c = at[ok], r[ok], c[ok]
-        yaw = np.where(level[ok] < 6, rng.uniform(0, 6.28, len(at)), np.arctan2(right[r, c], down[r, c]) + rng.normal(0, .12, len(at)) + np.pi * rng.integers(0, 2, len(at)))
-        plants_[f"deadwood{i}"] = ({"all": (shape, trees.bark(max(f["trees"], key=f["trees"].get)))}, np.column_stack([at, rise(at), yaw, rng.uniform(.6, 1.3, len(at))]), {"all": [((28, 60, 110)[i // 2], None)]})
+        yaw = np.where(level[ok] < 6, rng.uniform(0, 6.28, len(at)), np.arctan2(right[r, c], down[r, c]) + rng.normal(0, np.where(level[ok] < 15, .7, .45)) + np.pi * rng.integers(0, 2, len(at)))
+        plants_[f"deadwood{i}"] = ({"all": (shape, lying)}, np.column_stack([at, rise(at) - .01, yaw, rng.uniform(.6, 1.3, len(at))]), {"all": [((28, 60, 110)[i // 2], None)]})
     scatter(OUT, f"{title}_floor", plants_, CREDIT)
     w.put(f"{title}_floor")
     # Rocks, fallen trunks and stumps.
@@ -279,14 +296,23 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
         a = np.arange(-STEP * (MIDDLE - 2), STEP * (MIDDLE - 2), 6.0)
         b = 46 * np.sin(a / 170) + 18 * np.sin(a / 61 + 1) + 62
         d = np.gradient(b, a)
-        side = np.column_stack([-d, np.ones_like(d)]) / np.hypot(d, 1)[:, None] * 12
-        z = float(np.median(rise(np.column_stack([a, b])))) + 1.1
+        side = np.column_stack([-d, np.ones_like(d)]) / np.hypot(d, 1)[:, None] * 40
+        z = float(np.median(ground[off < 4])) + 1.1
         p = np.concatenate([np.column_stack([a, b]) - side, np.column_stack([a, b]) + side])
         p = np.column_stack([p, np.full(len(p), z)])
         k, i = len(a), np.arange(len(a) - 1)
         index = np.concatenate([np.column_stack([i, i + 1, i + k + 1]), np.column_stack([i, i + k + 1, i + k])])
+        # One sees the gravel where it is shallow, and a green dark where it is deep.
+        deep = np.clip((z - ground) / 1.0, 0, 1)
+        deep = cv2.resize(np.clip(deep + .35 * (n(12, 43) - .5) * (deep > 0), 0, 1).astype(np.float32), (2048, 2048), interpolation=cv2.INTER_CUBIC)[..., None]
+        tone = np.array((.062, .058, .040)) * (1 - deep) + np.array((.014, .022, .015)) * deep
         water = ModelWriter(OUT, f"{title}_water")
-        water.add("water", [Part("", p, np.tile([0, 0, 1.0], (len(p), 1)), p[:, :2] / 4, index)], diffuse=(.045, .062, .048), roughness=.06)
+        picture = CACHE / "baked" / f"{title}_water.png"
+        picture.parent.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(picture), (np.clip(tone[..., ::-1], 0, 1) ** (1 / 2.2) * 255).astype(np.uint8))
+        whole = STEP * (POINTS - 1)
+        uv = np.column_stack([.5 + p[:, 0] / whole, .5 + p[:, 1] / whole])
+        water.add("water", [Part("", p, np.tile([0, 0, 1.0], (len(p), 1)), uv, index)], {"color": picture}, roughness=.06)
         water.save(CREDIT)
         w.put(f"{title}_water")
     w.save()
