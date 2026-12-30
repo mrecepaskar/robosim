@@ -81,7 +81,8 @@ def shared_assets():
     # Fall: rain in mm/h, seconds of the world, how far the wind has come (metres, x and y).
     # Wind: m/s, and how long the shutter is open. Viewer: how fast whoever looks moves, m/s.
     # Air: seconds of the world, how far the wind has come (metres, x and y), its speed. AirBefore: the same a picture earlier.
-    for name in ("Now", "CoverPlace", "Snow", "Fall", "Wind", "Viewer", "Air", "AirBefore"):
+    # Plants: how far off they still move, metres.
+    for name in ("Now", "CoverPlace", "Snow", "Fall", "Wind", "Viewer", "Air", "AirBefore", "Plants"):
         v = unreal.CollectionVectorParameter()
         v.set_editor_property("parameter_name", name)
         v.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
@@ -216,31 +217,37 @@ def finish_wet(m, color, roughness, normal, metallic, puddles):
         lib.connect_material_property(value[0], "", to)
 
 
-# How far the wind moves a point of a plant, centimetres. The same for wood and leaves, so that they stay together: the trunk leans with the wind
-# and swings in its own time, boughs go up and down. Only leaves flutter. The gusts are waves that come along with the wind, 1600 m is their lap.
+# How far the wind moves a point of a plant, centimetres. The same for wood and leaves, so that they stay together: a trunk is a spring with its
+# foot in the ground. A gust bends it along the wind, and when it is over the trunk swings back, beyond where it stands in calm air, and comes to rest slowly;
+# across the wind it swings less. Two Scots pines of 9.5 and 13.5 m were measured to bend by 2 to 5 cm at the middle of the crown in 4 to 8 m/s (Peltola), so what one
+# sees in a light wind are the ends: the thin top whips, boughs go up and down, now here, now there. Only leaves flutter. The gusts are waves that come along with the wind, 1600 m is their lap.
 SWAY = """
 float v = Air.w;
 if (Sway <= 0 || v < 0.05) return 0;
 float3 q = (P - B) / 100;
 float away = length(P - Eye) / 100;
-float near = saturate((140 - away) / 40);
+float near = saturate((Far.x - away) / (0.3 * max(Far.x, 1)));
 if (near <= 0) return 0;
 float t = Air.x, high = max(q.z, 0), reach = length(q.xy);
 float2 along = Wind.xy / max(length(Wind.xy), 1e-3), across = float2(-along.y, along.x);
 float2 b = (B.xy / 100 - Air.yz) * 6.28319 / 1600;
 float gust = 0.45 * sin(dot(b, float2(9, 5))) + 0.35 * sin(dot(b, float2(-14, 23)) + 1) + 0.2 * sin(dot(b, float2(41, 37)) + 2);
 float own = 6.28319 * frac(R * 7.77), pace = 6.28319 * lerp(0.20, 0.36, frac(R * 3.3));
-float lean = 3.3e-5 * v * v / (1 + v * v / 400) * pow(high, 1.6) * (1 + 0.5 * gust);
+float lean = 2.2e-5 * v * v / (1 + v * v / 400) * pow(high, 1.6) * (1 + 0.5 * gust);
 float3 o = 0;
-o.xy = along * lean * (0.75 + 0.45 * sin(pace * t + own)) + across * lean * 0.3 * sin(1.17 * pace * t + 2 * own);
+float swell = 0.65 + 0.35 * sin(0.23 * pace * t + 3 * own);  // the swinging grows and dies away
+o.xy = along * lean * (0.65 + 0.8 * swell * sin(pace * t + own)) + across * lean * 0.4 * swell * sin(1.17 * pace * t + 2 * own);
 o.z = -dot(o.xy, o.xy) / (2 * max(high, 1));
 float air = v / (1 + v / 25) * (1 + 0.4 * gust);
+float whip = 0.0012 * air * high * pow(saturate(high / 25), 2);
+o.xy += along * whip * sin(3.1 * pace * t + 5 * own) + across * whip * 0.6 * sin(2.7 * pace * t + own);
 float bough = 4.4 * t + 1.3 * q.x + 0.9 * q.y + 1.1 * q.z + own;
-o.z += 0.006 * air * reach * sin(bough);
-o.xy += along * 0.004 * air * reach * sin(0.83 * bough + 1);
+float part = 0.6 + 0.4 * sin(0.9 * t - 0.5 * q.x + 0.7 * q.y - 0.4 * q.z + 2 * own);
+o.z += 0.010 * air * part * reach * sin(bough);
+o.xy += along * 0.007 * air * part * reach * (0.3 + sin(0.83 * bough + 1));
 if (Leaf > 0)
 {
-    o += 0.0045 * air * sin(13 * t + 7 * q.yzx + 3 * sin(5.3 * t + 2.1 * q.zxy) + own) * saturate(3 * high);
+    o += 0.008 * air * part * sin(13 * t + 7 * q.yzx + 3 * sin(5.3 * t + 2.1 * q.zxy) + own) * saturate(3 * high);
     if (high < 3) o.xy += along * 0.035 * air * high * exp(-high) * (0.6 + 0.8 * gust + 0.5 * sin(6 * t - 2 * dot(P.xy, along) / 100));  // grass and herbs
 }
 return o * 100 * near;
@@ -270,7 +277,7 @@ def sways(m, leaf, x=-900, y=5000):
     where |= {"B": (to, ""), "Eye": (node(m, "CameraPositionWS", x, y + 200), ""), "R": (node(m, "PerInstanceRandom", x, y + 300), ""),
               "Sway": (node(m, "ScalarParameter", x, y + 400, parameter_name="Sway", default_value=0.0), ""), "Leaf": (node(m, "Constant", x, y + 500, r=leaf), "")}
     one = lambda name, k: (node(m, "CollectionParameter", x, y + 600 + 100 * k, collection=WEATHER, parameter_name=name), "")
-    now, before = (custom(m, SWAY, {**where, "Wind": one("Wind", 0), "Air": one(name, k + 1)}, "FLOAT3", x + 400, y + 300 * k) for k, name in enumerate(("Air", "AirBefore")))
+    now, before = (custom(m, SWAY, {**where, "Wind": one("Wind", 0), "Far": one("Plants", 3), "Air": one(name, k + 1)}, "FLOAT3", x + 400, y + 300 * k) for k, name in enumerate(("Air", "AirBefore")))
     either = node(m, "PreviousFrameSwitch", x + 700, y)     # so that the picture before is known where it was
     assert lib.connect_material_expressions(now, "", either, "Current Frame") and lib.connect_material_expressions(before, "", either, "Previous Frame")
     lib.connect_material_property(either, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)

@@ -345,6 +345,7 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	if (!Weather) Weather = MakeUnique<FRobosimWeather>(*this, Api);
 	const APlayerController* Viewer = GetWorld()->GetFirstPlayerController();
 	const FVector Eye = Viewer && Viewer->GetPawn() ? Viewer->GetPawn()->GetActorLocation() : FVector::ZeroVector;
+	Weather->PlantsReach = SwayReach() / 100;
 	Weather->Tick(W, SceneVersion, Eye, Sun, SimTime);
 	// Plants that stand still keep their shadows from picture to picture.
 	if (const bool bBlows = Weather->WindSpeed() > 0.05; bBlows != bPlantsMove)
@@ -371,7 +372,7 @@ void ARobosimWorld::StartFilm(int32 InSamples, int32 Slow)
 {
 	bFilm = true;
 	for (const TWeakObjectPtr<UStaticMeshComponent>& Plant : Plants)
-		if (Plant.IsValid()) Plant->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Auto, Plant->MarkRenderStateDirty();
+		if (Plant.IsValid()) Plant->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Auto, Plant->SetWorldPositionOffsetDisableDistance(SwayReach()), Plant->MarkRenderStateDirty();
 	for (const FGrove& Grove : Groves) SetReach(Grove);
 	Samples = InSamples;
 	FilmRate = int64(kFilmRate) * Slow;
@@ -392,6 +393,8 @@ void ARobosimWorld::SetReach(const FGrove& Grove) const
 void ARobosimWorld::Collect(bool bNow)
 {
 	bCollects = bNow;
+	for (const TWeakObjectPtr<UStaticMeshComponent>& Plant : Plants)
+		if (Plant.IsValid()) Plant->SetWorldPositionOffsetDisableDistance(SwayReach());
 	for (const FGrove& Grove : Groves) SetReach(Grove);
 }
 
@@ -947,7 +950,7 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 		Look && (Look->Parent == WoodMaterial || Look->Parent == FoliageMaterial || Look->Parent == SeasonMaterial))
 	{
 		Plants.Add(Part);
-		Part->SetWorldPositionOffsetDisableDistance(14000); // as in the material
+		Part->SetWorldPositionOffsetDisableDistance(SwayReach()); // the material fades it out before
 		Part->SetEvaluateWorldPositionOffset(bPlantsMove);
 		Part->SetBoundsScale(1.05f);
 		// To draw the shadows of a forest anew in every picture doubles its time. Only a film has it.

@@ -33,6 +33,7 @@ public:
 	void LookFrom(const rs_world* World, const FVector& Place, const FVector& Velocity);
 	/** For films: the month that the pictures show, whatever the world says; 0: that of the world. */
 	inline static double FilmSeason = 0;
+	float PlantsReach = 140; // how far from the camera plants move in the wind, metres
 	/** The light of a flash in the fog. */
 	void Flash(double Luminance);
 	/** f-stops that the automatic exposure adds in this weather. */

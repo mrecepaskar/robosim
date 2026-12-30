@@ -89,6 +89,8 @@ public:
 	static constexpr int32 kFilmRate = 60, kFilmSamples = 4;
 	void StartFilm(int32 InSamples, int32 Slow);
 	bool IsFilm() const { return bFilm; }
+	/** How far from the camera plants still move, cm: in a film as far as one can see it, in the window as far as it costs little. */
+	float SwayReach() const { return bFilm || bCollects ? 32000 : 14000; }
 	int32 FilmSamples() const { return Samples; }
 	/** The frame and the picture of it that this tick shows. The picture is -1 while the time stands. */
 	int64 FilmFrame() const { return FilmTick / Samples; }

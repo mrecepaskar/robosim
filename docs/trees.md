@@ -145,10 +145,12 @@ In winter broad trees are bare, and snow lies in cushions on needles, thinly on 
 
 ## In the wind
 
-Trees, bushes and grass move with the [wind](wind.md) that the vehicles feel, in gusts that come across the forest: the trunk leans and swings in its own time, boughs
-go up and down, leaves flutter. Without wind they stand still. The forests have a light breeze of 3 m/s; `speed=0` ends it.
+Trees, bushes and grass move with the [wind](wind.md) that the vehicles feel, in its direction and as strongly as it blows at the moment, in gusts that come across the forest.
+A tree is a spring with its foot in the ground: a gust bends it along the wind, and when it is over the trunk swings back, beyond where it stands in calm air, once in 3 to 5 seconds; across the wind it
+swings less. Trunks bend little: two Scots pines of 9.5 and 13.5 m were measured to bend by less than 2 and 5 cm at the middle of the crown in 4 to 8 m/s. What one sees in a light wind are the
+ends: thin tops whip, boughs go up and down, now here, now there, and leaves flutter. Without wind all stand still. The forests have a light breeze of 3 m/s; `speed=0` ends it.
 
-It moves up to 140 m from the camera; farther away it would be less than a pixel. In the window the shadows of the trees stay where they are, since to draw them anew in each
+In the window they move up to 140 m from the camera, in films and training data up to 320 m, a little less towards the end; farther away it would be less than a pixel. In the window the shadows of the trees stay where they are, since to draw them anew in each
 picture would double its time; in films they move. What things hit stays where it is, too: the physics does not know that a trunk leans.
 `scripts/trees_test.py` films it.
 

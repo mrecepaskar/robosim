@@ -146,6 +146,7 @@ void FRobosimWeather::Blow(const rs_environment& Now, int64 Moment)
 	const bool bJump = FMath::Abs(Next.R - Air.R) > 1;  // another world, or a film that skips
 	Set->SetVectorParameterValue(TEXT("AirBefore"), bJump ? Next : Air);
 	Set->SetVectorParameterValue(TEXT("Air"), Next);
+	Set->SetVectorParameterValue(TEXT("Plants"), FLinearColor(PlantsReach, 0, 0, 0));
 	Air = Next;
 	if (Shown.rain <= 0 && Shown.snow <= 0) Set->SetVectorParameterValue(TEXT("Wind"), FLinearColor(Now.wind[0], -Now.wind[1], Now.wind[2], Shutter));
 }
