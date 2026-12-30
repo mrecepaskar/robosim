@@ -304,14 +304,14 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
         index = np.concatenate([np.column_stack([i, i + 1, i + k + 1]), np.column_stack([i, i + k + 1, i + k])])
         # One sees the gravel where it is shallow, and a green dark where it is deep.
         deep = np.clip((z - ground) / 1.0, 0, 1)
-        deep = cv2.resize(np.clip(deep + .35 * (n(12, 43) - .5) * (deep > 0), 0, 1).astype(np.float32), (2048, 2048), interpolation=cv2.INTER_CUBIC)[..., None]
+        deep = cv2.resize(np.clip(deep + .7 * (n(9, 43) - .5) * (deep > 0), 0, 1).astype(np.float32), (2048, 2048), interpolation=cv2.INTER_CUBIC)[..., None]
         tone = np.array((.062, .058, .040)) * (1 - deep) + np.array((.014, .022, .015)) * deep
         water = ModelWriter(OUT, f"{title}_water")
         picture = CACHE / "baked" / f"{title}_water.png"
         picture.parent.mkdir(parents=True, exist_ok=True)
         cv2.imwrite(str(picture), (np.clip(tone[..., ::-1], 0, 1) ** (1 / 2.2) * 255).astype(np.uint8))
         whole = STEP * (POINTS - 1)
-        uv = np.column_stack([.5 + p[:, 0] / whole, .5 + p[:, 1] / whole])
+        uv = np.column_stack([.5 + p[:, 0] / whole, .5 - p[:, 1] / whole])
         water.add("water", [Part("", p, np.tile([0, 0, 1.0], (len(p), 1)), uv, index)], {"color": picture}, roughness=.06)
         water.save(CREDIT)
         w.put(f"{title}_water")

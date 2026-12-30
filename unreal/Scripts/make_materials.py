@@ -502,20 +502,22 @@ def foliage(name="M_Foliage", seasons=False):
                      "float soil = 0.5 * sin(g.x + 1.6 * sin(g.y * 0.63)) + 0.5 * sin(g.y * 1.17 + 1.8 * sin(g.x * 0.71 + 2));\n"
                      "float a = saturate(frac(R * 7.31) + 0.22 * soil);\n"
                      "float Yellow = saturate(2 * (C.g - C.b) / max(C.g, 0.01));\n"
+                     # Among the trunks nearly all light went through leaves; from the air it is that of the sky.
+                     "float among = B * saturate(1.6 - D / 5000) * saturate(6 * (C.g / max(C.r, 1e-4) - 1));\n"
                      "float3 green = C * T * lerp(0.42, 1.04, b) * lerp(" + warm + ", " + cool + ", a) * lerp(lerp(0.19, 0.32, B), 1.03, pow(Shade.x, 1.3));\n"
                      # and no two boughs
                      "float3 q = P / 100 * 6.283 / 1.1 + 40 * R;\n"
                      "float bough = 0.6 * sin(q.x + 1.7 * sin(q.y * 0.61 + q.z * 0.37)) + 0.6 * sin(q.y * 1.13 + 1.9 * sin(q.z * 0.71 + q.x * 0.43)) + 0.5 * sin(q.z * 1.31 + 1.5 * sin(q.x * 0.83));\n"
                      "green *= (1 + 0.12 * bough) * (1 + bough * float3(0.10, 0, -0.14));\n"
-                     "green = lerp(dot(green, float3(0.3, 0.59, 0.11)), green, " + ("lerp(lerp(0.28, 0.52, B), 0.68, Shade.x)) * 0.80" if seasons else "lerp(lerp(0.30, 0.58, B), 0.86, Shade.x)) * 0.61") + " * (1 - 0.3 * Now.x);\n"
-                     "green *= lerp(1, float3(1.12, 1.0, 0.60), B * (1 - Shade.x));\n"      # below the crowns it went through leaves: it is not as blue as the sky
+                     "green = lerp(dot(green, float3(0.3, 0.59, 0.11)), green, " + ("(lerp(lerp(0.28, 0.52, B), 0.68, Shade.x) + 0.17 * among)) * 0.80" if seasons else "(lerp(lerp(0.30, 0.58, B), 0.86, Shade.x) + 0.06 * among)) * 0.61") + " * (1 - 0.3 * Now.x);\n"
+                     "green *= lerp(1, float3(1.12, 1.0, 0.60), max(B * (1 - Shade.x), 0.35 * among));\n"      # below the crowns it went through leaves: it is not as blue as the sky
                      + ("" if seasons else "float dead = saturate(5 * (C.r / max(C.g, 0.01) - 1));\n"      # its bare grey twigs shade each other less than needles do
-                          "green *= lerp(frac(R * 91.7) > 0.98 ? float3(1.9, 1.4, 0.8) : 1, 3.0, dead);\n") +     # a conifer that is dying is yellow first
+                          "green *= lerp(frac(R * 91.7) > 0.98 ? float3(1.9, 1.4, 0.8) : 1, lerp(3.0, 1.5, saturate(2 * (C.r / max(C.g, 0.01) - 1.2))), dead);\n") +     # a conifer that is dying is yellow first
                      # Snow lies in cushions as large as a bough on what looks up and out of the crown; on bare twigs there is only a thin line of it.
                      ("float bare = saturate(5 * (C.r / max(C.g, 0.01) - 0.95));\n" if seasons else "float bare = 0.5 * dead;\n") +
                      "float lies = smoothstep(-0.25, 0.75, normalize(V).z + 0.28 * bough + 0.35 * (Shade.x - 0.6)) * lerp(0.92, 0.38, bare);\n"
                      "return lerp(green, float3(0.8, 0.83, 0.87), Snow.x * lies);",
-                  {"C": colour_pin, "B": below, "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), ""), "Shade": (shade, ""), "P": (node(m, "WorldPosition", -900, 2250), "")}, "FLOAT3", -450, 100)
+                  {"C": colour_pin, "B": below, "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), ""), "Shade": (shade, ""), "P": (node(m, "WorldPosition", -900, 2250), ""), "D": (node(m, "PixelDepth", -900, 2650), "")}, "FLOAT3", -450, 100)
     lib.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
     through = custom(m, "return C * lerp(lerp(float3(0.33, 0.38, 0.07), float3(2.2, 2.0, 0.6), B * saturate(6 * (C.g / max(C.r, 1e-4) - 1))),      // not through dead twigs\n"
                       "                0.3, saturate(8 * (C.b / max(C.g, 1e-4) - 0.9)));      // and white through snow", {"C": (tint, ""), "B": below}, "FLOAT3", -200, 300)
@@ -541,7 +543,7 @@ def foliage(name="M_Foliage", seasons=False):
                                   "", unreal.MaterialProperty.MP_ROUGHNESS)
     # The wax of a leaf mirrors a little of the sky, which takes colour out of the green; more, and leaves before a low sun turn white.
     # Far off the leaves of a crown shadow each other's mirrors: what is left would be a white column before the sun.
-    shine = custom(m, "return " + ("0.06" if seasons else "0.03") + " * Shade.x * saturate(1.3 - D / 7000);", {"Shade": (shade, ""), "D": (node(m, "PixelDepth", -900, 1500), "")}, "FLOAT1", -200, 800)
+    shine = custom(m, "return " + ("0.06" if seasons else "0.03") + " * Shade.x * (1 - 0.7 * B) * saturate(1.3 - D / 7000);", {"Shade": (shade, ""), "B": below, "D": (node(m, "PixelDepth", -900, 1500), "")}, "FLOAT1", -200, 800)
     lib.connect_material_property(shine, "", unreal.MaterialProperty.MP_SPECULAR)
     sways(m, 1)
     finish(m)
