@@ -80,7 +80,7 @@ void ARobosimGameMode::StartPlay()
 	for (const auto& [Light, Stops] : {TPair<float, float>(5, 0), {8, -0.9f}, {9.8f, -0.9f}, {11.2f, 0.5f}, {12.7f, 0.5f}, {14.5f, 0}}) Shade->FloatCurve.AddKey(Light, Stops);
 	Look->Settings.AutoExposureBiasCurve = Shade;
 	Look->Settings.bOverride_LocalExposureShadowContrastScale = true;
-	Look->Settings.LocalExposureShadowContrastScale = 1.f; // shadows stay as deep as in real pictures
+	Look->Settings.LocalExposureShadowContrastScale = 0.75f; // a drone camera opens its shadows a little
 	Look->Settings.bOverride_ColorSaturationShadows = true;
 	Look->Settings.ColorSaturationShadows = FVector4(1, 1, 1, 0.3); // and hardly any colour
 	Look->Settings.bOverride_ColorCorrectionShadowsMax = true;

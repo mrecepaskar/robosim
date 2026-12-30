@@ -533,7 +533,7 @@ def foliage(name="M_Foliage", seasons=False):
                      "return lerp(green, white, Snow.x * lies);",
                   {"C": colour_pin, "B": below, "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), ""), "Shade": (shade, ""), "P": (node(m, "WorldPosition", -900, 2250), ""), "D": (node(m, "PixelDepth", -900, 2650), "")}, "FLOAT3", -450, 100)
     lib.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    through = custom(m, "return C * lerp(lerp(float3(0.33, 0.38, 0.07), float3(2.2, 2.0, 0.6), B * saturate(6 * (C.g / max(C.r, 1e-4) - 1))),      // not through dead twigs\n"
+    through = custom(m, "return C * lerp(lerp(float3(0.33, 0.38, 0.07), " + ("float3(2.2, 2.0, 0.6)" if seasons else "float3(0.9, 0.85, 0.3)") + ", B * saturate(6 * (C.g / max(C.r, 1e-4) - 1))),      // not through dead twigs\n"
                       "                0.3, saturate(8 * (C.b / max(C.g, 1e-4) - 0.9)));      // and white through snow", {"C": (tint, ""), "B": below}, "FLOAT3", -200, 300)
     lib.connect_material_property(through, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     lib.connect_material_property(custom(m, "return lerp(lerp(0.10, 0.55, B), 1, Shade.x * Shade.x);", {"Shade": (shade, ""), "B": below}, "FLOAT1", -200, 400), "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
@@ -755,8 +755,9 @@ if (wood > 0.01)
     wood = saturate(2 * wood - 1);  // meadows have grain, but no leaves
     float small = N.Octave(p + 21, 1.9, w) + 0.8 * N.Octave(p + 33, 0.63, w) + 0.6 * N.Octave(p + 2, 0.21, w) + 0.4 * N.Octave(p + 12, 0.07, w);
     float month = Now.w;
-    float lies = month > 7 ? smoothstep(10.2, 11.5, month) : 1 - 0.35 * smoothstep(3.6, 5.6, month);
-    float3 fallen = month > 7 ? lerp(float3(0.150, 0.078, 0.030), float3(0.285, 0.165, 0.050), saturate(0.5 + 0.7 * N.Octave(p + 71, 0.9, w) + 0.5 * N.Octave(p + 77, 7, w))) : float3(0.112, 0.088, 0.064);
+    float fresh = smoothstep(10.2, 11.5, month);     // on what is left of the last year
+    float lies = month > 7 ? lerp(0.65, 1, fresh) : 1 - 0.35 * smoothstep(3.6, 5.6, month);
+    float3 fallen = lerp(float3(0.112, 0.088, 0.064), lerp(float3(0.150, 0.078, 0.030), float3(0.285, 0.165, 0.050), saturate(0.5 + 0.7 * N.Octave(p + 71, 0.9, w) + 0.5 * N.Octave(p + 77, 7, w))), fresh);
     fallen *= Fallen.Lie(p, sqrt(length(ddx(p)) * length(ddy(p))), saturate(wood * lies), bend);
     float moss = smoothstep(0.05, 0.7, N.Octave(p + 60, 5.3, w) + 0.5 * N.Octave(p + 64, 1.3, w));
     color = lerp(color, dot(color, 0.333) * float3(0.80, 1.35, 0.50), 0.55 * moss * wood);
