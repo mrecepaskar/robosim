@@ -64,8 +64,8 @@ namespace
 	const FCloudLook& LookOf(const FString& Kind)
 	{
 		static const FCloudLook Looks[] = {
-			{TEXT("cumulonimbus"), 0.16f, 1500},
-			{TEXT("cumulus_congestus"), 0.16f, 900},
+			{TEXT("cumulonimbus"), 0.12f, 1500},
+			{TEXT("cumulus_congestus"), 0.11f, 900},
 			{TEXT("cumulus_fractus"), 0.2f, 450},
 			{TEXT("altocumulus_lenticularis"), 0.02f, 900},
 			{TEXT("altocumulus"), 0.12f, 350},
@@ -75,7 +75,7 @@ namespace
 			{TEXT("cirrocumulus"), 0.6f, 0},
 			{TEXT("cirr"), 0.25f, 0.25f},
 			{TEXT("contrails"), 0.25f, 0.25f},
-			{TEXT(""), 0.15f, 500}};
+			{TEXT(""), 0.1f, 500}};
 		const FCloudLook* L = Looks;
 		while (*L->Kind && !Kind.StartsWith(L->Kind)) ++L;
 		return *L;
@@ -129,8 +129,15 @@ FRobosimWeather::FRobosimWeather(ARobosimWorld& InOwner, const FRobosimApi& InAp
 			TArray<FString> Words;
 			Tries.ParseIntoArrayWS(Words);
 			for (const FString& Word : Words)
-				if (FString Key, Value; Word.Split(TEXT("="), &Key, &Value)) CloudLook->SetScalarParameterValue(*Key, FCString::Atof(*Value));
+				if (FString Key, Value; Word.Split(TEXT("="), &Key, &Value)) CloudLook->SetScalarParameterValue(*Key, FCString::Atof(*Value)), Tried.Add(Key, FCString::Atof(*Value));
 		}
+	}
+	if (Haze)
+	{
+		// Unreal's air holds hardly any dust, its optical depth is 0.005. Over land it is 0.1 to 0.2 on a fair day, so clouds and hills far away pale in it.
+		Haze->SetMieScatteringScale(TryOr(TEXT("Mie"), 0.045f));
+		Haze->SetMieAbsorptionScale(TryOr(TEXT("Mie"), 0.045f) * 0.08f);
+		Haze->SetMieAnisotropy(TryOr(TEXT("MieG"), 0.75f));
 	}
 }
 
@@ -142,6 +149,12 @@ void FRobosimWeather::Flash(double Luminance)
 	if (!Fog || Light.Equals(InFog, FMath::Max(0.01f * Light.B, 0.001f))) return;
 	Fog->SetFogInscatteringColor(Light);
 	InFog = Light;
+}
+
+float FRobosimWeather::TryOr(const TCHAR* Name, float Usual) const
+{
+	const float* Value = Tried.Find(Name);
+	return Value ? *Value : Usual;
 }
 
 float FRobosimWeather::Bias() const { return Look ? Look->Settings.AutoExposureBias : 0; }
@@ -231,6 +244,7 @@ const FRobosimWeather::FCloud* FRobosimWeather::LoadCloud(const FString& File)
 		ROBOSIM_LOG(Warning, TEXT("%s is no file of clouds"), *File);
 		return nullptr;
 	}
+	Image.GammaSpace = EGammaSpace::Linear; // numbers, no picture: as they stand in the file
 	Image.ChangeFormat(ERawImageFormat::G8, EGammaSpace::Linear);
 	const int32 Side = Image.SizeX / 8, Layers = Image.SizeY / Side * 8 - 1;
 	const uint8* From = Image.RawData.GetData();
@@ -310,7 +324,7 @@ void FRobosimWeather::Drift(const rs_environment& Now, const FVector& Eye, int64
 		CloudLook->SetVectorParameterValue(Name(TEXT("A")), A);
 		CloudLook->SetVectorParameterValue(Name(TEXT("B")), B);
 		// Whole laps of the fine turbulence within one of the clouds: no seams.
-		CloudLook->SetVectorParameterValue(Name(TEXT("C")), Vector(C.takes, L.Fray, FMath::RoundToDouble(C.period / L.Fine) / C.period, 0.12 * FMath::Clamp((C.cover - 0.85) / 0.15, 0.0, 1.0)));
+		CloudLook->SetVectorParameterValue(Name(TEXT("C")), Vector(C.takes, L.Fray * TryOr(TEXT("Fray"), 1), FMath::RoundToDouble(C.period / L.Fine) / C.period, 0.12 * FMath::Clamp((C.cover - 0.85) / 0.15, 0.0, 1.0)));
 		Low = FMath::Min(Low, C.base), High = FMath::Max(High, C.base + Thick);
 		++Many;
 	}
@@ -318,7 +332,10 @@ void FRobosimWeather::Drift(const rs_environment& Now, const FVector& Eye, int64
 	if (!CloudLook) return;
 	for (int32 I = Many; I < 3; ++I) CloudLook->SetVectorParameterValue(*FString::Printf(TEXT("A%d"), I), FLinearColor(0, 0, 0, 0));
 	CloudLook->SetScalarParameterValue(TEXT("Seconds"), FMath::Fmod(Moment * 1e-9, 1e5));
-	CloudLook->SetVectorParameterValue(TEXT("Shade"), Vector(0.35, 0.6, 0, 0));
+	// Below closed layers the light has gone through so much cloud that nothing is left of the blue of the sky.
+	const float Grey = Closed > 0 ? 1 : 0;
+	CloudLook->SetVectorParameterValue(TEXT("Shade"), Vector(TryOr(TEXT("Under"), 0.15f), FMath::Lerp(TryOr(TEXT("Upto"), 0.8f), 1.f, Grey), 0, 0));
+	CloudLook->SetVectorParameterValue(TEXT("White"), Vector(1, FMath::Lerp(1.f, TryOr(TEXT("Green"), 0.95f), Grey), FMath::Lerp(1.f, TryOr(TEXT("Blue"), 0.86f), Grey), 1));
 	Clouds->SetVisibility(Many > 0);
 	const FVector2f Next(Low / 1000, (High - Low) / 1000);
 	if (Many == 0 || Next.Equals(Layer, 0.005f)) return;
@@ -376,7 +393,7 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 	}
 	const float Covered = Shown.clouds;
 	// The blue in front of far hills is sunlight that the air scatters: below a closed sky there is little of it.
-	if (Haze) Haze->SetAerialPespectiveViewDistanceScale(FMath::Lerp(0.4f, 0.15f, FMath::Square(Covered)));
+	if (Haze) Haze->SetAerialPespectiveViewDistanceScale(FMath::Lerp(TryOr(TEXT("Air"), 0.4f), 0.15f, FMath::Square(Covered)));
 	if (Sun)
 	{
 		Sun->bCastCloudShadows = Covered > 0;

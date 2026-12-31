@@ -24,31 +24,33 @@ G, CP, RD, LV, P00 = 9.81, 1005.0, 287.0, 2.5e6, 1e5
 
 # z: heights of the sounding, th: potential temperature there, q: g/kg of water vapour there. heat, wet: fluxes from the ground, K m/s and kg/kg m/s.
 # shear: m/s of wind at z. cool: W/m2 that the top of the cloud radiates away. rain: whether much water falls out.
+# start: kelvin of disorder at the beginning.
 # layer: a mixed layer far above the ground, from, to, and the height of the base of its cloud; its water follows from that.
 CASES = {
     # A summer day over land: a mixed layer up to the base, a conditionally unstable layer, a lid.
-    "cumulus_humilis": dict(dx=25, nx=512, nz=104, z=(0, 1000, 1300, 1700, 2600), th=(299, 299, 299.8, 304, 308), q=(12.2, 11.8, 9.6, 4.5, 3), heat=.07, wet=6e-5,
-                            shear=((0, 0), (2600, 5)), hours=1.1),
+    "cumulus_humilis": dict(dx=25, nx=512, nz=88, z=(0, 1000, 1250, 1500, 2200), th=(299, 299, 299.7, 304, 307), q=(12.2, 11.8, 10, 5, 3.5), heat=.07, wet=6e-5,
+                            shear=((0, 0), (2600, 5)), start=.6, hours=.7),
     "cumulus_mediocris": dict(dx=30, nx=512, nz=128, z=(0, 1100, 1500, 2600, 3000, 3840), th=(299, 299, 300.2, 304.8, 312, 316), q=(12, 11.4, 9.3, 5.6, 3.0, 2.5), heat=.08, wet=6e-5,
-                              shear=((0, 0), (3800, 8)), hours=1.15),
-    "cumulus_radiatus": dict(dx=30, nx=512, nz=80, z=(0, 1000, 1300, 1700, 2400), th=(296, 296, 296.8, 301, 305), q=(9.6, 9.2, 7.4, 3.5, 2.5), heat=.06, wet=6e-5,
-                             shear=((0, 0), (150, 9), (1000, 14), (2400, 18)), hours=1.3),
+                              shear=((0, 0), (3800, 8)), hours=0.55),
+    "cumulus_radiatus": dict(dx=30, nx=512, nz=80, z=(0, 1000, 1300, 1700, 2400), th=(296, 296, 296.8, 301, 305), q=(10.3, 10.0, 8.3, 4.2, 2.5), heat=.08, wet=6e-5,
+                             shear=((0, 0), (150, 9), (1000, 14), (2400, 18)), hours=0.75),
     "cumulus_congestus": dict(dx=50, nx=512, nz=128, z=(0, 900, 2000, 4500, 6400), th=(300, 300, 304, 315.5, 325), q=(14.5, 14, 10, 4.5, 2), heat=.1, wet=1e-4, rain=1e-3,
-                              shear=((0, 0), (6400, 8)), hours=1.4),
-    "cumulonimbus": dict(dx=100, nx=512, nz=128, dz=110, z=(0, 1000, 3000, 6000, 9000, 11200, 14100), th=(301, 301, 309.5, 322, 333.5, 342, 385), q=(15.5, 15, 8.5, 3, .6, .1, .02),
-                         heat=.15, wet=1.5e-4, rain=1e-3, shear=((0, 0), (3000, 6), (11000, 24), (14100, 20)), hours=2),
-    "stratocumulus": dict(dx=35, dz=14, nx=512, nz=88, z=(0, 830, 850, 1240), th=(289, 289, 297, 299), q=(9, 9, 3, 2.5), heat=.012, wet=4e-5, cool=70, warmed=22, hours=2),
+                              shear=((0, 0), (6400, 8)), patchy=.015, hours=.78),
+    "cumulonimbus": dict(dx=100, nx=512, nz=128, dz=110, z=(0, 1000, 3000, 6000, 9000, 11200, 14100), th=(301, 301, 309.5, 322, 333.5, 342, 385), q=(15.5, 15, 8.5, 2.6, .35, .035, .004),
+                         heat=.15, wet=1.5e-4, rain=1e-3, shear=((0, 0), (3000, 6), (11000, 24), (14100, 20)), hours=1.3),
+    "stratocumulus": dict(dx=35, dz=14, nx=512, nz=88, z=(0, 830, 870, 1240), th=(289, 289, 292.5, 296), q=(9, 9, 5.5, 4), heat=.02, wet=5e-5, cool=75, warmed=22, hours=1.2),
     "stratocumulus_undulatus": dict(dx=35, dz=14, nx=512, nz=88, z=(0, 830, 850, 1240), th=(289, 289, 296, 298), q=(8.8, 8.8, 4, 3), heat=.02, wet=4e-5, cool=70, warmed=22,
                                     shear=((0, 0), (100, 8), (830, 14), (1240, 20)), hours=1.8),
     # Cold air over a warm sea, with showers: rings some 10 km wide.
     "stratocumulus_open": dict(dx=100, dz=30, nx=512, nz=80, z=(0, 1300, 1400, 2400), th=(281, 281, 287, 292), q=(5.2, 5.0, 1.5, 1), heat=.12, wet=7e-5, cool=50, warmed=10, rain=3e-4, hours=3.5),
     # Layers that no longer touch the ground: they cool at the top, are warmed from below, and fall into cells of their own size.
-    "altocumulus": dict(dx=20, dz=12, nx=512, nz=96, bottom=3000, layer=(350, 750, 560), z=(0, 350, 750, 770, 1160), th=(305, 307, 307, 308.5, 310), dry=.7, cool=60, warmed=12, hours=.75),
-    "altocumulus_floccus": dict(dx=20, dz=14, nx=512, nz=96, bottom=3000, layer=(250, 800, 640), z=(0, 250, 800, 850, 1350), th=(305, 307, 307, 307.6, 310), dry=.6, cool=60, warmed=30, hours=.7),
-    "altocumulus_undulatus": dict(dx=20, dz=12, nx=512, nz=96, bottom=3000, layer=(350, 750, 560), z=(0, 350, 750, 770, 1160), th=(305, 307, 307, 308.5, 310), dry=.7, cool=60, warmed=12,
-                                  shear=((0, 0), (300, 0), (800, 11), (1160, 13)), hours=.75),
-    "altocumulus_castellanus": dict(dx=25, dz=20, nx=512, nz=96, bottom=2800, layer=(300, 700, 560), z=(0, 300, 700, 1500, 1900), th=(304, 306.5, 306.5, 309.6, 313), dry=.75, cool=50, warmed=60,
-                                    shear=((0, 0), (1900, 5)), hours=.8),
+    "altocumulus": dict(dx=14, dz=9, nx=512, nz=96, bottom=3000, layer=(430, 690, 560), z=(0, 430, 690, 705, 864), th=(304.8, 307, 307, 310.5, 312), dry=.7, patchy=.008, cool=60, warmed=12, hours=.42),
+    "altocumulus_floccus": dict(dx=18, dz=14, nx=512, nz=96, bottom=3000, layer=(300, 650, 540), z=(0, 300, 650, 950, 1350), th=(304.5, 306.8, 306.8, 308.6, 313), dry=.65, patchy=.012,
+                                cool=60, warmed=30, hours=.42),
+    "altocumulus_undulatus": dict(dx=14, dz=9, nx=512, nz=96, bottom=3000, layer=(430, 690, 560), z=(0, 430, 690, 705, 864), th=(304.8, 307, 307, 310.5, 312), dry=.7, patchy=.008, cool=60, warmed=12,
+                                  shear=((0, 0), (400, 0), (720, 9), (864, 10)), hours=.6),
+    "altocumulus_castellanus": dict(dx=25, dz=20, nx=512, nz=96, bottom=2800, layer=(300, 700, 560), z=(0, 300, 700, 1300, 1900), th=(304, 306.5, 306.5, 309.2, 315), dry=.75, patchy=.012,
+                                    cool=50, warmed=60, shear=((0, 0), (1900, 5)), hours=.42),
 }
 
 
@@ -100,7 +102,7 @@ class Air:
         if "stir_at" in case:
             low = torch.tensor(np.exp(-((z - case["stir_at"]) / case["stir"]) ** 2), dtype=torch.float32, device=d)[:, None, None]
         lift = lambda a: torch.tensor(a, dtype=torch.float32, device=d)[:, None, None].expand(shape).clone()
-        self.th = lift(th) + .15 * low * torch.randn(shape, generator=g, device=d)
+        self.th = lift(th) + case.get("start", .15) * low * torch.randn(shape, generator=g, device=d)
         self.q = lift(q) * (1 + .01 * low * torch.randn(shape, generator=g, device=d))
         # Moister and drier regions some kilometres wide, as the weather leaves them: clouds stand in groups.
         if case.get("patchy", .03):
@@ -279,7 +281,7 @@ if __name__ == "__main__":
         while air.time < end:
             air.step()
             steps += 1
-            if air.time - told >= 600 or air.time >= end:
+            if air.time - told >= 300 or air.time >= end:
                 told = air.time
                 l, _ = air.water()
                 lwp = (l * air.rho).sum(0) * air.dz * 1e3
@@ -289,5 +291,5 @@ if __name__ == "__main__":
                       f"  from {span[0]:.0f} to {span[1]:.0f} m  most {float(l.max()) * 1e3:.2f} g/kg", flush=True)
                 if not math.isfinite(float(air.w.max())):
                     sys.exit("les: it broke")
-                if air.time > 1100:  # clouds.py takes the moment with the best clouds
+                if air.time > (850 if "bottom" not in case else 500):  # clouds.py takes the moment with the best clouds
                     np.savez(out / f"{want.kind}_{air.time / 60:.0f}.npz", s=excess(air).half().cpu().numpy(), dx=air.dx, dz=air.dz, bottom=case.get("bottom", 0), rho=air.rho.cpu().numpy().ravel())

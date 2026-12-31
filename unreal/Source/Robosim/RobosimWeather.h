@@ -68,6 +68,8 @@ private:
 	TObjectPtr<UTextureRenderTarget2D> Cover;
 	TObjectPtr<UExponentialHeightFogComponent> Fog;
 	TObjectPtr<UVolumetricCloudComponent> Clouds;
+	TMap<FString, float> Tried; // of the command line
+	float TryOr(const TCHAR* Name, float Usual) const;
 	TObjectPtr<USkyAtmosphereComponent> Haze;
 	TObjectPtr<UMaterialInstanceDynamic> CloudLook, IceLook;
 	struct FCloud

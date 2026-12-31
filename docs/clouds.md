@@ -93,11 +93,29 @@ A window of 1280 x 720 on a Radeon RX 7800 XT over the airfield: 4.3 ms a pictur
 ## Not there
 
 - Inside of a thick cloud the picture is too blue; a real one is white or grey there.
-- Clouds do not form, grow or rain by physics, and rain falls everywhere, not only below its cloud. They do not carry a plane up.
+- While robosim runs, clouds move but do not form, grow or dissolve: each kind is a moment of a computation made beforehand, whose pattern repeats after 13 to 80 km. And rain falls everywhere, not only below its cloud. They do not carry a plane up.
 - High clouds are drawn on the sky: a plane at 10 km does not fly through them.
+
+## Where the shapes come from
+
+Nobody drew or sculpted the heaps, sheets and thunderclouds. `scripts/assets/les.py` computes them: a large eddy simulation, as weather science uses it, of air
+over warm ground (or below a cloud top that cools). Moist air rises, cools, and its water condenses; that warms it, so it rises on, mixes with the dry air around
+it and evaporates at its edges. So undersides are flat and all at one height, tops bulge, old clouds tear into shreds. The grid is 512 x 512 x 80 to 128 points,
+12 to 110 m apart. Each kind has its own air: how warm and moist it is at which height, how the wind grows, how much heat the ground gives off.
+Stratus, nimbostratus, altostratus and lenticular clouds are layers with waves of all lengths, and the high clouds are ice that falls out of heads and is drawn into threads by
+the wind; those are made by `scripts/assets/clouds.py`.
+
+The air is as hazy as on a fair day over land (optical depth of its dust about 0.06), so clouds pale with the distance.
 
 ## Make a kind
 
-One line in `src/cloud_kinds.inc` describes a kind, `scripts/assets/clouds.py KIND` makes its map `assets/skies/KIND.png` (1024 x 1024, it repeats): red says in which order places
-fill with cloud as the share grows, green how high the cloud is there, blue how firm its edge is, alpha where an anvil spreads. How billows look stands in `LookOf` in
-`RobosimWeather.cpp`. `scripts/assets/climates.py` makes the table of climates. Checked in `tests/clouds_test.cpp`, `tests/sky_test.py` and `tests/change.txt`.
+1. One line in `src/cloud_kinds.inc` describes it.
+2. Heaps and sheets: an entry in `CASES` of `les.py`, then `les.py KIND` (PyTorch and a graphics card, 2 to 15 minutes). It writes a moment every five minutes to `build/les`;
+   the best is usually the one when most clouds still grow. Enter it in `AIRS` of `clouds.py`.
+3. `clouds.py KIND` writes `assets/skies/KIND.png` and prints the thickness and period for `cloud_kinds.inc`.
+
+The file of a low or middle kind is a grey picture of 8 squares a row: first the order in which clouds come in as the share of the sky grows, then 63 or 127 layers from below.
+A value of 0.4 is the edge of a cloud; above it stands the root of its water, 3 g/kg at 1, below it the root of what is missing to a cloud, 2 g/kg at 0. High clouds are
+one map of 2048 x 2048: order, thickness and grain. What is finer than the grid is added while drawing; `LookOf` in `RobosimWeather.cpp` says how much.
+`scripts/assets/climates.py` makes the table of climates. Checked in `tests/clouds_test.cpp`, `tests/sky_test.py` and `tests/change.txt`.
+To try another light without building: `-RobosimClouds="Again=0.6 Deep=0.2 Mie=0.03"`.

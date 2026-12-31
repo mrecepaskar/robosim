@@ -263,12 +263,13 @@ def make(kind):
 
 # Low and middle clouds: which computed air (les.py), how many copies of it lie over each other so that the sky can be covered more, whether they may be
 # turned (not when wind made streets), how much water is taken away (g/kg), layers of the file.
-AIRS = {"cumulus_humilis": ("cumulus_humilis", 3, True, 0, 63), "cumulus_mediocris": ("cumulus_mediocris", 3, True, 0, 127), "cumulus_congestus": ("cumulus_congestus", 3, True, 0, 127),
-        "cumulus_fractus": ("cumulus_humilis", 4, True, .22, 63), "cumulus_radiatus": ("cumulus_radiatus", 2, False, 0, 63), "stratocumulus": ("stratocumulus", 1, True, 0, 63),
+AIRS = {"cumulus_humilis": ("cumulus_humilis_20", 3, True, 0, 63), "cumulus_mediocris": ("cumulus_medio", 3, True, 0, 63), "cumulus_congestus": ("cumulus_congestus_33", 2, True, 0, 127),
+        "cumulus_fractus": ("cumulus_humilis_20", 4, True, .22, 63), "cumulus_radiatus": ("cumulus_radiatus", 2, False, 0, 63), "stratocumulus": ("stratocumulus_110", 1, True, 0, 63), "stratus": ("stratus", 1, True, .05, 63),
         "stratocumulus_undulatus": ("stratocumulus_undulatus", 1, False, 0, 63), "stratocumulus_open": ("stratocumulus_open", 2, True, 0, 63),
         "cumulonimbus": ("cumulonimbus", 2, False, 0, 127), "cumulonimbus_calvus": ("cumulonimbus_calvus", 2, False, 0, 127), "altocumulus": ("altocumulus", 1, True, 0, 63),
         "altocumulus_floccus": ("altocumulus_floccus", 2, True, 0, 63), "altocumulus_undulatus": ("altocumulus_undulatus", 1, False, 0, 63),
         "altocumulus_castellanus": ("altocumulus_castellanus", 2, False, 0, 63)}
+MELT, SOFT = .8, .2  # as in M_Clouds
 CLEAR = .4  # of 1: the value at the edge of a cloud. Above it the root of the water, 3 g/kg at 1; below it that of what is missing, 2 g/kg at 0.
 
 
@@ -276,31 +277,22 @@ def coded(s):
     return np.where(s > 0, CLEAR + (1 - CLEAR) * np.sqrt(np.clip(s, 0, 3) / 3), CLEAR - CLEAR * np.sqrt(np.clip(-s, 0, 2) / 2)).astype(np.float32)
 
 
-def order(cover):
-    """From how much stands over each place: which share of the sky is covered when this cloud comes in. Clouds that touch part where they are thinnest."""
-    n = len(cover)
+def order(v, depth, rng, across):
+    """Which share of the sky is covered when the cloud over a place comes in. v: coded water, layers first; depth: optical, seen from below.
+    Clouds melt where they are thin, and in whole regions; nothing is cut out, for that would leave walls. M_Clouds takes MELT away from v, softly, over SOFT."""
+    n = v.shape[1]
     pad = n // 4
-    big = np.pad(cover, pad, mode="wrap")
-    soft = cv2.GaussianBlur(big, (0, 0), n / 90)
-    top = (soft == cv2.dilate(soft, np.ones((3, 3), np.uint8))) & (soft > .02)
-    seeds = cv2.connectedComponents(top.astype(np.uint8))[1]
-    basin = cv2.watershed(cv2.cvtColor(255 - (np.sqrt(np.clip(soft / np.percentile(soft, 99.5), 0, 1)) * 255).astype(np.uint8), cv2.COLOR_GRAY2BGR), seeds.astype(np.int32))
-    basin = cv2.dilate(np.maximum(basin, 0).astype(np.float32), np.ones((3, 3), np.uint8)).astype(np.int32)[pad:-pad, pad:-pad]
-    # A cloud across the edge of the map has one number on both sides.
-    same = {}
-    def root(i):
-        while i in same: i = same[i]
-        return i
-    for a, b in ((basin[0], basin[-1]), (basin[:, 0], basin[:, -1])):
-        for i, j in zip(a, b):
-            i, j = root(i), root(j)
-            if i != j: same[max(i, j)] = min(i, j)
-    basin = np.vectorize(root, otypes=[np.int32])(np.arange(basin.max() + 1))[basin]
-    covered = np.bincount(basin.ravel(), (cover > 1).ravel().astype(float), basin.max() + 1)
-    turn = np.random.default_rng(3).permutation(len(covered))
-    share = np.zeros(len(covered))
-    share[turn] = np.cumsum(covered[turn]) / cover.size
-    return share[basin].astype(np.float32), covered.sum() / cover.size
+    soft = lambda f, r: cv2.GaussianBlur(np.pad(f.astype(np.float32), pad, mode="wrap"), (0, 0), r)[pad:-pad, pad:-pad]
+    f = np.log(soft(depth, across) + .3)
+    big = cv2.resize(noise(rng, -1.7, 1, 9), (n, n), interpolation=cv2.INTER_AREA)
+    g = rank(-(f - f.mean()) / f.std() - .7 * big)
+    top = v.max(0) - CLEAR
+    at = np.linspace(-SOFT, 1, 80)
+    for _ in range(4):  # until a share asked for is the share seen
+        seen = np.array([(top - MELT * np.clip((g - t) / SOFT, 0, 1) > .02).mean() for t in at])
+        most = seen[-1]
+        g = np.interp(g, at, np.maximum.accumulate(seen + np.arange(80) * 1e-6)).astype(np.float32)
+    return g, most
 
 
 def volume(kind, airs):
@@ -320,11 +312,11 @@ def volume(kind, airs):
     low, high = np.flatnonzero(each > max(2e-5, .02 * each.max() if low_only(kind) else 0))[[0, -1]]
     low, high = max(low - 1, 0), min(high + 2, len(s) - 1)
     depth = .15 * water.sum(0) * dz
-    first, most = order(depth)
     at = np.linspace(low, high, layers)
     k = np.clip(at.astype(int), 0, len(s) - 2)
     v = coded(whole)
     v = v[k] + (v[k + 1] - v[k]) * (at - k)[:, None, None]
+    first, most = order(v, depth, rng, 250 / dx)
     tiles = np.concatenate([first[None], v])
     print(f"clouds: {kind}: period {n * dx:.0f}, thick {(high - low) * dz:.0f}, base {float(d['bottom']) + (low + .5) * dz:.0f}, covers up to {most:.2f}", flush=True)
     return tiles
@@ -355,14 +347,16 @@ def layer(kind):
                 mid, thick = .22 + .24 * step, (.13 - .02 * step) * size
                 f = 1 - r * (1 + .25 * step) - ((h[:, None, None] - mid - .05 * (1 - r)) / thick) ** 2
                 water = np.maximum(water, .45 * np.minimum(f, 1))
-        return np.concatenate([order(where)[0][None], coded(water)])
-    top, foot, most, rough = {"stratus": (.92, .22, .35, .12), "nimbostratus": (.97, .10, .5, .05), "altostratus": (.95, .15, .12, .08)}[kind]
+        v = coded(water)
+        return np.concatenate([order(v, where, rng, 3)[0][None], v])
+    top, foot, most, rough = {"nimbostratus": (.97, .10, .5, .05), "altostratus": (.95, .15, .12, .08)}[kind]
     much = wave(-1.6, 2, 60, stretch=1.6)
     under = np.clip(foot + rough * (wave(-1.5, 3, 90) * .7 + wave(-1.2, 20, 200) * .3), .02, .6)
     over = np.clip(top - rough * .5 * np.abs(wave(-1.4, 4, 120)), .5, .98)
     f = np.minimum((h[:, None, None] - under) / .12, (over - h[:, None, None]) / .06)
     water = np.where(f > 0, most * (1 + .25 * much) * np.clip(f, 0, 1), np.clip(f, -1, 0) * .8)
-    return np.concatenate([rank(-wave(-1.7, 1, 40))[None], coded(water.astype(np.float32))])
+    v = coded(water.astype(np.float32))
+    return np.concatenate([order(v, np.clip(water, 0, None).sum(0), rng, 4)[0][None], v])
 
 
 def low_only(kind):

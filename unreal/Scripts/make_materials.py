@@ -1437,15 +1437,16 @@ struct Sky
         float2 q = p.xy - B.xy;
         q = float2(dot(q, B.zw), dot(q, float2(-B.w, B.z)));
         float v = Vol.SampleLevel(VolSampler, float3(q * A.z, clamp(h, 0.01, 0.99)), 0).r - 0.4 + C.w;
-        // Clouds that this share of the sky has no room for shrink away.
-        v -= 0.8 * saturate((Map.SampleLevel(MapSampler, q * A.z, 0).r - A.w) / 0.05);
+        // Clouds that this share of the sky has no room for melt away; MELT and SOFT of clouds.py.
+        v -= 0.8 * saturate((Map.SampleLevel(MapSampler, q * A.z, 0).r - A.w) / 0.2);
         if (rough) return v > -C.y ? 1 : 0;
         if (v <= -C.y) return 0;
         float3 at = float3(q, p.z - seconds * 0.5) * C.z;
         // Swirls displace, billows and shreds bite; both only near the edge.
         float3 big = Shape.SampleLevel(ShapeSampler, at, 0).rgb, small = Edge.SampleLevel(EdgeSampler, at * 7.3 + big * 0.12, 0).rgb;
         float n = big.r * 0.45 + big.b * 0.3 + small.r * 0.25 - 0.5, near = saturate(1.15 - 1.6 * v);
-        v += C.y * 2 * n * near * near;
+        // Air that rises starts to condense everywhere at the same height: undersides are flat and soft.
+        v += C.y * 2 * n * near * near * lerp(0.2, 1, saturate((p.z - A.x) / 300));
         // It thins out over some metres; sheets and dying shreds hold little water and are thin of themselves.
         v = max(v, 0) / 0.6;
         return 3 * v * v;
