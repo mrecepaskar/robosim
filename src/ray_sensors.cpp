@@ -17,6 +17,17 @@ RaySensor::RaySensor(const RaySensorSpec &spec) : id(spec.id), frame(SensorFrame
   if (spec.sensor.UpdateRate() > 0) period_ns = 1e9 / spec.sensor.UpdateRate();
 }
 
+Air Air::Here(const double place[3]) const {
+  Air a = *this;
+  if (!showers.map) return a;
+  // The powers of AirOf in gz_backend.cpp.
+  const double share = showers.Share(place), clear = extinction - rain - snow;
+  a.showers = {};
+  a.rain *= std::pow(share, 0.67), a.snow *= std::pow(share, 1.38), a.radar *= std::pow(share, 0.72), a.rate *= share;
+  a.extinction = clear + a.rain + a.snow;
+  return a;
+}
+
 double RayView::Drop(const Vec3 &from, const Vec3 &way, double range, double reach, uint64_t seed) const {
   double nearest = INFINITY;
   for (const auto &[takes, seen] : {std::pair{air.rain, 0.5}, {air.snow, 1.4}}) {
@@ -92,10 +103,13 @@ struct RaySensorSystem::Impl {
       try {
         if (built != now.marks) scene = std::make_unique<RayScene>(now.marks->visuals), built = now.marks;
         scene->Move(now.poses);
-        const RayView view{*scene, *now.marks, now.poses, now.time, now.motions, now.air, now.smoke.get(), &now.before, now.before_ns};
+        RayView view{*scene, *now.marks, now.poses, now.time, now.motions, now.air, now.smoke.get(), &now.before, now.before_ns};
         for (const auto &sensor : now.due)
           for (const auto &p : now.poses)
-            if (p.id == sensor->id) sensor->Scan(view, p.pose);
+            if (p.id == sensor->id) {
+              view.air = now.air.Here(p.pose.p);
+              sensor->Scan(view, p.pose);
+            }
       } catch (const std::exception &e) {
         std::fprintf(stderr, "[robosim] a scan failed: %s\n", e.what());
       }

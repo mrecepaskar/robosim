@@ -15,6 +15,8 @@
 #include "UnrealClient.h"
 #include "Widgets/Text/STextBlock.h"
 
+extern ENGINE_API float GAverageFPS;
+
 FRobosimScript::FRobosimScript(FRobosimEditor& InEditor, const FString& File) : Editor(InEditor)
 {
 	if (!FFileHelper::LoadFileToStringArray(Lines, *File)) Fail(TEXT("cannot read ") + File);
@@ -392,6 +394,7 @@ bool FRobosimScript::Expect(const TArray<FString>& W)
 		return false;
 	}
 	if (What == TEXT("noview")) return !Editor.Views().IsOpen(Name);
+	if (What == TEXT("frames")) return GAverageFPS >= N(2) && GAverageFPS <= N(3); // a second, at least and at most
 	if (What == TEXT("home")) return Editor.bHome;
 	if (What == TEXT("nohome")) return !Editor.bHome;
 	if (What == TEXT("world")) return FPaths::GetBaseFilename(Editor.World()->GetWorldFile()) == Name;

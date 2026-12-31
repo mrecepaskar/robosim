@@ -139,6 +139,71 @@ int main(int argc, char **argv) {
                                      refused("stratus=.1 nimbostratus=.1 altocumulus=.1 altostratus=.1") && refused("cirrostratus=1 contrails=.1"));
   }
 
+  {
+    // Showers fall below their towers and nowhere else; the rain of a sheet falls everywhere.
+    CloudClock c;
+    rs_weather w{};
+    w.rain = 6, w.clouds = 0.4;
+    rs_wind wind{};
+    wind.speed = 5, wind.direction = 270, wind.height = 10, wind.roughness = 0.03;
+    const CloudTimes noon{7, 15, 39};
+    c.Step(0, w, noon, wind);
+    const auto wet = [&](double z) {
+      int hit = 0;
+      for (int x = 0; x < 64; ++x)
+        for (int y = 0; y < 64; ++y) {
+          const double p[3] = {x * 400., y * 400., z};
+          hit += c.Falls().Share(p) > 0.1;
+        }
+      return hit / 4096.;
+    };
+    const double middle[3] = {0, 0, 0}, high[3] = {0, 0, c.Falls().base};
+    Check("a sky with gaps rains below its towers", c.Falls().map && Has(c.Layers(), "congestus") && wet(0) > 0.03 && wet(0) < 0.25, std::to_string(wet(0)));
+    Check("the first shower is over the middle of the world", c.Falls().Share(middle) > 0.8, std::to_string(c.Falls().Share(middle)));
+    // The drops stay behind: what falls here now left the cloud when that was farther back.
+    double moved[2] = {c.Falls().lag[0] * c.Falls().base, c.Falls().lag[1] * c.Falls().base};
+    const double above[3] = {moved[0], moved[1], high[2]};
+    Check("a drop falls behind its cloud", std::hypot(moved[0], moved[1]) > 20 && std::fabs(c.Falls().Share(above) - c.Falls().Share(middle)) < 1e-9, std::to_string(moved[0]));
+    double way[2];
+    CloudWind(wind, c.Layers()[0], 39, way);
+    for (int i = 1; i <= 600; ++i) c.Step(i, w, noon, wind);
+    const double on[3] = {600 * way[0], 600 * way[1], 0};
+    Check("it goes with the wind", c.Falls().Share(on) > 0.8 && c.Falls().Share(middle) < 0.1, std::to_string(c.Falls().Share(on)) + " " + std::to_string(c.Falls().Share(middle)));
+    rs_environment e{};
+    c.Out(e);
+    Check("the pictures are told which cloud it is", e.shower == 0 && !std::strcmp(e.clouds[0].kind, "cumulus_congestus") && e.shower_version > 0);
+    // As the pictures look it up: Unreal's y runs the other way.
+    double worst = 0;
+    for (int i = 0; i < 200; ++i) {
+      const double p[3] = {i * 137. - 9000, i * i * 1.7 - 20000, 0}, X = std::cos(-e.clouds[0].along), Y = std::sin(-e.clouds[0].along);
+      const double lag = e.clouds[0].base, qx = p[0] + e.shower_lag[0] * lag - e.clouds[0].drift[0], qy = -(p[1] + e.shower_lag[1] * lag - e.clouds[0].drift[1]);
+      const double u = (qx * X + qy * Y) / e.clouds[0].period * 64 - 0.5, v = (-qx * Y + qy * X) / e.clouds[0].period * 64 - 0.5;
+      const auto cell = [](double a) { return ((static_cast<int>(std::floor(a)) % 64) + 64) % 64; };
+      const auto &m = *c.Falls().map;
+      const double a = u - std::floor(u), b = v - std::floor(v);
+      const auto get = [&](int x, int y) { return m[(cell(v) + y) % 64 * 64 + (cell(u) + x) % 64] / 255.; };
+      worst = std::max(worst, std::fabs((get(0, 0) * (1 - a) + get(1, 0) * a) * (1 - b) + (get(0, 1) * (1 - a) + get(1, 1) * a) * b - c.Falls().Share(p)));
+    }
+    Check("and find it at the same places", worst < 1e-6, std::to_string(worst));
+    w.clouds = 1;
+    c.Step(601, w, noon, wind);
+    Check("out of a closed sheet it falls everywhere", !c.Falls().map && wet(0) == 1 && c.Falls().Share(middle) == 1);
+    CloudClock storm;
+    storm.Step(0, SkyNamed("storm").weather, noon, wind);
+    double least = 1;
+    for (int i = 0; i < 64; ++i) { const double p[3] = {i * 800., 0, 0}; least = std::min(least, storm.Falls().Share(p)); }
+    Check("a storm is worst below its tower, and it rains beside it", storm.Falls().Share(middle) > 0.8 && least > 0.3 && least < 0.4, std::to_string(least));
+  }
+  {
+    double january[3], may[3], august[3], cold[3], south[3];
+    GrassOf(1.5, 40, 900, january), GrassOf(4.8, 40, 900, may), GrassOf(8.9, 37, 50, august), GrassOf(1.5, 5, 0, cold), GrassOf(7.5, -40, 900, south);
+    const auto text = [](const double g[3]) { return std::to_string(g[0]) + " " + std::to_string(g[1]) + " " + std::to_string(g[2]); };
+    Check("grass sleeps in winter", january[0] > 0.8 && january[1] == 0 && south[0] > 0.8, text(january));
+    Check("is fresh in spring", may[2] > 0.4 && may[0] < 0.3, text(may));
+    Check("and dry at the end of a hot summer", august[1] > 0.4 && august[0] == 0, text(august));
+    Check("near the equator it knows no winter", cold[0] == 0, text(cold));
+  }
+
   char told[8192];
   rs_config config{};
   config.abi_version = RS_ABI_VERSION, config.world_file = argv[1], config.server_config = argv[2];
@@ -168,6 +233,18 @@ int main(int argc, char **argv) {
   Check("is cold, the sun is low", std::strstr(told, "usual=yes") && january < 10 && january > -10 && e.sun[2] > -0.6, std::to_string(january) + " " + std::to_string(e.sun[2]) + told);
   tell("weather", "season=summer"), tell("temperature", ""), rs_get_environment(world, &e);
   Check("summer is warm, the sun high, with other clouds", e.temperature > january + 12 && e.sun[2] < -0.8, std::string(told) + std::to_string(e.temperature) + " " + std::to_string(e.sun[2]));
+  Check("a shower at noon", tell("weather", "sky=partly_cloudy") && tell("weather", "rain=6 clouds=0.4"), told);
+  rs_get_environment(world, &e);
+  uint8_t map[RS_SHOWER_SIDE * RS_SHOWER_SIDE];
+  int without = 0, with = 0;
+  double thick = 0, thin = 1;
+  for (int i = 0; i < 64; ++i) {
+    const double p[3] = {i * 400., 0, 0};
+    rs_air air;
+    rs_air_at(world, p, &air);
+    without += air.rain < 0.1, with += air.rain > 4, thick = std::max(thick, air.extinction), thin = std::min(thin, air.extinction);
+  }
+  Check("it rains in some places and is dry in others", e.shower >= 0 && rs_shower_map(world, map) && without > 20 && with > 0 && thin == 0 && thick > 5e-4, std::to_string(without) + " " + std::to_string(with));
   Check("rain brings its cloud", tell("weather", "sky=clear") && tell("weather", "rain=4") && tell("clouds", "") && std::strstr(told, "nimbostratus="), told);
   Check("rain out of a clear sky is there for who asks, and it says so", tell("weather", "sky=clear") && tell("weather", "rain=4 clouds=0") && std::strstr(told, "unusual="), told);
   rs_get_environment(world, &e);

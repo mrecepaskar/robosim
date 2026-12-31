@@ -13,6 +13,10 @@ robosim --list          # worlds and vehicles; `robosim packs` has more worlds, 
 robosim city
 ```
 
+The window draws at most 60 pictures a second, so that the graphics card stays cool and quiet: `--fps 144` is for a faster
+monitor, `--fps 0` for as many as it can, and "View" in the window switches the limit. Cameras of robots keep their own
+rates, and films and datasets are not limited.
+
 Hold the right mouse button to look and fly with `WASD`. With nothing selected, the panel on the right has the sun and the
 weather. Drag a model from the library into the street, press Space and it falls.
 

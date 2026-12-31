@@ -35,6 +35,33 @@ double CloudShare(const std::vector<CloudLayer> &layers) {
 }
 
 namespace {
+struct RainOf { const char *kind, *order, *rain; };
+constexpr RainOf kRain[] = {
+#include "cloud_rain.inc"
+};
+
+/// How hard it rains below each place of the map of these clouds when they cover this share of the sky. Nothing for clouds that bring no showers.
+std::shared_ptr<const Showers::Map> RainMap(const CloudKind &kind, double cover) {
+  const auto digit = [](char c) { return c <= '9' ? c - '0' : c - 'a' + 10; };
+  const auto number = [&](const char *t, size_t i) { return digit(t[2 * i]) * 16 + digit(t[2 * i + 1]); };
+  for (const RainOf &r : kRain) {
+    if (std::strcmp(r.kind, kind.name)) continue;
+    auto out = std::make_shared<Showers::Map>();
+    for (size_t i = 0; i < out->size(); ++i) {
+      const double late = number(r.order, i) / 255.0 - cover;
+      (*out)[i] = static_cast<uint8_t>(std::lround(number(r.rain, i) * std::clamp(1 - late / 0.1, 0.0, 1.0)));
+    }
+    return out;
+  }
+  return nullptr;
+}
+
+/// Metres over the ground to metres of the file: its rows run to the south when it lies along x, as Unreal draws them.
+void ToMap(double along, const double from[2], double out[2]) {
+  const double c = std::cos(along), s = std::sin(along);
+  out[0] = from[0] * c + from[1] * s, out[1] = from[0] * s - from[1] * c;
+}
+
 /// 1 in the middle of summer, 0 in the middle of winter, by the hemisphere.
 double Summer(const CloudTimes &t) { return 0.5 + 0.5 * std::cos(2 * M_PI * (t.month - 7.5 + (t.latitude < 0 ? 6 : 0)) / 12); }
 
@@ -208,10 +235,72 @@ void CloudClock::Step(double time, const rs_weather &w, const CloudTimes &t, con
     if (passed > 0) for (int k = 0; k < 2; ++k) ways[i].drift[k] += ways[i].speed[k] * passed;
   }
   now_ = std::move(want), ways_ = std::move(ways);
+  Rain(w, wind);
+}
+
+double Showers::Share(const double p[3]) const {
+  if (!map) return 1;
+  const double fell = std::max(base - p[2], 0.0);
+  double from[2], q[2];
+  for (int k = 0; k < 2; ++k) from[k] = p[k] + lag[k] * fell - drift[k];
+  ToMap(along, from, q);
+  // The numbers stand for the middles of their squares.
+  double f[2];
+  int at[2];
+  for (int k = 0; k < 2; ++k) {
+    const double v = q[k] / period * kSide - 0.5, low = std::floor(v);
+    f[k] = v - low, at[k] = static_cast<int>(std::fmod(low, kSide));
+    if (at[k] < 0) at[k] += kSide;
+  }
+  const auto get = [&](int x, int y) { return (*map)[(at[1] + y) % kSide * kSide + (at[0] + x) % kSide] / 255.0; };
+  const double here = (get(0, 0) * (1 - f[0]) + get(1, 0) * f[0]) * (1 - f[1]) + (get(0, 1) * (1 - f[0]) + get(1, 1) * f[0]) * f[1];
+  return beside + (1 - beside) * here;
+}
+
+void CloudClock::Rain(const rs_weather &w, const rs_wind &wind) {
+  int tower = -1;
+  bool sheet = false;
+  if (w.rain + w.snow > 0)
+    for (size_t i = 0; i < now_.size(); ++i) {
+      const std::string name = now_[i].kind->name;
+      if (tower < 0 && now_[i].cover > 0.02 && (name == "cumulus_congestus" || name.rfind("cumulonimbus", 0) == 0)) tower = static_cast<int>(i);
+      sheet |= (name == "nimbostratus" || name == "stratus") && now_[i].cover > 0.1;
+    }
+  if (tower < 0) {
+    if (falls_.map) falls_.map = nullptr, falls_.layer = -1, ++falls_.version;
+    falls_kind_ = nullptr;
+    return;
+  }
+  const CloudLayer &l = now_[tower];
+  Way &way = ways_[tower];
+  if (l.kind != falls_kind_ || std::fabs(l.cover - falls_cover_) > 0.02) falls_.map = RainMap(*l.kind, l.cover), falls_kind_ = l.kind, falls_cover_ = l.cover, ++falls_.version;
+  falls_.layer = tower, falls_.period = l.kind->period, falls_.base = l.base, falls_.along = way.along, falls_.beside = sheet ? 0.35 : 0;
+  // Drops need some minutes to the ground, in air that is slower than their cloud. The wind between is the mean of that at 300 m and that of the cloud.
+  const double low = wind.speed * WindProfile(300, wind.height, wind.roughness), from = wind.direction * M_PI / 180;
+  const double below[2] = {-std::sin(from) * low, -std::cos(from) * low};
+  for (int k = 0; k < 2; ++k) falls_.lag[k] = std::clamp((way.speed[k] - below[k]) / 2 / 7, -1.0, 1.0);
+  if (way.fresh && pattern_ == 0) {
+    // Who asks for a shower wants to stand in it: the first one is over the middle of the world. Then it moves on.
+    const auto &map = *falls_.map;
+    double best = -1, q[2] = {0, 0}, back[2];
+    constexpr int n = Showers::kSide;
+    for (int y = 0; y < n; ++y)
+      for (int x = 0; x < n; ++x) {
+        double sum = 0;
+        for (int j = -3; j <= 3; ++j)
+          for (int i = -3; i <= 3; ++i) sum += map[(y + j + n) % n * n + (x + i + n) % n];
+        if (sum > best) best = sum, q[0] = (x + 0.5) / n * l.kind->period, q[1] = (y + 0.5) / n * l.kind->period;
+      }
+    ToMap(way.along, q, back);  // a mirror and a turn: it is its own reverse
+    for (int k = 0; k < 2; ++k) way.drift[k] = falls_.lag[k] * l.base - back[k];
+  }
+  way.fresh = false;
+  std::copy(way.drift, way.drift + 2, falls_.drift);
 }
 
 void CloudClock::Out(rs_environment &e) const {
   e.cloud_count = 0;
+  e.shower = falls_.layer, e.shower_version = falls_.version, e.shower_beside = falls_.beside, std::copy(falls_.lag, falls_.lag + 2, e.shower_lag);
   for (size_t i = 0; i < now_.size() && e.cloud_count < RS_MAX_CLOUDS; ++i) {
     const CloudLayer &l = now_[i];
     rs_cloud_layer &c = e.clouds[e.cloud_count++];

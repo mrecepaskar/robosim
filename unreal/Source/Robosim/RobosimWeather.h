@@ -40,6 +40,9 @@ public:
 	/** f-stops that the automatic exposure adds in this weather. */
 	float Bias() const;
 	const FVector& Eye() const { return EyeVelocity; } // of the window
+	/** Where a robot's camera took a picture last, and when. */
+	FVector Watched = FVector::ZeroVector;
+	int64 WatchedAt = -2'000'000'000;
 	/** Before the world closes: the map is made on another thread. */
 	void Finish();
 
@@ -54,7 +57,11 @@ private:
 	void Blow(const rs_environment& Now, int64 Moment);
 	void Show(const rs_environment& Now, UDirectionalLightComponent* Sun);
 	/** The clouds of the moment, where the wind has brought them. */
-	void Drift(const rs_environment& Now, const FVector& Eye, int64 Moment);
+	void Drift(const rs_world* World, const rs_environment& Now, const FVector& Eye, int64 Moment);
+	/** How much the air takes from light, per metre. */
+	void Mist(double Extinction);
+	/** How a camera sets itself in this weather, where so much rain falls and the air is so thick. */
+	void Expose(double Falling, double Extinction);
 	/** Quads all around the viewer, moved by their material: how many of the kinds 0, 1 and 2. */
 	UStaticMeshComponent* MakeDrops(const TCHAR* Material, std::initializer_list<int32> Kinds);
 	void MakeCover(const rs_world* World, uint64 SceneVersion, const FVector& Eye);
@@ -63,6 +70,9 @@ private:
 	const FRobosimApi& Api;
 	rs_weather Shown{-1, -1, -1, -1, -1, -1};
 	bool bByHeight = false; // rain and snow by the temperature
+	bool bShowers = false;  // it falls only below its clouds
+	TObjectPtr<class UTexture2D> RainMap; // where
+	int64 RainVersion = -1;
 	FLinearColor Falls = FLinearColor(0, 0, 0, 0), Air = FLinearColor(0, 0, 0, 0);
 	TObjectPtr<UMaterialParameterCollection> Values;
 	TObjectPtr<UTextureRenderTarget2D> Cover;

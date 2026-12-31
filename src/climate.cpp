@@ -138,7 +138,23 @@ void MakeUsual(ClimateSettings &s, double month, double latitude, double elevati
   if (!s.given) s.sun = true;
   s.given = s.usual = true, s.record.clear(), s.month = std::floor(month);
   s.ground = std::round(warm * 10) / 10, s.swing = std::round(swing * 10) / 10;
-  s.humidity = falls > 0 ? 0.93 : w.visibility > 0 && w.visibility < 3000 ? 0.98 : std::round((0.72 - 0.27 * summer + 0.15 * shut) * 100) / 100;
+  // Between showers the air is not that of the rain, or their clouds would hang down to the ground.
+  s.humidity = falls > 0 && w.clouds >= 0.95 ? 0.93 : w.visibility > 0 && w.visibility < 3000 ? 0.98 : std::round((0.72 - 0.27 * summer + 0.15 * shut) * 100) / 100;
+}
+
+void GrassOf(double month, double latitude, double elevation, double out[3]) {
+  const auto mean = [&](double when) {
+    ClimateSettings s;
+    MakeUsual(s, when, latitude, elevation, rs_weather{});
+    return s.ground;
+  };
+  const auto smooth = [](double from, double to, double v) { const double x = std::clamp((v - from) / (to - from), 0.0, 1.0); return x * x * (3 - 2 * x); };
+  // Grass grows above some 5 to 6 degrees. It pales and wakes two or three weeks later than the air cools and warms.
+  const double late = mean(month - 0.6), now = mean(month), rises = now - late;
+  out[0] = smooth(9, 1, late);
+  // Weeks above 25 degrees dry what nobody waters; that shows most at the end of summer.
+  out[1] = smooth(23.5, 27.5, mean(month - 1));
+  out[2] = (1 - out[0]) * smooth(0.6, 2, rises) * smooth(20, 12, now);
 }
 
 std::string Unusual(const rs_weather &w, double month, double latitude, double celsius) {

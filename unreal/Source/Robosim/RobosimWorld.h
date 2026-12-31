@@ -40,6 +40,9 @@ public:
 	void Do(FEdit Edit, TFunction<void(const FString& Error)> Done = nullptr);
 	bool IsPaused() const;
 
+	/** The window draws no more pictures than this a second, 0: as many as it can. Films and datasets take the time they need. */
+	int32 MostFrames = 60;
+
 	struct FHit { FString Model; FVector Point; bool bGround = false; rs_id Visual = 0; };
 	/** The first drawn surface along a ray, in Unreal's frame. */
 	bool Raycast(const FVector& Origin, const FVector& Direction, FHit& Out) const;
@@ -136,6 +139,7 @@ private:
 	/** Street lamps and windows: how bright the materials shine, and real lights at the copies next to whoever looks. */
 	void ShineAtNight(const FVector& Eye);
 	void BuildCameras();
+	void LimitFrames() const;
 	void AddCaptures(FCamera& Camera, USceneComponent* Mount);
 	void RemoveCaptures(FCamera& Camera);
 	void ShootCameras(const FVector& Eye); // where the window looks from

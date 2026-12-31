@@ -70,6 +70,9 @@ class ClimateClock {
   std::vector<std::pair<double, double>> table_;
 };
 
+/// How much of the grass is asleep in winter, dry in summer and fresh in spring (0 to 1 each), by the mean temperatures that the month usually has there.
+void GrassOf(double month, double latitude, double elevation, double out[3]);
+
 /// The states of the sky by name: "clear", "partly_cloudy", "fog", "snow" ...
 struct Sky {
   const char *name, *about;

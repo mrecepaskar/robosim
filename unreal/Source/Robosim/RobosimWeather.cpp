@@ -178,6 +178,7 @@ void FRobosimWeather::AddReferencedObjects(FReferenceCollector& Collector)
 	Collector.AddReferencedObject(Fog);
 	Collector.AddReferencedObject(Clouds);
 	Collector.AddReferencedObject(CloudLook);
+	Collector.AddReferencedObject(RainMap);
 	for (auto& [Name, Cloud] : Volumes) Collector.AddReferencedObject(Cloud.Order), Collector.AddReferencedObject(Cloud.Water);
 	Collector.AddReferencedObject(IceLook);
 	Collector.AddReferencedObject(Dome);
@@ -206,7 +207,18 @@ void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVe
 	Sunlit = Height <= 0 ? 0 : Sun->Intensity * FMath::Exp(-0.15 / FMath::Max(Height, 0.02)) * (1 - 0.95 * Now.weather.clouds) * (1 + 1.5 * FMath::Square(1 - double(Now.weather.clouds))) / (2 * UE_DOUBLE_PI);
 	if (FMemory::Memcmp(&Now.weather, &Shown, sizeof Shown) != 0 || bByHeight != bool(Now.temperature_given)) Show(Now, Sun);
 	Blow(Now, Moment);
-	Drift(Now, Eye, Moment);
+	Drift(World, Now, Eye, Moment);
+	if (Now.shower >= 0 || bShowers)
+	{
+		// The haze of the rain is that of the place where somebody looks from. There is one for all pictures: that of a robot's camera, if one is at work.
+		bShowers = Now.shower >= 0;
+		const FVector Place = Moment - WatchedAt < 1'000'000'000 && Moment >= WatchedAt ? Watched : Eye;
+		rs_air Here;
+		const double At[3] = {Place.X / 100, -Place.Y / 100, Place.Z / 100};
+		Api.rs_air_at(World, At, &Here);
+		Mist(bShowers ? Here.extinction : Now.extinction);
+		Expose(bShowers ? Here.rain : Shown.rain, bShowers ? Here.extinction : Now.extinction);
+	}
 	// Seen from above clouds are as snow to a camera: white by day, 190 to 200 of 255 in films of drones, and not grey.
 	if (Look) Look->Settings.AutoExposureBias = Exposed - TryOr(TEXT("Threat"), 1.f) * Threat + TryOr(TEXT("Snowy"), 1.3f) * FMath::Square(Under) * FMath::SmoothStep(0.1, 0.45, Height);
 	if (Clouds) Clouds->SetShadowViewSampleCountScale(Height < 0.35 ? 2 : 1); // else a low sun draws facets on their undersides
@@ -236,6 +248,7 @@ void FRobosimWeather::Blow(const rs_environment& Now, int64 Moment)
 	Set->SetVectorParameterValue(TEXT("AirBefore"), bJump ? Next : Air);
 	Set->SetVectorParameterValue(TEXT("Air"), Next);
 	Set->SetVectorParameterValue(TEXT("Plants"), FLinearColor(PlantsReach, 0, 0, 0));
+	Set->SetVectorParameterValue(TEXT("Grass"), FLinearColor(Now.grass[0], Now.grass[1], Now.grass[2], 0));
 	Air = Next;
 	if (Shown.rain <= 0 && Shown.snow <= 0) Set->SetVectorParameterValue(TEXT("Wind"), FLinearColor(Now.wind[0], -Now.wind[1], Now.wind[2], Shutter));
 }
@@ -275,7 +288,7 @@ const FRobosimWeather::FCloud* FRobosimWeather::LoadCloud(const FString& File)
 	return &Cloud;
 }
 
-void FRobosimWeather::Drift(const rs_environment& Now, const FVector& Eye, int64 Moment)
+void FRobosimWeather::Drift(const rs_world* World, const rs_environment& Now, const FVector& Eye, int64 Moment)
 {
 	const auto Vector = [](double A, double B, double C, double D) { return FLinearColor(A, B, C, D); };
 	int32 Many = 0;
@@ -353,11 +366,34 @@ void FRobosimWeather::Drift(const rs_environment& Now, const FVector& Eye, int64
 	Threat = Shown.rain > 0 ? 0 : FMath::Clamp(Tower * 3, 0.0, 1.0) * FMath::Clamp(Sheet * 1.6, 0.0, 1.0);
 	CloudLook->SetVectorParameterValue(TEXT("Shade"), Vector(TryOr(TEXT("Under"), 0.12f), TryOr(TEXT("Over"), 0.08f), 0, 0));
 	CloudLook->SetVectorParameterValue(TEXT("White"), Vector(1, FMath::Lerp(1.f, TryOr(TEXT("Green"), 0.95f), Grey), FMath::Lerp(1.f, TryOr(TEXT("Blue"), 0.86f), Grey) * (1 - TryOr(TEXT("ThreatBlue"), 0.24f) * float(Threat)), 1));
+	// Rain that falls out of towers is seen from afar, as a grey curtain down to the ground.
+	double Floor = Low;
+	const bool bCurtain = Now.shower >= 0 && Shown.rain + Shown.snow > 0;
+	if (bCurtain)
+	{
+		const rs_cloud_layer& C = Now.clouds[Now.shower];
+		if (!RainMap) RainMap = UTexture2D::CreateTransient(RS_SHOWER_SIDE, RS_SHOWER_SIDE, PF_G8), RainMap->SRGB = false, RainMap->NeverStream = true, RainMap->Filter = TF_Bilinear;
+		if (uint8 Numbers[RS_SHOWER_SIDE * RS_SHOWER_SIDE]; RainVersion != int64(Now.shower_version) && Api.rs_shower_map(World, Numbers))
+		{
+			RainVersion = Now.shower_version;
+			FByteBulkData& Bulk = RainMap->GetPlatformData()->Mips[0].BulkData;
+			FMemory::Memcpy(Bulk.Lock(LOCK_READ_WRITE), Numbers, sizeof Numbers);
+			Bulk.Unlock();
+			RainMap->UpdateResource();
+		}
+		CloudLook->SetTextureParameterValue(TEXT("RainMap"), RainMap);
+		const double Along = -C.along;
+		CloudLook->SetVectorParameterValue(TEXT("RainA"), Vector(C.base, 1 / C.period, 1.076 * FMath::Pow(Shown.rain, 0.67) / 4343 + 5.545 * FMath::Pow(Shown.snow, 1.38) / 4343, Now.shower_beside));
+		CloudLook->SetVectorParameterValue(TEXT("RainB"), Vector(FMath::Fmod(C.drift[0], 1e7), -FMath::Fmod(C.drift[1], 1e7), FMath::Cos(Along), FMath::Sin(Along)));
+		CloudLook->SetVectorParameterValue(TEXT("RainC"), Vector(Now.shower_lag[0], -Now.shower_lag[1], 0, 0));
+		Floor = 0;
+	}
+	else CloudLook->SetVectorParameterValue(TEXT("RainA"), Vector(0, 0, 0, 0));
 	Clouds->SetVisibility(Many > 0);
 	// Fields and woods throw back 15 % of the light, not the 40 % of Unreal; and nothing where the clouds shade them.
 	const uint8 Ground = uint8(FMath::Lerp(TryOr(TEXT("Ground"), 108.f), 40.f, FMath::Clamp(Shade * 1.2, 0.0, 1.0)));
 	if (const FColor Albedo(Ground, Ground, Ground); Clouds->GroundAlbedo != Albedo) Clouds->SetGroundAlbedo(Albedo);
-	const FVector2f Next(Low / 1000, (High - Low) / 1000);
+	const FVector2f Next(Floor / 1000, (High - Floor) / 1000);
 	// Among the clouds what is near counts: a shorter way in finer steps, else they look like sand.
 	const bool bNowAmong = Eye.Z / 100 > Low - 100 && Eye.Z / 100 < High + 100;
 	if (Many == 0 || (Next.Equals(Layer, 0.005f) && bNowAmong == bAmong)) return;
@@ -382,7 +418,7 @@ void FRobosimWeather::LookFrom(const rs_world* World, const FVector& Place, cons
 	UMaterialParameterCollectionInstance* Set = Values ? Owner.GetWorld()->GetParameterCollectionInstance(Values) : nullptr;
 	if (!Set) return;
 	double OfRain = Shown.rain, OfSnow = Shown.snow;
-	if (bByHeight)
+	if (bByHeight || bShowers)
 	{
 		rs_air Here;
 		const double At[3] = {Place.X / 100, -Place.Y / 100, Place.Z / 100};
@@ -395,6 +431,36 @@ void FRobosimWeather::LookFrom(const rs_world* World, const FVector& Place, cons
 	const FVector V = Velocity.SizeSquared() < 60 * 60 ? Velocity : FVector::ZeroVector; // it was put somewhere else
 	Set->SetVectorParameterValue(TEXT("Viewer"), FLinearColor(V.X, V.Y, V.Z, 0));
 	Set->DeferredUpdateRenderState(false); // the values reach the pictures in their order
+}
+
+void FRobosimWeather::Mist(double Extinction)
+{
+	if (!Fog) return;
+	// Unreal leaves 2^(-density / 1000) after a centimetre.
+	const float Density = Extinction * 10 / UE_LN2;
+	if (Fog->IsVisible() != Density > 0) Fog->SetVisibility(Density > 0);
+	if (FMath::Abs(Fog->FogDensity - Density) > 0.01f * Density) Fog->SetFogDensity(Density);
+}
+
+void FRobosimWeather::Expose(double Falling, double Extinction)
+{
+	if (!Look) return;
+	const float Covered = Shown.clouds;
+	// A camera sets its white by the light: closed clouds, white on their sunny side, come out grey, and the shade below an empty sky not blue.
+	Look->Settings.WhiteTemp = FMath::Lerp(6500.f, FMath::Lerp(5750.f, 6900.f, FMath::Clamp(float(Extinction) / 0.0004f, 0.f, 1.f)), FMath::Square(Covered)) + 1300 * FMath::Square(1 - FMath::Clamp(Covered / 0.25f, 0.f, 1.f));
+	static const float Stops = [] { float Value = 0; FParse::Value(FCommandLine::Get(), TEXT("RobosimStops="), Value); return FMath::Clamp(Value, -5.f, 5.f); }();
+	// The eye takes fog, snow and a closed sky for bright, not for grey.
+	const float Pale = FMath::Max(1 - FMath::Exp(-300 * float(Extinction)), 0.15f * FMath::Square(Covered));
+	// Below a closed sky, many times brighter than the land, a camera lets the sky nearly burn out; in the sun it saves the bright leaves.
+	Look->Settings.AutoExposureHighPercent = FMath::Lerp(84.f, 58.f, FMath::Square(Covered));
+	// Thick fog comes out light grey, 150 to 180 of 255, and land in the rain is not dusk; but a storm is darker than rain.
+	const float Drops = FMath::Clamp(float(Falling) / 2, 0.f, 1.f), Storm = FMath::Clamp(float(Falling - 8) / 32, 0.f, 1.f);
+	Look->Settings.AutoExposureBias = FMath::Lerp(0.2f, -0.3f, FMath::Square(Covered)) + (1.1f + 4.f * FMath::Square(1 - Covered)) * Pale + 1.5f * FMath::Square(Pale)
+		+ (1.05f + 0.6f * FMath::Square(Covered)) * float(Shown.snow_cover) * (1 - 0.6f * FMath::Square(Pale)) + 0.5f * Drops - 1.3f * Storm
+		// Thin mist takes the glare from the sky, and the camera, which measured that, would make a grey day dusk.
+		+ 0.3f * FMath::Square(Covered) * FMath::Clamp(float(Extinction) / 0.0003f, 0.f, 1.f) * (1 - 0.9f * FMath::Square(Pale)) * (1 - 0.6f * Storm)
+		+ Stops;
+	Exposed = Look->Settings.AutoExposureBias;
 }
 
 void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent* Sun)
@@ -413,12 +479,7 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 		// Its light comes from all of the sky, so it is white and not blue.
 		Fog->SetSkyAtmosphereAmbientContributionColorScale(FLinearColor(1.4f, 1.05f, 0.72f));
 	}
-	if (Fog)
-	{
-		Fog->SetVisibility(Now.extinction > 0);
-		// Unreal leaves 2^(-density / 1000) after a centimetre.
-		Fog->SetFogDensity(Now.extinction * 10 / UE_LN2);
-	}
+	if (Now.shower < 0) Mist(Now.extinction);
 	const float Covered = Shown.clouds;
 	// The blue in front of far hills is sunlight that the air scatters: below a closed sky there is little of it.
 	if (Haze) Haze->SetAerialPespectiveViewDistanceScale(FMath::Lerp(TryOr(TEXT("Air"), 0.4f), 0.15f, FMath::Square(Covered)));
@@ -428,24 +489,7 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 		Sun->CloudShadowExtent = 20; // km
 		Sun->MarkRenderStateDirty();
 	}
-	if (Look)
-	{
-		// A camera sets its white by the light: closed clouds, white on their sunny side, come out grey, and the shade below an empty sky not blue.
-		Look->Settings.WhiteTemp = FMath::Lerp(6500.f, FMath::Lerp(5750.f, 6900.f, FMath::Clamp(float(Now.extinction) / 0.0004f, 0.f, 1.f)), FMath::Square(Covered)) + 1300 * FMath::Square(1 - FMath::Clamp(Covered / 0.25f, 0.f, 1.f));
-		static const float Stops = [] { float Value = 0; FParse::Value(FCommandLine::Get(), TEXT("RobosimStops="), Value); return FMath::Clamp(Value, -5.f, 5.f); }();
-		// The eye takes fog, snow and a closed sky for bright, not for grey.
-		const float Pale = FMath::Max(1 - FMath::Exp(-300 * float(Now.extinction)), 0.15f * FMath::Square(Covered));
-		// Below a closed sky, many times brighter than the land, a camera lets the sky nearly burn out; in the sun it saves the bright leaves.
-		Look->Settings.AutoExposureHighPercent = FMath::Lerp(84.f, 58.f, FMath::Square(Covered));
-		// Thick fog comes out light grey, 150 to 180 of 255, and land in the rain is not dusk; but a storm is darker than rain.
-		const float Drops = FMath::Clamp(float(Shown.rain) / 2, 0.f, 1.f), Storm = FMath::Clamp(float(Shown.rain - 8) / 32, 0.f, 1.f);
-		Look->Settings.AutoExposureBias = FMath::Lerp(0.2f, -0.3f, FMath::Square(Covered)) + (1.1f + 4.f * FMath::Square(1 - Covered)) * Pale + 1.5f * FMath::Square(Pale)
-			+ (1.05f + 0.6f * FMath::Square(Covered)) * float(Shown.snow_cover) * (1 - 0.6f * FMath::Square(Pale)) + 0.5f * Drops - 1.3f * Storm
-			// Thin mist takes the glare from the sky, and the camera, which measured that, would make a grey day dusk.
-			+ 0.3f * FMath::Square(Covered) * FMath::Clamp(float(Now.extinction) / 0.0003f, 0.f, 1.f) * (1 - 0.9f * FMath::Square(Pale)) * (1 - 0.6f * Storm)
-			+ Stops;
-		Exposed = Look->Settings.AutoExposureBias;
-	}
+	if (Now.shower < 0) Expose(Shown.rain, Now.extinction);
 	const float Flakes = FMath::Clamp(FMath::Sqrt(Shown.snow / HeavySnow), 0.0, 1.0);
 	const bool bEither = bByHeight && Shown.rain + Shown.snow > 0;
 	if ((Flakes > 0 || bEither) && !Snow) Snow = MakeDrops(TEXT("/Game/Robosim/M_Snow.M_Snow"), {14000, 8000});

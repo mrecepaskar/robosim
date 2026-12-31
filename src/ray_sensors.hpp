@@ -14,6 +14,7 @@
 
 #include <sdf/Sensor.hh>
 
+#include "clouds.hpp"
 #include "parallel.hpp"
 #include "particles.hpp"
 #include "rays.hpp"
@@ -71,6 +72,9 @@ struct Air {
   double sun[3] = {0, 0, 0};     // along which way it shines; 0 0 0: there is none
   double clouds = 0, wet = 0, cover = 0, humidity = 0.5, wind = 0;
   double rate = 0;               // rain, millimetres an hour
+  Showers showers;               // where it falls; the numbers above are for the middle of a shower
+  /// The same at a place, without showers.
+  Air Here(const double place[3]) const;
   std::shared_ptr<const std::unordered_map<rs_id, float>> warm;  // kelvin that things at work are above what sun and air make of them
 };
 

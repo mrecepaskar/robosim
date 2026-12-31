@@ -100,7 +100,7 @@ drawn in much finer steps. A low sun costs a little more. A kind takes 17 to 34 
 ## Not there
 
 - A thunderstorm that comes up is dark and flat below when it has its base: `cumulonimbus=0.5 nimbostratus=0.75 nimbostratus.base=1000`. `sky=storm` has both, behind its rain. A shelf that is bent like a bow is not there.
-- While robosim runs, clouds move but do not form, grow or dissolve: each kind is a moment of a computation made beforehand, whose pattern repeats after 13 to 80 km. And rain falls everywhere, not only below its cloud. They do not carry a plane up.
+- While robosim runs, clouds move but do not form, grow or dissolve: each kind is a moment of a computation made beforehand, whose pattern repeats after 13 to 80 km. The ground becomes wet everywhere alike, also beside a shower. They do not carry a plane up.
 - High clouds are drawn on the sky: a plane at 10 km does not fly through them.
 
 ## Where the shapes come from

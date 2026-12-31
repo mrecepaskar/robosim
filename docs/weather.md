@@ -33,15 +33,21 @@ In the window the list "Sky" stands in the panel on the right when nothing is se
 
 - [The trees](trees.md), the temperature through the day, the humidity and the way of the sun are those that are usual in this month, at the latitude and height of the
   world, below this sky. Say how warm it is (`temperature ground=5`), and that stays; `temperature usual=yes` lets it follow again.
+- Grass is pale and brownish in winter, fresh in spring, and dry at the end of a hot summer: by the usual temperatures of the months there, so meadows on a warm
+  coast stay greener in January than those on a plateau. The leaf trees of the airfield and the village have no seasons; those of the [forests](trees.md) do.
 - [The clouds](clouds.md) fit the season, the hour, the temperature, the wind and what falls. `rain=4` alone brings a rain cloud along.
+- Where it rains depends on the clouds. Out of a closed sky it falls everywhere. `rain=8 clouds=0.4` makes showers: it rains below the towers, as hard as
+  asked for in the middle, and is dry in the sun between them. From afar such a shower is a grey curtain below its cloud. The first one stands over the middle
+  of the world and moves on with the wind; `clouds pattern=3` puts them elsewhere. In a storm it pours below the thundercloud and rains a third as hard beside it.
 - What hardly occurs in nature is possible for who asks for it: `sky=clear`, then `rain=4 clouds=0` is rain out of a blue sky. The answer then says so,
   `unusual="it rains or snows out of an almost clear sky"`.
 
 The usual temperature is a formula of month, latitude, height and clouds for places inland, not a record of the place; [the sky of a real place](clouds.md) has that.
-In a world file `season` alone changes only the trees and clouds, because the temperature there is part of the experiment.
+In a world file `season` alone changes only trees, grass and clouds, because the temperature there is part of the experiment.
 
 The weather reaches the sensors: fog and rain take range from LiDAR and depth cameras, drops land on lenses, radar loses a little in rain,
-infrared cameras see a cold clear sky and wet ground, microphones hear the rain.
+infrared cameras see a cold clear sky and wet ground, microphones hear the rain. Each sensor gets the rain of its own place: a drone that flies out of a shower
+sees farther again and its lens dries. `rs_air_at`, in Python `world.air_at((x, y, z))`, tells how much falls somewhere. How wet the ground is does not differ from place to place.
 
 ## Temperature
 

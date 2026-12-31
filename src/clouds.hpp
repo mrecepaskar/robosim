@@ -1,6 +1,9 @@
 // Which clouds there are, how high, and how far the wind up there has carried them. The pictures are made elsewhere from rs_cloud_layer.
 #pragma once
 
+#include <array>
+#include <cstdint>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -40,6 +43,20 @@ void CloudWind(const rs_wind &wind, const CloudLayer &layer, double latitude, do
 /// Metres that a cloud leans for each metre up, east and north. A usual wind bends the clouds of the files already; a calm sets them up a little.
 void CloudLean(const rs_wind &wind, const CloudLayer &layer, double latitude, double out[2]);
 
+/// Where it rains or snows when that comes out of single towers: below them, as hard as asked for in the middle, and little or nothing beside them.
+struct Showers {
+  static constexpr int kSide = 64;
+  using Map = std::array<uint8_t, kSide * kSide>;
+  std::shared_ptr<const Map> map;   // of one period of the clouds; none: it falls everywhere alike
+  int layer = -1;                   // of rs_environment.clouds
+  double period = 1, base = 0, along = 0, drift[2] = {0, 0};
+  double lag[2] = {0, 0};           // metres that drops stay behind their cloud for each metre that they fell
+  double beside = 0;                // out of the sheet around the towers
+  uint32_t version = 0;             // of the map
+  /// The share of what was asked for that falls here, 0 to 1.
+  double Share(const double place[3]) const;
+};
+
 /// Holds what was asked for and moves it on.
 class CloudClock {
  public:
@@ -52,13 +69,18 @@ class CloudClock {
   /// `time` seconds of the simulation; when it runs back, the clouds are where they began.
   void Step(double time, const rs_weather &weather, const CloudTimes &times, const rs_wind &wind);
   void Out(rs_environment &out) const;
+  const Showers &Falls() const { return falls_; }
   /// As words for the world file; empty when chosen by the weather.
   std::vector<std::pair<std::string, std::string>> Values() const;
   std::string Tell();
 
  private:
+  void Rain(const rs_weather &weather, const rs_wind &wind);
+  Showers falls_;
+  double falls_cover_ = -1;
+  const CloudKind *falls_kind_ = nullptr;
   std::vector<CloudLayer> given_, now_;
-  struct Way { double drift[2] = {0, 0}, along = 0, speed[2] = {0, 0}, lean[2] = {0, 0}; };
+  struct Way { double drift[2] = {0, 0}, along = 0, speed[2] = {0, 0}, lean[2] = {0, 0}; bool fresh = true; };
   std::vector<Way> ways_;
   rs_weather weather_{};
   CloudTimes times_;

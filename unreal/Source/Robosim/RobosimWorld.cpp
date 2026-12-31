@@ -85,6 +85,10 @@ void ARobosimWorld::BeginPlay()
 	FString Folder;
 	bCollects = FParse::Value(FCommandLine::Get(), TEXT("RobosimDataset="), Folder); // as FRobosimRunner reads it
 	FParse::Value(FCommandLine::Get(), TEXT("RobosimDatasetEvery="), CollectEvery);
+	FString Kept;
+	for (const TCHAR* Films : {TEXT("RobosimVideo="), TEXT("RobosimShots="), TEXT("RobosimPath=")}) if (FParse::Value(FCommandLine::Get(), Films, Kept)) MostFrames = 0;
+	if (bCollects) MostFrames = 0;
+	FParse::Value(FCommandLine::Get(), TEXT("RobosimFps="), MostFrames);
 	PaintMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Paint.M_Paint"));
 	GlassMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Glass.M_Glass"));
 	WireMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Wire.M_Wire"));
@@ -375,6 +379,18 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	if (!Sound) Sound = URobosimSound::Create(*this);
 	if (Sound) Sound->Hear(Api, W, Viewer && Viewer->PlayerCameraManager ? FTransform(Viewer->PlayerCameraManager->GetCameraRotation(), Viewer->PlayerCameraManager->GetCameraLocation()) : FTransform(Eye));
 	ShootCameras(Eye);
+	LimitFrames();
+}
+
+void ARobosimWorld::LimitFrames() const
+{
+	double Most = bFilm ? 0 : FMath::Max(MostFrames, 0);
+	// A picture of a camera is as late as the window's next one: twice as many as the fastest camera takes keep it on time, also when the world runs fast.
+	if (Most > 0)
+		for (const auto& [Id, Camera] : Cameras)
+			if (Camera.LastShot >= 0 && SimTime - Camera.LastShot < 1'000'000'000)
+				Most = Camera.Spec.update_rate > 0 ? FMath::Max(Most, 2 * Camera.Spec.update_rate * FMath::Max(1.0, Runner->RealTimeFactor())) : 1000;
+	if (GEngine && FMath::Abs(GEngine->GetMaxFPS() - Most) > 0.5) GEngine->SetMaxFPS(Most);
 }
 
 void ARobosimWorld::StartFilm(int32 InSamples, int32 Slow)
@@ -618,6 +634,7 @@ void ARobosimWorld::ShootCameras(const FVector& Eye)
 			const FVector Place = Camera.Captures[0]->GetComponentLocation();
 			Camera.Speed = SimTime > Camera.LastShot && Camera.LastShot >= 0 ? (Place - Camera.LastPlace) / 100 / ((SimTime - Camera.LastShot) * 1e-9) : FVector::ZeroVector;
 			Weather->LookFrom(W, Place, Camera.Speed);
+			Weather->Watched = Place, Weather->WatchedAt = SimTime;
 			Camera.LastPlace = Place;
 			bLooked = true;
 		}
@@ -1196,6 +1213,7 @@ UMaterialInterface* ARobosimWorld::MakeMaterial(const float* Diffuse, float Meta
 	Material->SetScalarParameterValue(TEXT("Puddles"), bStill ? 1 : 0);
 	Material->SetScalarParameterValue(TEXT("Sway"), Growth == EGrowth::None ? 0 : 1);
 	Material->SetScalarParameterValue(TEXT("Tall"), Tall);
+	Material->SetScalarParameterValue(TEXT("Lawn"), bStill && ColorMap && FPaths::GetCleanFilename(Text(ColorMap)).Contains(TEXT("grass")) ? 1 : 0);
 	return Material;
 }
 

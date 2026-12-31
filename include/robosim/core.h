@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 34
+#define RS_ABI_VERSION 35
 
 #ifdef __cplusplus
 extern "C" {
@@ -156,6 +156,12 @@ typedef struct {
   double lightning_place[3];  /* metres, world frame */
   int32_t cloud_count;
   rs_cloud_layer clouds[RS_MAX_CLOUDS];
+  int32_t shower;            /* which of the clouds rain or snow falls out of, only below its towers; -1: it falls everywhere alike */
+  uint32_t shower_version;   /* of rs_shower_map */
+  double shower_beside;      /* share of it that falls beside them all the same */
+  double shower_lag[2];      /* metres that the drops stay behind their cloud for each metre that they fell */
+  double grass[3];           /* 0 to 1, by the month and the usual temperature of the place: how much of the grass is asleep and pale in winter,
+                              * dry in the heat of summer, fresh in spring; 0 0 0 without a month */
 } rs_environment;
 
 /* A camera that the host renders. It looks along +x of its own frame, z is up.
@@ -388,9 +394,14 @@ typedef struct {
   double rain, snow;  /* millimetres of water an hour: below 0 degrees only snow falls, above 2 only rain;
                          warm air above cold air makes freezing rain */
   double wind[3];     /* m/s, world frame */
+  double extinction;  /* what fog, rain and snow take from light here, per metre */
 } rs_air;
 /* May be called from any thread. */
 RS_API void rs_air_at(const rs_world *world, const double place[3], rs_air *out);
+/* How hard it rains below the cloud `shower` of rs_environment, 0 to 255 for 0 to what was asked for: RS_SHOWER_SIDE rows of as many numbers for
+ * one period of its map, along the axes of the map. Returns 0 when there is none. */
+#define RS_SHOWER_SIDE 64
+RS_API int rs_shower_map(const rs_world *world, uint8_t *out);
 /* Settings as words, such as rs_tell(world, "temperature", "ground=-5", ...): the same as the services
  * /world/NAME/WHAT/set take. WHAT is wind, weather, temperature ... see docs/services.md. What is not named stays, an
  * empty text only asks. The answer is what counts then, as words again. Returns 0, or -1 with the reason in `answer`.

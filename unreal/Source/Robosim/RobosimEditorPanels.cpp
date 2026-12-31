@@ -207,6 +207,8 @@ TSharedRef<SWidget> SRobosimEditor::ViewMenu()
 	Toggle(TEXT("wind"), TEXT("Wind arrows"), LOCTEXT("WindTip", "Where the air goes around the selected model, with the shelter of walls and hills"), TEXT(""), &E->Show.bWind);
 	Toggle(TEXT("radio-tower"), TEXT("Radio links"), LOCTEXT("RadioTip", "Who hears whom, how strongly, and how much gets lost"), TEXT(""), &E->Show.bRadio);
 	Toggle(TEXT("map"), TEXT("Show map"), LOCTEXT("ShowMapTip", "The world from above, with the vehicles and their ways"), TEXT("N"), &E->bMap);
+	Row(TEXT("gauge"), TEXT("60 pictures a second"), LOCTEXT("FramesMostTip", "No more than that keeps the graphics card cool and quiet. Off: as many as it can"), TEXT(""),
+		[E] { if (ARobosimWorld* Of = E->World()) Of->MostFrames = Of->MostFrames > 0 ? 0 : 60; }, If([E] { return E->World() && E->World()->MostFrames > 0; }));
 	Head(LOCTEXT("LookHead", "Look from"));
 	Row(TEXT("eye"), TEXT("Front"), FText(), TEXT("1"), [E] { E->LookFrom(FRobosimEditor::ESide::Front); }, false);
 	Row(TEXT("eye"), TEXT("Side"), FText(), TEXT("2"), [E] { E->LookFrom(FRobosimEditor::ESide::Side); }, false);

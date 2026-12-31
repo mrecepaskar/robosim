@@ -210,3 +210,13 @@ click Undo
 expect wind 0 270 1 0
 click Weather
 slide Fog 0
+# The window keeps to 60 pictures a second until somebody wants more
+expect frames 20 63
+click View
+click 60 pictures a second
+wait 2
+expect frames 66 2000
+click 60 pictures a second
+wait 2
+expect frames 20 63
+click View

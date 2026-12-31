@@ -81,8 +81,8 @@ def shared_assets():
     # Fall: rain in mm/h, seconds of the world, how far the wind has come (metres, x and y).
     # Wind: m/s, and how long the shutter is open. Viewer: how fast whoever looks moves, m/s.
     # Air: seconds of the world, how far the wind has come (metres, x and y), its speed. AirBefore: the same a picture earlier.
-    # Plants: how far off they still move, metres.
-    for name in ("Now", "CoverPlace", "Snow", "Fall", "Wind", "Viewer", "Air", "AirBefore", "Plants"):
+    # Plants: how far off they still move, metres. Grass: how much of it sleeps in winter, is dry, is fresh.
+    for name in ("Now", "CoverPlace", "Snow", "Fall", "Wind", "Viewer", "Air", "AirBefore", "Plants", "Grass"):
         v = unreal.CollectionVectorParameter()
         v.set_editor_property("parameter_name", name)
         v.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
@@ -344,6 +344,26 @@ return C * lerp(1, 0.5, exp(-high / 0.13));
 """
 
 
+# Grass by the time of the year; what is not green stays as it is. In winter most blades are pale straw and only the young ones between them green, in patches;
+# in the heat of summer all are straw; in spring it is bright and yellowish green. `Patch`: about -1 to 1, by the place.
+MEADOW = """
+struct Year
+{
+    float3 Of(float3 c, float3 Grass, float Patch, float green)
+    {
+        if (Grass.x + Grass.y + Grass.z <= 0 || green <= 0) return c;
+        float light = dot(c, float3(0.3, 0.6, 0.1));
+        c = lerp(c, light * float3(0.86, 1.12, 0.42), 0.45 * Grass.z * green);
+        float3 winter = lerp(light * float3(0.94, 1.08, 0.55), light * float3(1.30, 1.14, 0.72) * 1.15, saturate(0.50 + 0.55 * Patch));
+        c = lerp(c, winter, 0.88 * Grass.x * green);
+        return lerp(c, light * float3(1.55, 1.18, 0.62) * 1.25, saturate(0.62 + 0.30 * Patch) * Grass.y * green);
+    }
+    // How green a colour is; woods in a photo from above are too dark for grass.
+    float Green(float3 c) { return smoothstep(1.0, 1.16, c.g / max(c.r, 1e-4)) * smoothstep(1.05, 1.4, c.g / max(c.b, 1e-4)) * smoothstep(0.018, 0.04, dot(c, float3(0.3, 0.6, 0.1))); }
+} Yearly;
+"""
+
+
 def surface(name="M_Surface", paint=False, wood=False):
     """paint: that of a car, clear varnish over the colour; each copy may have a colour of its own."""
     m = new_material(name)
@@ -357,6 +377,10 @@ def surface(name="M_Surface", paint=False, wood=False):
     if paint:
         own = node(m, "PerInstanceCustomData3Vector", -700, -200, data_index=0, const_default_value=unreal.LinearColor(1, 1, 1, 1))
         both = custom(m, "return C * O;", {"C": (both, ""), "O": (own, "")}, "FLOAT3", -100, 100)
+    if not paint and not wood:    # a lawn
+        both = custom(m, MEADOW + "if (Lawn <= 0) return C;\nfloat2 q = P.xy / 100;\nreturn Yearly.Of(C, Grass, sin(q.x * 0.9 + 2 * sin(q.y * 0.53)) * 0.5 + 0.5 * sin(q.y * 2.3 + 2 * sin(q.x * 1.7)), Yearly.Green(C));",
+                      {"C": (both, ""), "Lawn": (node(m, "ScalarParameter", -700, -600, parameter_name="Lawn", default_value=0.0), ""), "P": (node(m, "WorldPosition", -700, -500), ""),
+                       "Grass": (node(m, "CollectionParameter", -700, -400, collection=WEATHER, parameter_name="Grass"), "")}, "FLOAT3", -100, 100)
     if wood:    # what the crown leaves of the sky, see FillMesh in RobosimWorld.cpp
         shade = node(m, "TextureCoordinate", -700, -300, coordinate_index=1)
         both = custom(m, "// The light below a crown went through leaves: it is not as blue as the sky, and among the trunks no bark is as pale as in the open.\n"
@@ -569,7 +593,7 @@ def foliage(name="M_Foliage", seasons=False):
     below = (custom(m, "return smoothstep(0.30, -0.22, E.z);", {"E": (eye, "")}, "FLOAT1", -450, 2450), "")
     # Needles in the sun are yellowish green, those of a silvery tree are not.
     warm, cool = ("float3(1.24, 1.0, 0.46)", "float3(0.72, 0.95, 1.02)") if seasons else ("lerp(1, float3(1.40, 1.05, 0.48), Yellow)", "lerp(1, float3(0.94, 1.0, 0.98), Yellow)")
-    tint = custom(m, "float b = frac(R * 23.7);\n"
+    tint = custom(m, ("" if seasons else MEADOW) + "float b = frac(R * 23.7);\n"
                      # The soil makes the greens of a slope yellower or bluer than those of the next.
                      "float2 g = P.xy / 100 / 31;\n"
                      "float soil = 0.5 * sin(g.x + 1.6 * sin(g.y * 0.63)) + 0.5 * sin(g.y * 1.17 + 1.8 * sin(g.x * 0.71 + 2));\n"
@@ -579,6 +603,7 @@ def foliage(name="M_Foliage", seasons=False):
                      "float among = B * saturate(1.6 - D / 5000) * saturate(6 * (C.g / max(C.r, 1e-4) - 1));\n"
                      # The green of whole crowns is dull, the yellow and red of autumn is not; a single tree that turns in summer is pale.
                      "float autumn = 0.85 * smoothstep(9.0, 10.0, Now.w) * saturate(4 * (C.r / max(C.g, 1e-4) - 0.85)) * saturate(2.5 * (1 - C.b / max(C.r, 1e-4)) - 1);\n"
+                     + ("" if seasons else "if (Tall < 1.3) C = Yearly.Of(C, Grass, 2 * frac(R * 41.3) - 1 + 0.5 * soil, saturate(8 * (C.g / max(C.r, 1e-4) - 1)));\n") +
                      "float3 green = C * T * lerp(0.42, 1.04, b) * lerp(" + warm + ", " + cool + ", a) * lerp(lerp(0.17, 0.32, B), 1.22, pow(Shade.x, 1.8));\n"
                      # and no two boughs
                      "float3 q = P / 100 * 6.283 / 1.1 + 40 * R;\n"
@@ -604,7 +629,8 @@ def foliage(name="M_Foliage", seasons=False):
                      "float3 white = float3(0.8, 0.83, 0.87) * lerp(float3(0.20, 0.24, 0.32), 1, high);\n"
                      "green = lerp(green, float3(0.30, 0.33, 0.38) * lerp(0.35, 1, Shade.x), 0.68 * Snow.x * (1 - bare));\n"
                      "return lerp(green, white, Snow.x * lies);",
-                  {"C": colour_pin, "B": below, "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), ""), "Shade": (shade, ""), "P": (node(m, "WorldPosition", -900, 2250), ""), "D": (node(m, "PixelDepth", -900, 2650), "")}, "FLOAT3", -450, 100)
+                  {**({} if seasons else {"Grass": (node(m, "CollectionParameter", -900, 2750, collection=WEATHER, parameter_name="Grass"), ""), "Tall": (node(m, "ScalarParameter", -900, 2850, parameter_name="Tall", default_value=15.0), "")}),
+                   "C": colour_pin, "B": below, "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), ""), "Shade": (shade, ""), "P": (node(m, "WorldPosition", -900, 2250), ""), "D": (node(m, "PixelDepth", -900, 2650), "")}, "FLOAT3", -450, 100)
     lib.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
     through = custom(m, "return C * lerp(lerp(float3(0.33, 0.38, 0.07), " + ("float3(2.2, 2.0, 0.6)" if seasons else "float3(0.9, 0.85, 0.3)") + ", B * saturate(6 * (C.g / max(C.r, 1e-4) - 1))),      // not through dead twigs\n"
                       "                0.3, saturate(8 * (C.b / max(C.g, 1e-4) - 0.9)));      // and white through snow", {"C": (tint, ""), "B": below}, "FLOAT3", -200, 300)
@@ -698,7 +724,7 @@ def ground_map():
 
 # Up to four ground images by height and slope, from the three sides so that cliffs
 # are not stretched, and at two scales so that the repetition does not show from the air.
-TERRAIN = NOISE.replace("+ 5000.0", "+ 50000.0") + """
+TERRAIN = NOISE.replace("+ 5000.0", "+ 50000.0") + MEADOW + """
 struct Layer
 {
     float Colored;
@@ -852,6 +878,7 @@ if (wood > 0.01)
     color *= lerp(lerp(float3(0.40, 0.31, 0.20), float3(0.62, 0.55, 0.42), saturate(D / 5000 - 0.6)), 1, Sky);
 }
 if (L.Colored <= 0) color *= 1 + 0.35 * (N.Octave(p + 80, 210, w) + 0.6 * N.Octave(p + 31, 57, w) + 0.3 * N.Octave(p + 3, 11, w));
+color = Yearly.Of(color, Grass, N.Octave(p + 61, 9, w) + 0.7 * N.Octave(p + 47, 2.3, w) + 0.5 * N.Octave(p + 19, 0.6, w), Yearly.Green(color));
 Normal = normalize(up + bend);
 return color;
 """
@@ -1141,6 +1168,7 @@ def terrain():
     inputs["E"] = (node(m, "CameraVectorWS", -1100, 900), "")
     inputs["Sun"] = (node(m, "SkyAtmosphereLightDirection", -1100, 1000), "")
     inputs["Now"] = weather_inputs(m, -1100, 1200)["Now"]
+    inputs["Grass"] = (node(m, "CollectionParameter", -1100, 1300, collection=WEATHER, parameter_name="Grass"), "")
     seen = TERRAIN.replace("Normal = normalize(up + bend);", FIELD_SEEN + "Normal = normalize(up + bend);")
     code = custom(m, FIELD + seen, inputs, "FLOAT3", -450, 0)
     extra = unreal.CustomOutput()
@@ -1462,6 +1490,23 @@ struct Sky
         return 3 * v * v;
     }
 
+    // Rain or snow on its way down from towers. RainA: base, 1 / period, light it takes per metre in the middle, the share beside. B: as above; C: how far drops stay behind.
+    float Curtain(Texture2D RainMap, SamplerState RainMapSampler, Texture3D Shape, SamplerState ShapeSampler, float4 A, float4 B, float4 C, float3 p, float3 eye, float seconds)
+    {
+        if (A.z <= 0 || p.z > A.x + 300) return 0;
+        // Near by the haze of the air and the drops themselves show it.
+        float far = smoothstep(400, 2500, length(p - eye));
+        if (far <= 0) return 0;
+        float2 q = p.xy + C.xy * max(A.x - p.z, 0) - B.xy;
+        q = float2(dot(q, B.zw), dot(q, float2(-B.w, B.z)));
+        float hard = RainMap.SampleLevel(RainMapSampler, q * A.y, 0).r;
+        if (hard <= 0.004) return 0;
+        // It hangs in strands.
+        float strand = Shape.SampleLevel(ShapeSampler, float3(q / 2900, (p.z + seconds * 7) / 21000), 0).r;
+        hard *= saturate(1 + 2.4 * (strand - 0.5));
+        return A.z * pow(hard, 0.67) * far * saturate((A.x + 300 - p.z) / 300);
+    }
+
     // How much cloud lies over a place, as an optical depth: three looks upwards.
     float Over(Texture2D Map, SamplerState MapSampler, Texture3D Vol, SamplerState VolSampler, float4 A, float4 B, float4 C, float4 D, float3 p)
     {
@@ -1530,13 +1575,22 @@ def clouds():
         fine += f"sum += {call}false) * C{i}.x;\n"
         rough += f"sum += {call}true) * C{i}.x;\n"
         over += f"sum += S.Over(Map{i}, Map{i}Sampler, Vol{i}, Vol{i}Sampler, A{i}, B{i}, C{i}, D{i}, p);\n"
+    inputs["Eye"] = (node(m, "CameraPositionWS", -1400, 700), "")
+    inputs["RainMap"] = (node(m, "TextureObjectParameter", -1000, 1000, parameter_name="RainMap", texture=unreal.load_asset(WHITE), sampler_type=kind.SAMPLERTYPE_COLOR), "")
+    for j, name in enumerate("ABC"):
+        inputs[f"Rain{name}"] = (node(m, "VectorParameter", -1200, 3800 + 250 * j, parameter_name=f"Rain{name}", default_value=unreal.LinearColor(0, 0, 0, 0)), "RGBA")
+    curtain = "S.Curtain(RainMap, RainMapSampler, Shape, ShapeSampler, RainA, RainB, RainC, p, Eye / 100, Seconds)"
+    fine += f"sum += {curtain};\n"
+    rough += f"sum += {curtain} > 0 ? 1 : 0;\n"
     scalar = lambda name, value, y: (node(m, "ScalarParameter", -700, y, parameter_name=name, default_value=value), "")
     begin = CLOUDS + "float3 p = float3(P.xy / 100, Up / 100);\nfloat sum = 0;\n"
     # Thicker than Most a cloud looks the same, and the steps of the light through it get too long.
     thick = custom(m, begin + fine + "sum = Most * (1 - exp(-sum / Most)); return float3(sum, sum, sum);", {**inputs, "Most": scalar("Most", 0.06, 900)}, "FLOAT3", -500, 0)
     coarse = custom(m, begin + rough + "return float4(sum, 0, 0, 0);", inputs, "FLOAT4", -500, 400)
     white = node(m, "VectorParameter", -500, -200, parameter_name="White", default_value=unreal.LinearColor(1, 1, 1, 1))
-    lib.connect_material_property(white, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    # Drops throw nearly all light on forwards, away from who looks: a curtain of rain is grey beside the white of the clouds.
+    shaded = custom(m, "return W * (RainA.z > 0 ? lerp(Dim, 1, saturate((Up / 100 - RainA.x) / 300)) : 1);", {"W": (white, ""), "RainA": inputs["RainA"], "Up": inputs["Up"], "Dim": scalar("Dim", 0.42, 1700)}, "FLOAT3", -300, -200)
+    lib.connect_material_property(shaded, "", unreal.MaterialProperty.MP_BASE_COLOR)
     lib.connect_material_property(thick, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     # Light from the sky comes from above. Through a cloud that throws most light forward comes 1 / (1 + 0.11 depth) of it (two streams); x: how much at least.
     shade = node(m, "VectorParameter", -800, 200, parameter_name="Shade", default_value=unreal.LinearColor(0.06, 0.11, 0, 0))

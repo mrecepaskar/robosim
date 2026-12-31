@@ -379,6 +379,7 @@ Air Outside(const Snapshot &now) {
   std::copy(e.sun, e.sun + 3, a.sun);
   a.clouds = e.weather.clouds, a.wet = e.weather.wet, a.cover = e.weather.snow_cover, a.rate = e.weather.rain, a.humidity = e.humidity;
   a.wind = std::hypot(e.wind[0], e.wind[1]);
+  a.showers = now.showers;
   return a;
 }
 
@@ -605,7 +606,8 @@ class SceneSystem : public System,
       e.temperature = now.ground - kZeroCelsius, e.lapse = now.lapse * 1000, e.humidity = now.humidity;
       e.temperature_given = now.given, e.hour = climate.Hour();
       next->climate = now, next->asked = weather_;
-      clouds.Out(e);
+      clouds.Out(e), next->showers = clouds.Falls();
+      if (const double month = weather_.season > 0 ? weather_.season : climate.Settings().usual ? climate.Settings().month + 0.5 : 0; month > 0) GrassOf(month, climate.Latitude(), climate.Elevation(), e.grass);
     }
     next->environment.extinction = AirOf(next->environment.weather).extinction;
     SetSeason(next->environment.weather.season);
@@ -730,7 +732,7 @@ class SceneSystem : public System,
     w.time = now->sim_time_ns * 1e-9, w.storm = Thunders(now->environment.weather);
     {
       std::lock_guard lock(climate_mutex);
-      w.rain = climate.At(at[2], now->asked).rain;
+      w.rain = climate.At(at[2], now->asked).rain * now->showers.Share(at.data());
     }
     double blows[3];
     {
@@ -783,7 +785,8 @@ class SceneSystem : public System,
       for (auto at = seen_poses_.rbegin(); at != seen_poses_.rend() && !found; ++at)
         for (const auto &one : at->second)
           if (at->first <= time && one.id == topics.camera.id) haze.pose = one.pose, found = true;
-      haze.air = AirOf(latest_->environment.weather);
+      haze.air = AirOf(latest_->environment.weather), haze.air.showers = latest_->showers;
+      if (found) haze.air = haze.air.Here(haze.pose.p);
       scene = latest_->scene;
     }
     if (found) {
@@ -833,7 +836,7 @@ class SceneSystem : public System,
       std::lock_guard lock(climate_mutex);
       const double z = now_at >= 0 ? now.p[2] : 0;
       const rs_weather falls = climate.At(z, Latest()->asked);
-      rain = falls.rain;  // flakes do not wet the glass
+      rain = falls.rain * (now_at >= 0 ? Latest()->showers.Share(now.p) : 1);  // flakes do not wet the glass
       // Fog is a cloud on the ground: the shorter the sight, the more water is in it (Kunkel 1984).
       if (falls.visibility > 0 && falls.visibility < 1000 && falls.snow <= 0) wetting.cloud = std::pow(3912 / falls.visibility / 144.7, 1 / 0.88);
       wetting.cold = kZeroCelsius - climate.Now().Kelvin(z);
@@ -1922,6 +1925,13 @@ class GzBackend : public Backend {
     scene_->wind.Graph(points, speed, direction, span, now);
   }
 
+  int ShowerMap(uint8_t *out) const override {
+    const auto now = Latest();
+    if (!now->showers.map) return 0;
+    std::copy(now->showers.map->begin(), now->showers.map->end(), out);
+    return 1;
+  }
+
   void AirAt(const double place[3], rs_air *out) const override {
     const auto now = Latest();
     *out = {};
@@ -1931,7 +1941,11 @@ class GzBackend : public Backend {
     {
       std::lock_guard lock(scene_->climate_mutex);
       const rs_weather w = scene_->climate.At(z, now->asked);
-      out->rain = w.rain, out->snow = w.snow;
+      const double share = now->showers.Share(place);
+      out->rain = w.rain * share, out->snow = w.snow * share;
+      rs_weather here = w;
+      here.rain = out->rain, here.snow = out->snow;
+      out->extinction = AirOf(here).extinction;
     }
     WindAt(place, out->wind);
   }
