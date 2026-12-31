@@ -176,6 +176,67 @@ def house_village():
     return k
 
 
+def rural(name, title, wall, roof, wide, deep, floors, seed, frame="white", stairs=False, lean=None, slope=21):
+    """A plain house as most of a village are: plaster or bare blocks, a low hipped roof, a flue, a dish, a lean-to at the back."""
+    k = Kit(name, title, "Houses", seed)
+    x, y, f, z0 = wide / 2, deep / 2, 2.75, .45
+    h = z0 + f * floors
+    socle(k, -x, x, -y, y, z0, look="stone" if seed % 2 else "concrete")
+    a, b, c, d = corners(-x, x, -y, y)
+    look, sills = dict(frame=frame, sill="concrete", bars=1), [z0 + .9 + f * i for i in range(floors)]
+    at, up = .52 * wide, z0 + f * (floors - 1) if stairs else z0
+    n = max(int(wide / 2.4), 3)
+    s = k.windows(wall, *a, z0, h, sills, 1.15, 1.2, n, doors=[(at, up, 1.0, 2.1)], skip={(i, floors - 1 if stairs else 0) for i in range(n) if abs((i + .5) * wide / n - at - .5) < 1.35}, **look)
+    k.door(s, at, up, 1.0, 2.1, look="wood_dark" if seed % 2 else "green")
+    for w in (b, c, d):
+        k.windows(wall, *w, z0, h, sills, 1.0, 1.15, 2 if w is not c else n - 1, **look)
+    px = -x + at + .5
+    if stairs:      # one lives above, the animals below: steps outside lead to a landing
+        k.box("concrete", (px - 1.0, -y - 1.5, up - .16), (px + 1.0, -y, up))
+        steps = 14
+        for i in range(steps):
+            k.box("concrete", (px + 1.0 + i * .27, -y - 1.1, up - (i + 2) * up / (steps + 1)), (px + 1.0 + (i + 1) * .27, -y - .05, up - (i + 1) * up / (steps + 1)))
+        k.box("concrete", (px - .95, -y - 1.45, -.3), (px - .75, -y - 1.25, up - .16))
+        for q in (px - .95, px, px + .95):
+            k.fine("dark_steel", beam((q, -y - 1.45, up), (q, -y - 1.45, up + .95), .04, .04))
+        k.fine("dark_steel", beam((px - .95, -y - 1.45, up + .95), (px + .95, -y - 1.45, up + .95), .04, .04))
+    else:
+        k.box("concrete", (px - .9, -y - 1.0, -.3), (px + .9, -y, z0 - .2), skip="c"), k.box("concrete", (px - .7, -y - .6, z0 - .2), (px + .7, -y, z0 - .02), skip="c")
+    top = k.hip(roof, -x, x, -y, y, h, slope, over=.55, soffit="planks_grey")
+    k.chimney(-.25 * wide, .15 * deep, h + .5, top + .6, "brick_red", .5), flue(k, .22 * wide, .2 * deep, h + .9), dish(k, .3 * wide, -.2 * deep, h + .7)
+    if lean:        # for wood and beasts
+        x0, x1, y1 = -x + .3, -x + .3 + .62 * wide, y + 3.0
+        k.wall(lean, (x1, y), (x1, y1), -.3, 2.2), k.wall(lean, (x1, y1), (x0, y1), -.3, 2.0), k.wall(lean, (x0, y1), (x0, y), -.3, 2.2)
+        over = [(x0 - .2, y1 + .25, 2.02), (x1 + .2, y1 + .25, 2.02), (x1 + .2, y, 2.72), (x0 - .2, y, 2.72)]
+        k.add("corrugated", face(*over), face(*[(q[0], q[1], q[2] - .03) for q in reversed(over)]))
+    return k
+
+
+@thing
+def house_rural_white():
+    return rural("house_rural_white", "Plain village house of one floor, white, with a shed behind it", "plaster_white", "tiles_red", 10.5, 7.5, 1, 21, lean="plaster_grey")
+
+
+@thing
+def house_rural_cream():
+    return rural("house_rural_cream", "Village house of two floors with steps outside, as in Anatolia", "plaster_cream", "tiles_red", 10.0, 8.5, 2, 22, stairs=True)
+
+
+@thing
+def house_rural_brick():
+    return rural("house_rural_brick", "Village house of bare bricks that was never plastered", "brick_hollow", "tiles_brown", 11.5, 8.0, 2, 23, frame="wood", stairs=True, lean="planks_grey")
+
+
+@thing
+def house_rural_rough():
+    return rural("house_rural_rough", "Old village house of one floor, with a roof of iron sheets", "plaster_ochre", "corrugated", 9.0, 6.5, 1, 24, frame="wood", lean="stone", slope=15)
+
+
+@thing
+def house_rural_blue():
+    return rural("house_rural_blue", "Village house of one floor, painted a pale blue", "plaster_blue", "tiles_brown", 9.5, 7.0, 1, 25)
+
+
 @thing
 def house_row():
     k = Kit("house_row", "Three terraced houses of brick", "Houses", 6)

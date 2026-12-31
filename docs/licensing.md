@@ -49,6 +49,7 @@ Via LA (H.264) and Access Advance or Via LA (H.265), or leave the encoders out: 
 | Textures, plants, objects of Poly Haven | CC0 | none |
 | Leaves of [ambientCG](https://ambientcg.com) | CC0 | none |
 | Vehicles `assets/models/car_*`, also in the city: Daniel Zhabotinsky, ministephen (Sketchfab) | CC BY 4.0 | name authors and links, as in NOTICE and in every `model.config` |
+| Tractors `assets/models/tractor*`: le0tard (Sketchfab) | CC BY 4.0 | the same |
 | Alpine valley: heights and pictures of swisstopo | free use, also commercial | name the source: "Source: Federal Office of Topography swisstopo" |
 | Climates `api/climates.json`: ERA5 of the Copernicus Climate Change Service, through open-meteo.com | CC BY 4.0 | name them, as in the file, [clouds.md](clouds.md) and NOTICE |
 | Measured winds: Alexa and Wildmann, TEAMx-PC22 (Zenodo); a public log of PX4 Flight Review | CC BY 4.0 | name them, as in `wind/*.csv`, [wind.md](wind.md) and NOTICE |

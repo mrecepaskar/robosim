@@ -52,9 +52,10 @@ tutup bakın, `WASD` ile gezin. `T` sensörleri listeler; birine tıklayınca ne
 27 gramlık nano drondan 12 m kanat açıklıklı gözlem uçağına: on üç çok rotorlu, yirmi iki uçak ve bir dikine kalkan. Her birinin ağırlığı, aerodinamiği ve kontrol
 kazançları kendine ait; hepsi burada kalkıştan inişe uçuruldu. [Sayıları](docs/vehicles.md)
 
-### Yedi dünya
+### Dokuz dünya
 ![Köy](docs/images/village.jpg)
-Evleri, çiftliği ve parkıyla bir köy; ayrıca [şehir, gerçek yükseklik verisinden bir dağ vadisi, havaalanı, fabrika ve sanayi sahası](docs/images/worlds.jpg).
+Evleri, çiftliği ve parkıyla bir köy; ayrıca [şehir, gerçek yükseklik verisinden bir dağ vadisi, havaalanı, fabrika ve sanayi sahası](docs/images/worlds.jpg),
+[tarlalarıyla tepelik bir arazi ve biçerdöverlerin çalıştığı hasat zamanı bir ova](docs/routes.md#machines-in-the-fields).
 Gazebo için yaptığınız SDF dünyaları ve modelleri de açılır.
 
 ### Yıl boyunca tarlalar

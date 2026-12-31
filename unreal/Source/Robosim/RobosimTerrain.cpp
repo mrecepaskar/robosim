@@ -259,6 +259,8 @@ USceneComponent* ARobosimWorld::BuildTerrain(const rs_visual& V)
 			Material->SetTextureParameterValue(TEXT("CropColour"), Colours);
 			Material->SetTextureParameterValue(TEXT("CropShape"), Forms);
 			Material->SetVectorParameterValue(TEXT("FieldPlace"), FLinearColor(Map->field_place[0], -Map->field_place[1], Map->field_place[2], Where->GetSizeX()));
+			FieldMaterials.Add(Material);
+			StripsSeen = 0;
 		}
 	}
 	Material->SetVectorParameterValue(TEXT("HasNormal"), HasNormal);
@@ -311,4 +313,33 @@ USceneComponent* ARobosimWorld::BuildTerrain(const rs_visual& V)
 		Map->columns, Map->rows, Tiles, Count, *Map->photo ? TEXT("a photo") : TEXT("no photo"), FPlatformTime::Seconds() - Started);
 	Api.rs_heightmap_free(Map);
 	return Root;
+}
+
+void ARobosimWorld::ShowStrips(const rs_world* W)
+{
+	if (FieldMaterials.IsEmpty()) return;
+	rs_strip All[RS_STRIPS];
+	uint64_t Version = 0;
+	const int32 Count = FMath::Min<int32>(Api.rs_strips(W, All, RS_STRIPS, &Version), RS_STRIPS);
+	if (Version == StripsSeen) return;
+	StripsSeen = Version;
+	if (!Strips)
+	{
+		Strips = UTexture2D::CreateTransient(RS_STRIPS, 2, PF_A32B32G32R32F);
+		Strips->SRGB = false, Strips->Filter = TF_Nearest, Strips->NeverStream = true;
+		Strips->UpdateResource();
+	}
+	FVector4f* Numbers = new FVector4f[RS_STRIPS * 2]();
+	for (int32 I = 0; I < Count; ++I)
+	{
+		Numbers[I] = FVector4f(All[I].a[0], -All[I].a[1], All[I].b[0], -All[I].b[1]);
+		Numbers[RS_STRIPS + I] = FVector4f(All[I].width / 2, All[I].makes, 0, 0);
+	}
+	Strips->UpdateTextureRegions(0, 1, new FUpdateTextureRegion2D(0, 0, 0, 0, RS_STRIPS, 2), RS_STRIPS * sizeof(FVector4f), sizeof(FVector4f), reinterpret_cast<uint8*>(Numbers),
+		[](uint8* Data, const FUpdateTextureRegion2D* Regions) { delete[] reinterpret_cast<FVector4f*>(Data); delete Regions; });
+	for (UMaterialInstanceDynamic* M : FieldMaterials)
+	{
+		M->SetTextureParameterValue(TEXT("Strips"), Strips);
+		M->SetVectorParameterValue(TEXT("StripCount"), FLinearColor(Count, 0, 0, 0));
+	}
 }

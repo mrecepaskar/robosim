@@ -102,6 +102,7 @@
 #include "mesh.hpp"
 #include "ray_sensors.hpp"
 #include "routes.hpp"
+#include "strips.hpp"
 #include "talk.hpp"
 #include "warmth.hpp"
 #include "stale_contacts.hpp"
@@ -466,6 +467,7 @@ class SceneSystem : public System,
   Edit edit;
   std::exception_ptr edit_error;
   Hands hands;
+  Strips strips;
   Routes routes{[this](Entity model, double forward, double turning) {
                   const double linear[3] = {forward, 0, 0}, angular[3] = {0, 0, turning};
                   hands.Drive(model, linear, angular);
@@ -586,6 +588,7 @@ class SceneSystem : public System,
     changed = false;
     hands.PostUpdate(info, ecm);
     routes.PostUpdate(info, ecm);
+    strips.PostUpdate(info, ecm);
     control.PostUpdate(ecm);
     insight.PostUpdate(ecm);
     PublishTf(info, ecm);
@@ -608,7 +611,7 @@ class SceneSystem : public System,
       next->climate = now, next->asked = weather_;
       clouds.Out(e), next->showers = clouds.Falls();
       next->lying = climate.Ground(), e.ground_version = climate.GroundVersion();
-      if (const double month = weather_.season > 0 ? weather_.season : climate.Settings().usual ? climate.Settings().month + 0.5 : 0; month > 0) GrassOf(month, climate.Latitude(), climate.Elevation(), e.grass);
+      if (const double month = weather_.season > 0 ? weather_.season : climate.Settings().usual ? climate.Settings().month + 0.5 : 0; month > 0) GrassOf(month, climate.Latitude(), climate.Elevation(), e.grass), e.grass[1] = std::max(e.grass[1], dry_summer_ * DrySummer(month, climate.Latitude()));
     }
     next->environment.extinction = AirOf(next->environment.weather).extinction;
     SetSeason(next->environment.weather.season);
@@ -1117,6 +1120,7 @@ class SceneSystem : public System,
 
  private:
   Entity wind_entity_ = kNullEntity;
+  double dry_summer_ = 0;
   bool blew_ = false;
   gz::math::Vector3d other_drift_;
   gz::transport::Node::Publisher wind_topic_;
@@ -1172,6 +1176,24 @@ class SceneSystem : public System,
     return smoke->Empty() ? nullptr : smoke;
   }
 
+  // What robosim adds to a <particle_emitter>, which Gazebo's message about it does not carry.
+  static void ReadExtras(Entity id, const EntityComponentManager &ecm, Emitter &made) {
+    const auto name = [&](Entity e) { return ecm.ComponentData<components::Name>(e).value_or(""); };
+    const Entity link = ecm.ParentEntity(id);
+    const auto *model = ecm.Component<components::ModelSdf>(ecm.ParentEntity(link));
+    const auto root = model ? model->Data().Element() : nullptr;
+    if (!root || !root->HasElement("link")) return;
+    for (auto l = root->GetElement("link"); l; l = l->GetNextElement("link")) {
+      if (l->Get<std::string>("name") != name(link) || !l->HasElement("particle_emitter")) continue;
+      for (auto e = l->GetElement("particle_emitter"); e; e = e->GetNextElement("particle_emitter")) {
+        if (e->Get<std::string>("name") != name(id)) continue;
+        if (e->HasElement("robosim:raised_at")) made.RaisedAt(e->Get<double>("robosim:raised_at"));
+        if (e->HasElement("robosim:jet")) made.Jet(e->Get<double>("robosim:jet"));
+        return;
+      }
+    }
+  }
+
   void MoveParticles(const EntityComponentManager &ecm, bool paused, int64_t time) {
     std::lock_guard lock(particles_mutex_);
     bool changed = false;
@@ -1180,7 +1202,10 @@ class SceneSystem : public System,
       ecm.Each<components::ParticleEmitter>([&](const Entity &id, const auto *e) {
         const auto known = emitters_.find(id);
         if (known != emitters_.end()) now.insert(emitters_.extract(known));
-        else now.try_emplace(id, id, e->Data(), std::hash<std::string>()(scopedName(id, ecm)));
+        else {
+          auto &made = now.try_emplace(id, id, e->Data(), std::hash<std::string>()(scopedName(id, ecm))).first->second;
+          ReadExtras(id, ecm, made);
+        }
         return true;
       });
       ecm.EachRemoved<components::ParticleEmitter>([&](const Entity &id, const auto *) {
@@ -1196,7 +1221,16 @@ class SceneSystem : public System,
       const auto *command = ecm.Component<components::ParticleEmitterCmd>(id);
       if (command && ecm.ComponentState(id, components::ParticleEmitterCmd::typeId) != ComponentState::NoChange) e.Change(command->Data());
       if (time < before) e.Clear();
-      if (!paused && time > before) e.Step(before * 1e-9, time * 1e-9, worldPose(ecm.Component<components::ParentEntity>(id)->Data(), ecm));
+      if (!paused && time > before) {
+        const auto pose = worldPose(ecm.Component<components::ParentEntity>(id)->Data(), ecm);
+        gz::math::Vector3d blows;
+        if (e.InWind()) {
+          std::lock_guard air(wind_mutex);
+          const auto *own = wind.Now().on || wind_entity_ == kNullEntity ? nullptr : ecm.Component<components::WorldLinearVelocity>(wind_entity_);
+          blows = wind.Now().on ? wind.At(pose.Pos()) : own ? own->Data() : blows;
+        }
+        e.Step(before * 1e-9, time * 1e-9, pose, blows);
+      }
       changed |= time != before;
     }
     if (changed) ++particles_version_;
@@ -1456,6 +1490,10 @@ class SceneSystem : public System,
     ReadActors(ecm);
     ReadFrames();
     routes.ReadScene(ecm);
+    strips.ReadScene(ecm);
+    // <robosim:dry_summer>0.9</robosim:dry_summer>: a land where no rain falls from June to September.
+    const auto *written = ecm.Component<components::WorldSdf>(worldEntity(ecm));
+    if (const auto all = written ? written->Data().Element() : nullptr; all && all->HasElement("robosim:dry_summer")) dry_summer_ = std::clamp(all->Get<double>("robosim:dry_summer"), 0.0, 1.0);
     warmth.ReadScene(ecm);
     radios.ReadScene(ecm);
     launchers.ReadScene(ecm);
@@ -1927,6 +1965,7 @@ class GzBackend : public Backend {
     scene_->wind.Graph(points, speed, direction, span, now);
   }
 
+  uint32_t Strips(rs_strip *out, uint32_t most, uint64_t *version) const override { return scene_->strips.Read(out, most, version); }
   int ShowerMap(uint8_t *out) const override {
     const auto now = Latest();
     if (!now->showers.map) return 0;

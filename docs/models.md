@@ -23,17 +23,17 @@ do so, the six nearest of them with shadows.
 
 ![All of them](images/library_all.jpg)
 
-About 390 models in 18 groups can be dragged into any world in the window, or put there with `add_model` and with `<include><uri>model://NAME</uri></include>`. The world
+About 400 models in 18 groups can be dragged into any world in the window, or put there with `add_model` and with `<include><uri>model://NAME</uri></include>`. The world
 `village` is built of them. `robosim_car` and `robosim_van` have wheels that turn: [they drive](routes.md). Sizes are real ones in metres.
 
 | Group | Models |
 |---|---|
 | Cars | `car_ambulance` `car_box_truck` `car_compact` `car_coupe` `car_estate_80s` `car_hatchback` `car_luxury` `car_pickup` `car_saloon` `car_saloon_80s` `car_suv` `covered_car` `robosim_car` `robosim_van` |
-| Houses | `garage` `house_cottage` `house_family` `house_row` `house_villa` `house_village` `shed` |
+| Houses | `garage` `house_cottage` `house_family` `house_row` `house_rural_blue` `house_rural_brick` `house_rural_cream` `house_rural_rough` `house_rural_white` `house_villa` `house_village` `shed` |
 | Apartments | `flats_five` `flats_old` `flats_shop` `flats_ten` |
 | Public | `control_tower` `fuel_station` `kiosk` `mosque` `school` `shop_corner` |
 | Work | `building_shell` `cardboard_box` `compressor` `crate_plastic` `factory_large` `factory_small` `generator` `guard_house` `hangar_large` `hangar_small` `ladder` `office_glass` `pallet_boxes` `warehouse` `wet_floor_sign` |
-| Farm | `barn` `corn_20` `greenhouse` `hay_bales` `silo` `wheat_20` |
+| Farm | `barn` `combine` `combine_yellow` `corn_20` `greenhouse` `hay_bales` `pivot_150` `silo` `sprinkler_line` `tractor` `tractor_drill` `tractor_plough` `tractor_trailer` `wheat_20` |
 | Roads | `bridge_ramp` `bridge_road` `footpath` `guard_rail` `highway_40` `parking_lot` `rail_track` `road_cross` `road_crossing` `road_curve_45` `road_curve_90` `road_dirt` `road_end` `road_straight_10` `road_straight_20` `road_straight_40` `road_tee` `roundabout` |
 | Street | `aircon` `bench` `bike_stand` `bollard` `bollard_lamp` `bus_stop` `charging_station` `fire_hydrant` `flood_light` `fountain` `litter_bin` `manhole_cover` `old_tyre` `park_lamp` `planter` `playground` `post_box` `road_barrier` `street_lamp` `street_lamp_double` `street_lamp_old` `traffic_cone` `traffic_light` `traffic_light_green` `trash_can` `wheelie_bin` `wheelie_bin_blue` |
 | Signs | `billboard` `sign_children` `sign_crossing` `sign_curve_ahead` `sign_direction` `sign_no_entry` `sign_parking` `sign_priority` `sign_roadworks` `sign_roundabout` `sign_speed_30` `sign_speed_50` `sign_speed_90` `sign_stop` `sign_yield` |

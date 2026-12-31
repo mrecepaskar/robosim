@@ -27,6 +27,28 @@ The motor sounds by the speed ([sound.md](sound.md)), infrared cameras see
 the bonnet and tyres get warm ([infrared.md](infrared.md)), and boxes and labels are there for detectors ([dataset.md](dataset.md)). Good as
 something to find and to follow from a drone.
 
+## Machines in the fields
+
+![Harvest](images/harvest.jpg)
+
+`robosim harvest` is a July day on the plain: two combine harvesters cut wheat, a tractor ploughs, sprinklers and arms of 150 m water maize and beet, a car goes by on the road.
+In the library: `combine` `combine_yellow` `tractor` `tractor_plough` `tractor_drill` `tractor_trailer`, and to water with `pivot_150` `sprinkler_line`.
+
+What they do can be seen on [the fields](grounds.md): behind a combine stands stubble, behind a plough lies soil. In a `<model>` of your own:
+
+```xml
+<robosim:works width="5.4" at="4.2" makes="stubble"/>       <!-- or "soil"; at: metres before the middle of the model where the tool is -->
+```
+
+and in a world what was done before it begins:
+
+```xml
+<robosim:worked points="0,0 200,0 200,60" width="5.4" makes="soil"/>
+```
+
+A place that was worked shows the look that its field has after the harvest, or after the plough, in its calendar. Up to 128 straight pieces are kept, the
+latest ones. Start the world again and the corn stands again. The dust of wheels and the water of a nozzle are [emitters](editor.md).
+
 ## Limits
 
 It knows neither roads nor right of way, and looks only straight ahead of its nose. On steep ground (over 20 degrees) it takes the hill for a wall.

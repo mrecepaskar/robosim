@@ -21,9 +21,9 @@ SURFACES = {
     "plaster_white": ("~beige_wall_001", (.90, .89, .86)), "plaster_cream": ("~beige_wall_001", (.86, .77, .60)), "plaster_ochre": ("~beige_wall_001", (.80, .58, .30)),
     "plaster_rose": ("~beige_wall_001", (.74, .47, .37)), "plaster_sage": ("~beige_wall_001", (.55, .62, .48)), "plaster_blue": ("~beige_wall_001", (.44, .56, .68)),
     "plaster_grey": ("~beige_wall_001", (.44, .44, .44)), "plaster_rough": ("plastered_stone_wall", (1, 1, 1)),
-    "brick_red": ("red_bricks_04", (1, 1, 1)), "brick_brown": ("brown_brick_02", (1, 1, 1)), "stone": ("rustic_stone_wall_02", (1, 1, 1)), "stone_yellow": ("yellow_stone_wall", (1, 1, 1)),
+    "brick_red": ("red_bricks_04", (1, 1, 1)), "brick_brown": ("brown_brick_02", (1, 1, 1)), "brick_hollow": ("~red_bricks_04", (.56, .33, .22)), "stone": ("rustic_stone_wall_02", (1, 1, 1)), "stone_yellow": ("yellow_stone_wall", (1, 1, 1)),
     "ashlar": ("~castle_brick_02_white", (.78, .74, .66)), "concrete": ("~concrete_wall_008", (.50, .49, .47)), "concrete_plates": ("concrete_tile_facade", (1, 1, 1)), "blocks": ("~concrete_brick_wall_001", (.52, .51, .49)),
-    "tiles_red": ("clay_roof_tiles_02", (1, 1, 1)), "tiles_brown": ("clay_roof_tiles", (.8, .72, .66)), "tiles_grey": ("grey_roof_tiles_02", (1, 1, 1)), "slate": ("~roof_slates_02", (.17, .18, .20)), "bitumen": ("~bitumen", (.13, .13, .135)),
+    "tiles_red": ("clay_roof_tiles_02", (.66, .60, .66)), "tiles_brown": ("clay_roof_tiles", (.8, .72, .66)), "tiles_grey": ("grey_roof_tiles_02", (1, 1, 1)), "slate": ("~roof_slates_02", (.17, .18, .20)), "bitumen": ("~bitumen", (.13, .13, .135)),
     "planks": ("brown_planks_05", (1, 1, 1)), "planks_grey": ("weathered_planks", (1, 1, 1)), "planks_red": ("~weathered_planks", (.36, .065, .045)), "planks_white": ("~white_planks_clean", (.86, .85, .82)), "deck": ("wood_floor_deck", (.8, .8, .8)),
     "sheet_white": ("~box_profile_metal_sheet", (.80, .81, .81)), "sheet_blue": ("~box_profile_metal_sheet", (.05, .16, .36)), "sheet_grey": ("~box_profile_metal_sheet", (.28, .29, .31)), "corrugated": ("corrugated_iron", (1, 1, 1)), "rust": ("rusty_metal_02", (1, 1, 1)),
     "asphalt": ("~asphalt_02", (.115, .115, .12)), "paving": ("~concrete_pavement", (.42, .41, .39)), "cobbles": ("cobblestone_floor_04", (1, 1, 1)), "gravel": ("gravel_concrete_03", (1, 1, 1)), "earth": ("brown_mud_03", (1, 1, 1)), "track": ("dirt_floor", (1, 1, 1)),
@@ -316,6 +316,7 @@ class Kit:
         self.rng = np.random.default_rng(seed)
         self.reach = 120  # metres from which small things are left out
         self.mass = 0  # kg of a thing that can be moved; 0: it stands fast
+        self.heart = None  # (where its middle of mass is, the size of the block that turns as heavily), if not as its shape says
         self.glows = {}
         self.links, self.joints, self.after = [], [], []  # moving parts: (name, Kit, where, kg, moments of inertia); joints and what else belongs to the model
 
@@ -563,7 +564,7 @@ class Kit:
             triangles += more
             links += (f'    <link name="{name}">\n      <pose>{at[0]:g} {at[1]:g} {at[2]:g} 0 0 0</pose>\n      <inertial><mass>{kg}</mass><inertia><ixx>{ixx}</ixx><iyy>{iyy}</iyy><izz>{izz}</izz></inertia></inertial>\n      {inner}\n    </link>\n')
         links += "".join(f"    {t}\n" for t in self.joints + self.after)
-        space = ' xmlns:robosim="https://robosim.dev"' if "<robosim:" in links else ""
+        space = ' xmlns:robosim="https://robosim.dev"' if "<robosim:" in links + body else ""
         (folder / "model.sdf").write_text(f'<?xml version="1.0"?>\n<!-- {CREDIT} -->\n<sdf version="1.9">\n  <model name="{self.name}"{space}>\n    <static>{"false" if self.mass else "true"}</static>\n    <link name="link">\n      {inertia}{body}\n    </link>\n{links}  </model>\n</sdf>\n')
         config(folder, self.name, self.title)
         (folder / "library.json").write_text(json.dumps({"title": self.title, "group": self.group, "size": [round(float(v), 2) for v in size], "triangles": int(triangles)}) + "\n")
@@ -607,6 +608,11 @@ class Kit:
         inertia = ""
         if self.mass:
             c, m = (every.min(0) + every.max(0)) / 2, self.mass
-            i = m / 12 * np.array([size[1] ** 2 + size[2] ** 2, size[0] ** 2 + size[2] ** 2, size[0] ** 2 + size[1] ** 2]) + 1e-6
-            inertia = f"<inertial><pose>{c[0]:.3f} {c[1]:.3f} {c[2] - size[2] * .15:.3f} 0 0 0</pose><mass>{m}</mass><inertia><ixx>{i[0]:.5f}</ixx><iyy>{i[1]:.5f}</iyy><izz>{i[2]:.5f}</izz></inertia></inertial>\n      "
+            drop = size[2] * .15
+            if self.heart:
+                c, size_, drop = np.array(self.heart[0]), self.heart[1], 0
+            else:
+                size_ = size
+            i = m / 12 * np.array([size_[1] ** 2 + size_[2] ** 2, size_[0] ** 2 + size_[2] ** 2, size_[0] ** 2 + size_[1] ** 2]) + 1e-6
+            inertia = f"<inertial><pose>{c[0]:.3f} {c[1]:.3f} {c[2] - drop:.3f} 0 0 0</pose><mass>{m}</mass><inertia><ixx>{i[0]:.5f}</ixx><iyy>{i[1]:.5f}</iyy><izz>{i[2]:.5f}</izz></inertia></inertial>\n      "
         return body, triangles, size, inertia

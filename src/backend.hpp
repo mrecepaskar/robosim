@@ -69,6 +69,7 @@ class Backend {
   virtual void WindAt(const double place[3], double out[3]) const = 0;
   virtual void WindGraph(size_t points, float *speed, float *direction, double *span, double *now) const = 0;
   virtual int ShowerMap(uint8_t *out) const = 0;
+  virtual uint32_t Strips(rs_strip *out, uint32_t most, uint64_t *version) const = 0;
   virtual int GroundMap(uint8_t *out) const = 0;
   virtual void AirAt(const double place[3], rs_air *out) const = 0;
   // Settings as words ("speed=6 gust=4"); answers with what counts then. From any thread; throws std::runtime_error.

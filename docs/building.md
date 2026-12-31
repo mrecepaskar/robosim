@@ -126,7 +126,7 @@ TOUR=1 WORLD=$PWD/worlds/industrial_yard.sdf scripts/px4_flight_test.sh unreal 0
 The cars, the trees and the other worlds have builders of their own, to be run in this order from `scripts/assets`: `cars.py`, `plants.py`,
 `airfield.py`, `swiss.py`, `city.py`. `plants.py spruce` grows one tree anew; what it may look like is written in `grow.py`.
 `clouds.py` makes the maps of the [clouds](clouds.md). `trees.py` makes the 58 species of [trees](trees.md) in about ten minutes, `forest.py` then the eight forests; together they take 2.5 GB.
-`surfaces.py` makes the [grounds](grounds.md) in about seven minutes; `airfield.py`, `village.py` and `farmland.py` lay them out and need them first.
+`surfaces.py` makes the [grounds](grounds.md) in about seven minutes; `machines.py` makes what works on them. `airfield.py`, `village.py`, `farmland.py` (with `harvest`) and `highland.py` lay them out and need both first.
 
 The first command downloads models and textures of [Poly Haven](https://polyhaven.com) (CC0) and
 builds the factory, containers and tanks from them. The second flies a 100 m round between them

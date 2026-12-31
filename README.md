@@ -55,9 +55,10 @@ More in the [first steps](docs/first_steps.md).
 From a nano drone of 27 g to an observer of 12 m span: thirteen multicopters, thirteen aeroplanes and one that takes off upright, each with its own weight,
 aerodynamics and gains, each flown here from take-off to landing. [Their numbers](docs/vehicles.md)
 
-### Seven worlds
+### Nine worlds
 ![Village](docs/images/village.jpg)
-A village with houses, a farm and a park, a [city, an alpine valley from real height data, an airfield, a factory hall and an industrial yard](docs/images/worlds.jpg).
+A village with houses, a farm and a park, a [city, an alpine valley from real height data, an airfield, a factory hall and an industrial yard](docs/images/worlds.jpg),
+[hill country with its fields, and a plain at harvest](docs/routes.md#machines-in-the-fields) with combines and ploughs at work.
 Your own SDF worlds and models from Gazebo open, too.
 
 ### Fields through the year

@@ -35,6 +35,7 @@ In the window the list "Sky" stands in the panel on the right when nothing is se
   world, below this sky. Say how warm it is (`temperature ground=5`), and that stays; `temperature usual=yes` lets it follow again.
 - Grass is pale and brownish in winter, fresh in spring, and dry at the end of a hot summer: by the usual temperatures of the months there, so meadows on a warm
   coast stay greener in January than those on a plateau. The leaf trees of all worlds are fresh in spring, turn in autumn and stand bare in winter.
+  Where summers are dry although the averages do not tell so, a world says `<robosim:dry_summer>0.9</robosim:dry_summer>` (0 to 1): from June to October wild grass is straw then.
 - [The clouds](clouds.md) fit the season, the hour, the temperature, the wind and what falls. `rain=4` alone brings a rain cloud along.
 - Where it rains depends on the clouds. Out of a closed sky it falls everywhere. `rain=8 clouds=0.4` makes showers: it rains below the towers, as hard as
   asked for in the middle, and is dry in the sun between them. From afar such a shower is a grey curtain below its cloud. The first one stands over the middle

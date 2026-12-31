@@ -250,6 +250,12 @@ void GrassOf(double month, double latitude, double elevation, double out[3]) {
   out[2] = (1 - out[0]) * smooth(0.6, 2, rises) * smooth(20, 12, now);
 }
 
+double DrySummer(double month, double latitude) {
+  if (latitude < 0) month = std::fmod(month + 5, 12) + 1;
+  const auto ramp = [](double from, double to, double v) { const double x = std::clamp((v - from) / (to - from), 0.0, 1.0); return x * x * (3 - 2 * x); };
+  return ramp(5.7, 7.2, month) * ramp(11.2, 10, month);
+}
+
 std::string Unusual(const rs_weather &w, double month, double latitude, double celsius) {
   const double falls = w.rain + w.snow, summer = 0.5 + 0.5 * std::cos(2 * M_PI * (month - 7.7 + (latitude < 0 ? 6 : 0)) / 12);
   std::string out;

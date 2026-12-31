@@ -177,6 +177,26 @@ surface("yard", "Trodden earth of a farmyard")(lambda: trodden(16, (.205, .162, 
 surface("track", "Lanes of a farm track, pale with dust")(lambda: trodden(17, (.245, .200, .140), 60))
 
 
+@surface("asphalt", "Country road: worn asphalt, its left half from the edge to the middle", size=8.0, row=4)
+def asphalt():
+    """Rows of the image run from the edge (0 m) to the middle of the road; both halves use it."""
+    n, size = PIXELS, 8.0
+    rng, p = np.random.default_rng(19), Piece(size, n)
+    y = np.broadcast_to(((np.arange(n) + .5) / n * size)[:, None], (n, n))
+    near = lambda at_, wide: np.exp(-((y - at_) / wide) ** 2)
+    lanes = near(.95, .42) + near(2.55, .42)       # where the wheels run it is polished and pale, between them oil darkens it
+    tone = .158 + .022 * lanes - .020 * near(1.75, .35) + .012 * waves(n, size, 1.3, rng) + .010 * waves(n, size, .25, rng) + .012 * waves(n, size, .012, rng)
+    colour = tone[..., None] * A([1.04, 1.0, .93])
+    dust = np.clip(1.1 - y / .5 + .5 * waves(n, size, .3, rng), 0, 1)[..., None] * .75      # earth creeps in from the side
+    colour = colour * (1 - dust) + A([.27, .22, .155]) * (1 + .1 * waves(n, size, .03, rng))[..., None] * dust
+    crack = np.minimum(np.abs(waves(n, size, 1.1, rng)), np.abs(waves(n, size, .7, rng) + .6))
+    colour = colour * (1 - .5 * np.clip(1 - crack / .012, 0, 1))[..., None]
+    paint = np.clip((.07 - np.abs(y - .56)) * 60, 0, 1) * np.clip(.75 + .9 * waves(n, size, .05, rng) + .5 * waves(n, size, .6, rng), 0, 1)
+    colour = colour * (1 - .8 * paint[..., None]) + A([.56, .55, .52]) * .8 * paint[..., None]
+    relief(p, .0016 * waves(n, size, .010, rng) + .002 * waves(n, size, .3, rng), colour)
+    return p
+
+
 # ---- cereals and what they leave ----
 
 for name, title, crop, wind in (("cereal_sprout", "Cereal two weeks after sowing: thin green lines", Crop("wheat", 12, .9), 0), ("cereal_tillers", "Winter cereal in early spring", Crop("wheat", 26, .9, seed=2), 0),

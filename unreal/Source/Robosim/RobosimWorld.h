@@ -248,6 +248,11 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> WoodMaterial; // that sways with its leaves
 	UPROPERTY() TObjectPtr<UMaterialInterface> SeasonMaterial; // leaves that open, turn and fall
 	UPROPERTY() TObjectPtr<UMaterialInterface> TerrainMaterial;
+	/** What machines have reaped or ploughed since the world began. */
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> FieldMaterials;
+	UPROPERTY() TObjectPtr<UTexture2D> Strips;
+	uint64 StripsSeen = 0;
+	void ShowStrips(const rs_world* W);
 	UPROPERTY() TObjectPtr<UMaterialInterface> GroundMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GroundMapMaterial;
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Shapes;

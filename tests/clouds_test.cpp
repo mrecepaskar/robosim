@@ -197,6 +197,7 @@ int main(int argc, char **argv) {
   {
     double january[3], may[3], august[3], cold[3], south[3];
     GrassOf(1.5, 40, 900, january), GrassOf(4.8, 40, 900, may), GrassOf(8.9, 37, 50, august), GrassOf(1.5, 5, 0, cold), GrassOf(7.5, -40, 900, south);
+    Check("where summers have no rain the grass is dry from July to September, and green in spring and at the end of autumn", DrySummer(5, 38) == 0 && DrySummer(7.5, 38) == 1 && DrySummer(9, 38) == 1 && DrySummer(11.5, 38) == 0 && DrySummer(1.5, -38) == 1);
     const auto text = [](const double g[3]) { return std::to_string(g[0]) + " " + std::to_string(g[1]) + " " + std::to_string(g[2]); };
     Check("grass sleeps in winter", january[0] > 0.8 && january[1] == 0 && south[0] > 0.8, text(january));
     Check("is fresh in spring", may[2] > 0.4 && may[0] < 0.3, text(may));

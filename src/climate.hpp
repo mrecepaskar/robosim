@@ -96,6 +96,8 @@ class ClimateClock {
 
 /// How much of the grass is asleep in winter, dry in summer and fresh in spring (0 to 1 each), by the mean temperatures that the month usually has there.
 void GrassOf(double month, double latitude, double elevation, double out[3]);
+/// How dry grass is that waits for the rain of autumn, 0 to 1: where summers have no rain, as in Anatolia.
+double DrySummer(double month, double latitude);
 
 /// The states of the sky by name: "clear", "partly_cloudy", "fog", "snow" ...
 struct Sky {

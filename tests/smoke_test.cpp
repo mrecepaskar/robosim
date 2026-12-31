@@ -1,4 +1,5 @@
 // Smoke: how many particles, where, what a LiDAR sees of them, and commands from outside.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -13,6 +14,7 @@
 #include <gz/msgs/image.pb.h>
 #include <gz/msgs/laserscan.pb.h>
 #include <gz/msgs/particle_emitter.pb.h>
+#include <gz/msgs/twist.pb.h>
 #include <gz/transport/Node.hh>
 
 #include "robosim/core.h"
@@ -44,9 +46,11 @@ int main(int argc, char **argv) {
 
   steps(1500);  // 6 s: as many are born as die
   Set set = get(0);
-  CHECK(set && set->count == 2 && !get(set->version));
-  const bool first = set->emitters[0].count > 0;
-  const rs_emitter smoke = set->emitters[first ? 0 : 1], dust = set->emitters[first ? 1 : 0];
+  CHECK(set && set->count == 4 && !get(set->version));
+  // The smoke is the one that works; of the others the dust was made before the wheels.
+  std::vector<rs_emitter> all_of(set->emitters, set->emitters + 3);
+  std::sort(all_of.begin(), all_of.end(), [](const auto &a, const auto &b) { return a.count != b.count ? a.count > b.count : a.id < b.id; });
+  const rs_emitter smoke = all_of[0], dust = all_of[1];
   CHECK(std::abs(static_cast<int>(smoke.count) - 150) <= 1 && dust.count == 0 && std::fabs(smoke.scatter - 0.4) < 1e-6);
   for (size_t i = 0; i < smoke.count; ++i) {
     const rs_particle &p = smoke.particles[i];
@@ -124,6 +128,68 @@ int main(int argc, char **argv) {
   CHECK(s.none > 0.5);
   CHECK(!rs_set_weather(w, &clear, err, sizeof err));
   steps(1);
+
+  // Dust of wheels: none while the thing stands, half of it at half the speed, and the wind takes it along.
+  const auto water = [](const rs_emitter &e) { return e.count && std::fabs(e.particles[0].p[1] + 30) < 15; };
+  const auto wheels = [&] {
+    set = get(0);
+    for (size_t i = 0; i < set->count; ++i)
+      if (set->emitters[i].id != smoke.id && set->emitters[i].id != dust.id && !water(set->emitters[i])) return set->emitters[i];
+    return rs_emitter{};
+  };
+  CHECK(wheels().id && wheels().count == 0);
+  {  // The jet of a sprinkler, still without wind: it flies as a ball does, 8.8 m out in its second, and a quarter of a turn of it is in the air.
+    set = get(0);
+    double error = 0, first = NAN, last = NAN;
+    size_t drops = 0;
+    for (size_t i = 0; i < set->count; ++i) {
+      const rs_emitter &e = set->emitters[i];
+      if (!water(e)) continue;
+      drops = e.count;
+      for (size_t k = 0; k < e.count; ++k) {
+        const double *p = e.particles[k].p, age = e.particles[k].age;
+        error = std::max({error, std::fabs(std::hypot(p[0] + 40, p[1] + 30) - 10 * std::cos(0.5) * age), std::fabs(p[2] - 1 - 10 * std::sin(0.5) * age + 4.903 * age * age)});
+        if (age > 0.05) last = std::atan2(p[1] + 30, p[0] + 40), first = std::isnan(first) ? last : first;
+      }
+    }
+    std::printf("water: %zu drops, %.3f m beside a throw, turned by %.0f degrees\n", drops, error, 57.3 * std::remainder(last - first, 2 * M_PI));
+    CHECK(drops > 190 && drops <= 201 && error < 0.03 && std::fabs(std::fabs(std::remainder(last - first, 2 * M_PI)) - 0.95 * M_PI / 2) < 0.06);
+  }
+  auto go = node.Advertise<gz::msgs::Twist>("/model/roller/cmd_vel");
+  for (int i = 0; i < 100 && !go.HasConnections(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  gz::msgs::Twist slow;
+  slow.mutable_linear()->set_x(1);
+  rs_wind blow{};
+  rs_get_wind(w, &blow);
+  blow.speed = 5, blow.direction = 0, blow.turbulence = 0, blow.height = 10, blow.roughness = 0.03;
+  CHECK(!rs_set_wind(w, &blow, err, sizeof err));
+  go.Publish(slow);
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  {  // What was worked before the world begins; the roller has not moved yet.
+    rs_strip done[4];
+    uint64_t version = 0;
+    CHECK(rs_strips(w, done, 4, &version) == 2 && version);
+    CHECK(done[0].makes == RS_STRIP_STUBBLE && std::fabs(done[0].width - 5.4) < 1e-6 && std::fabs(done[0].b[0] - 30) < 1e-6 && std::fabs(done[1].b[1] - 40) < 1e-6);
+  }
+  steps(1000);  // 4 s, of which particles live 2
+  {  // Its tool, 2 m behind it, leaves one strip that grows with the way: 4 m at 1 m/s.
+    rs_strip done[4];
+    CHECK(rs_strips(w, done, 4, nullptr) == 3);
+    const rs_strip &s = done[2];
+    CHECK(s.makes == RS_STRIP_SOIL && std::fabs(s.width - 3) < 1e-6 && std::fabs(s.a[0] + 42) < 0.3 && std::fabs(s.a[1] - 9) < 0.1 && std::fabs(s.b[0] + 38) < 0.8);
+  }
+  {
+    const rs_emitter e = wheels();
+    double drift = 0;
+    for (size_t i = 0; i < e.count; ++i) drift = std::max(drift, std::fabs(e.particles[i].p[1] - 9));
+    std::printf("wheels: %u particles, the wind took them %.1f m\n", static_cast<unsigned>(e.count), drift);
+    CHECK(e.count >= 46 && e.count <= 53 && drift > 1);
+  }
+  slow.mutable_linear()->set_x(0);
+  go.Publish(slow);
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  steps(1000);
+  CHECK(wheels().count == 0);
 
   // Dust for one second, then none; again when asked again.
   auto dusty = node.Advertise<gz::msgs::ParticleEmitter>("/dust");

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <optional>
 #include <random>
 
 #include <gz/common/Image.hh>
@@ -42,6 +43,10 @@ struct Emitter::Impl {
   bool emitting = false;
   double active = 0;  // seconds since it was switched on
   double owed = 0;    // a part of the next particle
+  double raised_at = 0;             // m/s; 0: it does not ask how fast the link is
+  bool jet = false;
+  double turn = 0, phase = 0;       // seconds of a turn of the nozzle, and where it began
+  std::optional<Vector3d> was;      // where the link was
   Color diffuse{1, 1, 1, 1}, start{1, 1, 1, 1}, end{1, 1, 1, 1};
   std::vector<Color> range;  // colours over the life
   std::string texture;
@@ -115,17 +120,26 @@ void Emitter::Change(const Message &m) {
   }
 }
 
-void Emitter::Clear() { impl_->alive.clear(), impl_->owed = impl_->active = 0; }
-
-void Emitter::Step(double from, double to, const gz::math::Pose3d &parent) {
+void Emitter::RaisedAt(double speed) { impl_->raised_at = std::isfinite(speed) ? std::max(speed, 0.0) : 0; }
+void Emitter::Jet(double turn) {
   Impl &e = *impl_;
+  e.jet = true, e.turn = std::isfinite(turn) ? turn : 0, e.phase = e.Number(0, 2 * M_PI);
+}
+bool Emitter::InWind() const { return impl_->raised_at > 0 || impl_->jet; }
+
+void Emitter::Clear() { impl_->alive.clear(), impl_->owed = impl_->active = 0, impl_->was.reset(); }
+
+void Emitter::Step(double from, double to, const gz::math::Pose3d &parent, const Vector3d &wind) {
+  Impl &e = *impl_;
+  const double speed = e.was && to > from ? (parent.Pos() - *e.was).Length() / (to - from) : 0;
+  e.was = parent.Pos();
   while (!e.alive.empty() && e.alive.front().time + e.lifetime <= to) e.alive.pop_front();
   if (!e.emitting || to <= from) return;
   if (e.duration > 0 && e.active >= e.duration) return;
   e.active += to - from;
   if (e.lifetime <= 0) return;
   const auto pose = parent * e.pose;
-  e.owed += e.rate * (to - from);
+  e.owed += e.rate * (to - from) * (e.raised_at > 0 ? std::clamp(speed / e.raised_at, 0.0, 1.0) : 1.0);
   const double all = e.owed;
   for (; e.owed >= 1; e.owed -= 1) {
     if (e.alive.size() >= kMost) {
@@ -133,7 +147,12 @@ void Emitter::Step(double from, double to, const gz::math::Pose3d &parent) {
       break;
     }
     // Along x of the emitter, as in Gazebo.
-    const Vector3d velocity = pose.Rot().RotateVector(Vector3d::UnitX) * e.Number(e.slowest, e.fastest);
+    Vector3d velocity = pose.Rot().RotateVector(Vector3d::UnitX) * e.Number(e.slowest, e.fastest);
+    if (e.raised_at > 0) velocity += wind;
+    if (e.jet) {
+      if (e.turn != 0) velocity = gz::math::Quaterniond(0, 0, e.phase + std::remainder(from / e.turn, 1.0) * 2 * M_PI).RotateVector(velocity);
+      velocity += wind * 0.4;  // heavier than dust: in its second in the air a drop takes on a part of the wind
+    }
     e.alive.push_back({from + (to - from) * (1 - (e.owed - 1) / std::max(all, 1.0)), pose.CoordPositionAdd(e.Place()), velocity,
                        static_cast<uint32_t>(e.random())});
   }
@@ -151,7 +170,7 @@ void Emitter::Read(double seconds, ParticleSet &out) const {
     const double age = std::max(seconds - b.time, 0.0);
     if (age >= e.lifetime) continue;
     rs_particle p{};
-    const Vector3d at = b.at + b.velocity * age;
+    const Vector3d at = b.at + b.velocity * age - Vector3d(0, 0, e.jet ? 4.903 * age * age : 0);
     for (int k = 0; k < 3; ++k) p.p[k] = at[k];
     p.size[0] = static_cast<float>(e.particle.X() + e.growth * age);
     p.size[1] = static_cast<float>(e.particle.Y() + e.growth * age);

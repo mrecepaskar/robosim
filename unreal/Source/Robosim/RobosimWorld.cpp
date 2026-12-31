@@ -161,6 +161,7 @@ void ARobosimWorld::OpenWorld(const FString& File)
 	Markers.Reset();
 	Spin.Reset();
 	Particles.Reset();
+	FieldMaterials.Reset();
 	SceneVersion = 0;
 	SimTime = 0;
 	FilmTick = -1;
@@ -371,6 +372,7 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	Markers->Tick(W, Eye);
 	if (!Particles) Particles = MakeUnique<FRobosimParticles>(*this, Api);
 	Particles->Tick(W, Eye);
+	ShowStrips(W);
 	if (!Lightning) Lightning = MakeUnique<FRobosimLightning>(*this);
 	Lightning->Tick(GetEnvironment(), Eye);
 	Weather->Flash(Lightning->Shine);

@@ -53,10 +53,19 @@ with tempfile.TemporaryDirectory() as folder:
     m = cv2.imread(str(models / "land/materials/fields/map.png"), cv2.IMREAD_UNCHANGED).astype(int)
     pictures = (models / "land/materials/fields/pictures.txt").read_text().split()
     data = cv2.imread(str(models / "land/materials/fields/data.png"), cv2.IMREAD_UNCHANGED)
+    ring = F.Field([(100 * np.cos(v), 100 * np.sin(v)) for v in np.linspace(0, 6.2, 40)], "wheat", round=True)
+    hill = F.Field([(120, 120), (220, 120), (220, 160), (120, 160)], "wheat", centre=(170, -900))
+    F.write(models, "curved", [ring, hill], -256, 256, 512, 512)
+    curved = cv2.imread(str(models / "curved/materials/fields/data.png"), cv2.IMREAD_UNCHANGED)
 edge, number, verge = (m[..., 1] * 256 + m[..., 0]) / 65535 * F.FAR - 4, m[..., 2] + 256 * ((255 - m[..., 3]) % 4), (255 - m[..., 3]) // 4 * .1
 at = lambda x, y: (int(256 - y), int(x + 256))
 check("each place knows its field", [number[at(0, -50)], number[at(0, 60)], number[at(-40, -100)], number[at(-240, 0)]] == [1, 2, 3, 0])
 check("data and pictures fit", data.shape == (8 * F.STEPS, F.MOST, 4) and len(pictures) == len(set(pictures)) and pictures[0].endswith("soil_seedbed") and data[..., 0].size)
+kinds = [{int(curved[8 * step + 7, k, c]) // 32 for step in range(F.STEPS)} for c in (1,) for k in (1, 2)]
+check("rows run round where an arm turns, only while the crop stands, and along a hill all year", any(v & 2 for v in kinds[0]) and any(not v & 2 for v in kinds[0]) and all(v & 4 for v in kinds[1]), kinds)
+first = lambda calendar, state: min(day for day, now in calendar.items() if now.state == state and day > 1)
+check("machines reach a part of a field later, and nothing else changes", first(F.late("wheat"), F.STUBBLE) - first(F.CALENDAR["wheat"], F.STUBBLE) > .5 and len(F.late("wheat")) == len(F.CALENDAR["wheat"]))
+
 
 
 def distance(x, y, mine):

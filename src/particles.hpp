@@ -46,8 +46,13 @@ class Emitter {
   ~Emitter();
   // What a program sent; fields that are not set stay as they are.
   void Change(const gz::msgs::ParticleEmitter &settings);
-  // `parent` is where its link is now. Call it once for every step.
-  void Step(double from, double to, const gz::math::Pose3d &parent);
+  // Dust that wheels raise: all of the rate from `speed` m/s of the link on, nothing while it stands; the wind takes it along.
+  void RaisedAt(double speed);
+  // `parent` is where its link is now, `wind` what blows there. Call it once for every step.
+  void Step(double from, double to, const gz::math::Pose3d &parent, const gz::math::Vector3d &wind);
+  // Drops out of a nozzle: they fall, the wind bends their way, and the nozzle turns once about the vertical in `turn` seconds (0: it stands still).
+  void Jet(double turn);
+  bool InWind() const;
   void Clear();
   void Read(double seconds, ParticleSet &out) const;
 

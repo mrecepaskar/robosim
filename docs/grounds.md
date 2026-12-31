@@ -1,7 +1,9 @@
 # Fields, meadows and rocks
 
-What lies on the ground: 68 surfaces, from a seedbed to ripe wheat, from a salt crust to ledges of rock, and the year of a farm that says when each of them is seen.
+What lies on the ground: 69 surfaces, from a seedbed to ripe wheat, from a salt crust to ledges of rock, and the year of a farm that says when each of them is seen.
 `robosim farmland` is a plain of 3 km with all of it: 287 fields, tracks, a dry stream, a salt pan, a stony ridge with steppe. The airfield and the village stand among such fields too.
+`robosim highland` is hill country: narrow fields that follow the slopes, banks with thorns between them, gullies, a village, a road in the valley. `robosim harvest` is the plain in
+July with [machines at work](routes.md#machines-in-the-fields).
 
 ![The same fields in May, July, November and January](images/fields.jpg)
 
@@ -40,7 +42,8 @@ F.write(models, "my_ground", mine, west=-500, north=500, size=1000)
 ```
 
 Crops with a calendar: `wheat` `barley` `wheat_dry` `maize` `sunflower` `canola` `beet` `potato` `cotton` `pulses` `alfalfa` `lavender` `vineyard` `black` `fallow_poppy` `fallow_white` `fallow_violet` `hay` `pasture` `steppe`. A calendar of your own is a dictionary of months and looks, like those in `scripts/assets/fields.py`.
-`F.quilt` covers a whole land with fields of the usual shares.
+`centre=(x, y)` lets the rows run in arcs about a place, as they do along a hill; `round=True` is for a field below an arm that turns about its middle. `F.late("wheat")` is the calendar
+of the part of a field that the machines reach some days later. `F.quilt` covers a whole land with fields of the usual shares.
 
 ## The surfaces
 
@@ -54,6 +57,7 @@ from [Poly Haven](https://polyhaven.com) (CC0). `scripts/assets/surfaces.py NAME
 | `soil_ploughed` | Ploughed land: furrow slices, open and rough | 4.0 |
 | `soil_cracked` | Clay that dried out: plates with open cracks | 4.0 |
 | `salt_crust` | Salt lake in summer: white plates with raised seams | 4.0 |
+| `asphalt` | Asphalt of a country road, with patches and cracks | 4.0 |
 | `gravel` | Gravel of a dry stream: round stones on sand | 4.0 |
 | `yard` | Trodden earth of a farmyard | 4.0 |
 | `track` | Lanes of a farm track, pale with dust | 4.0 |

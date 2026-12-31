@@ -273,6 +273,7 @@ void rs_wind_at(const rs_world *w, const double place[3], double out[3]) { robos
 void rs_wind_graph(const rs_world *w, uint32_t points, float *speed, float *direction, double *span, double *now) {
   w->backend->WindGraph(points, speed, direction, span, now);
 }
+uint32_t rs_strips(const rs_world *w, rs_strip *out, uint32_t most, uint64_t *version) { robosim::PrepareThread(); return w->backend->Strips(out, most, version); }
 int rs_shower_map(const rs_world *w, uint8_t *out) { robosim::PrepareThread(); return w->backend->ShowerMap(out); }
 int rs_ground_map(const rs_world *w, uint8_t *out) { robosim::PrepareThread(); return w->backend->GroundMap(out); }
 void rs_air_at(const rs_world *w, const double place[3], rs_air *out) { robosim::PrepareThread(); w->backend->AirAt(place, out); }

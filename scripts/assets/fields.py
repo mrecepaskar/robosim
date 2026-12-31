@@ -38,7 +38,7 @@ CALENDAR = {     # month with its share (1 = begin of January) and what one sees
     "wheat_dry": {1: L("cereal_tillers", .06, grow=.10), 4: L("cereal_stems", .20, grow=.35), 5.4: L("cereal_poor", .42), 7: L("stubble", .12, STUBBLE, True), 7.6: L("stubble", .11, STUBBLE), 9.5: L("soil_harrowed", **WORKED), 10.9: L("cereal_sprout", .05), 12: L("cereal_tillers", .05)},
     "maize": {1: L("soil_ploughed", **WORKED), 3.8: L("soil_seedbed", **WORKED), 5.4: L("maize_young", .25, grow=.75), 6.5: L("maize", 1.4, grow=2.35), 8.6: L("maize", 2.35, tint=(1.35, 1.05, .9)), 9.3: L("maize_dry", 2.2), 10.6: L("stubble", .25, STUBBLE, tint=(.85, .85, .9)), 11.5: L("soil_ploughed", **WORKED)},
     "sunflower": {1: L("soil_ploughed", **WORKED), 3.6: L("soil_harrowed", **WORKED), 4.2: L("soil_seedbed", **WORKED), 5.2: L("sunflower_young", .20, grow=.75), 6.5: L("sunflower", 1.2, grow=1.6), 8: L("sunflower_dry", 1.4), 9.3: L("stubble", .22, STUBBLE, tint=(.72, .70, .72)), 10.3: L("soil_harrowed", **WORKED), 11.4: L("soil_ploughed", **WORKED)},
-    "canola": {1: L("canola_young", .16, tint=(1.45, 1.0, .72), grow=.3), 3.7: L("canola_young", .45, tint=(1.45, 1.0, .72), grow=.8), 4.2: L("canola", 1.15, grow=1.3), 5.5: L("canola_pods", 1.25, tint=(.62, .95, .7)), 6.2: L("canola_pods", 1.2), 7: L("stubble", .25, STUBBLE, True), 7.7: L("stubble", .2, STUBBLE, weeds=.35),
+    "canola": {1: L("canola_young", .16, tint=(1.45, 1.0, .72), grow=.3), 3.7: L("canola_young", .45, tint=(1.45, 1.0, .72), grow=.8), 4.2: L("canola", 1.15, tint=(.90, .93, 1.8), grow=1.3), 5.5: L("canola_pods", 1.25, tint=(.62, .95, .7)), 6.2: L("canola_pods", 1.2), 7: L("stubble", .25, STUBBLE, True), 7.7: L("stubble", .2, STUBBLE, weeds=.35),
                8.8: L("soil_seedbed", **WORKED), 9.6: L("canola_young", .06, tint=(1.45, 1.0, .72), grow=.16)},
     "beet": {1: L("soil_ploughed", **WORKED), 3.5: L("soil_seedbed", **WORKED), 4.6: L("beet_young", .06, grow=.2), 6: L("beet", .4, grow=.52), 10.6: L("soil_harrowed", **WORKED), 11.5: L("soil_ploughed", **WORKED)},
     "potato": {1: L("soil_ploughed", **WORKED), 4: L("soil_seedbed", .22, RIDGES), 5.6: L("potato", .3, grow=.55), 8.4: L("potato", .45, tint=(1.9, 1.35, 1.1)), 9.1: L("soil_harrowed", **WORKED), 11: L("soil_ploughed", **WORKED)},
@@ -56,11 +56,21 @@ CALENDAR = {     # month with its share (1 = begin of January) and what one sees
     "steppe": {1: L("steppe", .2), 3.2: L("steppe_green", .2), 6: L("steppe", .22)},
 }
 CALENDAR["steppe"][3.2] = L("steppe_green", .2)
+CALENDAR["asphalt"] = {1: L("asphalt", .02, **WORKED)}
+
+
+def late(crop, months=.6):
+    """The calendar of the part of a field that machines reach some days after the other: half reaped, half ploughed."""
+    return {day + (months if now.state in (STUBBLE, BARE, RIDGES) and day > 1 else 0): now for day, now in (CALENDAR[crop] if isinstance(crop, str) else crop).items()}
+
+
 GRASSY = {"pasture", "meadow", "meadow_flowers", "steppe_green"}        # colours of these follow the warmth of the place
 # Broad leaves seen beside each other in films from above are darker than one by one; so are the wet stones of a stream.
-SHADE = {**dict.fromkeys(("maize", "maize_young", "beet"), (.62, .66, .74)), **dict.fromkeys(("potato", "cotton_green"), (.70, .86, .62)), "sunflower": (.72, .70, .85), "sunflower_young": (.72, .70, .85), "gravel": (.72, .72, .74)}
+SHADE = {**dict.fromkeys(("maize", "maize_young"), (.62, .60, .84)), "beet": (.54, .46, .95), "beet_young": (.75, .70, .95), "alfalfa": (.80, .76, 1.05), "potato": (.68, .70, .80), "cotton_green": (.70, .78, .74), "sunflower": (.72, .70, .85), "sunflower_young": (.72, .70, .85), "gravel": (.72, .72, .74),
+         # Straw and earth of the plain are greyer in films than on photographs from near.
+         "stubble": (.95, .97, 1.24), "straw": (.95, .97, 1.24), "wheat_ripe": (.94, .95, 1.16), "barley_ripe": (.95, .96, 1.16), "soil_ploughed": (.92, .97, 1.22), "soil_harrowed": (.95, .98, 1.14)}
 PROUD = {"soil_ploughed": .9, "soil_harrowed": .7, "stubble": .8, "stubble_burnt": .7, "gravel": .7, "steppe": .6, "steppe_green": .6, "weeds": .8, "meadow": .4, "grass_dry": .6, "reeds": 1, "vineyard_bare": .3}
-POOLS = {"soil_ploughed": .7, "soil_harrowed": .6, "soil_seedbed": .45, "soil_cracked": .5, "salt_crust": 1, "mud": 1, "dirt": .8, "yard": .8, "track": 1, "stubble": .25, "pasture": .12, "sand_ripples": .7, "mud_cracked": .6, "reeds": .8}
+POOLS = {"soil_ploughed": .7, "soil_harrowed": .6, "soil_seedbed": .45, "soil_cracked": .5, "salt_crust": 1, "mud": 1, "dirt": .8, "yard": .8, "track": 1, "stubble": .25, "pasture": .12, "sand_ripples": .7, "mud_cracked": .6, "asphalt": .25, "reeds": .8}
 
 
 @dataclass
@@ -79,6 +89,8 @@ class Field:
     weeds: float = .0             # more of them in the stubble
     shift: float = 0.0            # months that it is later than its neighbours
     soft: float = 6.0             # m, how far the tongues of a wild one reach
+    centre: tuple = None          # of the circles that its rows lie on, where they follow a hill instead of running straight
+    round: bool = False           # an arm with sprinklers turns about its middle: rows and wheel marks run in circles, `lines` metres apart
     wild: bool = None             # laid out by nature: no rows, no wheels, a torn edge. None: as the surface is
 
 
@@ -155,7 +167,7 @@ def write(models, ground, fields, west, north, size, pixels=2048, free=None):
     tongues = sum(share * cv2.resize(r.normal(0, 1, [int(size / metres) + 2] * 2).astype(np.float32), (pixels, pixels), interpolation=cv2.INTER_CUBIC) for metres, share in ((40, .55), (15, .45), (6, .35), (3, .2)))
     for i, f in enumerate(fields, 1):
         c = np.array(f.corners, float)
-        torn = f.soft if f.soft and (f.wild or f.wild is None and f.grows not in CALENDAR) else 0
+        torn = f.soft if f.soft and (f.wild or f.wild is None and isinstance(f.grows, str) and f.grows not in CALENDAR) else 0
         out = 8 + int(2 * torn * k)       # pixels around it that hear of it
         at = np.column_stack([(c[:, 0] - west) * k, (north - c[:, 1]) * k])
         x0, y0 = np.clip(np.floor(at.min(0)).astype(int) - 2 * out, 0, pixels)
@@ -195,7 +207,10 @@ def write(models, ground, fields, west, north, size, pixels=2048, free=None):
     data = np.zeros((8 * STEPS, MOST, 4), np.uint8)  # red, green, blue, alpha
     byte = lambda v: int(np.clip(round(v), 0, 255))
     for i, f in enumerate(fields, 1):
-        m = np.array(f.corners, float).mean(0)
+        m, angle = np.array(f.corners, float).mean(0), f.angle
+        if f.centre is not None:
+            angle = np.arctan2(*(m - f.centre)[::-1])
+            m = np.array(f.centre, float)
         for step in range(STEPS):
             now, high, wild = look(f, 1.25 + step / 2, known)
             s = known[now.surface]
@@ -204,14 +219,14 @@ def write(models, ground, fields, west, north, size, pixels=2048, free=None):
             tint = np.array(now.tint) * f.tint * SHADE.get(now.surface, (1, 1, 1)) * (f.soil if now.state in (BARE, RIDGES) else 1)
             rows = data[8 * step:8 * step + 8, i]
             rows[0] = (*pack(m[0], -8192, 8192), *pack(m[1], -8192, 8192))
-            rows[1] = (*pack(f.angle % (2 * np.pi), 0, 2 * np.pi), byte(min(high, 5.1) * 50), now.state)
+            rows[1] = (*pack(angle % (2 * np.pi), 0, 2 * np.pi), byte(min(high, 5.1) * 50), now.state)
             rows[2] = (layer(now.surface), byte(lines * 5), byte(f.gauge * 50), byte(f.wheel * 200))
             rows[3] = (*(byte(v * 100) for v in tint), byte(f.lodged * ripe * 255))
             rows[4] = (*(byte(v * 100) for v in f.soil), byte(f.uneven * 255))
             rows[5] = (byte(f.worn * 255), byte(max(now.weeds, f.weeds * (now.state == STUBBLE)) * 255), byte(4 / s["row"] if s["row"] else 0), byte(s["gap"] * 255))
             rows[6] = (byte(s["size"] * 2), byte(f.soft * 5), byte(s["wind"] * 255), layer(s["detail"]) if s["detail"] else 0)
             turf = 1 if now.surface == "soil_cracked" else .5 if now.surface in GRASSY else 0
-            rows[7] = (byte(POOLS.get(now.surface, 0) * 255), 255 * now.straw, byte(PROUD.get(now.surface, .35 if high > .3 else .1) * 255), byte(turf * 255))
+            rows[7] = (byte(POOLS.get(now.surface, 0) * 255), 32 * (now.straw + 2 * (f.round and now.state == STANDING) + 4 * (f.centre is not None)), byte(PROUD.get(now.surface, .35 if high > .3 else .1) * 255), byte(turf * 255))
     d = np.round((np.clip(away, -4, FAR - 4) + 4) / FAR * 65535 / 8).astype(np.uint16) * 8      # 2 cm are fine enough, and the file is small
     cv2.imwrite(str(folder / "map.png"), np.dstack([d & 255, d >> 8, number & 255, 255 - (number >> 8) - 4 * gap]).astype(np.uint8))
     cv2.imwrite(str(folder / "data.png"), data[..., [2, 1, 0, 3]])

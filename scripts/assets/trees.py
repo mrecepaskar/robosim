@@ -648,13 +648,19 @@ def models(name, kinds=None, file=None, height=None, seed=None, only=("", "young
     return ready
 
 
+def shapes(name):
+    """Makes the shapes that stand() takes, and keeps them; returns them."""
+    s = SPECIES[name]
+    # Half as old: the size of most trees beside a road or a field.
+    return bake(name), bake(name, {"mid": (.36 * s["years"], 0.0), "mid2": (.52 * s["years"], .25)}, f"{name}_mid")
+
+
 def stand(name, at, high, rng, crowded=None, most=3):
     """Trees of a species for a world of its own images: at x y z, about `high` metres each; crowded: those within a wood; of `most` shapes.
     ({label: (parts, rows, levels)}, {label: about}, {label_part: tone}, radius and height of every trunk)"""
     s = SPECIES[name]
-    baked = {k: v for k, v in bake(name).items() if k not in ("forest", "forest2", "pole") or crowded is not None}
-    # Half as old: the size of most trees beside a road or a field.
-    baked |= bake(name, {"mid": (.36 * s["years"], 0.0), "mid2": (.52 * s["years"], .25)}, f"{name}_mid")
+    grown, mid = shapes(name)
+    baked = {k: v for k, v in grown.items() if k not in ("forest", "forest2", "pole") or crowded is not None} | mid
     names = list(baked)
     tall = np.array([baked[k][1] for k in names])
     dense = np.array([k in ("forest", "forest2", "pole") for k in names])

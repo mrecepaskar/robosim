@@ -62,5 +62,7 @@ What Gazebo's worlds use works here, too:
   LiDARs and the robot's cameras see each step.
 - `<particle_emitter>`: smoke, dust and fog, lit by the sun and soft where it meets things. It listens to
   the same command topic, and a LiDAR gets false returns from it, as many as `particle_scatter_ratio` says.
+  With `<robosim:raised_at>1.5</robosim:raised_at>` in it it is dust of wheels: nothing while the link stands, all of the `<rate>` from 1.5 m/s on, and the wind takes it along.
+  With `<robosim:jet>25</robosim:jet>` in it it is a sprinkler: drops leave along its x axis, fall, are bent by the wind, and the nozzle turns once in 25 s (0: it does not turn).
 - `/marker`, `/marker_array` and `/marker/list`: shapes, lines, points and text that a program draws into the
   scene. Robots' cameras see them only when the marker asks for it (`visibility: ALL`).

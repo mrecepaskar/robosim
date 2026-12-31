@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 36
+#define RS_ABI_VERSION 37
 
 #ifdef __cplusplus
 extern "C" {
@@ -605,6 +605,20 @@ typedef struct {
 /* All markers, or null when nothing changed since the set with the version `seen` (0 = none). */
 RS_API const rs_marker_set *rs_markers(const rs_world *world, uint64_t seen);
 RS_API void rs_markers_free(const rs_marker_set *set);
+
+/* What machines leave behind in the fields: a strip on which standing corn is now stubble, or stubble is ploughed. In a model
+ * <robosim:works width="5.4" at="4.2" makes="stubble"/>, or `soil`; at: metres before its origin where the tool is. In a world, for what
+ * was done before it begins: <robosim:worked points="0,0 200,0" width="5.4" makes="soil"/>. */
+typedef enum { RS_STRIP_STUBBLE = 1, RS_STRIP_SOIL = 2 } rs_strip_makes;
+typedef struct {
+  double a[2], b[2]; /* its middle line, metres of the world */
+  double width;
+  int32_t makes;
+} rs_strip;
+#define RS_STRIPS 128 /* the oldest are given up when there are more */
+/* Fills at most `most`, the oldest first, and returns how many there are; `out` and `version` may be null. The version changes with them.
+ * May be called from any thread. */
+RS_API uint32_t rs_strips(const rs_world *world, rs_strip *out, uint32_t most, uint64_t *version);
 
 /* Smoke, dust and fog from the <particle_emitter> of a world. */
 typedef struct {
