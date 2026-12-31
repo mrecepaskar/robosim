@@ -673,6 +673,10 @@ def stand(name, at, high, rng, crowded=None, most=3):
         if not m.any():
             continue
         parts, natural, radius, levels = baked[k]
+        # These worlds are wide: most of their trees are more than a kilometre off, a dozen pixels high.
+        metres, last = levels["crown"][-1]
+        light = sparse(last, .36, 1.6)
+        levels = {**levels, "crown": [*levels["crown"], (round(1.4 * metres), light), (round(2.6 * metres), sparse(light, .45, 1.45))]}
         label = f"{name}_{k or 'grown'}"
         wood = wood or parts["stem"][1]
         kinds[label] = ({part: (shape, leaf if part == "crown" else wood if part == "stem" else maps) for part, (shape, maps) in parts.items()}, rows[m], levels)
