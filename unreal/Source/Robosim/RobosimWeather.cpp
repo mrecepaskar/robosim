@@ -11,8 +11,11 @@
 #include "Engine/PostProcessVolume.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Engine/VolumeTexture.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "ImageCore.h"
+#include "ImageUtils.h"
 #include "MaterialShared.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialParameterCollection.h"
@@ -56,32 +59,30 @@ namespace
 	struct FCloudLook
 	{
 		const TCHAR* Kind; // the names that begin so
-		float Edge, Billow, Carve, Anvil, Under, Lean, Firm; // for ice, Anvil is the strength of the ring around the sun
+		float Fray, Fine;  // how much the turbulence that the file does not hold moves the edge, and metres after which that repeats; for ice: ranks at the edge, ring around the sun
 	};
 	const FCloudLook& LookOf(const FString& Kind)
 	{
 		static const FCloudLook Looks[] = {
-			{TEXT("cumulus_humilis"), 0.14f, 700, 0.55f, 0, 0.05f, 0.3f, 0.8f},
-			{TEXT("cumulus_congestus"), 0.22f, 1900, 0.5f, 0, 0.03f, 0.2f, 1},
-			{TEXT("cumulus_fractus"), 0.16f, 500, 0.75f, 0, 0.3f, 0.6f, 0.4f},
-			{TEXT("cumulus"), 0.18f, 1100, 0.55f, 0, 0.04f, 0.3f, 1},
-			{TEXT("stratocumulus"), 0.3f, 1100, 0.45f, 0, 0.35f, 0.2f, 0.6f},
-			{TEXT("stratus"), 0.3f, 1500, 0.45f, 0, 0.3f, 0, 0.3f},
-			{TEXT("nimbostratus"), 0.2f, 3000, 0.4f, 0, 0.1f, 0, 0.3f},
-			{TEXT("cumulonimbus"), 0.2f, 3200, 0.45f, 1, 0.02f, 0.15f, 1},
-			{TEXT("altocumulus_lenticularis"), 0.12f, 6000, 0.12f, 0, 0.3f, 0, 1},
-			{TEXT("altocumulus"), 0.25f, 420, 0.5f, 0, 0.4f, 0.5f, 0.6f},
-			{TEXT("altostratus"), 0.3f, 4000, 0.3f, 0, 0.2f, 0, 0},
-			{TEXT("cirrostratus"), 0.1f, 0, 0, 1, 0, 0, 0},
-			{TEXT("cirrocumulus"), 0.6f, 0, 0, 0, 0, 0, 0},
-			{TEXT(""), 0.25f, 1000, 0.4f, 0.25f, 0, 0, 0}};
+			{TEXT("cumulonimbus"), 0.16f, 1500},
+			{TEXT("cumulus_congestus"), 0.16f, 900},
+			{TEXT("cumulus_fractus"), 0.2f, 450},
+			{TEXT("altocumulus_lenticularis"), 0.02f, 900},
+			{TEXT("altocumulus"), 0.12f, 350},
+			{TEXT("altostratus"), 0.08f, 1500},
+			{TEXT("nimbostratus"), 0.12f, 1100},
+			{TEXT("cirrostratus"), 0.1f, 1},
+			{TEXT("cirrocumulus"), 0.6f, 0},
+			{TEXT("cirr"), 0.25f, 0.25f},
+			{TEXT("contrails"), 0.25f, 0.25f},
+			{TEXT(""), 0.15f, 500}};
 		const FCloudLook* L = Looks;
 		while (*L->Kind && !Kind.StartsWith(L->Kind)) ++L;
 		return *L;
 	}
 
 	/** assets/skies/KIND.png beside any folder of models; without it that of a relative which has one. */
-	UTexture2D* CloudMap(ARobosimWorld& Owner, const FString& Kind)
+	FString CloudFile(const FString& Kind)
 	{
 		static TMap<FString, FString> Files;
 		static TMap<FString, double> Again; // an add-on may bring the right one while the program runs
@@ -106,7 +107,7 @@ namespace
 			else if (File->IsEmpty()) { ROBOSIM_LOG(Warning, TEXT("There is no map for the cloud %s"), *Kind); }
 			else if (!File->EndsWith(TEXT("/") + Kind + TEXT(".png"))) { ROBOSIM_LOG(Display, TEXT("The cloud %s is drawn like %s: get the add-on skies"), *Kind, *FPaths::GetBaseFilename(*File)); }
 		}
-		return File->IsEmpty() ? nullptr : Owner.LoadTexture(*File, false);
+		return *File;
 	}
 }
 
@@ -122,6 +123,14 @@ FRobosimWeather::FRobosimWeather(ARobosimWorld& InOwner, const FRobosimApi& InAp
 		CloudLook = UMaterialInstanceDynamic::Create(Load<UMaterialInterface>(TEXT("/Game/Robosim/M_Clouds.M_Clouds")), &Owner);
 		Clouds->SetMaterial(CloudLook);
 		Clouds->SetVisibility(false);
+		// For trying another light: -RobosimClouds="Again=0.6 Deep=0.2".
+		if (FString Tries; FParse::Value(FCommandLine::Get(), TEXT("RobosimClouds="), Tries))
+		{
+			TArray<FString> Words;
+			Tries.ParseIntoArrayWS(Words);
+			for (const FString& Word : Words)
+				if (FString Key, Value; Word.Split(TEXT("="), &Key, &Value)) CloudLook->SetScalarParameterValue(*Key, FCString::Atof(*Value));
+		}
 	}
 }
 
@@ -151,6 +160,7 @@ void FRobosimWeather::AddReferencedObjects(FReferenceCollector& Collector)
 	Collector.AddReferencedObject(Fog);
 	Collector.AddReferencedObject(Clouds);
 	Collector.AddReferencedObject(CloudLook);
+	for (auto& [Name, Cloud] : Volumes) Collector.AddReferencedObject(Cloud.Order), Collector.AddReferencedObject(Cloud.Water);
 	Collector.AddReferencedObject(IceLook);
 	Collector.AddReferencedObject(Dome);
 	Collector.AddReferencedObject(Rain);
@@ -210,10 +220,44 @@ void FRobosimWeather::Blow(const rs_environment& Now, int64 Moment)
 	if (Shown.rain <= 0 && Shown.snow <= 0) Set->SetVectorParameterValue(TEXT("Wind"), FLinearColor(Now.wind[0], -Now.wind[1], Now.wind[2], Shutter));
 }
 
+const FRobosimWeather::FCloud* FRobosimWeather::LoadCloud(const FString& File)
+{
+	if (const FCloud* Known = Volumes.Find(File)) return Known->Water ? Known : nullptr;
+	FCloud& Cloud = Volumes.Add(File);
+	FImage Image;
+	// 8 squares side by side: the order in which clouds come in, then the layers from below. See scripts/assets/clouds.py.
+	if (!FImageUtils::LoadImage(*File, Image) || Image.SizeX % 8 != 0 || Image.SizeY % (Image.SizeX / 8) != 0)
+	{
+		ROBOSIM_LOG(Warning, TEXT("%s is no file of clouds"), *File);
+		return nullptr;
+	}
+	Image.ChangeFormat(ERawImageFormat::G8, EGammaSpace::Linear);
+	const int32 Side = Image.SizeX / 8, Layers = Image.SizeY / Side * 8 - 1;
+	const uint8* From = Image.RawData.GetData();
+	const auto Copy = [&](uint8* To, int32 Square)
+	{
+		for (int32 Row = 0; Row < Side; ++Row, To += Side) FMemory::Memcpy(To, From + (int64(Square / 8) * Side + Row) * Image.SizeX + Square % 8 * Side, Side);
+	};
+	Cloud.Order = UTexture2D::CreateTransient(Side, Side, PF_G8);
+	Cloud.Water = UVolumeTexture::CreateTransient(Side, Side, Layers, PF_G8);
+	for (UTexture* T : {static_cast<UTexture*>(Cloud.Order), static_cast<UTexture*>(Cloud.Water)})
+		T->SRGB = false, T->NeverStream = true, T->Filter = TF_Bilinear;
+	FByteBulkData& Flat = Cloud.Order->GetPlatformData()->Mips[0].BulkData;
+	Copy(static_cast<uint8*>(Flat.Lock(LOCK_READ_WRITE)), 0);
+	Flat.Unlock();
+	FByteBulkData& Deep = Cloud.Water->GetPlatformData()->Mips[0].BulkData;
+	uint8* To = static_cast<uint8*>(Deep.Lock(LOCK_READ_WRITE));
+	for (int32 K = 0; K < Layers; ++K) Copy(To + int64(K) * Side * Side, K + 1);
+	Deep.Unlock();
+	Cloud.Order->UpdateResource();
+	Cloud.Water->UpdateResource();
+	return &Cloud;
+}
+
 void FRobosimWeather::Drift(const rs_environment& Now, const FVector& Eye, int64 Moment)
 {
 	const auto Vector = [](double A, double B, double C, double D) { return FLinearColor(A, B, C, D); };
-	int32 Volumes = 0;
+	int32 Many = 0;
 	bool bIce = false;
 	double Low = 1e9, High = 0, Closed = 0;
 	for (int32 I = 0; I < Now.cloud_count; ++I)
@@ -221,8 +265,8 @@ void FRobosimWeather::Drift(const rs_environment& Now, const FVector& Eye, int64
 	for (int32 I = 0; I < Now.cloud_count; ++I)
 	{
 		const rs_cloud_layer& C = Now.clouds[I];
-		UTexture2D* Map = CloudMap(Owner, UTF8_TO_TCHAR(C.kind));
-		if (!Map || C.cover <= 0) continue;
+		const FString File = C.cover > 0 ? CloudFile(UTF8_TO_TCHAR(C.kind)) : FString();
+		if (File.IsEmpty()) continue;
 		const double Along = -C.along, X = FMath::Cos(Along), Y = FMath::Sin(Along);
 		// Whole laps of the map away; its numbers stay small and the clouds where they are.
 		const FVector2D Went(C.drift[0], -C.drift[1]);
@@ -251,31 +295,33 @@ void FRobosimWeather::Drift(const rs_environment& Now, const FVector& Eye, int64
 				Dome->RegisterComponent();
 			}
 			Dome->SetWorldLocation(Eye);
-			IceLook->SetTextureParameterValue(TEXT("Map"), Map);
+			IceLook->SetTextureParameterValue(TEXT("Map"), Owner.LoadTexture(File, false));
 			IceLook->SetVectorParameterValue(TEXT("A"), A);
 			IceLook->SetVectorParameterValue(TEXT("B"), B);
-			IceLook->SetVectorParameterValue(TEXT("C"), Vector(C.depth, L.Anvil, L.Edge, 0));
+			IceLook->SetVectorParameterValue(TEXT("C"), Vector(C.depth, L.Fine, L.Fray, 0));
 			bIce = true;
 			continue;
 		}
-		if (Volumes == 3 || !CloudLook) continue;
-		const auto Name = [Volumes](const TCHAR* What) { return FName(*FString::Printf(TEXT("%s%d"), What, Volumes)); };
-		CloudLook->SetTextureParameterValue(Name(TEXT("Map")), Map);
+		const FCloud* Cloud = Many < 3 && CloudLook ? LoadCloud(File) : nullptr;
+		if (!Cloud) continue;
+		const auto Name = [Many](const TCHAR* What) { return FName(*FString::Printf(TEXT("%s%d"), What, Many)); };
+		CloudLook->SetTextureParameterValue(Name(TEXT("Map")), Cloud->Order);
+		CloudLook->SetTextureParameterValue(Name(TEXT("Vol")), Cloud->Water);
 		CloudLook->SetVectorParameterValue(Name(TEXT("A")), A);
 		CloudLook->SetVectorParameterValue(Name(TEXT("B")), B);
-		CloudLook->SetVectorParameterValue(Name(TEXT("C")), Vector(C.takes, L.Edge, C.period / FMath::RoundToDouble(C.period / L.Billow), L.Carve));
-		CloudLook->SetVectorParameterValue(Name(TEXT("D")), Vector(L.Anvil, L.Under, L.Lean * Thick, L.Firm));
+		// Whole laps of the fine turbulence within one of the clouds: no seams.
+		CloudLook->SetVectorParameterValue(Name(TEXT("C")), Vector(C.takes, L.Fray, FMath::RoundToDouble(C.period / L.Fine) / C.period, 0.12 * FMath::Clamp((C.cover - 0.85) / 0.15, 0.0, 1.0)));
 		Low = FMath::Min(Low, C.base), High = FMath::Max(High, C.base + Thick);
-		++Volumes;
+		++Many;
 	}
 	if (Dome) Dome->SetVisibility(bIce);
 	if (!CloudLook) return;
-	for (int32 I = Volumes; I < 3; ++I) CloudLook->SetVectorParameterValue(*FString::Printf(TEXT("A%d"), I), FLinearColor(0, 0, 0, 0));
+	for (int32 I = Many; I < 3; ++I) CloudLook->SetVectorParameterValue(*FString::Printf(TEXT("A%d"), I), FLinearColor(0, 0, 0, 0));
 	CloudLook->SetScalarParameterValue(TEXT("Seconds"), FMath::Fmod(Moment * 1e-9, 1e5));
-	CloudLook->SetVectorParameterValue(TEXT("Shade"), Vector(Closed > Low + 50 ? 0.12 : 1, 1, 0.97, Closed > Low + 50 ? (Closed - Low) / FMath::Max(High - Low, 1.0) : -1));
-	Clouds->SetVisibility(Volumes > 0);
+	CloudLook->SetVectorParameterValue(TEXT("Shade"), Vector(0.35, 0.6, 0, 0));
+	Clouds->SetVisibility(Many > 0);
 	const FVector2f Next(Low / 1000, (High - Low) / 1000);
-	if (Volumes == 0 || Next.Equals(Layer, 0.005f)) return;
+	if (Many == 0 || Next.Equals(Layer, 0.005f)) return;
 	Layer = Next;
 	Clouds->SetLayerBottomAltitude(Layer.X);
 	Clouds->SetLayerHeight(Layer.Y);

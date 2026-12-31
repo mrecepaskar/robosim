@@ -28,7 +28,16 @@ KEYS = ("level", "base", "winter", "thick", "period", "cover", "takes", "depth",
 KINDS = {row[0]: dict(zip(KEYS, row[1:])) for row in (ast.literal_eval("(" + line.strip()[1:-2] + ")")
          for line in (ROOT / "src/cloud_kinds.inc").read_text().splitlines() if line.startswith("{"))}
 
-Y, X = np.meshgrid(np.arange(N) / N, np.arange(N) / N, indexing="ij")
+
+
+def fineness(n):
+    """Maps of n x n from now on."""
+    global N, X, Y
+    N = n
+    Y, X = np.meshgrid(np.arange(n) / n, np.arange(n) / n, indexing="ij")
+
+
+fineness(N)
 
 
 def rank(f):
@@ -38,8 +47,10 @@ def rank(f):
     return out.reshape(f.shape)
 
 
-def noise(rng, slope=-1.6, low=1, high=N / 2, stretch=1.0, turn=0.0, n=N):
+def noise(rng, slope=-1.6, low=1, high=None, stretch=1.0, turn=0.0, n=None):
     """Repeats at its edges. Waves from `low` to `high` a period; `stretch`: so many times longer along `turn` (radians)."""
+    n = n or N
+    high = high or n / 2
     ky, kx = np.meshgrid(np.fft.fftfreq(n) * n, np.fft.fftfreq(n) * n, indexing="ij")
     c, s = np.cos(turn), np.sin(turn)
     k = np.hypot((c * kx + s * ky) * stretch, -s * kx + c * ky)
@@ -143,6 +154,32 @@ def threads(rng, k, heads, length, bend, spread):
     return wide / np.percentile(wide, 99.3)
 
 
+def fallen(rng, heads, length, swirl, bend=0.0, fade=1.0, low=2, high=40):
+    """Ice that falls out of `heads` and is drawn out by the wind, which is another one at each height: every place holds what came past it, `length`
+    periods long. `swirl`: how far eddies push it aside; `bend`: how much its way turns (hooks)."""
+    a, b = (noise(rng, -2.1, low, high) for _ in range(2))
+    steps = 9
+    way = 2.0 ** -steps * length
+    dx, dy = way * (1 + .35 * a), way * swirl * b + 0 * a
+    f, all_ = heads.copy(), heads.copy()
+    keep = np.exp(-fade * 3 * 2.0 ** -steps)
+    for _ in range(steps):  # twice as far each time
+        all_ = all_ + keep * warped(all_, dx, dy)
+        dx, dy = dx + warped(dx, dx, dy), dy + warped(dy, dx, dy) + bend * dx * np.abs(dx)
+        keep = keep ** 2
+    return all_ / np.percentile(all_, 99.7)
+
+
+def feathers(rng, many, spread, length, swirl, grain, bend=0.0, veil=.25, group=1.6):
+    """Cirrus: fields of heads, each with its trail; the finest threads are heads some 30 m wide."""
+    fields = np.clip(noise(rng, -1.6, 2, 11, stretch=1.7) * group - .55, 0, None)
+    fine = np.clip(noise(rng, -.6, 24, N / 2, stretch=.35) - spread, 0, None) ** 1.5
+    lumps_ = np.clip(noise(rng, -1.1, many, many * 5) - .1, 0, None)
+    f = fallen(rng, fields * lumps_ * fine, length, swirl, bend)
+    soft = fallen(rng, fields * lumps_, length * .8, swirl, bend)
+    return np.clip(f * (1 - veil) + soft * veil, 0, None) * (1 + grain * noise(rng, -1, 60, N / 2, stretch=3))
+
+
 def sheet(f, grain=None, first=None):
     """A thin sheet: its thickness is the place's own, the ranks say where it appears first."""
     return pack(rank(f if first is None else first), np.clip(f, 0, 1) ** .8, .5 if grain is None else np.clip(.5 + .2 * grain, 0, 1), 1)
@@ -199,11 +236,11 @@ def make(kind):
             f = np.maximum(f, s * np.clip(1 - np.hypot(dx / (.022 * s), dy / (.085 * s)) ** 2, 0, 1))
         return pack(rank(cv2.GaussianBlur(np.pad(f, 64, mode="wrap"), (0, 0), 5)[64:-64, 64:-64] + 1e-3 * noise(rng, -2, 1, 20)), np.clip(f, .05, 1) ** .6, 0)
     if kind == "altostratus": return pack(rank(noise(rng, -1.8, 1, 60, stretch=2)), np.clip(.75 + .12 * noise(rng, -1.7, 1, 120, stretch=3), .3, 1), 0)
-    if kind == "cirrus_fibratus": return sheet(threads(rng, k, 2600, 17000, .15, 7) * np.clip(.7 + .35 * noise(rng, -2, 1, 6), .05, 1.6))
-    if kind == "cirrus_uncinus": return sheet(threads(rng, k, 420, 11000, 1.3, 5))
+    if kind == "cirrus_fibratus": return sheet(feathers(rng, 6, .3, .30, .28, .10))
+    if kind == "cirrus_uncinus": return sheet(feathers(rng, 9, .5, .16, .22, .08, bend=9, veil=.15, group=1.4))
     if kind == "cirrus_spissatus":
         f = np.clip(noise(rng, -1.7, 2, 300, stretch=2.2) - .5, 0, None)
-        return sheet(f / np.percentile(f, 99) * .8 + .3 * threads(rng, k, 900, 7000, .4, 6) * (f > 0) + 1e-3 * noise(rng, -2, 1, 30))
+        return sheet(feathers(rng, 5, -.4, .10, .6, .15, veil=.55, group=2))
     if kind == "cirrocumulus":
         # Grains nearly everywhere, ripples only here and there.
         grains, ripples = (lumps(rng, k, 190, bands=b, relief=.9)[..., 1] / 255. for b in (0, 58))
@@ -211,7 +248,7 @@ def make(kind):
         r = warped(grains * (1 - share) + ripples * share, .02 * noise(rng, -2, 1, 24), .02 * noise(rng, -2, 1, 24))
         patch = np.clip(.5 + .45 * noise(rng, -1.5, 1, 30), 0, 1.4)
         return sheet(patch * (.12 + .88 * r), 3 * (r - .5), patch + .15 * r + 1e-3 * noise(rng, -1, 20, 300))
-    if kind == "cirrostratus": return sheet(np.clip(.6 + .16 * noise(rng, -1.7, 1, 80, stretch=5) + .15 * threads(rng, k, 700, 20000, .2, 9), .05, 1))
+    if kind == "cirrostratus": return sheet(np.clip(.6 + .16 * noise(rng, -1.7, 1, 80, stretch=5) + .25 * feathers(rng, 5, 0, .35, .3, .05, veil=.5, group=1), .05, 1))
     if kind == "contrails":
         f = np.zeros((N, N), np.float32)
         for i in range(9):
@@ -222,6 +259,114 @@ def make(kind):
             f = np.maximum(f, (1 - .75 * old) * np.exp(-(off / np.maximum(wide, .6 / N)) ** 2) * np.clip((.42 - np.abs(along)) / .08, 0, 1) * np.clip(1 + .4 * old * noise(rng, -1.2, 10, 300), 0, 2))
         return sheet(f + 1e-3 * noise(rng, -2, 1, 20))
     raise SystemExit(f"clouds: there is no kind {kind}; there are {' '.join(KINDS)}")
+
+
+# Low and middle clouds: which computed air (les.py), how many copies of it lie over each other so that the sky can be covered more, whether they may be
+# turned (not when wind made streets), how much water is taken away (g/kg), layers of the file.
+AIRS = {"cumulus_humilis": ("cumulus_humilis", 3, True, 0, 63), "cumulus_mediocris": ("cumulus_mediocris", 3, True, 0, 127), "cumulus_congestus": ("cumulus_congestus", 3, True, 0, 127),
+        "cumulus_fractus": ("cumulus_humilis", 4, True, .22, 63), "cumulus_radiatus": ("cumulus_radiatus", 2, False, 0, 63), "stratocumulus": ("stratocumulus", 1, True, 0, 63),
+        "stratocumulus_undulatus": ("stratocumulus_undulatus", 1, False, 0, 63), "stratocumulus_open": ("stratocumulus_open", 2, True, 0, 63),
+        "cumulonimbus": ("cumulonimbus", 2, False, 0, 127), "cumulonimbus_calvus": ("cumulonimbus_calvus", 2, False, 0, 127), "altocumulus": ("altocumulus", 1, True, 0, 63),
+        "altocumulus_floccus": ("altocumulus_floccus", 2, True, 0, 63), "altocumulus_undulatus": ("altocumulus_undulatus", 1, False, 0, 63),
+        "altocumulus_castellanus": ("altocumulus_castellanus", 2, False, 0, 63)}
+CLEAR = .4  # of 1: the value at the edge of a cloud. Above it the root of the water, 3 g/kg at 1; below it that of what is missing, 2 g/kg at 0.
+
+
+def coded(s):
+    return np.where(s > 0, CLEAR + (1 - CLEAR) * np.sqrt(np.clip(s, 0, 3) / 3), CLEAR - CLEAR * np.sqrt(np.clip(-s, 0, 2) / 2)).astype(np.float32)
+
+
+def order(cover):
+    """From how much stands over each place: which share of the sky is covered when this cloud comes in. Clouds that touch part where they are thinnest."""
+    n = len(cover)
+    pad = n // 4
+    big = np.pad(cover, pad, mode="wrap")
+    soft = cv2.GaussianBlur(big, (0, 0), n / 90)
+    top = (soft == cv2.dilate(soft, np.ones((3, 3), np.uint8))) & (soft > .02)
+    seeds = cv2.connectedComponents(top.astype(np.uint8))[1]
+    basin = cv2.watershed(cv2.cvtColor(255 - (np.sqrt(np.clip(soft / np.percentile(soft, 99.5), 0, 1)) * 255).astype(np.uint8), cv2.COLOR_GRAY2BGR), seeds.astype(np.int32))
+    basin = cv2.dilate(np.maximum(basin, 0).astype(np.float32), np.ones((3, 3), np.uint8)).astype(np.int32)[pad:-pad, pad:-pad]
+    # A cloud across the edge of the map has one number on both sides.
+    same = {}
+    def root(i):
+        while i in same: i = same[i]
+        return i
+    for a, b in ((basin[0], basin[-1]), (basin[:, 0], basin[:, -1])):
+        for i, j in zip(a, b):
+            i, j = root(i), root(j)
+            if i != j: same[max(i, j)] = min(i, j)
+    basin = np.vectorize(root, otypes=[np.int32])(np.arange(basin.max() + 1))[basin]
+    covered = np.bincount(basin.ravel(), (cover > 1).ravel().astype(float), basin.max() + 1)
+    turn = np.random.default_rng(3).permutation(len(covered))
+    share = np.zeros(len(covered))
+    share[turn] = np.cumsum(covered[turn]) / cover.size
+    return share[basin].astype(np.float32), covered.sum() / cover.size
+
+
+def volume(kind, airs):
+    """A field of clouds that was computed, as a flat picture of 8 x 8 or 8 x 16 squares: first the order, then the layers from below."""
+    air, copies, turns, less, layers = AIRS[kind]
+    d = np.load(airs / f"{air}.npz")
+    s, dx, dz, rho = d["s"].astype(np.float32) - less, float(d["dx"]), float(d["dz"]), d["rho"][:, None, None]
+    rng = np.random.default_rng(sum(map(ord, kind)))
+    n = s.shape[1]
+    whole = s.copy()
+    for i in range(1, copies):
+        c = np.roll(s, tuple(rng.integers(0, n, 2)), (1, 2))
+        if turns: c = np.rot90(c, i, (1, 2))
+        whole = np.maximum(whole, c[:, ::-1] if i % 2 else c)
+    water = np.clip(whole, 0, None) * rho
+    each = (water > .01).mean((1, 2))
+    low, high = np.flatnonzero(each > max(2e-5, .02 * each.max() if low_only(kind) else 0))[[0, -1]]
+    low, high = max(low - 1, 0), min(high + 2, len(s) - 1)
+    depth = .15 * water.sum(0) * dz
+    first, most = order(depth)
+    at = np.linspace(low, high, layers)
+    k = np.clip(at.astype(int), 0, len(s) - 2)
+    v = coded(whole)
+    v = v[k] + (v[k + 1] - v[k]) * (at - k)[:, None, None]
+    tiles = np.concatenate([first[None], v])
+    print(f"clouds: {kind}: period {n * dx:.0f}, thick {(high - low) * dz:.0f}, base {float(d['bottom']) + (low + .5) * dz:.0f}, covers up to {most:.2f}", flush=True)
+    return tiles
+
+
+def squares(tiles):
+    return (np.clip(np.concatenate([np.concatenate(list(tiles[r:r + 8]), 1) for r in range(0, len(tiles), 8)]), 0, 1) * 255 + .5).astype(np.uint8)
+
+
+def layer(kind):
+    """Sheets, and the lenses behind mountains: air that is lifted as a whole hardly turns over, and waves of all lengths say where it is thicker."""
+    rng = np.random.default_rng(sum(map(ord, kind)))
+    n, layers = 512, 63
+    h = (np.arange(layers) + .5) / layers
+    small = lambda f: cv2.resize(f, (n, n), interpolation=cv2.INTER_AREA)
+    wave = lambda *a, **k: small(noise(rng, *a, **k))
+    if kind == "altocumulus_lenticularis":
+        water, where = np.full((layers, n, n), -1.5, np.float32), np.zeros((n, n), np.float32)
+        y, x = np.meshgrid((np.arange(n) + .5) / n, (np.arange(n) + .5) / n, indexing="ij")
+        for px, py in places(rng, 15):
+            size, bend = rng.uniform(.5, 1), rng.uniform(-.25, .25)
+            dy = (y - py + .5) % 1 - .5
+            dx = (x - px + .5) % 1 - .5 + bend * dy + 1.6 * dy ** 2 / size
+            r = np.hypot(dx / (.026 * size), dy / (.075 * size)) ** 2
+            r = r + .10 * wave(-2, 2, 14)
+            where = np.maximum(where, np.clip(1.6 - r, 0, None) * 40)
+            for step in range(rng.integers(1, 4)):  # plates over each other
+                mid, thick = .22 + .24 * step, (.13 - .02 * step) * size
+                f = 1 - r * (1 + .25 * step) - ((h[:, None, None] - mid - .05 * (1 - r)) / thick) ** 2
+                water = np.maximum(water, .45 * np.minimum(f, 1))
+        return np.concatenate([order(where)[0][None], coded(water)])
+    top, foot, most, rough = {"stratus": (.92, .22, .35, .12), "nimbostratus": (.97, .10, .5, .05), "altostratus": (.95, .15, .12, .08)}[kind]
+    much = wave(-1.6, 2, 60, stretch=1.6)
+    under = np.clip(foot + rough * (wave(-1.5, 3, 90) * .7 + wave(-1.2, 20, 200) * .3), .02, .6)
+    over = np.clip(top - rough * .5 * np.abs(wave(-1.4, 4, 120)), .5, .98)
+    f = np.minimum((h[:, None, None] - under) / .12, (over - h[:, None, None]) / .06)
+    water = np.where(f > 0, most * (1 + .25 * much) * np.clip(f, 0, 1), np.clip(f, -1, 0) * .8)
+    return np.concatenate([rank(-wave(-1.7, 1, 40))[None], coded(water.astype(np.float32))])
+
+
+def low_only(kind):
+    return kind.startswith("cumulus_fractus")
 
 
 def volume_noise(folder):
@@ -266,11 +411,16 @@ def main():
     a.add_argument("kinds", nargs="*")
     a.add_argument("--out", type=Path, default=ROOT / "assets/skies")
     a.add_argument("--noise", type=Path)
+    a.add_argument("--airs", type=Path, default=ROOT / "build/les", help="what les.py computed")
     a = a.parse_args()
     if a.noise:
         return volume_noise(a.noise)
     a.out.mkdir(parents=True, exist_ok=True)
     for kind in a.kinds or KINDS:
+        if KINDS[kind]["level"] < 2:
+            cv2.imwrite(str(a.out / f"{kind}.png"), squares(volume(kind, a.airs) if kind in AIRS else layer(kind)), [cv2.IMWRITE_PNG_COMPRESSION, 7])
+            continue
+        fineness(2048 if kind.startswith("cirr") or kind == "contrails" else 1024)
         cv2.imwrite(str(a.out / f"{kind}.png"), cv2.cvtColor(make(kind), cv2.COLOR_RGBA2BGRA), [cv2.IMWRITE_PNG_COMPRESSION, 9])
         print("clouds:", kind, flush=True)
 

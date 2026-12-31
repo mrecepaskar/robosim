@@ -70,6 +70,13 @@ private:
 	TObjectPtr<UVolumetricCloudComponent> Clouds;
 	TObjectPtr<USkyAtmosphereComponent> Haze;
 	TObjectPtr<UMaterialInstanceDynamic> CloudLook, IceLook;
+	struct FCloud
+	{
+		TObjectPtr<class UTexture2D> Order;
+		TObjectPtr<class UVolumeTexture> Water;
+	};
+	const FCloud* LoadCloud(const FString& File);
+	TMap<FString, FCloud> Volumes; // by their files
 	TObjectPtr<UStaticMeshComponent> Dome; // carries the thin clouds of ice
 	FVector2f Layer = FVector2f(0, 0);      // base and height of all low and middle clouds, km
 	TObjectPtr<UStaticMeshComponent> Rain, Snow;

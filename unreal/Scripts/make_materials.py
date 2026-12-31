@@ -1422,45 +1422,33 @@ def puff():
     finish(m)
 
 
-# Low and middle clouds, see docs/clouds.md, scripts/assets/clouds.py for the maps and RobosimWeather.cpp for the numbers. All in metres.
-# A: base, thickness, 1 / period, cover. B: how far it has come (x, y), the way of the map's x axis (cos, sin).
-# C: light taken per metre, ranks from the edge of a cloud to its core, size of its billows, how much they carve out.
-# D: how much its anvil counts, how far its underside rises at the edge, how far its top leans, firmness.
+# Low and middle clouds, see docs/clouds.md, scripts/assets/les.py for the air they come from, clouds.py for the files and RobosimWeather.cpp for the
+# numbers. All in metres. A: base, thickness, 1 / period, cover. B: how far it has come (x, y), the way of the file's x axis (cos, sin).
+# C: light taken per metre by 1 g/kg of water, how much the finer turbulence moves the edge, 1 / period of that, more water everywhere (in the code of the file).
 CLOUDS = """
 struct Sky
 {
-    // How full of cloud a place is; without the noise it is at least as much as with it.
-    float At(Texture2D Map, SamplerState MapSampler, Texture3D Shape, SamplerState ShapeSampler, Texture3D Edge, SamplerState EdgeSampler,
-             float4 A, float4 B, float4 C, float4 D, float3 p, float seconds, bool rough)
+    // The water at a place, g/kg. The files hold what was computed, 25 to 100 m from point to point; noise gives what is smaller.
+    float At(Texture2D Map, SamplerState MapSampler, Texture3D Vol, SamplerState VolSampler, Texture3D Shape, SamplerState ShapeSampler,
+             Texture3D Edge, SamplerState EdgeSampler, float4 A, float4 B, float4 C, float3 p, float seconds, bool rough)
     {
         float h = (p.z - A.x) / max(A.y, 1);
         if (A.w <= 0 || h <= 0 || h >= 1) return 0;
-        float2 q = p.xy - B.xy - B.zw * (h * D.z);
+        float2 q = p.xy - B.xy;
         q = float2(dot(q, B.zw), dot(q, float2(-B.w, B.z)));
-        float4 m = Map.SampleLevel(MapSampler, q * A.z, 0);
-        // How deep within the cloud, counted in thirds of a billow, from above and from the side.
-        float inside = (m.r - 1 + A.w) / C.y + saturate((A.w - 0.9) * 10) * 2, unit = min(0.33 * C.z, 0.42 * A.y * m.g);
-        if (inside <= 0 && m.a * D.x <= 0) return 0;
-        inside = max(inside, 0);
-        // Heaps upon heaps: no two parts of a cloud grow equally high, and its outline wanders.
-        float3 at = float3(q, p.z - seconds * 0.7) / C.z;
-        float big = Shape.SampleLevel(ShapeSampler, float3(at.xy * 0.5, at.z * 0.25) + 0.31, 0).r - 0.5;
-        inside *= rough ? 1.5 : 1 + big;
-        float top = saturate(m.g * (1 - 0.7 * exp(-1.8 * inside)) * (rough ? 1.3 : 1 + 0.9 * big)) * 0.98, foot = D.y * exp(-2 * inside) * m.g;
-        float above = (top - h) * A.y / unit, deep = min(above, inside * 1.6);
-        float spread = D.x * (m.a * 3 - 0.35) * smoothstep(0.72, 0.80 + 0.06 * m.a, h) * saturate((0.985 - h) / 0.05);
-        deep = max(deep, spread);
-        float flat = saturate((h - foot) * A.y / min(0.1 * unit + 10, 0.1 * A.y));
-        if (rough || deep <= 0 || flat <= 0) return saturate(deep) * flat;
-        // The billows rise slowly within the cloud. The base, where the air becomes a cloud all at one height, is flat.
-        float3 s = Shape.SampleLevel(ShapeSampler, at, 0).rgb;
-        float up = saturate((h - foot) * A.y / unit * 0.8), ice = saturate(spread * 2);
-        float d = deep - C.w * lerp(2, 0.9, saturate(A.w * 10 - 9)) * (1 - saturate(s.r * 0.6 + s.g * 0.3 + s.b * 0.15)) * lerp(0.4, 1, up) * (1 - 0.85 * ice);
-        if (d <= 0) return 0;
-        float firm = m.b * D.w * (1 - ice), small = Edge.SampleLevel(EdgeSampler, at * 4 + s * 0.15, 0).r;
-        // Cauliflowers above, shreds below.
-        d -= lerp(small, 1 - small, up * firm) * 0.38 * saturate(1.2 - d) * lerp(0.5, 1, up) * (1 - 0.8 * ice);
-        return saturate(d * lerp(0.8, 3, firm)) * flat * lerp(1, 0.25, ice);
+        float v = Vol.SampleLevel(VolSampler, float3(q * A.z, clamp(h, 0.01, 0.99)), 0).r - 0.4 + C.w;
+        // Clouds that this share of the sky has no room for shrink away.
+        v -= 0.8 * saturate((Map.SampleLevel(MapSampler, q * A.z, 0).r - A.w) / 0.05);
+        if (rough) return v > -C.y ? 1 : 0;
+        if (v <= -C.y) return 0;
+        float3 at = float3(q, p.z - seconds * 0.5) * C.z;
+        // Swirls displace, billows and shreds bite; both only near the edge.
+        float3 big = Shape.SampleLevel(ShapeSampler, at, 0).rgb, small = Edge.SampleLevel(EdgeSampler, at * 7.3 + big * 0.12, 0).rgb;
+        float n = big.r * 0.45 + big.b * 0.3 + small.r * 0.25 - 0.5, near = saturate(1.15 - 1.6 * v);
+        v += C.y * 2 * n * near * near;
+        // It thins out over some metres; sheets and dying shreds hold little water and are thin of themselves.
+        v = max(v, 0) / 0.6;
+        return 3 * v * v;
     }
 } S;
 """
@@ -1503,31 +1491,32 @@ def clouds():
               "Seconds": (node(m, "ScalarParameter", -1400, 200, parameter_name="Seconds", default_value=0), ""),
               "Shape": (node(m, "TextureObjectParameter", -1400, 300, parameter_name="Shape", texture=shape, sampler_type=kind.SAMPLERTYPE_LINEAR_COLOR), ""),
               "Edge": (node(m, "TextureObjectParameter", -1400, 500, parameter_name="Edge", texture=edge, sampler_type=kind.SAMPLERTYPE_LINEAR_COLOR), "")}
-    takes, thick, rough = "", "", ""
+    fine, rough = "", ""
     for i in range(3):
         inputs[f"Map{i}"] = (node(m, "TextureObjectParameter", -1000, 300 * i, parameter_name=f"Map{i}", texture=unreal.load_asset(WHITE), sampler_type=kind.SAMPLERTYPE_COLOR), "")
-        for j, name in enumerate("ABCD"):
+        inputs[f"Vol{i}"] = (node(m, "TextureObjectParameter", -1000, 300 * i + 100, parameter_name=f"Vol{i}", texture=shape, sampler_type=kind.SAMPLERTYPE_LINEAR_COLOR), "")
+        for j, name in enumerate("ABC"):
             inputs[f"{name}{i}"] = (node(m, "VectorParameter", -1200, 1200 * i + 250 * j, parameter_name=f"{name}{i}", default_value=unreal.LinearColor(0, 0, 0, 0)), "RGBA")
-        call = f"S.At(Map{i}, Map{i}Sampler, Shape, ShapeSampler, Edge, EdgeSampler, A{i}, B{i}, C{i}, D{i}, p, Seconds, "
-        thick += f"sum += {call}false) * C{i}.x;\n"
+        call = f"S.At(Map{i}, Map{i}Sampler, Vol{i}, Vol{i}Sampler, Shape, ShapeSampler, Edge, EdgeSampler, A{i}, B{i}, C{i}, p, Seconds, "
+        fine += f"sum += {call}false) * C{i}.x;\n"
         rough += f"sum += {call}true) * C{i}.x;\n"
+    scalar = lambda name, value, y: (node(m, "ScalarParameter", -700, y, parameter_name=name, default_value=value), "")
     begin = CLOUDS + "float3 p = float3(P.xy / 100, Up / 100);\nfloat sum = 0;\n"
-    fine = custom(m, begin + thick + "return float3(sum, sum, sum);", inputs, "FLOAT3", -500, 0)
+    # Thicker than Most a cloud looks the same, and the steps of the light through it get too long.
+    thick = custom(m, begin + fine + "sum = Most * (1 - exp(-sum / Most)); return float3(sum, sum, sum);", {**inputs, "Most": scalar("Most", 0.06, 900)}, "FLOAT3", -500, 0)
     coarse = custom(m, begin + rough + "return float4(sum, 0, 0, 0);", inputs, "FLOAT4", -500, 400)
-    # Shreds below a closed layer, and its underside, get grey light and that of the ground, not the blue of the sky above it, which is all that
-    # Unreal knows: where shreds hide the ground from the layer it would be blue.
-    # Shade: how much of the sky they see, their green and blue, and up to where in the layer.
-    shade = node(m, "VectorParameter", -800, -200, parameter_name="Shade", default_value=unreal.LinearColor(1, 1, 1, 0))
-    white = custom(m, "return lerp(float3(1, T.gb), float3(1, 1, 1), smoothstep(T.a - 0.02, T.a + 0.02, H));", {"T": (shade, "RGBA"), "H": (inputs["Up"][0], "NormAltitudeInLayer")}, "FLOAT3", -500, -200)
+    white = node(m, "VectorParameter", -500, -200, parameter_name="White", default_value=unreal.LinearColor(1, 1, 1, 1))
     lib.connect_material_property(white, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    lib.connect_material_property(fine, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
-    # Light from the sky comes from above; what is below a cloud hides in it.
-    open_ = custom(m, "return lerp(0.35, 1, saturate(H * 1.6)) * lerp(T.r, 1, saturate((H - T.a) / max(1 - T.a, 0.01)));", {"T": (shade, "RGBA"), "H": (inputs["Up"][0], "NormAltitudeInLayer")}, "FLOAT1", -500, 200)
+    lib.connect_material_property(thick, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    # Light from the sky comes from above; what is below a cloud hides in it. x: how much is left at the base, y: up to which share of the layer.
+    shade = node(m, "VectorParameter", -800, 200, parameter_name="Shade", default_value=unreal.LinearColor(0.35, 0.6, 0, 0))
+    open_ = custom(m, "return lerp(T.r, 1, saturate(H / T.g));", {"T": (shade, "RGBA"), "H": (inputs["Up"][0], "NormAltitudeInLayer")}, "FLOAT1", -500, 200)
     lib.connect_material_property(open_, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
-    out = node(m, "VolumetricAdvancedMaterialOutput", -200, 400, const_phase_g=0.8, const_phase_g2=-0.25, const_phase_blend=0.4, multi_scattering_approximation_octave_count=2,
-               const_multi_scattering_contribution=0.55, const_multi_scattering_occlusion=0.3, const_multi_scattering_eccentricity=0.5,
-               ground_contribution=True, ray_march_volume_shadow=True)
+    out = node(m, "VolumetricAdvancedMaterialOutput", -200, 400, multi_scattering_approximation_octave_count=2, ground_contribution=True, ray_march_volume_shadow=True)
     lib.connect_material_expressions(coarse, "", out, "ConservativeDensity")
+    for i, (pin, name, value) in enumerate((("PhaseG", "Forward", 0.8), ("PhaseG2", "Back", -0.25), ("PhaseBlend", "Blend", 0.4), ("MultiScatteringContribution", "Again", 0.55),
+                                            ("MultiScatteringOcclusion", "Deep", 0.3), ("MultiScatteringEccentricity", "Even", 0.5))):
+        assert lib.connect_material_expressions(scalar(name, value, 1000 + 100 * i)[0], "", out, pin), pin
     finish(m)
 
 
