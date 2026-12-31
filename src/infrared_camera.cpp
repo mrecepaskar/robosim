@@ -218,7 +218,8 @@ struct InfraredCamera : RayCamera {
     const Vec3 lean{hit.normal[0] * 0.5, hit.normal[1] * 0.5, 1 - 0.5 * std::min(std::fabs(hit.normal[2]), 0.9)};
     const double tall = std::sqrt(Dot(lean, lean));
     const double sky = hit.normal[2] < -0.7 ? 0 : view.scene.Blocked(at, {lean[0] / tall, lean[1] / tall, lean[2] / tall}, 200) ? 0 : 1;
-    const Skin skin = SkinOf(band, hit.colour, hit.metallic, view.air.wet * (0.3 + 0.7 * up) * sky, view.air.cover * up * sky);
+    const auto lies = view.air.lying ? view.air.lying->At(at[0], at[1]) : std::array<double, 2>{view.air.wet, view.air.cover};
+    const Skin skin = SkinOf(band, hit.colour, hit.metallic, lies[0] * (0.3 + 0.7 * up) * sky, lies[1] * up * sky);
     double sun = 0;
     if (out.SunUp() && Dot(hit.normal, out.ToSun()) > 0) sun = view.scene.Blocked(at, out.ToSun(), 2000) ? 0 : 1;
     light = out.Reflected(skin, hit.normal, way, sun, sky, at[2]);

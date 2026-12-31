@@ -41,6 +41,7 @@ struct Snapshot {
   uint64_t scene_version = 0;
   double requested_rtf = 1.0;
   Showers showers;
+  std::shared_ptr<const Lying> lying;  // none: alike everywhere
   rs_environment environment{};
   ClimateNow climate;
   rs_weather asked{};  // as the user set it; what falls depends on the temperature
@@ -68,6 +69,7 @@ class Backend {
   virtual void WindAt(const double place[3], double out[3]) const = 0;
   virtual void WindGraph(size_t points, float *speed, float *direction, double *span, double *now) const = 0;
   virtual int ShowerMap(uint8_t *out) const = 0;
+  virtual int GroundMap(uint8_t *out) const = 0;
   virtual void AirAt(const double place[3], rs_air *out) const = 0;
   // Settings as words ("speed=6 gust=4"); answers with what counts then. From any thread; throws std::runtime_error.
   virtual void Listen(const rs_pose &head, float *stereo, size_t frames) = 0;

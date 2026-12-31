@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 35
+#define RS_ABI_VERSION 36
 
 #ifdef __cplusplus
 extern "C" {
@@ -94,7 +94,7 @@ typedef struct {
   double visibility; /* metres; 0 = clear */
   double rain;       /* millimetres an hour */
   double clouds;     /* share of the sky, 0 to 1 */
-  double wet;        /* the ground, 0 = dry to 1 = puddles; unless given, 1 when it rains */
+  double wet;        /* the ground, 0 = dry to 1 = puddles; unless given, 1 when it rains. Of the wettest place, when it fell in showers */
   double snow;       /* falling, millimetres of water an hour: 1 is light, 5 heavy */
   double snow_cover; /* lying on what looks up, 0 to 1; unless given, 1 when it snows */
   double season;     /* the month with its share, 1 = begin of January, 10.5 = middle of October; trees follow it. 0 = not said:
@@ -162,6 +162,7 @@ typedef struct {
   double shower_lag[2];      /* metres that the drops stay behind their cloud for each metre that they fell */
   double grass[3];           /* 0 to 1, by the month and the usual temperature of the place: how much of the grass is asleep and pale in winter,
                               * dry in the heat of summer, fresh in spring; 0 0 0 without a month */
+  uint32_t ground_version;   /* of rs_ground_map; 0: the ground is as wet and as white everywhere as `weather` says */
 } rs_environment;
 
 /* A camera that the host renders. It looks along +x of its own frame, z is up.
@@ -395,6 +396,7 @@ typedef struct {
                          warm air above cold air makes freezing rain */
   double wind[3];     /* m/s, world frame */
   double extinction;  /* what fog, rain and snow take from light here, per metre */
+  double wet, snow_cover; /* of the ground below, 0 to 1 */
 } rs_air;
 /* May be called from any thread. */
 RS_API void rs_air_at(const rs_world *world, const double place[3], rs_air *out);
@@ -402,6 +404,11 @@ RS_API void rs_air_at(const rs_world *world, const double place[3], rs_air *out)
  * one period of its map, along the axes of the map. Returns 0 when there is none. */
 #define RS_SHOWER_SIDE 64
 RS_API int rs_shower_map(const rs_world *world, uint8_t *out);
+/* Where the ground is wet and where snow lies after showers, 0 to 255 for 0 to 1: RS_GROUND_SIDE rows from south to north of as many pairs (wet, snow)
+ * from west to east, RS_GROUND_STEP metres apart, around the origin of the world. Beyond it goes on as at its rim. Returns 0 when it is alike everywhere. */
+#define RS_GROUND_SIDE 128
+#define RS_GROUND_STEP 100.0
+RS_API int rs_ground_map(const rs_world *world, uint8_t *out);
 /* Settings as words, such as rs_tell(world, "temperature", "ground=-5", ...): the same as the services
  * /world/NAME/WHAT/set take. WHAT is wind, weather, temperature ... see docs/services.md. What is not named stays, an
  * empty text only asks. The answer is what counts then, as words again. Returns 0, or -1 with the reason in `answer`.

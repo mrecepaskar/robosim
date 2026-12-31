@@ -245,6 +245,24 @@ int main(int argc, char **argv) {
     without += air.rain < 0.1, with += air.rain > 4, thick = std::max(thick, air.extinction), thin = std::min(thin, air.extinction);
   }
   Check("it rains in some places and is dry in others", e.shower >= 0 && rs_shower_map(world, map) && without > 20 && with > 0 && thin == 0 && thick > 5e-4, std::to_string(without) + " " + std::to_string(with));
+  {  // The ground is wet where the shower was, not elsewhere.
+    uint8_t lies[RS_GROUND_SIDE * RS_GROUND_SIDE * 2];
+    const auto most = [&] { int high = 0, low = 255; for (size_t i = 0; i < sizeof lies; i += 2) high = std::max<int>(high, lies[i]), low = std::min<int>(low, lies[i]); return std::pair(low, high); };
+    Check("the pictures are told where it is wet", e.ground_version > 0 && rs_ground_map(world, lies) && most() == std::pair(0, 255), std::to_string(most().first) + " " + std::to_string(most().second));
+    int fits = 0, all = 0;
+    rs_air here, far;
+    const double middle[3] = {0, 0, 0};
+    rs_air_at(world, middle, &here);
+    for (int i = 0; i < RS_GROUND_SIDE; i += 3) {
+      const double p[3] = {(i - 63.5) * RS_GROUND_STEP, (i / 2 - 63.5) * RS_GROUND_STEP, 0};
+      rs_air_at(world, p, &far);
+      ++all, fits += std::fabs(far.wet - lies[(i / 2 * RS_GROUND_SIDE + i) * 2] / 255.0) < 0.01;
+    }
+    Check("who asks for a place gets the same", here.wet > 0.95 && here.snow_cover < 0.01 && fits == all, std::to_string(here.wet) + " " + std::to_string(fits));
+    Check("when the rain is over the wet place stays where it is", tell("weather", "rain=0") && rs_ground_map(world, lies) && most().first == 0 && most().second > 240, std::to_string(most().second));
+    tell("weather", "wet=1"), rs_get_environment(world, &e);
+    Check("wet everywhere when somebody says so", e.ground_version == 0 && e.weather.wet > 0.99 && !rs_ground_map(world, lies), std::to_string(e.weather.wet));
+  }
   Check("rain brings its cloud", tell("weather", "sky=clear") && tell("weather", "rain=4") && tell("clouds", "") && std::strstr(told, "nimbostratus="), told);
   Check("rain out of a clear sky is there for who asks, and it says so", tell("weather", "sky=clear") && tell("weather", "rain=4 clouds=0") && std::strstr(told, "unusual="), told);
   rs_get_environment(world, &e);

@@ -52,6 +52,7 @@ struct Showers {
   double period = 1, base = 0, along = 0, drift[2] = {0, 0};
   double lag[2] = {0, 0};           // metres that drops stay behind their cloud for each metre that they fell
   double beside = 0;                // out of the sheet around the towers
+  double speed[2] = {0, 0};         // m/s, of the clouds
   uint32_t version = 0;             // of the map
   /// The share of what was asked for that falls here, 0 to 1.
   double Share(const double place[3]) const;

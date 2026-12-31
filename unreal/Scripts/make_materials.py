@@ -77,7 +77,7 @@ def shared_assets():
     values = tools.create_asset("Weather", FOLDER, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
     vectors = []
     # Now: how wet, how much rain (both 0 to 1). CoverPlace: corner and size of the cover, metres.
-    # Snow: how much lies, how much falls (both 0 to 1).
+    # Snow: how much lies, how much falls (both 0 to 1); after showers, when it is not the same everywhere, 1 / metres between two points of the map of the ground.
     # Fall: rain in mm/h, seconds of the world, how far the wind has come (metres, x and y).
     # Wind: m/s, and how long the shutter is open. Viewer: how fast whoever looks moves, m/s.
     # Air: seconds of the world, how far the wind has come (metres, x and y), its speed. AirBefore: the same a picture earlier.
@@ -92,7 +92,7 @@ def shared_assets():
     cover = tools.create_asset("T_Cover", FOLDER, unreal.TextureRenderTarget2D, unreal.TextureRenderTargetFactoryNew())
     cover.set_editor_property("render_target_format", unreal.TextureRenderTargetFormat.RTF_R32F)
     cover.set_editor_property("size_x", 320)
-    cover.set_editor_property("size_y", 320)
+    cover.set_editor_property("size_y", 320 + 128)  # and below it what lies on the ground where, see LIES
     cover.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
     cover.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
     assets.save_loaded_asset(cover)
@@ -100,14 +100,28 @@ def shared_assets():
 
 
 WEATHER, COVER = shared_assets()
+# How wet the ground is here and how much snow lies: after showers that is a matter of the place.
+LIES = """float2 all = float2(Now.x, Snow.x);
+if (Snow.z <= 0) return all;
+float2 at = clamp(P.xy / 100 * Snow.z + 63.5, 0, 126.999);
+int2 c = int2(at);
+float2 f = at - c;
+float4 v = float4(Cover.Load(int3(c + int2(0, 320), 0)).r, Cover.Load(int3(c + int2(1, 320), 0)).r, Cover.Load(int3(c + int2(0, 321), 0)).r, Cover.Load(int3(c + int2(1, 321), 0)).r);
+float4 water = floor(v / 256), white = v - 256 * water;
+float4 part = float4((1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y) / 255;
+return min(float2(dot(water, part), dot(white, part)), all);
+"""
 
 
 def weather_inputs(material, x, y):
     out = {}
     for i, (name, parameter) in enumerate((("Now", "Now"), ("Place", "CoverPlace"), ("Snow", "Snow"))):
-        out[name] = (node(material, "CollectionParameter", x, y + 100 * i, collection=WEATHER, parameter_name=parameter), "")
+        out[name] = (node(material, "CollectionParameter", x - 500 * (i != 1), y + 100 * i, collection=WEATHER, parameter_name=parameter), "")
     out["Cover"] = (node(material, "TextureObjectParameter", x, y + 300, parameter_name="Cover", texture=COVER,
                          sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR), "")
+    here = (custom(material, LIES, {"P": (node(material, "WorldPosition", x - 700, y + 300), ""), "Now": out["Now"], "Snow": out["Snow"], "Cover": out["Cover"]}, "FLOAT2", x - 300, y + 300), "")
+    for i, (name, part) in enumerate((("Now", "x"), ("Snow", "y"))):
+        out[name] = (custom(material, f"return float4(L.{part}, A.yzw);", {"L": here, "A": out[name]}, "FLOAT4", x - 150, y + 200 * i), "")
     return out
 
 

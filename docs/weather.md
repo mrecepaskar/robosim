@@ -34,7 +34,7 @@ In the window the list "Sky" stands in the panel on the right when nothing is se
 - [The trees](trees.md), the temperature through the day, the humidity and the way of the sun are those that are usual in this month, at the latitude and height of the
   world, below this sky. Say how warm it is (`temperature ground=5`), and that stays; `temperature usual=yes` lets it follow again.
 - Grass is pale and brownish in winter, fresh in spring, and dry at the end of a hot summer: by the usual temperatures of the months there, so meadows on a warm
-  coast stay greener in January than those on a plateau. The leaf trees of the airfield and the village have no seasons; those of the [forests](trees.md) do.
+  coast stay greener in January than those on a plateau. The leaf trees of all worlds are fresh in spring, turn in autumn and stand bare in winter.
 - [The clouds](clouds.md) fit the season, the hour, the temperature, the wind and what falls. `rain=4` alone brings a rain cloud along.
 - Where it rains depends on the clouds. Out of a closed sky it falls everywhere. `rain=8 clouds=0.4` makes showers: it rains below the towers, as hard as
   asked for in the middle, and is dry in the sun between them. From afar such a shower is a grey curtain below its cloud. The first one stands over the middle
@@ -47,7 +47,11 @@ In a world file `season` alone changes only trees, grass and clouds, because the
 
 The weather reaches the sensors: fog and rain take range from LiDAR and depth cameras, drops land on lenses, radar loses a little in rain,
 infrared cameras see a cold clear sky and wet ground, microphones hear the rain. Each sensor gets the rain of its own place: a drone that flies out of a shower
-sees farther again and its lens dries. `rs_air_at`, in Python `world.air_at((x, y, z))`, tells how much falls somewhere. How wet the ground is does not differ from place to place.
+sees farther again and its lens dries. `rs_air_at`, in Python `world.air_at((x, y, z))`, tells how much falls somewhere.
+
+The ground is wet, or white, where a shower went along: a track behind it, with dry land on both sides, that dries within hours when the temperature is given
+(`season` in words gives it). Pictures, infrared cameras and `air_at` (`wet`, `snow_cover`) agree about it. The `wet` of the weather is then that of the wettest place;
+whoever sets `wet` or `snow_cover` sets it everywhere.
 
 ## Temperature
 

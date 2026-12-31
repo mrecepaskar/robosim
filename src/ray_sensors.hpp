@@ -73,6 +73,7 @@ struct Air {
   double clouds = 0, wet = 0, cover = 0, humidity = 0.5, wind = 0;
   double rate = 0;               // rain, millimetres an hour
   Showers showers;               // where it falls; the numbers above are for the middle of a shower
+  std::shared_ptr<const Lying> lying;  // where the ground is how wet and how white; none: as above everywhere
   /// The same at a place, without showers.
   Air Here(const double place[3]) const;
   std::shared_ptr<const std::unordered_map<rs_id, float>> warm;  // kelvin that things at work are above what sun and air make of them

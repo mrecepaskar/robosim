@@ -648,6 +648,41 @@ def models(name, kinds=None, file=None, height=None, seed=None, only=("", "young
     return ready
 
 
+def stand(name, at, high, rng, crowded=None, most=3):
+    """Trees of a species for a world of its own images: at x y z, about `high` metres each; crowded: those within a wood; of `most` shapes.
+    ({label: (parts, rows, levels)}, {label: about}, {label_part: tone}, radius and height of every trunk)"""
+    s = SPECIES[name]
+    baked = {k: v for k, v in bake(name).items() if k not in ("forest", "forest2", "pole") or crowded is not None}
+    # Half as old: the size of most trees beside a road or a field.
+    baked |= bake(name, {"mid": (.36 * s["years"], 0.0), "mid2": (.52 * s["years"], .25)}, f"{name}_mid")
+    names = list(baked)
+    tall = np.array([baked[k][1] for k in names])
+    dense = np.array([k in ("forest", "forest2", "pole") for k in names])
+    # The shape whose own height is near: a large tree made small would have the leaves of a bush.
+    odds = np.exp(-(np.log(np.asarray(high)[:, None] / tall) / .28) ** 2) + 1e-9
+    if crowded is not None:
+        odds *= np.where(dense == np.asarray(crowded)[:, None], 1, .04)
+    odds /= odds.sum(1, keepdims=True)
+    odds[:, np.argsort(-odds.sum(0))[min(most, 1 + len(odds) // 12):]] = 0
+    which = (odds.cumsum(1) / odds.sum(1, keepdims=True) < rng.random(len(odds))[:, None]).sum(1).clip(0, len(names) - 1)
+    rows = np.column_stack([at, rng.uniform(0, 2 * np.pi, len(at)), high / tall[which]])
+    leaf, wood = {"color": BAKED / f"{name}_sheet.png"}, None
+    kinds, about, tones, trunks = {}, {}, {}, np.zeros((len(at), 2))
+    for i, k in enumerate(names):
+        m = which == i
+        if not m.any():
+            continue
+        parts, natural, radius, levels = baked[k]
+        label = f"{name}_{k or 'grown'}"
+        wood = wood or parts["stem"][1]
+        kinds[label] = ({part: (shape, leaf if part == "crown" else wood if part == "stem" else maps) for part, (shape, maps) in parts.items()}, rows[m], levels)
+        flat = parts["crown"][0].p[:, :2]
+        about[label] = dict(species=name, height=natural, crown=2 * np.percentile(np.hypot(*(flat - np.median(flat, axis=0)).T), 90), trunk=2 * radius)
+        tones[f"{label}_crown"] = s.get("tone", (1, 1, 1))
+        trunks[m] = np.column_stack([radius * rows[m, 4], high[m]])
+    return kinds, about, tones, trunks
+
+
 def one(name):
     models(name)
     return name

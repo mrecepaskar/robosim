@@ -9,6 +9,7 @@ from build import OUT
 from ground import landscape
 from plants import scatter, small, tree
 from gltf import Part, merge
+from trees import stand
 from world import World
 
 CREDIT = "Made from images of polyhaven.com and ambientcg.com, which are CC0"
@@ -207,20 +208,27 @@ row = (border[r, c] < 4) & (key[r, c] % 5 < 2) & (outside[r, c] > 30)
 ok = ((wood[r, c] > .5) & (rng.random(len(r)) < .55)) | row | ((rng.random(len(r)) < .006) & (outside[r, c] > 20))
 ok &= ~road[r, c] & (np.hypot(px + 420, py - 330) > 25)
 far = np.column_stack([px[ok], py[ok]])
-forest, trunks = {}, []
-species = ("linden", "maple", "birch", "oak", "poplar", "spruce", "cypress", "olive", "maple_autumn", "willow")
+forest, trunks, about, tones = {}, [], {}, {}
+species = (("silver_linden", 11.3), ("norway_maple", 10.7), ("birch", 13.3), ("pedunculate_oak", 14.3), ("lombardy_poplar", 17), ("spruce", 0), ("cypress", 10.3), ("olive", 5.4), ("oriental_plane", 14), ("weeping_willow", 10))
 where = np.concatenate([street, inner, far])
 kind = np.concatenate([np.zeros(len(street), int), rng.choice(len(species), len(inner), p=(.14, .14, .16, .08, .08, .08, .12, .08, .08, .04)), rng.choice((3, 1, 5, 2), len(far), p=(.34, .18, .30, .18))])
 zs = height(where[:, 0], where[:, 1])
-for i, name in enumerate(species):
-    parts, natural, radius, levels = tree(name)
+for i, (name, high) in enumerate(species):
     m = kind == i
     size = rng.uniform(.82, 1.15, m.sum()) * np.where(np.arange(len(where))[m] < len(street), .78, 1)
-    forest[name] = (parts, np.column_stack([where[m], zs[m], rng.uniform(0, 6.28, m.sum()), size]), levels)
+    turn = rng.uniform(0, 6.28, m.sum())
     close = np.hypot(where[m][:, 0], where[m][:, 1]) < 330
+    if high:
+        many = np.arange(len(where))[m] >= len(street) + len(inner)
+        kinds, more, tone, stems = stand(name, np.column_stack([where[m], zs[m]]), high * size, np.random.default_rng(60 + i), many if many.any() else None)
+        forest, about, tones = forest | kinds, about | more, tones | tone
+        trunks += [(a, b, z - .3, max(q * .9, .06), h * .65) for (a, b), z, (q, h) in zip(where[m][close], zs[m][close], stems[close])]
+        continue
+    parts, natural, radius, levels = tree(name)
+    forest[name] = (parts, np.column_stack([where[m], zs[m], turn, size]), levels)
     trunks += [(a, b, z - .3, max(radius * k * .9, .06), natural * k * .65) for (a, b), z, k in zip(where[m][close], zs[m][close], size[close])]
 print(len(where), "trees,", len(trunks), "to hit")
-scatter(OUT, "village_trees", forest, CREDIT, trunks)
+scatter(OUT, "village_trees", forest, CREDIT, trunks, tones=tones, about=about)
 w.put("village_trees")
 
 # ---- grass in the park and in the gardens ----

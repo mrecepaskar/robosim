@@ -73,6 +73,8 @@ private:
 	bool bShowers = false;  // it falls only below its clouds
 	TObjectPtr<class UTexture2D> RainMap; // where
 	int64 RainVersion = -1;
+	uint32 GroundVersion = 0;  // of the map of what lies where, below that of the roofs in Cover; 0: alike everywhere
+	void Lay(const rs_world* World, uint32 Version);
 	FLinearColor Falls = FLinearColor(0, 0, 0, 0), Air = FLinearColor(0, 0, 0, 0);
 	TObjectPtr<UMaterialParameterCollection> Values;
 	TObjectPtr<UTextureRenderTarget2D> Cover;

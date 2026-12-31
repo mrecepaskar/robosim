@@ -5,6 +5,7 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "clouds.hpp"
 #include "wind_clock.hpp"
 #include "words.hpp"
 
@@ -46,7 +47,7 @@ void ClimateClock::Set(const ClimateSettings &s, const std::string &world_folder
 }
 
 void ClimateClock::Go(double ground, double seconds) {
-  const double from = settings_.given ? Ground(time_) : now_.ground - kZeroCelsius;
+  const double from = settings_.given ? Celsius(time_) : now_.ground - kZeroCelsius;
   settings_.given = true, settings_.record.clear(), table_.clear(), settings_.swing = 0;
   settings_.ground = ground;
   way_ = {seconds > 0, from, ground, time_, std::max(seconds, 1e-9)};
@@ -54,10 +55,11 @@ void ClimateClock::Go(double ground, double seconds) {
 
 void ClimateClock::Restart(const rs_weather &weather) {
   way_.on = false, time_ = 0;
+  lying_ = nullptr, before_ = {}, was_[0] = was_[1] = waits_ = 0;
   SetGround(weather);
 }
 
-double ClimateClock::Ground(double time) const {
+double ClimateClock::Celsius(double time) const {
   if (way_.on) return way_.from + (way_.to - way_.from) * std::clamp((time - way_.start) / way_.length, 0.0, 1.0);
   if (table_.size() > 1) {
     // The end leads back to the start within one more step of the table.
@@ -78,24 +80,115 @@ const ClimateNow &ClimateClock::Step(double time, double passed, const rs_weathe
   now_.given = settings_.given;
   now_.humidity = settings_.humidity;
   if (settings_.given) {
-    now_.ground = Ground(time) + kZeroCelsius, now_.lapse = settings_.lapse / 1000;
+    now_.ground = Celsius(time) + kZeroCelsius, now_.lapse = settings_.lapse / 1000;
     now_.pressure = standard.pressure * settings_.pressure / 1013.25;
     // Hours of weather; a day that takes a minute brings its snow as fast.
-    const double hours = passed / 3600 * 86400 / settings_.day, warm = now_.ground - kZeroCelsius;
     const rs_weather falls = At(0, asked);
-    // A centimetre of fresh snow, a millimetre of water, makes the ground white. Each degree melts 4 mm in a day, and rain
-    // brings its warmth along.
-    cover_ = std::clamp(cover_ + hours * (falls.snow / 1.0 - std::max(warm, 0.0) * (4.0 / 24 + falls.rain / 80)), 0.0, 1.0);
-    // 0.2 mm of water wet it; the air takes 0.1 mm in an hour at 15 degrees, more when it is warm and dry.
-    const double dries = 0.1 * std::exp(0.06 * (warm - 15)) * 2 * (1 - settings_.humidity);
-    const double melts = cover_ > 0 && warm > 0 ? warm * 4 / 24 : 0;
-    wet_ = std::clamp(wet_ + hours * (falls.rain + melts - (falls.rain > 0 ? 0 : dries)) / 0.2, 0.0, 1.0);
+    if (!lying_) Fall(passed / 3600 * 86400 / settings_.day, falls.rain, falls.snow, wet_, cover_);
   } else {
     // Nobody asked: snow comes with frost.
     if (asked.snow > 0 && asked.rain <= 0) now_.ground = std::min(now_.ground, kZeroCelsius - 3);
-    SetGround(asked);
+    wet_ = asked.wet, cover_ = asked.snow_cover;
   }
   return now_;
+}
+
+void ClimateClock::Fall(double hours, double rain, double snow, double &wet, double &cover) const {
+  const double warm = now_.ground - kZeroCelsius;
+  // A centimetre of fresh snow, a millimetre of water, makes the ground white. Each degree melts 4 mm in a day, and rain
+  // brings its warmth along.
+  cover = std::clamp(cover + hours * (snow / 1.0 - std::max(warm, 0.0) * (4.0 / 24 + rain / 80)), 0.0, 1.0);
+  // 0.2 mm of water wet it; the air takes 0.1 mm in an hour at 15 degrees, more when it is warm and dry.
+  const double dries = 0.1 * std::exp(0.06 * (warm - 15)) * 2 * (1 - settings_.humidity);
+  const double melts = cover > 0 && warm > 0 ? warm * 4 / 24 : 0;
+  wet = std::clamp(wet + hours * (rain + melts - (rain > 0 ? 0 : dries)) / 0.2, 0.0, 1.0);
+}
+
+std::array<double, 2> Lying::At(double x, double y) const {
+  const auto split = [](double metres, int &low) {
+    const double at = std::clamp(metres / RS_GROUND_STEP + (kSide - 1) / 2.0, 0.0, kSide - 1.0);
+    low = std::min(static_cast<int>(at), kSide - 2);
+    return at - low;
+  };
+  int c, r;
+  const double f = split(x, c), g = split(y, r);
+  std::array<double, 2> out;
+  for (int k = 0; k < 2; ++k) {
+    const auto of = [&](int row, int column) { return static_cast<double>(places[static_cast<size_t>(row) * kSide + column][k]); };
+    out[k] = (of(r, c) * (1 - f) + of(r, c + 1) * f) * (1 - g) + (of(r + 1, c) * (1 - f) + of(r + 1, c + 1) * f) * g;
+  }
+  return out;
+}
+
+void ClimateClock::Lie(double passed, const rs_weather &asked, const Showers &falls) {
+  const rs_weather now = At(0, asked);
+  const bool showers = falls.map != nullptr;
+  const bool set = std::exchange(set_, false), all[2] = {set && std::exchange(all_[0], false), set && std::exchange(all_[1], false)};
+  std::shared_ptr<Lying> next;
+  const auto fill = [&](int k, double value) {
+    if (!next) next = lying_ ? std::make_shared<Lying>(*lying_) : std::make_shared<Lying>();
+    for (auto &place : next->places) place[k] = static_cast<float>(value);
+  };
+  // Without a temperature the user says how wet and how white it is at most, and snow stays.
+  const double most[2] = {settings_.given ? 1 : asked.wet, settings_.given ? 1 : asked.snow_cover};
+  const auto fall = [&](double hours, const Showers &from) {
+    for (int r = 0; r < Lying::kSide; ++r)
+      for (int c = 0; c < Lying::kSide; ++c) {
+        const double at[3] = {(c - (Lying::kSide - 1) / 2.0) * RS_GROUND_STEP, (r - (Lying::kSide - 1) / 2.0) * RS_GROUND_STEP, 0};
+        auto &place = next->places[static_cast<size_t>(r) * Lying::kSide + c];
+        const double share = from.Share(at), rain = now.rain * share < 0.05 ? 0 : now.rain * share;
+        double wet = place[0], cover = place[1];
+        Fall(hours, rain, now.snow * share, wet, cover);
+        if (!settings_.given) cover = std::max<double>(cover, place[1]);
+        place = {static_cast<float>(std::min(wet, most[0])), static_cast<float>(std::min(cover, most[1]))};
+      }
+  };
+  // Wet that comes with a shower is that of its way; anything else that was set counts everywhere.
+  const bool wets = showers && now.rain > 0 && wet_ > was_[0] && !all[0];
+  if (lying_ && set) {
+    if (all[0] || (!wets && std::fabs(wet_ - was_[0]) > 0.01)) fill(0, wet_);
+    if (all[1] || std::fabs(cover_ - was_[1]) > 0.01) fill(1, cover_);
+  }
+  // Other showers than a moment ago: the first ones, or somebody has put them elsewhere.
+  const bool others = showers && (!before_.on || before_.period != falls.period || std::hypot(falls.drift[0] - before_.drift[0], falls.drift[1] - before_.drift[1]) > 1000 + 100 * passed);
+  before_ = {showers, falls.period, {falls.drift[0], falls.drift[1]}};
+  if (!lying_ && showers) fill(0, set && wets ? was_[0] : wet_), fill(1, cover_);
+  if (others) {
+    if (!next) next = std::make_shared<Lying>(*lying_);
+    // It did not begin here: the clouds have come along for a while.
+    const Lying lay = *next;
+    waits_ = 0;
+    for (int minute = 20; minute > 0; --minute) {
+      Showers before = falls;
+      for (int k = 0; k < 2; ++k) before.drift[k] -= falls.speed[k] * 60 * minute;
+      fall(1 / 60.0, before);
+    }
+    // Those minutes are over: what lay here before has not dried in them.
+    for (size_t i = 0; i < lay.places.size(); ++i)
+      for (int k = 0; k < 2; ++k) next->places[i][k] = std::max(next->places[i][k], lay.places[i][k]);
+  } else if (lying_) {
+    waits_ += passed;
+    const double hours = waits_ / 3600 * 86400 / settings_.day;
+    if (waits_ >= 2 || (waits_ >= 0.25 && hours > 0.01)) {
+      waits_ = 0;
+      if (settings_.given || now.rain + now.snow > 0) {
+        if (!next) next = std::make_shared<Lying>(*lying_);
+        fall(hours, falls);
+      }
+    }
+  }
+  if (next) {
+    lying_ = next, ++version_;
+    if (!version_) ++version_;
+  }
+  if (lying_ && (next || set)) {
+    float low[2] = {1, 1}, high[2] = {0, 0};
+    for (const auto &place : lying_->places)
+      for (int k = 0; k < 2; ++k) low[k] = std::min(low[k], place[k]), high[k] = std::max(high[k], place[k]);
+    if (settings_.given) wet_ = high[0], cover_ = high[1];
+    if (!showers && high[0] - low[0] < 0.02 && high[1] - low[1] < 0.02 && std::fabs(wet_ - high[0]) < 0.03 && std::fabs(cover_ - high[1]) < 0.03) lying_ = nullptr;
+  }
+  was_[0] = wet_, was_[1] = cover_;
 }
 
 rs_weather ClimateClock::At(double z, const rs_weather &asked) const {

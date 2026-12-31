@@ -55,7 +55,7 @@ def clear(name):
 
 # ---- trees and bushes ----
 
-TREES = {"linden": "Linden, 11 m", "maple": "Maple, 10 m", "maple_autumn": "Maple in autumn, 10 m", "hornbeam": "Hornbeam, 8 m", "oak": "Oak, 14 m", "poplar": "Poplar, 17 m",
+TREES = {"linden": "Linden, 11 m", "maple": "Maple, 10 m", "maple_autumn": "Maple in autumn, 10 m", "oak": "Oak, 14 m", "poplar": "Poplar, 17 m",
          "willow": "Willow, 10 m", "spruce": "Spruce, 16 m", "fir_large": "Fir, 19 m", "fir_slim": "Slim fir, 17 m", "bush": "Bush, 2 m"}
 
 

@@ -53,7 +53,8 @@ The signs follow the Vienna Convention. Garden furniture, barrels, crates, rocks
 Most cars are works of Daniel Zhabotinsky and ministephen under CC BY 4.0: whoever passes them on names the authors, see NOTICE.
 `scripts/assets/cars.py` made them ready: metres, x forward, wheels on z = 0, three simpler meshes for the distance.
 
-The older broadleaf trees are grown by `scripts/assets/grow.py`. Limbs follow the habit of the species, twigs grow towards free space in the crown,
+The leaf trees that stand in the worlds are species of [trees.md](trees.md), put there by `stand` of `scripts/assets/trees.py`; they follow the season.
+The older broadleaf trees of the library, such as `tree_oak`, are green all year and are grown by `scripts/assets/grow.py`. Limbs follow the habit of the species, twigs grow towards free space in the crown,
 and every branch is as thick as all those it carries together. The leaves are scans of real ones. Another height, another crown or another seed there
 gives another tree. Conifers put a whorl of branches around their stem every year, and their needles are drawn.
 From 45 m on a tree has fewer sprays, each with more leaves on it, so that these stay as large as they are; from 250 m on it is a picture.

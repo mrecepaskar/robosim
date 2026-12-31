@@ -16,6 +16,7 @@ from gltf import AGENT, CACHE, ModelWriter, Part, get, merge
 from ground import landscape, maps
 from plants import scatter, small, tree
 from solid import merge as merge_solids
+from trees import stand
 from world import World
 
 CREDIT = "Source: Federal Office of Topography swisstopo; textures and plants from polyhaven.com (CC0)"
@@ -118,16 +119,22 @@ print(len(height), "trees of", len(r))
 firs = rng.random(len(height)) < np.clip(0.62 + (spot[:, 2] - 20) / 150, 0.62, 0.97)
 kind = np.where(~firs, 2, np.where(rng.random(len(height)) < np.clip(1.1 - height / 60, 0.6, 1), 1, 0))
 kind[(kind == 2) & (rng.random(len(kind)) < 0.35)] = 3
-kinds, trunks = {}, []
-for i, name in enumerate(("fir_large", "spruce", "maple", "oak")):
-    parts, natural, radius, levels = tree(name)
+kinds, trunks, about, tones = {}, [], {}, {}
+for i, name in enumerate(("fir_large", "spruce", "sycamore_maple", "oriental_beech")):
     m = kind == i
+    near = away[m] < 450
+    if i > 1:  # leaf trees, which have a year
+        rng.uniform(0, 6.28, m.sum())
+        those, more, tone, stems = stand(name, spot[m], np.clip(height[m], 3.5, 34), np.random.default_rng(90 + i), np.ones(m.sum(), bool))
+        kinds, about, tones = kinds | those, about | more, tones | tone
+        trunks += [(x, y, z - 0.5, max(q * 0.8, 0.06), h * 0.7) for (x, y, z), (q, h) in zip(spot[m][near], stems[near])]
+        continue
+    parts, natural, radius, levels = tree(name)
     scale = np.clip(height[m] / natural, 0.2, 3.2)
     kinds[name] = (parts, np.column_stack([spot[m], rng.uniform(0, 6.28, m.sum()), scale]), levels)
-    near = away[m] < 450
     trunks += [(x, y, z - 0.5, max(radius * k * 0.8, 0.06), natural * k * 0.7) for (x, y, z), k in zip(spot[m][near], scale[near])]
 print(len(trunks), "trunks to hit")
-scatter(OUT, "alpine_forest", kinds, CREDIT, trunks)
+scatter(OUT, "alpine_forest", kinds, CREDIT, trunks, tones=tones, about=about)
 
 # Grass and stones where drones start.
 def meadow(count, reach, limit=0.4):

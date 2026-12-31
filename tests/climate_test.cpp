@@ -14,6 +14,7 @@
 #include <gz/transport/Node.hh>
 
 #include "../src/climate.hpp"
+#include "../src/clouds.hpp"
 #include "../src/words.hpp"
 #include "robosim/core.h"
 
@@ -72,6 +73,52 @@ int main(int argc, char **argv) {
     north.SunWay(up);
     south.SunWay(low);
     Check("the sun of June is higher in the north", up[2] < low[2] - .3);
+  }
+  for (const bool given : {true, false}) {  // A shower on its way over dry land: wet behind it, dry before it, and dry again after some hours.
+    ClimateClock clock;
+    ClimateSettings s;
+    s.given = given, s.ground = 15;
+    clock.Set(s, "");
+    rs_weather w{};
+    w.rain = 6, w.wet = given ? 0 : 1;
+    clock.Restart(w);
+    auto map = std::make_shared<Showers::Map>();
+    map->fill(0);
+    for (int y = 30; y < 34; ++y)
+      for (int x = 30; x < 34; ++x) (*map)[y * Showers::kSide + x] = 255;  // 1600 m wide
+    Showers falls;
+    falls.map = map, falls.layer = 0, falls.period = 25600, falls.base = 1000, falls.drift[0] = falls.drift[1] = -12800, falls.speed[0] = 5;
+    const double middle[3] = {0, 0, 0};
+    const auto wet = [&](double x, double y) { return clock.Ground() ? clock.Ground()->At(x, y)[0] : -1; };
+    clock.Step(0, 0, w), clock.Lie(0, w, falls);
+    Near("the shower stands over the origin", falls.Share(middle), 1, 1e-9);
+    Near("wet below it", wet(0, 0), 1, 0.01);
+    Near("and where it came from", wet(-3000, 0), 1, 0.2);
+    Near("dry where it goes", wet(3000, 0), 0, 1e-6);
+    Near("and beside its way", wet(0, 3000), 0, 1e-6);
+    for (int t = 1; t <= 600; ++t) falls.drift[0] += 5, clock.Step(t, 1, w), clock.Lie(1, w, falls);
+    Near("ten minutes later it is wet there, too", wet(3000, 0), 1, 0.01);
+    Near("the number for all is that of the wettest place", clock.At(0, w).wet, 1, 0.01);
+    w.rain = 0, w.wet = clock.At(0, w).wet, clock.SetGround(w);
+    falls = Showers{};
+    clock.Step(601, 1, w), clock.Lie(1, w, falls);
+    Near("after the rain it stays", wet(3000, 0), 1, 0.05);
+    Near("where it was", wet(0, 3000), 0, 1e-6);
+    {  // A second shower elsewhere has come along, too, and the first one's way is still wet.
+      ClimateClock two = clock;
+      rs_weather again = w;
+      again.rain = 6;
+      Showers other;
+      other.map = map, other.layer = 0, other.period = 25600, other.base = 1000, other.drift[0] = -12800, other.drift[1] = -12800 + 4000, other.speed[0] = 5;
+      two.SetGround(again), two.Step(602, 1, again), two.Lie(1, again, other);
+      Near("a second shower wets its own way at once", std::min(two.Ground()->At(0, 4000)[0], two.Ground()->At(-3000, 4000)[0]), 1, 0.2);
+      Near("the way of the first is still wet", two.Ground()->At(3000, 0)[0], 1, 0.05);
+    }
+    if (given) {
+      for (int t = 1; t <= 60; ++t) clock.Step(601 + 300 * t, 300, w), clock.Lie(300, w, falls);
+      Near("five hours later all is dry", clock.At(0, w).wet, 0, 1e-9);
+      Near("everywhere", clock.GroundVersion(), 0, 1e-9);
+    }
   }
   {  // The clock alone: a day with a mean of 5 and a swing of 10 degrees.
     ClimateClock clock;

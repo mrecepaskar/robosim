@@ -235,7 +235,46 @@ void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVe
 		LastEye = Eye, LastLook = At;
 		LookFrom(World, Eye, EyeVelocity);
 	}
+	Lay(World, Now.ground_version);
 	if (Shown.wet > 0 || Shown.rain > 0 || Shown.snow > 0 || Shown.snow_cover > 0) MakeCover(World, SceneVersion, Eye);
+}
+
+void FRobosimWeather::Lay(const rs_world* World, uint32 Version)
+{
+	if (Version == GroundVersion || !Cover) return;
+	TArray<uint8> Pairs;
+	Pairs.SetNumUninitialized(RS_GROUND_SIDE * RS_GROUND_SIDE * 2);
+	if (Version != 0 && !Api.rs_ground_map(World, Pairs.GetData())) return; // it is over already
+	const bool bSwitch = (Version == 0) != (GroundVersion == 0);
+	GroundVersion = Version;
+	if (Version != 0)
+	{
+		// Both in one number, see LIES in make_materials.py. Rows run along SDF's y, which is Unreal's turned around.
+		TArray<float> Rows;
+		Rows.SetNumUninitialized(RS_GROUND_SIDE * RS_GROUND_SIDE);
+		for (int32 Y = 0; Y < RS_GROUND_SIDE; ++Y)
+			for (int32 X = 0; X < RS_GROUND_SIDE; ++X)
+			{
+				const uint8* Pair = &Pairs[((RS_GROUND_SIDE - 1 - Y) * RS_GROUND_SIDE + X) * 2];
+				Rows[Y * RS_GROUND_SIDE + X] = Pair[0] * 256.f + Pair[1];
+			}
+		ENQUEUE_RENDER_COMMAND(RobosimGround)([Target = Cover->GameThread_GetRenderTargetResource(), Rows = MoveTemp(Rows)](FRHICommandListImmediate& RHICmdList)
+		{
+			FRHITexture* Texture = Target->GetRenderTargetTexture();
+			if (!Texture) return;
+			RHICmdList.Transition(FRHITransitionInfo(Texture, ERHIAccess::Unknown, ERHIAccess::CopyDest));
+			RHICmdList.UpdateTexture2D(Texture, 0, FUpdateTextureRegion2D(0, MapPoints, 0, 0, RS_GROUND_SIDE, RS_GROUND_SIDE), RS_GROUND_SIDE * sizeof(float),
+				reinterpret_cast<const uint8*>(Rows.GetData()));
+			RHICmdList.Transition(FRHITransitionInfo(Texture, ERHIAccess::CopyDest, ERHIAccess::SRVMask));
+		});
+	}
+	if (UMaterialParameterCollectionInstance* Set = bSwitch && Values ? Owner.GetWorld()->GetParameterCollectionInstance(Values) : nullptr)
+	{
+		FLinearColor Is;
+		Set->GetVectorParameterValue(TEXT("Snow"), Is);
+		Is.B = Version != 0 ? 1 / RS_GROUND_STEP : 0;
+		Set->SetVectorParameterValue(TEXT("Snow"), Is);
+	}
 }
 
 void FRobosimWeather::Blow(const rs_environment& Now, int64 Moment)
@@ -427,7 +466,7 @@ void FRobosimWeather::LookFrom(const rs_world* World, const FVector& Place, cons
 	}
 	Set->SetVectorParameterValue(TEXT("Fall"), FLinearColor(OfRain, Falls.G, Falls.B, Falls.A));
 	Set->SetVectorParameterValue(TEXT("Now"), FLinearColor(Shown.wet, FMath::Clamp(FMath::Sqrt(OfRain / HeavyRain), 0.0, 1.0), Shown.clouds, Shown.season > 0 ? Shown.season : 7));
-	Set->SetVectorParameterValue(TEXT("Snow"), FLinearColor(Shown.snow_cover, FMath::Clamp(FMath::Sqrt(OfSnow / HeavySnow), 0.0, 1.0), 0, 0));
+	Set->SetVectorParameterValue(TEXT("Snow"), FLinearColor(Shown.snow_cover, FMath::Clamp(FMath::Sqrt(OfSnow / HeavySnow), 0.0, 1.0), GroundVersion != 0 ? 1 / RS_GROUND_STEP : 0, 0));
 	const FVector V = Velocity.SizeSquared() < 60 * 60 ? Velocity : FVector::ZeroVector; // it was put somewhere else
 	Set->SetVectorParameterValue(TEXT("Viewer"), FLinearColor(V.X, V.Y, V.Z, 0));
 	Set->DeferredUpdateRenderState(false); // the values reach the pictures in their order
@@ -500,7 +539,7 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 	if (UMaterialParameterCollectionInstance* Set = Values ? Owner.GetWorld()->GetParameterCollectionInstance(Values) : nullptr)
 	{
 		Set->SetVectorParameterValue(TEXT("Now"), FLinearColor(Shown.wet, Drops, Covered, Shown.season > 0 ? Shown.season : 7));
-		Set->SetVectorParameterValue(TEXT("Snow"), FLinearColor(Shown.snow_cover, Flakes, 0, 0));
+		Set->SetVectorParameterValue(TEXT("Snow"), FLinearColor(Shown.snow_cover, Flakes, GroundVersion != 0 ? 1 / RS_GROUND_STEP : 0, 0));
 	}
 }
 

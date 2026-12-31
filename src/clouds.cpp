@@ -295,7 +295,7 @@ void CloudClock::Rain(const rs_weather &w, const rs_wind &wind) {
     for (int k = 0; k < 2; ++k) way.drift[k] = falls_.lag[k] * l.base - back[k];
   }
   way.fresh = false;
-  std::copy(way.drift, way.drift + 2, falls_.drift);
+  std::copy(way.drift, way.drift + 2, falls_.drift), std::copy(way.speed, way.speed + 2, falls_.speed);
 }
 
 void CloudClock::Out(rs_environment &e) const {

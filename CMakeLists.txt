@@ -431,7 +431,7 @@ add_executable(clouds_test tests/clouds_test.cpp src/clouds.cpp src/climate.cpp 
 target_link_libraries(clouds_test robosim_core gz-sim8::core)
 add_test(NAME clouds COMMAND clouds_test ${CMAKE_SOURCE_DIR}/tests/climate.sdf ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR})
 set_tests_properties(clouds PROPERTIES TIMEOUT 60 ENVIRONMENT "GZ_PARTITION=robosim_clouds_test;GZ_IP=127.0.0.1")
-add_executable(climate_test tests/climate_test.cpp src/climate.cpp src/wind.cpp)
+add_executable(climate_test tests/climate_test.cpp src/climate.cpp src/clouds.cpp src/wind.cpp)
 target_link_libraries(climate_test robosim_core gz-sim8::core)
 add_test(NAME climate COMMAND climate_test ${CMAKE_SOURCE_DIR}/tests/climate.sdf ${CMAKE_SOURCE_DIR}/config/server.config ${CMAKE_BINARY_DIR})
 set_tests_properties(climate PROPERTIES TIMEOUT 60 ENVIRONMENT "GZ_PARTITION=robosim_climate_test;GZ_IP=127.0.0.1")

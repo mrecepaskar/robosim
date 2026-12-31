@@ -20,7 +20,7 @@ import os
 import re
 import sys
 
-ABI = 35
+ABI = 36
 _HERE = os.path.dirname(os.path.realpath(__file__))
 _ROOT = os.path.dirname(_HERE)
 
@@ -68,7 +68,7 @@ class _Wind(C.Structure):
 
 
 class _Air(C.Structure):
-    _fields_ = [(n, C.c_double) for n in ("temperature", "pressure", "density", "humidity", "rain", "snow")] + [("wind", C.c_double * 3), ("extinction", C.c_double)]
+    _fields_ = [(n, C.c_double) for n in ("temperature", "pressure", "density", "humidity", "rain", "snow")] + [("wind", C.c_double * 3), ("extinction", C.c_double), ("wet", C.c_double), ("snow_cover", C.c_double)]
 
 
 _core = None
@@ -400,7 +400,8 @@ class World:
 
     def air_at(self, place):
         """The air there now: temperature (degrees Celsius), pressure (Pa), density (kg/m3), humidity (0 to 1), rain and snow
-        (mm of water an hour), wind (m/s) and what fog, rain and snow take from light for each metre (extinction)."""
+        (mm of water an hour), wind (m/s) and what fog, rain and snow take from light for each metre
+        (extinction); and the ground below: wet and snow_cover (0 to 1)."""
         air = _Air()
         self._core.rs_air_at(self._handle, (C.c_double * 3)(*place), C.byref(air))
         return air

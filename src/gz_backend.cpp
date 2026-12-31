@@ -379,7 +379,7 @@ Air Outside(const Snapshot &now) {
   std::copy(e.sun, e.sun + 3, a.sun);
   a.clouds = e.weather.clouds, a.wet = e.weather.wet, a.cover = e.weather.snow_cover, a.rate = e.weather.rain, a.humidity = e.humidity;
   a.wind = std::hypot(e.wind[0], e.wind[1]);
-  a.showers = now.showers;
+  a.showers = now.showers, a.lying = now.lying;
   return a;
 }
 
@@ -607,6 +607,7 @@ class SceneSystem : public System,
       e.temperature_given = now.given, e.hour = climate.Hour();
       next->climate = now, next->asked = weather_;
       clouds.Out(e), next->showers = clouds.Falls();
+      next->lying = climate.Ground(), e.ground_version = climate.GroundVersion();
       if (const double month = weather_.season > 0 ? weather_.season : climate.Settings().usual ? climate.Settings().month + 0.5 : 0; month > 0) GrassOf(month, climate.Latitude(), climate.Elevation(), e.grass);
     }
     next->environment.extinction = AirOf(next->environment.weather).extinction;
@@ -999,6 +1000,7 @@ class SceneSystem : public System,
     const double now = std::chrono::duration<double>(info.simTime).count();
     ClimateNow air = climate.Step(now, passed, weather_);
     MoveClouds(ecm, first, now);
+    climate.Lie(passed, weather_, clouds.Falls());
     air.water = weather_.rain > 0 || (weather_.visibility > 0 && weather_.visibility < 1000) ? 1 : weather_.snow > 0 ? 0.5 : 0;
     ecm.SetComponentData<ClimateNowComponent>(world, air);
     if (climate.Settings().sun) {
@@ -1932,9 +1934,22 @@ class GzBackend : public Backend {
     return 1;
   }
 
+  int GroundMap(uint8_t *out) const override {
+    const auto now = Latest();
+    if (!now->lying) return 0;
+    for (const auto &place : now->lying->places)
+      for (const float share : place) *out++ = static_cast<uint8_t>(std::lround(share * 255));
+    return 1;
+  }
+
   void AirAt(const double place[3], rs_air *out) const override {
     const auto now = Latest();
     *out = {};
+    out->wet = now->environment.weather.wet, out->snow_cover = now->environment.weather.snow_cover;
+    if (now->lying) {
+      const auto lies = now->lying->At(place[0], place[1]);
+      out->wet = lies[0], out->snow_cover = lies[1];
+    }
     const double z = place[2];
     out->temperature = now->climate.Kelvin(z) - kZeroCelsius, out->pressure = now->climate.Pressure(z), out->density = now->climate.Density(z);
     out->humidity = now->climate.humidity;
@@ -2037,10 +2052,10 @@ class GzBackend : public Backend {
     std::lock_guard one(told_mutex_);
     if (told_at_ == now->sim_time_ns) w = told_;
     const double fell = w.rain + w.snow;
-    bool set = false, season = false, clouds = false;
+    bool set = false, season = false, clouds = false, wet = false, cover = false;
     const Sky *sky = nullptr;
     for (const Word &word : Words(text)) {
-      set = true, season = season || word.key == "season", clouds = clouds || word.key == "clouds";
+      set = true, season = season || word.key == "season", clouds = clouds || word.key == "clouds", wet = wet || word.key == "wet", cover = cover || word.key == "snow_cover";
       if (word.key == "sky") {
         const double month = w.season;
         sky = &SkyNamed(word.text), w = sky->weather, w.season = month;
@@ -2091,7 +2106,11 @@ class GzBackend : public Backend {
         // Another sky brings its own clouds.
         if (scene_->clouds.Given() && (sky || begins || std::fabs(w.clouds - now->asked.clouds) > 1e-9)) scene_->clouds.Auto(), scene_->clouds_changed = true;
       }
-      scene_->Wish([this, w](EntityComponentManager &ecm) { KeepWeather(ecm, w); });
+      scene_->Wish([this, w, wet, cover](EntityComponentManager &ecm) {
+        KeepWeather(ecm, w);
+        std::lock_guard lock(scene_->climate_mutex);
+        scene_->climate.Everywhere(wet, cover);
+      });
       told_ = w, told_at_ = now->sim_time_ns;
     }
     std::ostringstream out;

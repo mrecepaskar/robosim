@@ -115,6 +115,9 @@ def bake(name, size=4096):
 
 def tree(name):
     """The same, as a model of the library, assets/models/tree_NAME, whose images all worlds use."""
+    import species  # another library: trees.py grows these, and a model of the same name would take their place
+    if name in species.SPECIES:
+        raise SystemExit(f"tree_{name} belongs to trees.py")
     parts, height, radius, levels = bake(name)
     out = Path(__file__).resolve().parents[2] / "assets/models"
     scatter(out, f"tree_{name}", {name: (parts, [(0, 0, 0, 0, 1)], levels)},
@@ -136,7 +139,11 @@ def scatter(out, name, kinds, credit, trunks=(), boxes=(), tones={}, about={}):
             continue
         lines = "".join("%.2f %.2f %.2f %.2f %.3f\n" % tuple(r) for r in rows)
         for part, (shape, maps) in parts.items():
-            w.add(f"{label}_{part}", [shape], maps, diffuse=tones.get(part, (1, 1, 1)), roughness=0.8)
+            w.add(f"{label}_{part}", [shape], maps, diffuse=tones.get(f"{label}_{part}", tones.get(part, (1, 1, 1))), roughness=0.8)
+            if isinstance(maps, dict) and Path(f"{maps['color']}.season").exists():  # how these leaves look through the year, see trees.py
+                year = Path(f"{maps['color']}.season")
+                for more in (year, *(year.parent / line.split()[1] for line in year.read_text().splitlines() if line.startswith(("picture ", "bloom ")))):
+                    (w.folder / "textures" / more.name).write_bytes(more.read_bytes())
             (w.folder / "meshes" / f"{label}_{part}.obj.instances").write_text(lines)
             names = []
             for k, (metres, simple) in enumerate(levels.get(part, [])):

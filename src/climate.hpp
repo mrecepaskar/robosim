@@ -2,7 +2,10 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -39,6 +42,15 @@ void MakeUsual(ClimateSettings &settings, double month, double latitude, double 
 /// What hardly occurs in nature together, in words; empty when all fits.
 std::string Unusual(const rs_weather &weather, double month, double latitude, double celsius);
 
+struct Showers;
+
+/// What lies on the ground where, after showers.
+struct Lying {
+  static constexpr int kSide = RS_GROUND_SIDE;
+  std::array<std::array<float, 2>, size_t{kSide} * kSide> places;  // wet and snow cover, 0 to 1; rows from south to north
+  std::array<double, 2> At(double x, double y) const;
+};
+
 class ClimateClock {
  public:
   void Set(const ClimateSettings &settings, const std::string &world_folder);  // throws, and leaves everything as it was
@@ -55,17 +67,29 @@ class ClimateClock {
   /// What falls and lies at a height, given what the user has asked for.
   rs_weather At(double z, const rs_weather &asked) const;
   /// The weather was set: its ground counts from now on.
-  void SetGround(const rs_weather &weather) { wet_ = weather.wet, cover_ = weather.snow_cover; }
+  void SetGround(const rs_weather &weather) { wet_ = weather.wet, cover_ = weather.snow_cover, set_ = true; }
+  /// Somebody has said how wet or how white it is: everywhere, also below showers.
+  void Everywhere(bool wet, bool cover) { all_[0] |= wet, all_[1] |= cover; }
+  /// After Step and the clouds: what falls in showers wets their way only. The numbers of At are then those of the wettest and the whitest place.
+  void Lie(double passed, const rs_weather &asked, const Showers &falls);
+  const std::shared_ptr<const Lying> &Ground() const { return lying_; }
+  uint32_t GroundVersion() const { return lying_ ? version_ : 0; }
   /// Along which way the sun shines at this hour: x east, y north, z up.
   void SunWay(double out[3]) const;
   std::string Tell() const;  // the settings as words
 
  private:
-  double Ground(double time) const;  // Celsius
+  double Celsius(double time) const;  // on the ground
   ClimateSettings settings_;
   ClimateNow now_;
   double elevation_ = 0, latitude_ = 45, time_ = 0, hour_ = 12;
+  void Fall(double hours, double rain, double snow, double &wet, double &cover) const;
   double wet_ = 0, cover_ = 0;
+  bool set_ = false, all_[2] = {};         // SetGround and Everywhere came after the last Lie
+  double was_[2] = {0, 0}, waits_ = 0;     // wet_ and cover_ then, seconds that Lie has not counted yet
+  std::shared_ptr<const Lying> lying_;     // none: alike everywhere
+  uint32_t version_ = 0;
+  struct { bool on = false; double period = 0, drift[2] = {0, 0}; } before_;  // the showers at the last Lie
   struct { bool on = false; double from = 0, to = 0, start = 0, length = 1; } way_;
   std::vector<std::pair<double, double>> table_;
 };

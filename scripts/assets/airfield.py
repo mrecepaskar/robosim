@@ -10,6 +10,7 @@ from gltf import ModelWriter, Part, merge
 from ground import landscape, maps
 from plants import scatter, small, tree
 from solid import merge as merge_solids
+from trees import stand
 from world import World
 
 POINTS, STEP = 1025, 4.0
@@ -79,16 +80,24 @@ sort = noise((POINTS, POINTS), 60, 60, 15)[r[ok], c[ok]]
 which = np.where(hedge[ok] | (sort < 0.55), 0, np.where(sort < 0.85, 1, 2))
 which[(which == 0) & (rng.random(len(which)) < 0.45)] = 3
 # Bushes and trees along the fence.
-forest, trunks = {}, []
-for i, name in enumerate(("oak", "spruce", "fir_large", "maple")):
-    parts, natural, radius, levels = tree(name)
+forest, trunks, about, tones = {}, [], {}, {}
+crowded = wood[r[ok], c[ok]] > 0.62
+for i, name in enumerate(("pedunculate_oak", "spruce", "fir_large", "field_maple")):
     m = which == i
-    scale = rng.normal((13, 17, 19, 12)[i], 2.6, m.sum()).clip(6, 28) / natural
-    forest[name] = (parts, np.column_stack([spots[m], rng.uniform(0, 6.28, m.sum()), scale]), levels)
+    high = rng.normal((13, 17, 19, 12)[i], 2.6, m.sum()).clip(6, 28)
+    turn = rng.uniform(0, 6.28, m.sum())
     close = (abs(spots[m][:, 1]) < 420) & (spots[m][:, 0] > -500) & (spots[m][:, 0] < 1400)
+    if i in (0, 3):  # leaf trees, which have a year
+        kinds, more, tone, stems = stand(name, spots[m], high, np.random.default_rng(40 + i), crowded[m], 5)
+        forest, about, tones = forest | kinds, about | more, tones | tone
+        trunks += [(a, b, z - 0.5, max(q * 0.8, 0.06), h * 0.7) for (a, b, z), (q, h) in zip(spots[m][close], stems[close])]
+        continue
+    parts, natural, radius, levels = tree(name)
+    scale = high / natural
+    forest[name] = (parts, np.column_stack([spots[m], turn, scale]), levels)
     trunks += [(a, b, z - 0.5, max(radius * k * 0.8, 0.06), natural * k * 0.7) for (a, b, z), k in zip(spots[m][close], scale[close])]
 print(len(trunks), "trunks to hit")
-scatter(OUT, "airfield_trees", forest, CREDIT, trunks)
+scatter(OUT, "airfield_trees", forest, CREDIT, trunks, tones=tones, about=about)
 
 # Grass beside the first part of the runway.
 nodes = [f"grass_medium_01_{n}_LOD0" for n in ("tall_a", "tall_b", "tall_c")]

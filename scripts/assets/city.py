@@ -10,9 +10,10 @@ from build import CREDIT, OUT, block, lathe, quad
 from cars import park as park_cars, size
 from gltf import Gltf, ModelWriter, Part, merge
 from ground import maps
-from plants import scatter, small, tree
+from plants import scatter, small
 from simple import simplify
 from solid import merge as merge_solids
+from trees import stand
 from world import World
 
 rng = np.random.default_rng(21)
@@ -368,18 +369,19 @@ for material in sorted({q.material for q in parts}):
     many("unit_" + material, [q], units, [(30, simplify(q, 150)), (250, None)], maps=g.maps(material))
 w.save(CREDIT + ". The cars: see the models car_*, CC BY 4.0")
 
-forest, trunks = {}, []
+forest, trunks, about, tones = {}, [], {}, {}
 t = np.array(trees)
 # A street has trees of one kind, as a city plants them; here and there one was replaced.
 block = np.round((t[:, :2] + 3) / 90).astype(int) + 50
 which = np.where(rng.random(len(t)) < 0.92, rng.random((100, 100))[block[:, 0], block[:, 1]], rng.random(len(t)))
-for name, m, tall in (("linden", which < 0.36, 9.0), ("maple", (which >= 0.36) & (which < 0.64), 8.5),
-                      ("hornbeam", (which >= 0.64) & (which < 0.92), 7.2), ("oak", which >= 0.92, 10.0)):
-    parts, natural, radius, levels = tree(name)
-    scale = rng.normal(tall, 1.0, m.sum()).clip(4.5, 11) / natural
-    forest[name] = (parts, np.column_stack([t[m][:, :3], rng.uniform(0, 6.28, m.sum()), scale]), levels)
-    trunks += [(x, y, z, max(radius * k * 0.8, 0.06), natural * k * 0.6) for (x, y, z, _), k in zip(t[m], scale) if np.hypot(x, y) < 220]
-scatter(OUT, "city_trees", forest, CREDIT, trunks)
+for name, m, tall in (("silver_linden", which < 0.36, 9.0), ("norway_maple", (which >= 0.36) & (which < 0.64), 8.5),
+                      ("hornbeam", (which >= 0.64) & (which < 0.92), 7.2), ("pedunculate_oak", which >= 0.92, 10.0)):
+    high = rng.normal(tall, 1.0, m.sum()).clip(4.5, 11)
+    rng.uniform(0, 6.28, m.sum())
+    kinds, more, tone, stems = stand(name, t[m][:, :3], high, np.random.default_rng([80, *name.encode()]))
+    forest, about, tones = forest | kinds, about | more, tones | tone
+    trunks += [(x, y, z, max(q * 0.8, 0.06), h * 0.6) for (x, y, z, _), (q, h) in zip(t[m], stems) if np.hypot(x, y) < 220]
+scatter(OUT, "city_trees", forest, CREDIT, trunks, tones=tones, about=about)
 
 for name in ("city_houses", "city_things", "city_trees"):
     merge_solids(name)
