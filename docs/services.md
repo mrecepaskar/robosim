@@ -9,6 +9,7 @@ Without words it only answers. A mistake comes back as `error: ` and what is wro
 | WHAT | About |
 |---|---|
 | `weather`, `temperature` | [weather.md](weather.md) |
+| `clouds` | [clouds.md](clouds.md) |
 | `wind` | [wind.md](wind.md) |
 | `camera` | [camera.md](camera.md), [infrared.md](infrared.md), [sensors.md](sensors.md#event-camera) |
 | `video` | [video.md](video.md) |
@@ -32,7 +33,7 @@ gz service -s /world/industrial_yard/weather/set --reqtype gz.msgs.StringMsg --r
 world.tell("temperature", "ground=-5 lapse=7")     # the same from Python; returns the answer
 ```
 
-What is set for the weather, the wind, the temperature, sounds and routes is saved with the world. The settings of cameras, sensors and batteries belong to
+What is set for the weather, the clouds, the wind, the temperature, sounds and routes is saved with the world. The settings of cameras, sensors and batteries belong to
 the model: put them into its SDF, as the pages above show, to keep them.
 
 ## A map for Nav2

@@ -74,6 +74,11 @@ wind turbines, racing gates. Drag them into the world, or name them in one line:
 ![The same street in clear weather, fog, rain, snow, at night and in the evening](docs/images/weather.jpg)
 Fog and rain shorten what cameras and LiDARs see, [wind](docs/wind.md) pushes the vehicle, and cold drains the battery. [Weather](docs/weather.md)
 
+### The sky of a real place
+![Twelve skies with different clouds](docs/images/clouds.jpg)
+24 [kinds of clouds](docs/clouds.md) that go with the wind. `robosim sky Ankara --date 2024-06-15 --hour 14 --set` gives the world the weather of that
+day; without a date, what is usual there in this season.
+
 ### Cameras with real faults
 ![Day camera and thermal camera of the same drone](docs/images/day_thermal.jpg)
 ![Four infrared bands](docs/images/infrared.jpg)

@@ -18,11 +18,12 @@ An AI agent has the tool `addons` for the same.
 | Add-on | What it brings |
 |---|---|
 | `trees` | 58 kinds of trees and shrubs, young, grown and old, and dead trees, for the library of the editor: [trees.md](trees.md). All forests need it |
+| `skies` | 14 more [kinds of clouds](clouds.md), 12 MB. The ten most usual ones come with robosim |
 | `forest_...` | one world each: eight forests of Turkey |
 
 - They lie in `~/.local/share/robosim-packs` (`ROBOSIM_PACKS` names another folder), outside of robosim itself: an update of robosim keeps them.
 - A download that breaks off goes on where it stopped, also after the window was closed.
-- Every archive must have the checksum that this version of robosim knows. It brings models and worlds only, no programs. It comes from the
+- Every archive must have the checksum that this version of robosim knows. It brings models, worlds and pictures of clouds only, no programs. It comes from the
   [releases on GitHub](https://github.com/mrecepaskar/robosim/releases); nothing is sent there but the request for the file.
 - A PC without internet: load the archives (`NAME.tar.zst`) elsewhere, then `robosim packs add NAME --from FOLDER`. `trees` has to be in that folder, too.
 - `zstd` has to be installed, as for robosim itself.
@@ -31,4 +32,4 @@ An AI agent has the tool `addons` for the same.
 
 `config/addons.json` says which models and worlds belong to which add-on; the package leaves them out. `scripts/packs.py` makes the archives and writes their
 sizes and checksums to `config/packs.json`, which goes into the package. A release of archives never changes: new ones go to a new release, whose address
-stands under `url`. `tests/packs_test.py` tries all of it with a server on this PC.
+stands under `url`, of all or of one add-on. `tests/packs_test.py` tries all of it with a server on this PC.

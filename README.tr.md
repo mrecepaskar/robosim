@@ -71,6 +71,11 @@ türbinleri, yarış kapıları. Dünyaya sürükleyin ya da tek satırla yazın
 ![Aynı sokak: açık, sisli, yağmurlu, karlı, gece ve akşam](docs/images/weather.jpg)
 Sis ve yağmur kameranın ve LiDAR'ın menzilini kısaltır, [rüzgâr](docs/wind.md) aracı iter, soğuk pili zayıflatır. [Hava](docs/weather.md)
 
+### Gerçek bir yerin gökyüzü
+![Farklı bulutlarla on iki gökyüzü](docs/images/clouds.jpg)
+Rüzgârla giden 24 [bulut türü](docs/clouds.md). `robosim sky Ankara --date 2024-06-15 --hour 14 --set` dünyaya o günün havasını verir; tarih yoksa
+o mevsimde orada olağan olanı.
+
 ### Kusurlarıyla kameralar
 ![Aynı dronun gündüz ve termal kamerası](docs/images/day_thermal.jpg)
 ![Dört kızılötesi bant](docs/images/infrared.jpg)

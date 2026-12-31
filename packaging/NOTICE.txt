@@ -5,6 +5,8 @@ Unreal® Engine, Copyright 1998 - 2026, Epic Games, Inc. All rights reserved.
 Physics, sensors and messages: Gazebo (Apache-2.0). More physics engines: MuJoCo (Apache-2.0), Jolt Physics (MIT, Copyright 2021 Jorrit Rouwe). Autopilot: PX4 (BSD-3-Clause).
 Systems and parts of Gazebo (gz-sim 8 and 10, gz-transport 13) are used in changed form: Copyright Open Source Robotics Foundation, Apache-2.0.
 Textures, plants and objects: polyhaven.com (CC0). Leaves: ambientcg.com (CC0).
+Climates api/climates.json: contains modified Copernicus Climate Change Service information (ERA5, 2022 to 2024), by open-meteo.com, CC BY 4.0:
+hours chosen and rounded. Neither the European Commission nor ECMWF is responsible for any use of it.
 Alpine valley: Source: Federal Office of Topography swisstopo.
 Measured winds: A. D. Alexa and N. Wildmann, TEAMx-PC22, doi 10.5281/zenodo.20070499, and a public log of logs.px4.io (CC BY 4.0), cut out of them.
 The licences of all libraries are in the folder licenses, those of the parts inside Unreal Engine in

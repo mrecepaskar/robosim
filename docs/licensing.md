@@ -50,6 +50,7 @@ Via LA (H.264) and Access Advance or Via LA (H.265), or leave the encoders out: 
 | Leaves of [ambientCG](https://ambientcg.com) | CC0 | none |
 | Vehicles `assets/models/car_*`, also in the city: Daniel Zhabotinsky, ministephen (Sketchfab) | CC BY 4.0 | name authors and links, as in NOTICE and in every `model.config` |
 | Alpine valley: heights and pictures of swisstopo | free use, also commercial | name the source: "Source: Federal Office of Topography swisstopo" |
+| Climates `api/climates.json`: ERA5 of the Copernicus Climate Change Service, through open-meteo.com | CC BY 4.0 | name them, as in the file, [clouds.md](clouds.md) and NOTICE |
 | Measured winds: Alexa and Wildmann, TEAMx-PC22 (Zenodo); a public log of PX4 Flight Review | CC BY 4.0 | name them, as in `wind/*.csv`, [wind.md](wind.md) and NOTICE |
 | Systems of Gazebo Jetty (`third_party/gz-sim-jetty`), and what was made after Gazebo's magnetometer | Apache-2.0 | keep the notices; changed places are marked |
 | Gazebo's message library, with a patch (`third_party/gz-transport`) | Apache-2.0 | keep the notices; its README names the changes |

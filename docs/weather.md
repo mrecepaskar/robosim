@@ -14,6 +14,8 @@
 | Rain | `drizzle` (0.5 mm an hour), `rain` (4), `heavy_rain` (20), `storm` (40, with gusts, lightning and thunder) |
 | Snow | `light_snow`, `snow`, `blizzard`, `after_snow` (a clear sky over white ground) |
 
+Which kinds of clouds these are, and how to get the sky of a real place and day: [clouds.md](clouds.md).
+
 In the window the list "Sky" stands in the panel on the right when nothing is selected. An AI agent says `set_weather(sky="fog")`, Python
 `world.tell("weather", "sky=fog")`. Every part can be set alone, too, also together with a name, which it then changes:
 
@@ -42,6 +44,7 @@ infrared cameras see a cold clear sky and wet ground, microphones hear the rain.
 | `warmest`, `hour`, `day` | the warmest hour; the hour when the simulation begins; how many seconds of simulation a day takes |
 | `humidity`, `pressure` | 0 to 1; hPa at the level of the sea |
 | `sun`, `month` | `yes`: the sun moves with the hour, as it does in this month at the latitude of the world |
+| `latitude` | another one than that of the world, for the sun |
 | `record` | a CSV file with time (s) and temperature in the place of all that |
 | `to`, `in` | only while it runs: change evenly to so many degrees within so many seconds |
 
