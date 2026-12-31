@@ -235,7 +235,9 @@ float2 along = Wind.xy / max(length(Wind.xy), 1e-3), across = float2(-along.y, a
 float2 b = (B.xy / 100 - Air.yz) * 6.28319 / 1600;
 float gust = 0.45 * sin(dot(b, float2(9, 5))) + 0.35 * sin(dot(b, float2(-14, 23)) + 1) + 0.2 * sin(dot(b, float2(41, 37)) + 2);
 float own = 6.28319 * frac(R * 7.77), pace = 6.28319 * 1.1 / sqrt(max(Tall, 1.5)) * lerp(0.88, 1.12, frac(R * 3.3));
-float lean = 2.2e-5 * v * v / (1 + v * v / 400) * pow(high, 1.6) * (1 + 0.5 * gust);
+float push = v * v / (1 + v * v / 900);     // a crown folds up in the storm: from 8 to 19 m/s the force grows with v to the power of 1.7
+float lean = 2.2e-5 * push * (0.7 + v / 14) * pow(high, 1.6) * (1 + 0.6 * gust);     // the gusts of a storm find the tree still swinging
+lean /= 1 + lean / (0.25 * max(high, 1));     // a stem gets stiffer as it bends: a tall tree stays below some 8 degrees
 float air = v / (1 + v / 25) * (1 + 0.4 * gust), swell = 0.65 + 0.35 * sin(0.23 * pace * t + 3 * own);  // the swinging grows and dies away
 float top = 0.0008 * air * high * pow(saturate(high / max(Tall, 1.5)), 2);
 float3 o = 0;
@@ -245,6 +247,20 @@ float bough = 1.9 * pace * t + 0.5 * q.x + 0.4 * q.y + 0.5 * q.z + own;
 float part = 0.6 + 0.4 * sin(0.4 * pace * t - 0.5 * q.x + 0.7 * q.y - 0.4 * q.z + 2 * own);
 o.z += 0.008 * air * part * reach * sin(bough);
 o.xy += along * 0.005 * air * part * reach * (0.3 + sin(0.83 * bough + 1));
+// In a storm the boughs stream with the wind, and gusts of some 14 m run through the crown.
+float2 c = (P.xy / 100 - Air.yz) * 6.28319 / 1600;
+float buffet = 0.6 * sin(dot(c, float2(97, 61))) + 0.6 * sin(dot(c, float2(-58, 103)) + 1);
+o.xy += along * push * reach * (4.0e-4 + 3.0e-4 * buffet) * saturate(high / 3);
+o.z += push * reach * 1.2e-4 * sin(dot(c, float2(83, -71)) + own);
+if (Leaf > 0 && Shade.y > 0)
+{
+    // Shoots that hang free stream like flags: 4 degrees from the plumb line at 3 m/s, some 50 at 19 m/s; each tress swings once in three seconds or so, its end after its top.
+    float hang = Shade.y, blow = v / 16 * (1 + 0.3 * gust + 0.18 * buffet);
+    float slow = 2.0 * t + 1.3 * q.x + 1.1 * q.y - 0.45 * hang + own;
+    float a = atan(pow(max(blow, 0), 1.6)) * (1 + 0.28 * sin(slow) + 0.12 * sin(2.3 * slow + 2 * q.x));
+    o.xy += (along * sin(a) + across * 0.22 * sin(a) * sin(0.8 * slow + 1.7 * q.y)) * hang;
+    o.z += (1 - cos(a)) * hang;
+}
 if (Leaf > 0)
 {
     o += 0.005 * air * part * sin(8 * t + 7 * q.yzx + 3 * sin(3.1 * t + 2.1 * q.zxy) + own) * saturate(3 * high);
@@ -276,7 +292,8 @@ def sways(m, leaf, x=-900, y=5000):
     lib.connect_material_expressions(node(m, "Constant3Vector", x - 200, y + 100, constant=unreal.LinearColor(0, 0, 0, 0)), "", to, "")
     where |= {"B": (to, ""), "Eye": (node(m, "CameraPositionWS", x, y + 200), ""), "R": (node(m, "PerInstanceRandom", x, y + 300), ""),
               "Sway": (node(m, "ScalarParameter", x, y + 400, parameter_name="Sway", default_value=0.0), ""), "Leaf": (node(m, "Constant", x, y + 500, r=leaf), ""),
-              "Tall": (node(m, "ScalarParameter", x, y + 550, parameter_name="Tall", default_value=15.0), "")}
+              "Tall": (node(m, "ScalarParameter", x, y + 550, parameter_name="Tall", default_value=15.0), ""),
+              "Shade": (node(m, "TextureCoordinate", x, y + 575, coordinate_index=1), "")}
     one = lambda name, k: (node(m, "CollectionParameter", x, y + 600 + 100 * k, collection=WEATHER, parameter_name=name), "")
     now, before = (custom(m, SWAY, {**where, "Wind": one("Wind", 0), "Far": one("Plants", 3), "Air": one(name, k + 1)}, "FLOAT3", x + 400, y + 300 * k) for k, name in enumerate(("Air", "AirBefore")))
     either = node(m, "PreviousFrameSwitch", x + 700, y)     # so that the picture before is known where it was

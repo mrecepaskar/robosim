@@ -373,7 +373,7 @@ def spray(rng, s, scans, cell, reach):
 
     def shoot(at, heading, long, lift, thick=.0016):
         line, angle = twig.shoot(at, heading, long, lift, thick)
-        side, where = rng.choice([-1, 1]), .16 * long
+        side, where = rng.choice([-1, 1]), (.16 if s.get("weep", 0) <= .8 else .03) * long
         n = len(line)
         while where < long:
             i = min(int(where / long * n), n - 1)
@@ -384,16 +384,22 @@ def spray(rng, s, scans, cell, reach):
         spots.append((line[-1], angle[-1] + rng.normal(0, .15)))
         return line, angle
 
-    main, angle = shoot(np.zeros(3), rng.normal(0, .05), reach * .95 - .6 * length, 0, .0030)
+    hanging = s.get("weep", 0) > .8
+    if hanging:     # some thin shoots side by side in the middle half of the picture; the crown hangs it upside down
+        main, angle = shoot(np.zeros(3), 0, reach * .95 - .6 * length, 0, .0016)
+        for x in np.linspace(-.19, .19, s.get("shoots", 7)):
+            shoot(np.array([(x + rng.normal(0, .015)) * reach, 0, rng.normal(0, .01)]), rng.normal(0, .025), reach * rng.uniform(.62, .98) - .6 * length, 0, .0013)
+    else:
+        main, angle = shoot(np.zeros(3), rng.normal(0, .05), reach * .95 - .6 * length, 0, .0030)
     v = rng.choice([-1, 1])
-    for t in np.arange(.10, .84, s.get("twigs", .105 if not paired else .16)):
+    for t in np.arange(.10, .84, s.get("twigs", .105 if not paired else .16)) if not hanging else ():
         i = int(t * len(main))
         for u in ((-1, 1) if paired else (v,)):
             own = min(reach * (.50 - .34 * t), reach * .5 - .45 * length) * rng.uniform(.75, 1.1)
             if own > .03:
                 shoot(main[i], angle[i] + u * rng.normal(.80, .10), own, rng.normal(0, .14))
         v = -v
-    if "fall" in s:     # in winter one sees how much finer a twig goes on; its leaves stand where they stood
+    if "fall" in s and not hanging:     # in winter one sees how much finer a twig goes on; its leaves stand where they stood
         twig.rng, own_rng = np.random.default_rng(len(twig.lines) * 1000 + int(1e6 * abs(main[-1][0])) % 1000), rng
         for line, angle, long, _ in list(twig.lines):
             side = twig.rng.choice([-1, 1])

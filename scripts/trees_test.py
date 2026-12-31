@@ -237,6 +237,18 @@ for name in ("tree_oriental_beech", "tree_sweetgum", "tree_sessile_oak_young", "
     check(f"{name}: bare twigs sit on branches", share < .05, f"{share:.0%} hang in the air")
 
 
+def tresses(name):
+    """Of a weeping tree: how high above the ground its shoots end and how far below their twigs, metres, and by how much the two differ from what the wind is told."""
+    at, uv = triangles(f"{ROOT}/assets/models/{name}/meshes/tree_crown.obj")
+    hangs = (np.floor(uv[..., 0]) - 1) / 4
+    down = hangs.max(1) - hangs.min(1) - np.ptp(at[..., 2], axis=1)
+    return float(np.percentile(at[..., 2], 3)), float(hangs.max()), float(np.median(np.abs(down)))
+
+
+low, long, off = tresses("tree_weeping_willow")
+check("the shoots of a weeping willow hang free, and one sees its trunk below them", 1 < low < 4.5 and long > 4 and off < .25, f"end {low:.1f} m above the ground, up to {long:.1f} m long, off by {off:.2f} m")
+
+
 def leaf(name, level):
     """How many times as large as they are the leaves of a crown are drawn there."""
     sys.path.insert(0, ROOT + "/scripts/assets")

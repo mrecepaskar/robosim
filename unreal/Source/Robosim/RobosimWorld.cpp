@@ -1126,15 +1126,20 @@ void ARobosimWorld::FillMesh(UStaticMesh& Mesh, FMeshDescription& Description, c
 			FVector2f Uv = Sub.uvs ? FVector2f(Sub.uvs[2 * I], Sub.uvs[2 * I + 1]) : FVector2f::ZeroVector;
 			// How much of the sky reaches a part of a tree through its leaves: scripts/assets/trees.py. Leaves tell it in the whole
 			// part of v, 64 to 95; wood, whose bark repeats, in the multiples of 128 in it, 1 to 16.
-			float Open = 1;
-			if (Growth == EGrowth::Leaves && Uv.Y >= 64 && Uv.Y < 96) Open = (FMath::FloorToFloat(Uv.Y) - 64) / 31, Uv.Y = FMath::Frac(Uv.Y);
+			// The whole part of u is how far a shoot of a weeping tree hangs there, in quarters of a metre.
+			float Open = 1, Hang = 0;
+			if (Growth == EGrowth::Leaves && Uv.Y >= 64 && Uv.Y < 96)
+			{
+				Open = (FMath::FloorToFloat(Uv.Y) - 64) / 31, Uv.Y = FMath::Frac(Uv.Y);
+				Hang = FMath::FloorToFloat(Uv.X) / 4, Uv.X = FMath::Frac(Uv.X);
+			}
 			else if (Growth == EGrowth::Wood && Uv.Y >= 128)
 			{
 				const float Step = FMath::FloorToFloat(Uv.Y / 128);
 				Open = FMath::Min((Step - 1) / 15, 1.f), Uv.Y -= 128 * Step;
 			}
 			Uvs.Set(Corner, 0, Uv);
-			Uvs.Set(Corner, 1, FVector2f(Open, 0));
+			Uvs.Set(Corner, 1, FVector2f(Open, Hang));
 			Corners.Add(Corner);
 		}
 		// Mirroring y already turns counter-clockwise into Unreal's front side.

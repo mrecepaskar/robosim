@@ -58,7 +58,7 @@ and has branches nearly to the ground.
 | `sweetgum` | Anadolu sığla ağacı | *Liquidambar orientalis* | 20 m, 90 years | April | November to December |  |
 | `oriental_plane` | Doğu çınarı | *Platanus orientalis* | 30 m, 150 years | April to May | October to December |  |
 | `white_willow` | Ak söğüt | *Salix alba* | 20 m, 50 years | March to April | November to December |  |
-| `weeping_willow` | Salkım söğüt | *Salix babylonica* | 12 m, 35 years | March | November to December |  |
+| `weeping_willow` | Salkım söğüt | *Salix babylonica* | 13 m, 35 years | March | November to December |  |
 | `lombardy_poplar` | Servi kavağı | *Populus nigra italica* | 26 m, 35 years | March to April | October to November |  |
 | `white_poplar` | Ak kavak | *Populus alba* | 24 m, 50 years | March to April | October to November |  |
 | `horse_chestnut` | At kestanesi | *Aesculus hippocastanum* | 22 m, 80 years | March to April | September to November | April to May |
@@ -150,7 +150,7 @@ A tree is a spring with its foot in the ground: a gust bends it along the wind, 
 swings less. The wind decides how far it swings, its height how often: about once in 5 seconds at 30 m (0.2 Hz), in 3 seconds at 10 m, with some difference from tree to tree. So it was measured:
 0.18 to 0.25 Hz for [tall beeches](https://besjournals.onlinelibrary.wiley.com/doi/10.1111/2041-210X.70173), 0.26 to 0.37 Hz for [Sitka spruces](https://felix-rz.github.io/pdf/2021_Review.pdf),
 0.34 Hz for a [silver maple](https://auf.isa-arbor.com/content/40/3/125). Trunks bend little: two Scots pines of 9.5 and 13.5 m were measured to bend by less than 2 and 5 cm at the middle of the crown in 4 to 8 m/s. What one sees in a light wind are the
-ends: thin tops, boughs that go up and down twice as often as the trunk, now here, now there, and leaves that flutter a little. Without wind all stand still. The forests have a light breeze of 3 m/s; `speed=0` ends it.
+ends: thin tops, boughs that go up and down twice as often as the trunk, now here, now there, and leaves that flutter a little. In a storm the crowns stream with the wind, and gusts run through them: at 19 m/s the top of a tree of 20 m swings by one to two metres. The shoots of a weeping willow hang free and stream like flags: 4 degrees from the plumb line at 3 m/s, some 50 at 19 m/s. Without wind all stand still. The forests have a light breeze of 3 m/s; `speed=0` ends it.
 
 In the window they move up to 140 m from the camera, in films and training data up to 320 m, a little less towards the end; farther away it would be less than a pixel. In the window the shadows of the trees stay where they are, since to draw them anew in each
 picture would double its time; in films they move. What things hit stays where it is, too: the physics does not know that a trunk leans.

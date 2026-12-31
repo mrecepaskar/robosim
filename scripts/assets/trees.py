@@ -36,7 +36,7 @@ unit = grow.unit
 
 def reaches(s):
     """Metres that one picture of a twig shows."""
-    return .95 if s.get("needle", {}).get("kind") == "pine" else max(.62, 2.4 * s.get("size", 0))
+    return 1.15 if s.get("weep", 0) > .8 else .95 if s.get("needle", {}).get("kind") == "pine" else max(.62, 2.4 * s.get("size", 0))
 
 
 def sized(name, age, crowd=0.0, height=None, seed=1):
@@ -101,12 +101,42 @@ def ragged(p, parent, r, leafy, seen, near):
     return np.setdiff1d(np.array(out, int), leafy)
 
 
-def crown(s, p, parent, r, rng, own=0.0135):
-    """Sprays on all thin branches, 6 points and 4 triangles each, in the scale of the skeleton."""
+def curtains(s, p, rng, begin):
+    """Long thin shoots of a weeping tree, which hang in tresses from its outer twigs: points, the number of the one above each, and how far below its
+    twig each hangs. They end at unequal heights, so that one sees the trunk between them."""
+    size, step = s["scale"], .62 * s["long"] / s["scale"]
+    far = np.hypot(*p[begin, :2].T)
+    begin = begin[(far > .04 * s["width"]) & (p[begin, 2] > .36 * s["height"])]
+    heads = np.empty((0, 3))
+    order = rng.permutation(begin)
+    for i in order[np.argsort(-p[order, 2] - rng.uniform(0, 3, len(order)))]:      # the highest first: no bare twigs look out of the top
+        room = s.get("apart", .85) * np.clip(1.9 - 1.5 * p[i, 2] / s["height"], .5, 1)
+        if not len(heads) or np.linalg.norm((heads - p[i]) * [1, 1, .45], axis=1).min() > room / size:
+            heads = np.vstack([heads, p[i]])
+    more, whose, hang = [], [], []
+    for head in heads:
+        out = unit(head * [1, 1, 0] + 1e-6)
+        low = (.21 + .13 * grow.lumps(np.random.default_rng([s["seed"], 5]), head[None] * [1, 1, 0], .22 * s["width"])[0]) * s["height"]
+        for _ in range(rng.integers(1, 4)):                 # a tress of a few
+            at, before, swing = head + (rng.normal(0, .10, 3) * [1, 1, .5] + .18 * UP) / size, -1, rng.uniform(.25, .8)
+            end = max(low + rng.normal(0, .06) * s["height"], .9 / size)
+            for k in range(int(min((at[2] - end) / step, rng.uniform(3.0, 6.5) / size / step)) + 1):
+                more.append(at)
+                whose.append(before)
+                hang.append(head[2] - at[2])
+                before = len(more) - 1
+                at = at + step * unit(out * swing * .55 ** k + [*rng.normal(0, .035, 2), -1])
+    return np.array(more), np.array(whose), np.maximum(hang, 0)
+
+
+def crown(s, p, parent, r, rng, own=0.0135, hangs=None):
+    """Sprays on all thin branches, 6 points and 4 triangles each, in the scale of the skeleton. hangs: of curtains(), how far each point hangs."""
     way = unit(p - p[np.maximum(parent, 0)])
     thin = np.flatnonzero((r < own) & (p[:, 2] > s["base"] * .8))
-    ends = np.bincount(parent[1:], minlength=len(p)) == 0
-    if "needle" not in s:  # boughs of a metre, with room between them that one sees into
+    ends = np.bincount(np.maximum(parent[1:], 0), minlength=len(p)) == 0
+    if hangs is not None:
+        thin, dice = np.arange(len(p)), np.zeros((len(p), 2))
+    elif "needle" not in s:  # boughs of a metre, with room between them that one sees into
         thin = thin[grow.lumps(rng, p[thin] * s["scale"], .75) + .7 * grow.lumps(rng, p[thin] * s["scale"], 2.2) > -.10]
         dice = rng.random((len(p), 2))
         thin = thin[ends[thin] | (p[thin, 2] >= s["height"] - 2) | (dice[thin].min(1) <= s["leafy"])]     # only these get sprays
@@ -122,7 +152,7 @@ def crown(s, p, parent, r, rng, own=0.0135):
     side_ = int(np.clip(round(s["long"] / s["reach"]), 1, 3))
     out_p, out_n, out_uv = [], [], []
     for i in thin:
-        for k in range((2 if ends[i] else 1) + (0 if brush else 1)):
+        for k in range((2 if ends[i] else 1) + (0 if brush else 1) if hangs is None else 1):
             if not ends[i] and (rng.random() if "needle" in s else dice[i, k]) > s["leafy"] and p[i][2] < s["height"] - 2:
                 continue
             tip = ends[i] and k == 0
@@ -137,7 +167,9 @@ def crown(s, p, parent, r, rng, own=0.0135):
             else:
                 to = unit(way[i] * (1.3 if tip else .45) + side * (.25 if tip else 1) + [0, 0, rng.normal(.02, .16) + (.45 if brush else 0)])
                 roll = rng.normal(0, .55) + (rng.choice([-1, 1]) * .9 if k else 0)
-            if weep:
+            if hangs is not None:
+                to, roll = unit(way[i] * [1, 1, 0] * (parent[i] >= 0) + [*rng.normal(0, .05, 2), -1]), rng.uniform(-1.5, 1.5)
+            elif weep:
                 to = unit(to * [1, 1, .4] * (1.05 - weep * .72) - UP * weep * rng.uniform(.6, 1.1))
             across = unit(np.cross(to, UP) + 1e-6)
             across = np.cos(roll) * across + np.sin(roll) * np.cross(across, to)
@@ -146,18 +178,23 @@ def crown(s, p, parent, r, rng, own=0.0135):
                 face, across = -face, -across
             long = long_ * rng.uniform(.85, 1.25) * (np.clip((s["height"] + .8 - p[i][2]) / 3.5, .85, 1) if s.get("cone") else 1) * (1 + .5 * weep)
             slim = .72 if kind in ("fir", "spruce") else 1     # a frond, not a leaf
-            hang = rng.uniform(.08, .26) * long * (1 - .6 * bool(brush or weep))
+            if hangs is not None:
+                long, slim = long_ * rng.uniform(.95, 1.15), .5
+            hang = rng.uniform(.08, .26) * long * (1 - .6 * bool(brush or weep)) * (hangs is None)
             c, d = rng.integers(TILES - side_ + 1, size=2)
             flip = rng.random() < .5
             out = unit((p[i] + to * long / 2 - middle) / size ** 2 * size.mean())
             for t in (0, .5, 1):
                 spine = p[i] - to * .02 + to * long * t * (1 - .06 * t) - UP * hang * t ** 2
                 for x in (0, 1):
-                    out_p.append(spine + across * long * slim * (x - .5) - UP * .05 * long * (min(1, 2 * t) if "fall" in s else 1))
+                    out_p.append(spine + across * long * slim * (.3 if hangs is not None and parent[i] < 0 and not t else 1) * (x - .5) - UP * .05 * long * (min(1, 2 * t) if "fall" in s else 1))
                     # The crown takes the light as a body, each spray a little its own way.
                     out_n.append(unit(.62 * out + .38 * unit(face - to * (t - .5) * .6 + across * (x - .5) * .6) + .18 * UP))
                     u = 1 - x if flip else x
-                    out_uv.append(((c + side_ * (.004 + .992 * u)) * CELL / SHEET, (d + side_ * (.998 - .994 * t)) * CELL / SHEET))
+                    if hangs is not None:                   # the shoots fill the middle half of their picture
+                        u = .25 + .5 * u
+                    deep = 0 if hangs is None else 1 + round(4 * s["scale"] * (hangs[i] - to[2] * long * t))     # quarters of a metre: RobosimWorld.cpp reads them
+                    out_uv.append((deep + (c + side_ * (.004 + .992 * u)) * CELL / SHEET, (d + side_ * (.998 - .994 * t)) * CELL / SHEET))
     many = len(out_p) // 6
     f = np.array([[0, 1, 3], [0, 3, 2], [2, 3, 5], [2, 5, 4]])
     return Part("", np.array(out_p), np.array(out_n), np.array(out_uv), (f[None] + 6 * np.arange(many)[:, None, None]).reshape(-1, 3))
@@ -245,7 +282,11 @@ def tree(name, age, crowd=0.0, height=None, seed=1):
     if "fall" in s:
         s["mid"] = grow.wood(s, p, r, lines, rng, .0055 / k, (9, 3), 1, .0085 / k)
         s["mid"].p = s["mid"].p * s["scale"]
-    top = crown(s, p, parent, r, rng, max(.0135 / k, 1.6 * .0045 / k))
+    if s.get("weep", 0) > .8:
+        p_, parent_, hangs = curtains(s, p, rng, np.flatnonzero(r < max(.0135 / k, 1.6 * .0045 / k)))
+        top = crown(s, p_, parent_, np.zeros(len(p_)), rng, hangs=hangs)
+    else:
+        top = crown(s, p, parent, r, rng, max(.0135 / k, 1.6 * .0045 / k))
     for part in (near, far, top):
         part.p = part.p * s["scale"]
     light(top, near, crowd, far, *([s["mid"]] if "mid" in s else []))
@@ -372,6 +413,10 @@ def cluster(sheet, wide, seed, kind):
                 angle = v * rng.normal(.98, .1)
                 for u in np.arange(.36 / wide, max(long - .5 / wide, .37 / wide), .36 * thin / wide):
                     spots.append((np.array([0, t]) + u * np.array([np.sin(angle), np.cos(angle)]), angle * rng.uniform(.75, 1.05), .85, .25 + .55 * t / last + 1.1 * u))
+    elif kind == "curtain":     # shoots side by side, that hang down from the edge of the picture
+        for _ in range(int(9 * wide ** 1.5)):
+            y = rng.uniform(0, 1) ** 1.3
+            spots.append((np.array([rng.uniform(-.44, .44), .02 + y * (.94 - .8 / wide)]), rng.normal(0, .04), .8, rng.uniform(.3, 1)))
     else:
         # Many small twigs at random: large ones, or such that keep away from each other, are blots and polka dots from afar.
         cover = (sheet["a"] > .5).mean()                  # many thin twigs, few that are full of broad leaves
@@ -470,9 +515,10 @@ def fewer(top, share, level):
     order = np.random.default_rng(2).permutation(len(top.p) // 6)
     pick = np.sort(order[:max(8, int(len(order) * share))])
     uv = top.uv.reshape(-1, 6, 2)[pick]
-    shade = np.floor(uv[:, :1, 1:])
+    shade, hangs = np.floor(uv[:, :1, 1:]), np.floor(uv[..., :1])
+    uv = uv - hangs * [1, 0]
     lo, hi = uv.min(1, keepdims=True), uv.max(1, keepdims=True)
-    uv = (np.array(cell) + .004 + .992 * (uv - lo) / (hi - lo)) * CELL / SHEET + shade * [0, 1]
+    uv = (np.array(cell) + .004 + .992 * (uv - lo) / (hi - lo)) * CELL / SHEET + shade * [0, 1] + hangs * [1, 0]
     p, n = top.p.reshape(-1, 6, 3)[pick], top.n.reshape(-1, 6, 3)[pick]
     middle = p.mean(1, keepdims=True)
     out = middle - top.p.mean(0)  # they do not reach out of the crown
@@ -573,7 +619,7 @@ def bake(name, kinds=None, file=None, height=None, seed=None):
             both = [(metres, upper(part, .42 * high) if part else (None, None)) for metres, part in levels["stem"]]
             levels.update(stem=[(metres, parts[0]) for metres, parts in both], upper=[(metres, parts[1]) for metres, parts in both])
         print(f"  {file} {kind or 'grown'}: {age:.0f} years, {high:.1f} m, trunk {2 * out[kind][2]:.2f} m, {len(near.index)} + {len(top.index)} triangles", flush=True)
-    write_sheet(name, BAKED, f"{file}_sheet", sheet, [bare(s, 5 + k, 1.9 + 1.7 * k) if s.get("bare") else cluster(sheet, wide, 5 + k, "fan" if s.get("needle", {}).get("kind") in ("fir", "spruce") else "tufts" if s.get("needle", {}).get("kind") == "cedar" else "") for k, wide in enumerate(pictured(s))])
+    write_sheet(name, BAKED, f"{file}_sheet", sheet, [bare(s, 5 + k, 1.9 + 1.7 * k) if s.get("bare") else cluster(sheet, wide, 5 + k, "fan" if s.get("needle", {}).get("kind") in ("fir", "spruce") else "tufts" if s.get("needle", {}).get("kind") == "cedar" else "curtain" if s.get("weep", 0) > .8 else "") for k, wide in enumerate(pictured(s))])
     kept.write_bytes(pickle.dumps(out))
     return out
 
