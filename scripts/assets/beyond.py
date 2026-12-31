@@ -67,8 +67,34 @@ def canopy(trees, meadow, seed):
     return soft(rank), np.dstack([soft(out[..., k]) for k in range(3)]), glade[..., 0]
 
 
-def beyond(name, trees, meadow, ground, step, high, seed):
-    """Writes the model NAME_beyond; ground: the heights of the land inside, rows from north to south, whose rim it goes on from.
+def farms(name, seed):
+    """Fields from above up to the horizon, as in summer; the file is called grass, so that its greens follow the year (Lawn in RobosimWorld.cpp)."""
+    rng = np.random.default_rng(seed)
+    n = SIZE
+    y, x = np.mgrid[0:n, 0:n] / n
+    bend = lambda k: .004 * np.sin(2 * np.pi * (2 * x + k * .3)) + .004 * np.sin(2 * np.pi * (3 * y + k * .17))
+    u, v = (x + bend(1)) % 1, (y + bend(2)) % 1
+    block = np.floor(u * 7).astype(int) * 11 + np.floor(v * 11).astype(int)
+    tall = rng.random(200)[block] < .5
+    strips = rng.integers(2, 7, 200)[block]
+    cut = np.where(tall, u * 7 % 1, v * 11 % 1) * strips
+    key = block * 8 + np.floor(cut).astype(int)
+    kinds = np.array([(.155, .150, .055), (.055, .085, .024), (.065, .100, .028), (.30, .235, .125), (.34, .265, .14), (.155, .115, .070), (.19, .145, .090), (.075, .095, .035), (.25, .19, .10)])
+    out = kinds[rng.integers(len(kinds), size=2000)[key]] * rng.lognormal(0, .13, 2000)[key][..., None]
+    way = np.minimum(np.minimum(u * 7 % 1, 1 - u * 7 % 1) / 7, np.minimum(v * 11 % 1, 1 - v * 11 % 1) / 11) * TILE
+    verge = np.minimum(cut % 1, 1 - cut % 1) / strips * np.where(tall, 1 / 7, 1 / 11) * TILE
+    out[verge < 1.2] = (.07, .085, .03)
+    out[way < 2.6] = (.27, .215, .14)
+    wild = gaussian_filter(rng.normal(0, 1, (n, n)), 46, mode="wrap")
+    wild = np.clip((wild / wild.std() - 1.1) * 5, 0, 1)[..., None]
+    fine = gaussian_filter(rng.normal(0, 1, (n, n)), 1.2, mode="wrap")
+    out = out * (1 - wild) + np.array([.185, .160, .085]) * wild * (1 + .5 * fine[..., None])
+    trees = (gaussian_filter((rng.random((n, n)) < .0011 * (1 + 9 * (verge < 3))).astype(float), 1.1, mode="wrap") > .035)[..., None]
+    return gaussian_filter(np.where(trees, (.022, .034, .013), out) * (1 + .05 * fine[..., None]), (.7, .7, 0), mode="wrap")
+
+
+def beyond(name, trees, meadow, ground, step, high, seed, least=170):
+    """Writes the model NAME_beyond; trees: what grows there, None for farmland; least: metres that its hills are high; ground: the heights of the land inside, rows from north to south, whose rim it goes on from.
     Returns how high these hills are at places (x, y), and how much of a glade is there, from 0 to 1."""
     half = step * (len(ground) // 2)
     rings, turns = np.geomspace(1, FAR / half, 70), np.linspace(0, 2 * np.pi, 361)
@@ -87,7 +113,7 @@ def beyond(name, trees, meadow, ground, step, high, seed):
     level = np.median(edge)
     t = np.clip(away / 1.1, 0, 1)
     t = t * t * (3 - 2 * t)
-    tall = max(high, 170)
+    tall = max(high, least)
     z = (edge[None] - 1.5) * (1 - t) + t * (level - .7 * tall + 2.0 * tall * (look(land, p, cell) - .5) + .035 * tall * away)
     z[0] -= 4
     p = np.dstack([p, z])
@@ -97,12 +123,12 @@ def beyond(name, trees, meadow, ground, step, high, seed):
     a, b = np.meshgrid(np.arange(len(rings) - 1), np.arange(len(turns) - 1), indexing="ij")
     i = (a * len(turns) + b).ravel()
     faces = np.concatenate([np.stack([i, i + len(turns), i + len(turns) + 1], 1), np.stack([i, i + len(turns) + 1, i + 1], 1)])
-    file = CACHE / "baked" / f"{name}_beyond.jpg"
-    rank, colour, glade = canopy(trees, meadow, seed)
+    file = CACHE / "baked" / (f"{name}_beyond.jpg" if trees else f"{name}_beyond_grass.jpg")
+    rank, colour, glade = canopy(trees, meadow, seed) if trees else (None, farms(name, seed), np.zeros((SIZE, SIZE)))
     Image.fromarray((np.clip(colour, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(file, quality=90)
     w = ModelWriter(OUT, f"{name}_beyond")
     w.add("hills", [Part("", p.reshape(-1, 3), up.reshape(-1, 3), p[..., :2].reshape(-1, 2) / TILE, faces)], {"color": file}, roughness=1.0)
-    sheds = {s: share for s, share in trees.items() if "fall" in SPECIES[s] and "dead" not in s}
+    sheds = {s: share for s, share in (trees or {}).items() if "fall" in SPECIES[s] and "dead" not in s}
     if sum(sheds.values()) > .5:    # they turn and fall like the trees before them, see trees.write_sheet: the year of the most common one
         s, pair = SPECIES[max(sheds, key=sheds.get)], lambda v: " ".join(f"{x:g}" for x in v)
         whole = np.dstack([rank, np.zeros_like(rank), np.full_like(rank, .5), np.ones_like(rank)])
@@ -111,7 +137,8 @@ def beyond(name, trees, meadow, ground, step, high, seed):
             f"picture {file.stem}_season.png", "twig 0.085 0.068 0.050", f"late {s.get('late', 0):g}", f"out {pair(s['out'])}", f"turn {pair(s['turn'])}",
             f"fall {pair(s['fall'])}", "autumn " + "  ".join(pair(c) for c in s["autumn"]))) + "\n")
     w.save(CREDIT)
-    (w.folder / "meshes" / "hills.obj.plant").write_text("hills\n")      # their colour is crowns, see docs/dataset.md
+    if trees:
+        (w.folder / "meshes" / "hills.obj.plant").write_text("hills\n")      # their colour is crowns, see docs/dataset.md
     near = p[rings * half < half + 2 * OUTSIDE].reshape(-1, 3)
     rise = LinearNDInterpolator(near[:, :2], near[:, 2])
     return rise, lambda at: glade[np.floor(at[:, 1] / TILE % 1 * SIZE).astype(int) % SIZE, np.floor(at[:, 0] / TILE % 1 * SIZE).astype(int) % SIZE]

@@ -211,7 +211,9 @@ int main(int argc, char **argv) {
     Tell("weather", "");
     if (Said("sky") != s.name && s.weather.snow_cover <= 0) Check(s.name, false, told);
   }
-  Tell("weather", "sky=partly_cloudy");
+  Tell("weather", "season=1.5 wet=0.5 snow_cover=0.25 sky=few_clouds"), Tell("weather", "");
+  Check("words before the sky count as well", Said("sky") == "few_clouds" && Said("wet") == "0.5" && Said("snow_cover") == "0.25", told);
+  Tell("weather", "season=0 sky=partly_cloudy");
   Near("partly cloudy", Now().weather.clouds, 0.45, 1e-9);
   Tell("weather", "sky=storm");
   rs_wind wind;

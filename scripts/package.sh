@@ -119,4 +119,21 @@ for root, _, files in os.walk(sys.argv[1]):
             with open(path, "r+b") as f: f.write(data.replace(home, other))
 END
 chmod +x "$OUT/robosim" "$OUT/bin/"*
+# Worlds share their trees, barks and rocks: what is there twice becomes one file with two names. tar keeps that.
+python3 - "$OUT"/{assets,vehicles,px4} <<'END'
+import collections, filecmp, os, stat, sys
+alike, saved = collections.defaultdict(list), 0
+for top in sys.argv[1:]:
+    for root, _, files in os.walk(top):
+        for path in (os.path.join(root, f) for f in sorted(files)):
+            s = os.lstat(path)
+            if not stat.S_ISREG(s.st_mode) or s.st_size < 4096: continue
+            for first in alike[s.st_size, s.st_mode]:
+                if os.path.samefile(first, path): break
+                if filecmp.cmp(first, path, shallow=False):
+                    os.link(first, path + ".same"); os.replace(path + ".same", path); saved += s.st_size
+                    break
+            else: alike[s.st_size, s.st_mode].append(path)
+print(f"package: {saved / 1e6:.0f} MB were there twice")
+END
 echo "package: ok, $OUT, $(du -sh "$OUT" | cut -f1)"

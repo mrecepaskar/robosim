@@ -1,6 +1,7 @@
 // Draws the ground of a heightmap: square tiles, each in several levels of detail.
 #include "RobosimWorld.h"
 
+#include "Async/ParallelFor.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
@@ -8,6 +9,7 @@
 #include "ImageUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MeshDescription.h"
+#include "Misc/FileHelper.h"
 #include "StaticMeshAttributes.h"
 #include "StaticMeshResources.h"
 
@@ -83,46 +85,128 @@ namespace
 	}
 }
 
+// Four by four pixels in 8 bytes (colour) or 16 (and alpha), the formats BC1 and BC3 of graphics cards: a library of grounds takes a quarter of the memory.
+static void PackBlock(const FColor* Block, uint8* To, bool bAlpha)
+{
+	if (bAlpha)
+	{
+		int32 Low = 255, High = 0;
+		for (int32 I = 0; I < 16; ++I) Low = FMath::Min<int32>(Low, Block[I].A), High = FMath::Max<int32>(High, Block[I].A);
+		uint64 Bits = 0;
+		if (High > Low)
+			for (int32 I = 0; I < 16; ++I)
+			{
+				const int32 Step = ((High - Block[I].A) * 14 + (High - Low)) / (2 * (High - Low));    // 0 the highest .. 7 the lowest
+				Bits |= uint64(Step == 0 ? 0 : Step == 7 ? 1 : Step + 1) << (3 * I);
+			}
+		To[0] = High, To[1] = Low;
+		for (int32 I = 0; I < 6; ++I) To[2 + I] = uint8(Bits >> (8 * I));
+		To += 8;
+	}
+	// The line through the colours that they differ most along.
+	FVector3f Mean(0), Spread(0);
+	for (int32 I = 0; I < 16; ++I) Mean += FVector3f(Block[I].R, Block[I].G, Block[I].B) / 16;
+	float C[6] = {};
+	for (int32 I = 0; I < 16; ++I)
+	{
+		const FVector3f D = FVector3f(Block[I].R, Block[I].G, Block[I].B) - Mean;
+		C[0] += D.X * D.X, C[1] += D.X * D.Y, C[2] += D.X * D.Z, C[3] += D.Y * D.Y, C[4] += D.Y * D.Z, C[5] += D.Z * D.Z;
+	}
+	FVector3f Axis(0.6f, 0.7f, 0.4f);
+	for (int32 I = 0; I < 4; ++I)
+	{
+		Axis = FVector3f(C[0] * Axis.X + C[1] * Axis.Y + C[2] * Axis.Z, C[1] * Axis.X + C[3] * Axis.Y + C[4] * Axis.Z, C[2] * Axis.X + C[4] * Axis.Y + C[5] * Axis.Z);
+		const float Long = Axis.GetAbsMax();
+		if (Long < 1e-4f) break;
+		Axis /= Long;
+	}
+	Axis = Axis.GetSafeNormal();
+	float Low = 0, High = 0;
+	for (int32 I = 0; I < 16; ++I)
+	{
+		const float Along = (FVector3f(Block[I].R, Block[I].G, Block[I].B) - Mean) | Axis;
+		Low = FMath::Min(Low, Along), High = FMath::Max(High, Along);
+	}
+	const float Inset = (High - Low) / 24;
+	const auto Pack = [](const FVector3f& V) { return uint16(FMath::Clamp(FMath::RoundToInt32(V.X * 31 / 255), 0, 31) << 11 | FMath::Clamp(FMath::RoundToInt32(V.Y * 63 / 255), 0, 63) << 5 | FMath::Clamp(FMath::RoundToInt32(V.Z * 31 / 255), 0, 31)); };
+	const auto Open = [](uint16 V) { return FVector3f((V >> 11) * 255 / 31.f, (V >> 5 & 63) * 255 / 63.f, (V & 31) * 255 / 31.f); };
+	uint16 A = Pack(Mean + Axis * (High - Inset)), B = Pack(Mean + Axis * (Low + Inset));
+	if (A < B) Swap(A, B);
+	uint32 Bits = 0;
+	if (A != B)
+	{
+		const FVector3f First = Open(A), Way = Open(B) - First;
+		static const uint32 Codes[4] = {0, 2, 3, 1};
+		for (int32 I = 0; I < 16; ++I)
+			Bits |= Codes[FMath::Clamp(FMath::RoundToInt32(3 * ((FVector3f(Block[I].R, Block[I].G, Block[I].B) - First) | Way) / Way.SizeSquared()), 0, 3)] << (2 * I);
+	}
+	FMemory::Memcpy(To, &A, 2), FMemory::Memcpy(To + 2, &B, 2), FMemory::Memcpy(To + 4, &Bits, 4);
+}
+
 UTexture2DArray* ARobosimWorld::LoadPictures(const FString& Folder, const TCHAR* Kind, bool bColor)
 {
+	// pictures.txt names them in their order, as paths from this folder: worlds share the library of grounds.
+	TArray<FString> Listed;
+	if (!FFileHelper::LoadFileToStringArray(Listed, *(Folder / TEXT("pictures.txt"))))
+	{
+		ROBOSIM_LOG(Warning, TEXT("There is no pictures.txt in %s"), *Folder);
+		return nullptr;
+	}
+	Listed.RemoveAll([](const FString& Name) { return Name.TrimStartAndEnd().IsEmpty(); });
 	const EGammaSpace Gamma = bColor ? EGammaSpace::sRGB : EGammaSpace::Linear;
 	TArray<FImage> Images;
-	for (int32 I = 0; I < 64; ++I)
+	Images.SetNum(Listed.Num());
+	TAtomic<int32> Bad{INDEX_NONE};
+	ParallelFor(Listed.Num(), [&](int32 I)
 	{
-		const FString File = Folder / FString::Printf(TEXT("%d_%s.png"), I, Kind);
-		if (!FPaths::FileExists(File)) break;
-		FImage Image;
-		if (!FImageUtils::LoadImage(*File, Image)) return nullptr;
+		const FString Stem = Folder / Listed[I].TrimStartAndEnd();
+		FImage &Image = Images[I], High;
+		if (!FImageUtils::LoadImage(*(Stem + TEXT("_") + Kind + TEXT(".jpg")), Image) || (bColor && !FImageUtils::LoadImage(*(Stem + TEXT("_height.jpg")), High))) { Bad = I; return; }
 		if (!bColor) Image.GammaSpace = EGammaSpace::Linear;
 		Image.ChangeFormat(ERawImageFormat::BGRA8, Gamma);
-		if (Images.Num() && (Image.SizeX != Images[0].SizeX || Image.SizeY != Images[0].SizeY))
-		{
-			ROBOSIM_LOG(Warning, TEXT("%s has another size than the pictures before it"), *File);
-			return nullptr;
-		}
-		Images.Add(MoveTemp(Image));
+		if (!bColor) return;
+		High.GammaSpace = EGammaSpace::Linear;    // the height goes into the alpha of the colours
+		High.ChangeFormat(ERawImageFormat::G8, EGammaSpace::Linear);
+		if (High.SizeX != Image.SizeX || High.SizeY != Image.SizeY) { Bad = I; return; }
+		TArrayView64<FColor> To = Image.AsBGRA8();
+		for (int64 K = 0; K < To.Num(); ++K) To[K].A = High.RawData[K];
+	});
+	for (int32 I = 0; I < Images.Num() && Bad == INDEX_NONE; ++I)
+		if (Images[I].SizeX != Images[0].SizeX || Images[I].SizeY != Images[0].SizeY || !FMath::IsPowerOfTwo(Images[I].SizeX) || !FMath::IsPowerOfTwo(Images[I].SizeY)) Bad = I;
+	if (Bad != INDEX_NONE || Images.IsEmpty())
+	{
+		ROBOSIM_LOG(Warning, TEXT("Cannot use the %s picture of %s in %s"), Kind, Images.IsEmpty() ? TEXT("nothing") : *Listed[Bad], *Folder);
+		return nullptr;
 	}
-	if (Images.IsEmpty()) return nullptr;
-	UTexture2DArray* Texture = UTexture2DArray::CreateTransient(Images[0].SizeX, Images[0].SizeY, Images.Num(), PF_B8G8R8A8);
+	const int32 Bytes = bColor ? 16 : 8;     // of a block
+	UTexture2DArray* Texture = UTexture2DArray::CreateTransient(Images[0].SizeX, Images[0].SizeY, Images.Num(), bColor ? PF_DXT5 : PF_DXT1);
 	Texture->SRGB = bColor;
 	Texture->AddressX = Texture->AddressY = TextureAddress::TA_Wrap;
 	TIndirectArray<FTexture2DMipMap>& Mips = Texture->GetPlatformData()->Mips;
 	for (int32 Level = 0;; ++Level)
 	{
-		if (Level) Mips.Add(new FTexture2DMipMap(Images[0].SizeX, Images[0].SizeY, Images.Num()));
+		const int32 X = Images[0].SizeX, Y = Images[0].SizeY, Bx = FMath::DivideAndRoundUp(X, 4), By = FMath::DivideAndRoundUp(Y, 4);
+		if (Level) Mips.Add(new FTexture2DMipMap(X, Y, Images.Num()));
 		FTexture2DMipMap& Mip = Mips[Level];
-		const int64 Bytes = Images[0].RawData.Num();
+		const int64 Size = int64(Bx) * By * Bytes;
 		Mip.BulkData.Lock(LOCK_READ_WRITE);
-		uint8* To = static_cast<uint8*>(Mip.BulkData.Realloc(Bytes * Images.Num()));
-		for (int32 I = 0; I < Images.Num(); ++I) FMemory::Memcpy(To + Bytes * I, Images[I].RawData.GetData(), Bytes);
-		Mip.BulkData.Unlock();
-		if (Images[0].SizeX <= 1 && Images[0].SizeY <= 1) break;
-		for (FImage& Image : Images)
+		uint8* To = static_cast<uint8*>(Mip.BulkData.Realloc(Size * Images.Num()));
+		ParallelFor(Images.Num(), [&](int32 I)
 		{
+			const TArrayView64<FColor> From = Images[I].AsBGRA8();
+			for (int32 J = 0; J < Bx * By; ++J)
+			{
+				FColor Block[16];
+				for (int32 K = 0; K < 16; ++K) Block[K] = From[int64(FMath::Min(J / Bx * 4 + K / 4, Y - 1)) * X + FMath::Min(J % Bx * 4 + K % 4, X - 1)];
+				PackBlock(Block, To + Size * I + int64(J) * Bytes, bColor);
+			}
+			if (X <= 1 && Y <= 1) return;
 			FImage Half;
-			Image.ResizeTo(Half, FMath::Max(Image.SizeX / 2, 1), FMath::Max(Image.SizeY / 2, 1), ERawImageFormat::BGRA8, Gamma);
-			Image = MoveTemp(Half);
-		}
+			Images[I].ResizeTo(Half, FMath::Max(X / 2, 1), FMath::Max(Y / 2, 1), ERawImageFormat::BGRA8, Gamma);
+			Images[I] = MoveTemp(Half);
+		});
+		Mip.BulkData.Unlock();
+		if (X <= 1 && Y <= 1) break;
 	}
 	for (FTexture2DMipMap& Mip : Mips) Mip.BulkData.SetBulkDataFlags(BULKDATA_SingleUse);
 	Texture->UpdateResource();

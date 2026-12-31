@@ -77,7 +77,7 @@ void ARobosimGameMode::StartPlay()
 	// In the shade of a forest a camera does not make a sunny day of what little light there is: its pictures are darker there, and so are the trunks.
 	// By light (EV100), f-stops; only by day, see RobosimWeather.cpp.
 	UCurveFloat* Shade = NewObject<UCurveFloat>(Look);
-	for (const auto& [Light, Stops] : {TPair<float, float>(4, 0), {6, -1.3f}, {8, -1.0f}, {9.8f, -0.6f}, {11.2f, 0.95f}, {12.9f, 0.95f}, {14.5f, 0}}) Shade->FloatCurve.AddKey(Light, Stops);
+	for (const auto& [Light, Stops] : {TPair<float, float>(4, 0), {6, -1.3f}, {8, -1.0f}, {9.8f, -0.6f}, {11.2f, 0.95f}, {11.8f, 0.7f}, {12.6f, 0.2f}, {13.4f, 0}}) Shade->FloatCurve.AddKey(Light, Stops);
 	Look->Settings.AutoExposureBiasCurve = Shade;
 	Look->Settings.bOverride_LocalExposureShadowContrastScale = true;
 	Look->Settings.LocalExposureShadowContrastScale = 0.88f; // a drone camera opens its shadows a little

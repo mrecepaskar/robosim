@@ -289,27 +289,6 @@
     <include><uri>model://greenhouse</uri><name>greenhouse_1</name><pose>40 197 0 0 0 0</pose></include>
     <include><uri>model://hay_bales</uri><name>hay_bales_0</name><pose>24 148 0 0 0 0</pose></include>
     <include><uri>model://house_villa</uri><name>house_villa_3</name><pose>-30 158 0 0 0 1.5708</pose></include>
-    <include><uri>model://wheat_20</uri><name>wheat_20_0</name><pose>-66 142 0 0 0 0</pose></include>
-    <include><uri>model://wheat_20</uri><name>wheat_20_1</name><pose>-66 162 0 0 0 0</pose></include>
-    <include><uri>model://wheat_20</uri><name>wheat_20_2</name><pose>-66 182 0 0 0 0</pose></include>
-    <include><uri>model://wheat_20</uri><name>wheat_20_3</name><pose>-86 142 0 0 0 0</pose></include>
-    <include><uri>model://wheat_20</uri><name>wheat_20_4</name><pose>-86 162 0 0 0 0</pose></include>
-    <include><uri>model://wheat_20</uri><name>wheat_20_5</name><pose>-86 182 0 0 0 0</pose></include>
-    <include><uri>model://wheat_20</uri><name>wheat_20_6</name><pose>-106 142 0 0 0 0</pose></include>
-    <include><uri>model://wheat_20</uri><name>wheat_20_7</name><pose>-106 162 0 0 0 0</pose></include>
-    <include><uri>model://wheat_20</uri><name>wheat_20_8</name><pose>-106 182 0 0 0 0</pose></include>
-    <include><uri>model://wheat_20</uri><name>wheat_20_9</name><pose>-126 142 0 0 0 0</pose></include>
-    <include><uri>model://wheat_20</uri><name>wheat_20_10</name><pose>-126 162 0 0 0 0</pose></include>
-    <include><uri>model://wheat_20</uri><name>wheat_20_11</name><pose>-126 182 0 0 0 0</pose></include>
-    <include><uri>model://corn_20</uri><name>corn_20_0</name><pose>96 122 0 0 0 0</pose></include>
-    <include><uri>model://corn_20</uri><name>corn_20_1</name><pose>96 142 0 0 0 0</pose></include>
-    <include><uri>model://corn_20</uri><name>corn_20_2</name><pose>96 162 0 0 0 0</pose></include>
-    <include><uri>model://corn_20</uri><name>corn_20_3</name><pose>116 122 0 0 0 0</pose></include>
-    <include><uri>model://corn_20</uri><name>corn_20_4</name><pose>116 142 0 0 0 0</pose></include>
-    <include><uri>model://corn_20</uri><name>corn_20_5</name><pose>116 162 0 0 0 0</pose></include>
-    <include><uri>model://corn_20</uri><name>corn_20_6</name><pose>136 122 0 0 0 0</pose></include>
-    <include><uri>model://corn_20</uri><name>corn_20_7</name><pose>136 142 0 0 0 0</pose></include>
-    <include><uri>model://corn_20</uri><name>corn_20_8</name><pose>136 162 0 0 0 0</pose></include>
     <include><uri>model://warehouse</uri><name>warehouse_0</name><pose>206 42 0 0 0 3.14159</pose></include>
     <include><uri>model://site_office</uri><name>site_office_0</name><pose>160 60 0 0 0 0</pose></include>
     <include><uri>model://building_shell</uri><name>building_shell_0</name><pose>148 92 0 0 0 0</pose></include>

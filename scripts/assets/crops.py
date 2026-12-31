@@ -30,7 +30,7 @@ class Crop:
 
 # Reflectance, linear. Leaves: measured spectra of cereal canopies folded into red, green and blue.
 LEAF, PALE, STEM = np.array([.066, .112, .026]), np.array([.140, .175, .040]), np.array([.085, .140, .050])
-STRAW, DEAD, SOIL = np.array([.47, .34, .165]), np.array([.36, .25, .125]), np.array([.150, .105, .070])
+STRAW, DEAD, SOIL = np.array([.47, .34, .165]), np.array([.36, .25, .125]), np.array([.132, .099, .062])
 EAR = {"barley": np.array([.135, .185, .070]), "wheat": np.array([.085, .140, .058])}
 RIPE = {"barley": np.array([.56, .41, .20]), "wheat": np.array([.46, .30, .135])}
 
@@ -54,10 +54,12 @@ class Piece:
         at = at[order]
         self.z[at], self.colour[at], self.normal[at] = z[order], c[order], n[order]
 
-    def blades(self, base, turn, lean, bend, length, width, colour, taper=1.0, tip=None, fold=.35, along=None):
-        """Strips that start at base (x, y, z), lean from the vertical and bend over towards their tip."""
+    def blades(self, base, turn, lean, bend, length, width, colour, taper=1.0, tip=None, fold=.35, oval=False):
+        """Strips that start at base (x, y, z), lean from the vertical and bend over towards their tip. oval: leaves widest in their middle."""
         step = self.size / self.n
         many = len(base)
+        if not many:
+            return
         nt, ns = int(np.max(length) / step * 1.25) + 2, int(np.max(width) / step * 1.3) + 2
         t = np.linspace(0, 1, nt, dtype=np.float32)
         s = np.linspace(-1, 1, ns, dtype=np.float32)
@@ -68,7 +70,7 @@ class Piece:
             out = (np.cumsum(dr, 1) - dr) / nt * length[q, None]
             up = (np.cumsum(dz, 1) - dz) / nt * length[q, None]
             co, si = np.cos(turn[q, None]), np.sin(turn[q, None])
-            half = width[q, None] / 2 * np.minimum(1, (1 - t ** 2.2) * 1.05) ** taper
+            half = width[q, None] / 2 * (np.sin(np.pi * np.clip(t, .02, .98) ** .8) ** .7 if oval else np.minimum(1, (1 - t ** 2.2) * 1.05) ** taper)
             x = base[q, 0, None, None] + (out * co)[..., None] - (half * si)[..., None] * s
             y = base[q, 1, None, None] + (out * si)[..., None] + (half * co)[..., None] * s
             z = base[q, 2, None, None] + up[..., None] + (half * fold)[..., None] * np.abs(s)
@@ -84,6 +86,39 @@ class Piece:
                 c = c * (1 - w) + DEAD.astype(np.float32) * w
             c = c * (1 + .22 * np.exp(-(s / .16) ** 2))[None, None, :, None]
             self.put(np.stack([x, y, z], -1).reshape(-1, 3).astype(np.float32), normal.reshape(-1, 3).astype(np.float32), c.reshape(-1, 3).astype(np.float32))
+
+    def discs(self, centre, radius, colour, tilt=None, turn=None, middle=None, share=.35, lobes=0, dome=0.0, rough=0.0, squeeze=None):
+        """Round things: flowers with `lobes` petals and a middle of another colour, heads that hang (tilt from the vertical, towards turn), stones (dome: their height by their radius)."""
+        many, step = len(centre), self.size / self.n
+        if not many:
+            return
+        tilt, turn = np.zeros(many) if tilt is None else tilt, np.zeros(many) if turn is None else turn
+        order = np.argsort(radius)
+        for a in range(0, many, 400):
+            q = order[a:a + 400]
+            nr = int(radius[q].max() / step * 1.2) + 2
+            r, w = np.meshgrid(np.linspace(0, 1, nr), np.linspace(0, 2 * np.pi, min(6 * nr, 400), endpoint=False))
+            r, w = r.ravel(), w.ravel()
+            edge = 1 - (.32 * (.5 - .5 * np.cos(lobes * w)) if lobes else 0) * np.ones_like(w)
+            own = 1 + rough * (np.sin(2 * w + 5 * turn[q, None]) + .7 * np.sin(3 * w + 9 * turn[q, None]) + .5 * np.sin(5 * w + 13 * turn[q, None]))
+            x, y = r * edge * np.cos(w) * own, r * edge * np.sin(w) * own
+            if squeeze is not None:
+                y = y * squeeze[q, None]
+            x, y = (x * radius[q, None], y * radius[q, None])
+            z = dome * np.sqrt(np.clip(1 - r ** 2, 0, 1)) * radius[q, None]
+            nz = np.sqrt(np.clip(1 - (dome > 0) * r ** 2 * .92, 0, 1)) * np.ones_like(x)
+            nx, ny = (dome > 0) * r * np.cos(w) * np.ones_like(x), (dome > 0) * r * np.sin(w) * np.ones_like(x)
+            c, s = np.cos(tilt[q, None]), np.sin(tilt[q, None])     # over towards x, then around
+            x, z, nx, nz = x * c + z * s, z * c - x * s, nx * c + nz * s, nz * c - nx * s
+            c, s = np.cos(turn[q, None]), np.sin(turn[q, None])
+            x, y, nx, ny = x * c - y * s, x * s + y * c, nx * c - ny * s, nx * s + ny * c
+            p = np.stack([x, y, z], -1) + centre[q, None]
+            colours = np.broadcast_to(colour[q, None], p.shape)
+            if middle is not None:
+                colours = np.where((r < share)[None, :, None], middle[q, None] if np.ndim(middle) == 2 else middle, colours)
+            normal = np.stack([nx, ny, nz], -1)
+            normal *= np.where(normal[..., 2:] < 0, -1, 1)
+            self.put(p.reshape(-1, 3).astype(np.float32), normal.reshape(-1, 3).astype(np.float32), colours.reshape(-1, 3).astype(np.float32))
 
     def image(self):
         n = self.n
@@ -116,6 +151,7 @@ def cereal(crop, size=4.0, pixels=2048):
     rng = np.random.default_rng(crop.seed)
     piece, now = Piece(size, pixels), crop.now()
     soil(piece, rng, crop.row)
+    piece.z *= .25      # the clods lie between the plants, not above them
     rows, many = round(size / crop.row), int(crop.stems * size * size)
     x = rng.uniform(0, size, many)
     y = (rng.integers(rows, size=many) + .5) * crop.row + rng.normal(0, .012 + .02 * min(1, crop.stage / 40), many)
@@ -174,6 +210,7 @@ def stubble(row=.125, high=.14, size=4.0, pixels=2048, seed=3, chaff=260, weeds=
     rng = np.random.default_rng(seed)
     p = Piece(size, pixels)
     soil(p, rng, row)
+    p.z *= .3
     p.colour = p.colour * .75 + (DEAD * .25).astype(np.float32)
     straw(p, rng, int(chaff * size * size), .16, .03)
     many = int(420 * size * size)
@@ -220,22 +257,35 @@ def closed(p):
     return out
 
 
-def save(p, folder, number, pixels=1024):
-    """Two images: colour with height (share of the highest) and slope with shade. Returns the height in metres that 1 stands for."""
+def pictures(colour, z, normal, shade, size, pixels=1024):
+    """Colour in sRGB, height (share of the highest), slope and shade as bytes, and the height in metres that 1 stands for."""
     import cv2
-    colour, z, normal = p.image()
-    top = float(np.percentile(z, 99.7))
-    # What is wider than half a metre would be recognised where the piece repeats; the ground's shader adds such differences itself.
-    f = np.hypot(*np.meshgrid(*[np.fft.fftfreq(p.n, p.size / p.n)] * 2))
+    n, top = len(z), max(float(np.percentile(z, 99.7)), 1e-3)
+    # What is wider than an eighth of the piece would be recognised where it repeats; the ground's shader adds such differences itself.
+    f = np.hypot(*np.meshgrid(*[np.fft.fftfreq(n, 4 / n)] * 2))
     keep = 1 - .85 * np.exp(-(f / 1.3) ** 4)
     keep[0, 0] = 1
     flat = lambda a: np.fft.ifft2(np.fft.fft2(a) * keep).real
-    colour = np.dstack([flat(colour[..., k]) for k in range(3)])
     small = lambda a: cv2.resize(a.astype(np.float32), (pixels, pixels), interpolation=cv2.INTER_AREA)
-    c, h, n, o = small(np.maximum(colour, 0)), small(np.clip(z / top, 0, 1)), small(np.dstack([flat(normal[..., k]) for k in range(3)])), small(np.clip(flat(closed(p)), 0, 1))
+    light = np.maximum(colour @ np.array([.3, .6, .1]), 1e-3)       # its light alone: evened out one by one, the colours would leave a cast
+    c = small(colour * np.clip(flat(light) / light, 0, 3)[..., None])
+    n = small(np.dstack([flat(normal[..., k]) for k in range(3)]))
     srgb = np.where(c < .0031308, 12.92 * c, 1.055 * np.clip(c, 1e-6, 1) ** (1 / 2.4) - .055)
     byte = lambda a: np.clip(np.round(a * 255), 0, 255).astype(np.uint8)
     # Row 0 of an image is its northern edge, y grows downwards in it as in Unreal.
-    cv2.imwrite(f"{folder}/{number}_colour.png", byte(np.dstack([srgb[..., ::-1], h])))
-    cv2.imwrite(f"{folder}/{number}_shape.png", byte(np.dstack([o, n[..., 1] * .5 + .5, n[..., 0] * .5 + .5])))
+    return byte(srgb), byte(small(np.clip(z / top, 0, 1))), byte(np.dstack([n[..., 0] * .5 + .5, n[..., 1] * .5 + .5, small(np.clip(flat(shade), 0, 1))])), top
+
+
+def write(folder, name, images):
+    """NAME_colour.jpg, NAME_height.jpg and NAME_shape.jpg (slope along x, along y, shade)."""
+    from PIL import Image
+    for kind, image in zip(("colour", "height", "shape"), images):
+        Image.fromarray(image).save(f"{folder}/{name}_{kind}.jpg", quality=85 if kind == "height" else 90, subsampling=0)
+
+
+def save(p, folder, name, pixels=1024):
+    """Writes the three images of a piece. Returns the height in metres that 1 stands for."""
+    colour, z, normal = p.image()
+    *images, top = pictures(colour, z, normal, closed(p), p.size, pixels)
+    write(folder, name, images)
     return top

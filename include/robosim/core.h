@@ -260,7 +260,7 @@ typedef struct {
   size_t layer_count;
   const rs_ground_layer *layers;
   char photo[1024]; /* a picture of the whole ground from above, north up, or empty */
-  char fields[1024]; /* the map that tells what grows on it, see docs/fields.md, or empty */
+  char fields[1024]; /* the map that tells what grows on it, see docs/grounds.md, or empty */
   double field_place[3]; /* west and north edge of its map and its size, metres of the world */
 } rs_heightmap;
 

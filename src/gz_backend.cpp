@@ -2054,7 +2054,10 @@ class GzBackend : public Backend {
     const double fell = w.rain + w.snow;
     bool set = false, season = false, clouds = false, wet = false, cover = false;
     const Sky *sky = nullptr;
-    for (const Word &word : Words(text)) {
+    auto words = Words(text);
+    // The sky first, wherever it stands: it brings a whole weather, and what else is said changes that.
+    std::stable_partition(words.begin(), words.end(), [](const Word &word) { return word.key == "sky"; });
+    for (const Word &word : words) {
       set = true, season = season || word.key == "season", clouds = clouds || word.key == "clouds", wet = wet || word.key == "wet", cover = cover || word.key == "snow_cover";
       if (word.key == "sky") {
         const double month = w.season;

@@ -55,10 +55,15 @@ More in the [first steps](docs/first_steps.md).
 From a nano drone of 27 g to an observer of 12 m span: thirteen multicopters, thirteen aeroplanes and one that takes off upright, each with its own weight,
 aerodynamics and gains, each flown here from take-off to landing. [Their numbers](docs/vehicles.md)
 
-### Six worlds
+### Seven worlds
 ![Village](docs/images/village.jpg)
 A village with houses, a farm and a park, a [city, an alpine valley from real height data, an airfield, a factory hall and an industrial yard](docs/images/worlds.jpg).
 Your own SDF worlds and models from Gazebo open, too.
+
+### Fields through the year
+![The same fields in May, July, November and January](docs/images/fields.jpg)
+`robosim farmland`: 3 km of a plain where wheat, rape, sunflowers, beet and maize are sown, ripen and are cut in their months, wet soil turns dark, wind runs through the crops
+and snow leaves the clods of ploughed land bare. [68 surfaces of fields, meadows, soils and rocks](docs/grounds.md) for grounds of your own.
 
 ### Forests, as add-ons
 ![Four forests at two times of the year](docs/images/forests.jpg)

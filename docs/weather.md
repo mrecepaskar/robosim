@@ -51,7 +51,7 @@ sees farther again and its lens dries. `rs_air_at`, in Python `world.air_at((x, 
 
 The ground is wet, or white, where a shower went along: a track behind it, with dry land on both sides, that dries within hours when the temperature is given
 (`season` in words gives it). Pictures, infrared cameras and `air_at` (`wet`, `snow_cover`) agree about it. The `wet` of the weather is then that of the wettest place;
-whoever sets `wet` or `snow_cover` sets it everywhere.
+whoever sets `wet` or `snow_cover` sets it everywhere. A `sky` brings a whole weather of its own, what else is said in the same words changes that. What [fields](grounds.md) make of it is told there.
 
 ## Temperature
 

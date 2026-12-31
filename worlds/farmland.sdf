@@ -1,0 +1,299 @@
+<?xml version="1.0"?>
+<!-- Written by scripts/assets/farmland.py. Made here plant by plant, and from images of polyhaven.com, which are CC0 -->
+<sdf version="1.9" xmlns:robosim="https://robosim.dev">
+  <world name="farmland">
+    <robosim:weather sky="few_clouds"/>
+    <physics type="ode">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>250</real_time_update_rate>
+    </physics>
+    <gravity>0 0 -9.8</gravity>
+    <magnetic_field>6e-06 2.3e-05 -4.2e-05</magnetic_field>
+    <atmosphere type="adiabatic"/>
+    <scene><grid>false</grid><ambient>0.4 0.4 0.4 1</ambient><background>0.7 0.7 0.7 1</background><shadows>true</shadows></scene>
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>38.35</latitude_deg>
+      <longitude_deg>33.1</longitude_deg>
+      <elevation>1010</elevation>
+    </spherical_coordinates>
+    <light name="sun" type="directional">
+      <pose>0 0 100 0 0 0</pose>
+      <cast_shadows>true</cast_shadows>
+      <direction>0.55 0.52 -0.65</direction>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.3 0.3 0.3 1</specular>
+    </light>
+    <include><uri>model://farmland_ground</uri><name>farmland_ground_0</name><pose>0 0 0 0 0 0</pose></include>
+    <include><uri>model://farmland_beyond</uri><name>farmland_beyond_0</name><pose>0 0 0 0 0 0</pose></include>
+    <include><uri>model://landing_pad</uri><name>landing_pad_0</name><pose>0 0 0 0 0 0</pose></include>
+    <include><uri>model://ground_station</uri><name>ground_station_0</name><pose>5 -5 0 0 0 2.5</pose></include>
+    <include><uri>model://drone_dock</uri><name>drone_dock_0</name><pose>8 3 0 0 0 -0.6</pose></include>
+    <include><uri>model://barn</uri><name>barn_0</name><pose>34 22 0 0 0 3.14159</pose></include>
+    <include><uri>model://silo</uri><name>silo_0</name><pose>52 12 0 0 0 0</pose></include>
+    <include><uri>model://silo</uri><name>silo_1</name><pose>52 0 0 0 0 0</pose></include>
+    <include><uri>model://house_village</uri><name>house_village_0</name><pose>-34 26 0 0 0 3.14159</pose></include>
+    <include><uri>model://shed</uri><name>shed_0</name><pose>-20 34 0 0 0 3.14159</pose></include>
+    <include><uri>model://hay_bales</uri><name>hay_bales_0</name><pose>38 -14 0 0 0 0.4</pose></include>
+    <include><uri>model://hay_bales</uri><name>hay_bales_1</name><pose>30 -20 0 0 0 1.1</pose></include>
+    <include><uri>model://water_tower</uri><name>water_tower_0</name><pose>-46 -18 0 0 0 0</pose></include>
+    <include><uri>model://car_pickup</uri><name>car_pickup_0</name><pose>14 20 0 0 0 1.2</pose></include>
+    <include><uri>model://pallet_boxes</uri><name>pallet_boxes_0</name><pose>24 6 0 0 0 0.3</pose></include>
+    <include><uri>model://oil_tank</uri><name>oil_tank_0</name><pose>46 28 0 0 0 0</pose></include>
+    <include><uri>model://solar_table</uri><name>solar_table_0</name><pose>-30 -28 0 0 0 0</pose></include>
+    <include><uri>model://solar_table</uri><name>solar_table_1</name><pose>-22 -28 0 0 0 0</pose></include>
+    <include><uri>model://wind_sock</uri><name>wind_sock_0</name><pose>-12 -20 0 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_0</name><pose>-1480 -110.38 -1.13 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_1</name><pose>-1440 -111.08 -1.134 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_2</name><pose>-1400 -111.92 -1.12 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_3</name><pose>-1360 -112.87 -1.127 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_4</name><pose>-1320 -113.93 -1.25 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_5</name><pose>-1280 -115.08 -1.587 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_6</name><pose>-1240 -116.31 -2.214 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_7</name><pose>-1200 -117.6 -3.057 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_8</name><pose>-1160 -118.94 -3.979 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_9</name><pose>-1120 -120.3 -4.842 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_10</name><pose>-1080 -121.67 -5.498 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_11</name><pose>-1040 -123.03 -5.808 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_12</name><pose>-1000 -124.37 -5.87 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_13</name><pose>-960 -125.66 -5.855 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_14</name><pose>-920 -126.89 -5.937 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_15</name><pose>-880 -128.04 -6.244 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_16</name><pose>-840 -129.11 -6.675 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_17</name><pose>-800 -130.06 -7.114 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_18</name><pose>-760 -130.9 -7.45 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_19</name><pose>-720 -131.61 -7.606 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_20</name><pose>-680 -132.18 -7.601 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_21</name><pose>-640 -132.6 -7.449 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_22</name><pose>-600 -132.88 -7.125 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_23</name><pose>-560 -132.99 -6.603 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_24</name><pose>-520 -132.96 -5.837 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_25</name><pose>-480 -132.76 -4.839 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_26</name><pose>-440 -132.41 -3.799 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_27</name><pose>-400 -131.92 -2.92 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_28</name><pose>-360 -131.28 -2.402 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_29</name><pose>-320 -130.51 -2.387 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_30</name><pose>-280 -129.61 -2.679 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_31</name><pose>-240 -128.6 -2.863 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_32</name><pose>-200 -127.49 -1.855 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_33</name><pose>-160 -126.3 -0.92 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_34</name><pose>-120 -125.03 -0.293 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_35</name><pose>-80 -123.72 -0.089 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_36</name><pose>-40 -122.37 -0.004 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_37</name><pose>0 -121 0.044 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_38</name><pose>40 -119.63 0.052 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_39</name><pose>80 -118.28 0.04 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_40</name><pose>120 -116.97 0.039 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_41</name><pose>160 -115.7 0.043 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_42</name><pose>200 -114.51 0.061 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_43</name><pose>240 -113.4 0.115 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_44</name><pose>280 -112.39 0.18 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_45</name><pose>320 -111.49 0.251 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_46</name><pose>360 -110.72 0.371 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_47</name><pose>400 -110.08 0.592 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_48</name><pose>440 -109.59 0.841 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_49</name><pose>480 -109.24 1 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_50</name><pose>520 -109.04 0.953 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_51</name><pose>560 -109.01 0.592 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_52</name><pose>600 -109.12 -0.032 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_53</name><pose>640 -109.4 -0.749 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_54</name><pose>680 -109.82 -1.385 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_55</name><pose>720 -110.39 -1.764 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_56</name><pose>760 -111.1 -1.759 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_57</name><pose>800 -111.94 -1.457 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_58</name><pose>840 -112.89 -1.021 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_59</name><pose>880 -113.96 -0.635 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_60</name><pose>920 -115.11 -0.429 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_61</name><pose>960 -116.34 -0.322 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_62</name><pose>1000 -117.63 -0.263 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_63</name><pose>1040 -118.97 -0.212 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_64</name><pose>1080 -120.33 -0.134 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_65</name><pose>1120 -121.7 -0.026 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_66</name><pose>1160 -123.06 0.066 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_67</name><pose>1200 -124.4 0.096 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_68</name><pose>1240 -125.69 0.025 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_69</name><pose>1280 -126.92 -0.168 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_70</name><pose>1320 -128.07 -0.451 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_71</name><pose>1360 -129.13 -0.82 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_72</name><pose>1400 -130.08 -1.287 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_73</name><pose>1440 -130.92 -1.872 0 0 0</pose></include>
+    <include><uri>model://pole_wires_40</uri><name>pole_wires_40_74</name><pose>1480 -131.62 -2.646 0 0 0</pose></include>
+    <include><uri>model://fence_wood</uri><name>fence_wood_0</name><pose>-67 47 0 0 0 0</pose></include>
+    <include><uri>model://fence_wood</uri><name>fence_wood_1</name><pose>-67 73 0 0 0 0</pose></include>
+    <include><uri>model://fence_wood</uri><name>fence_wood_2</name><pose>-37 47 0 0 0 0</pose></include>
+    <include><uri>model://fence_wood</uri><name>fence_wood_3</name><pose>-37 73 0 0 0 0</pose></include>
+    <include><uri>model://rock_needle</uri><name>rock_needle_0</name><pose>-1429.29 952.51 58.485 0 0 2.2647</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_0</name><pose>-1438.41 884.63 38.554 0 0 1.10891</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_0</name><pose>-1446.29 870.87 33.991 0 0 2.19389</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_1</name><pose>-1398.01 929.95 56.889 0 0 3.5465</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_1</name><pose>-1418.26 1156.99 125.554 0 0 0.77227</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_0</name><pose>-1353.26 1071.73 122.568 0 0 5.02268</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_2</name><pose>-1440.67 1086.83 111.514 0 0 1.47713</pose></include>
+    <include><uri>model://rock_large</uri><name>rock_large_0</name><pose>-1338.2 1040.45 112.988 0 0 5.56967</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_0</name><pose>-1334.93 1269.71 129.63 0 0 1.21683</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_1</name><pose>-1356.45 1328.97 127.048 0 0 2.23712</pose></include>
+    <include><uri>model://rock_needle</uri><name>rock_needle_1</name><pose>-1387.69 1246.3 131.436 0 0 0.844757</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_2</name><pose>-1282.18 1241.12 118.744 0 0 0.579316</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_1</name><pose>-1190.94 684.6 11.762 0 0 2.61857</pose></include>
+    <include><uri>model://rock_large</uri><name>rock_large_1</name><pose>-1196.7 626.79 3.013 0 0 2.39215</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_0</name><pose>-1144.83 610.34 -0.036 0 0 1.76499</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_0</name><pose>-1141.86 719.23 18.359 0 0 4.00821</pose></include>
+    <include><uri>model://rock_needle</uri><name>rock_needle_2</name><pose>-1090.24 775.96 33.561 0 0 1.65172</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_3</name><pose>-1142.06 860.14 52.958 0 0 3.74733</pose></include>
+    <include><uri>model://rock_needle</uri><name>rock_needle_3</name><pose>-1126.05 762.3 30.478 0 0 2.35788</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_2</name><pose>-1067.84 845.74 49.433 0 0 4.35594</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_1</name><pose>-1170.62 1091.18 109.705 0 0 0.899842</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_1</name><pose>-1141.72 1050.14 106.107 0 0 5.48445</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_4</name><pose>-1140.98 1003.49 95.369 0 0 5.91046</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_2</name><pose>-1164.15 1085.63 109.636 0 0 1.18477</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_3</name><pose>-1273.83 1269.35 126.936 0 0 1.91105</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_2</name><pose>-1235.68 1254.26 120.557 0 0 3.63947</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_3</name><pose>-1169.57 1333.26 125.204 0 0 4.32314</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_3</name><pose>-1212.17 1336.87 124.111 0 0 2.43695</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_2</name><pose>-882.82 847.89 57.568 0 0 0.97593</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_4</name><pose>-951 882.59 56.125 0 0 0.217382</pose></include>
+    <include><uri>model://rock_needle</uri><name>rock_needle_4</name><pose>-952.92 898.59 59.025 0 0 4.53748</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_5</name><pose>-928.97 863.78 56.054 0 0 3.54021</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_5</name><pose>-877.41 1247.18 91.107 0 0 5.98957</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_4</name><pose>-858.99 1156.07 75.875 0 0 1.4263</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_6</name><pose>-944.81 1199.66 92.642 0 0 0.499686</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_6</name><pose>-862.84 1183.8 75.65 0 0 3.46052</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_5</name><pose>-733.3 837.56 37.208 0 0 3.07943</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_3</name><pose>-678.21 893.29 48.689 0 0 3.3776</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_6</name><pose>-699.28 846.37 39.518 0 0 1.91807</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_4</name><pose>-660.04 912.21 50.678 0 0 2.85013</pose></include>
+    <include><uri>model://rock_large</uri><name>rock_large_2</name><pose>-650.16 1031.16 76.171 0 0 4.3684</pose></include>
+    <include><uri>model://rock_needle</uri><name>rock_needle_5</name><pose>-727.54 1077.94 110.747 0 0 5.8463</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_7</name><pose>-683.53 1058.13 98.228 0 0 1.57851</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_8</name><pose>-702.56 1024.83 84.001 0 0 5.98257</pose></include>
+    <include><uri>model://rock_large</uri><name>rock_large_3</name><pose>-662.21 1312.73 119.42 0 0 3.09991</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_4</name><pose>-630.49 1271.77 133.9 0 0 4.16789</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_7</name><pose>-602.24 1305.26 135.416 0 0 0.621951</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_5</name><pose>-636.09 1261.92 132.726 0 0 3.99916</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_9</name><pose>-471.73 853.02 26.217 0 0 0.916128</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_3</name><pose>-393.09 803.31 14.544 0 0 2.76656</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_4</name><pose>-466.81 844.68 24.069 0 0 2.3058</pose></include>
+    <include><uri>model://rock_needle</uri><name>rock_needle_6</name><pose>-414.53 848.09 20.723 0 0 3.52836</pose></include>
+    <include><uri>model://rock_needle</uri><name>rock_needle_7</name><pose>-423.33 924.92 35.915 0 0 6.03555</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_7</name><pose>-395.71 974.55 45.057 0 0 3.77632</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_5</name><pose>-396.67 965.18 43.925 0 0 5.45459</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_5</name><pose>-332.27 937.99 37.68 0 0 4.3138</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_6</name><pose>-447.11 1118.8 87.364 0 0 2.81307</pose></include>
+    <include><uri>model://rock_large</uri><name>rock_large_4</name><pose>-429.09 1192.47 110.231 0 0 0.207605</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_6</name><pose>-410 1123.1 97.857 0 0 6.15622</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_6</name><pose>-432.74 1211.93 110.599 0 0 3.96529</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_7</name><pose>-493.44 1373.91 126.056 0 0 0.333435</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_10</name><pose>-491.62 1385.38 121.852 0 0 2.06969</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_8</name><pose>-520.24 1407.26 110.83 0 0 4.9512</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_11</name><pose>-506.24 1408.55 111.724 0 0 2.11888</pose></include>
+    <include><uri>model://rock_needle</uri><name>rock_needle_8</name><pose>-212.35 990.97 61.776 0 0 5.61875</pose></include>
+    <include><uri>model://rock_needle</uri><name>rock_needle_9</name><pose>-183.5 969.61 57.074 0 0 0.579747</pose></include>
+    <include><uri>model://rock_large</uri><name>rock_large_5</name><pose>-212.49 919.5 43.68 0 0 2.73124</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_12</name><pose>-209.56 948.11 51.194 0 0 2.02203</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_8</name><pose>-130.77 1431.02 107.943 0 0 0.589394</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_13</name><pose>-68.08 1424.79 95.469 0 0 6.24361</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_7</name><pose>-182.29 1456.14 109.078 0 0 2.18391</pose></include>
+    <include><uri>model://rock_large</uri><name>rock_large_6</name><pose>-159.96 1422.65 109.762 0 0 4.56274</pose></include>
+    <include><uri>model://rock_large</uri><name>rock_large_7</name><pose>78.89 757.86 6.423 0 0 3.10409</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_8</name><pose>93.59 714.32 0.261 0 0 0.39556</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_7</name><pose>9.14 774.77 11.895 0 0 5.19492</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_14</name><pose>108.29 763.29 7.657 0 0 5.28237</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_8</name><pose>-8.13 903.5 33.302 0 0 2.68411</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_15</name><pose>90.72 973.76 55.441 0 0 1.70768</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_9</name><pose>98.9 1057.95 62.895 0 0 5.37552</pose></include>
+    <include><uri>model://rock_needle</uri><name>rock_needle_10</name><pose>17.45 927.58 36.733 0 0 1.49772</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_16</name><pose>-26.19 1139.21 86.799 0 0 2.9083</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_9</name><pose>-131.5 1091.22 90.503 0 0 4.15982</pose></include>
+    <include><uri>model://rock_needle</uri><name>rock_needle_11</name><pose>-43.86 1106.78 76.94 0 0 4.92484</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_9</name><pose>-75.82 1121.86 92.257 0 0 4.13505</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_10</name><pose>-16.76 1415.28 82.659 0 0 4.47647</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_10</name><pose>-21.97 1407.51 84.867 0 0 3.17614</pose></include>
+    <include><uri>model://rock_large</uri><name>rock_large_8</name><pose>-20.56 1345.92 88.49 0 0 1.31302</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_10</name><pose>-89.62 1390.97 96.295 0 0 4.8034</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_17</name><pose>347.76 899.76 72.871 0 0 2.45962</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_11</name><pose>189.14 964.57 62.033 0 0 2.74908</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_18</name><pose>197.81 973.43 65.195 0 0 2.35013</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_9</name><pose>296.09 973.71 75.419 0 0 1.09127</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_8</name><pose>192.82 1093.79 74.219 0 0 5.69486</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_11</name><pose>247.03 1135.73 93.986 0 0 6.21528</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_9</name><pose>164.54 1099.84 67.402 0 0 0.114924</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_19</name><pose>249.76 1185.66 94.921 0 0 0.112854</pose></include>
+    <include><uri>model://rock_needle</uri><name>rock_needle_12</name><pose>172.38 1320.7 97.59 0 0 2.92512</pose></include>
+    <include><uri>model://rock_large</uri><name>rock_large_9</name><pose>194.7 1228.46 81.528 0 0 5.35292</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_10</name><pose>189.4 1233.11 81.176 0 0 0.516891</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_11</name><pose>228.69 1300.29 90.243 0 0 5.1896</pose></include>
+    <include><uri>model://rock_needle</uri><name>rock_needle_13</name><pose>509.43 867.75 74.334 0 0 0.157049</pose></include>
+    <include><uri>model://rock_large</uri><name>rock_large_10</name><pose>463.79 855.03 67.289 0 0 6.07771</pose></include>
+    <include><uri>model://rock_large</uri><name>rock_large_11</name><pose>460.32 846.69 63.023 0 0 0.630707</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_12</name><pose>508.07 758.26 30.018 0 0 4.19861</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_10</name><pose>513.01 1247.49 115.406 0 0 3.48968</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_12</name><pose>568.22 1200.33 125.284 0 0 0.158031</pose></include>
+    <include><uri>model://rock_large</uri><name>rock_large_12</name><pose>446.73 1139.93 125.85 0 0 1.86807</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_11</name><pose>538.13 1301.19 103.401 0 0 5.27688</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_12</name><pose>646.41 619.93 2.535 0 0 5.06048</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_12</name><pose>628.88 723.58 20.185 0 0 5.26017</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_13</name><pose>597.3 700.01 15.499 0 0 2.286</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_13</name><pose>720.5 598.02 -1.731 0 0 4.14994</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_13</name><pose>647.64 786.92 36.863 0 0 0.713128</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_14</name><pose>695.85 901.8 65.868 0 0 3.20123</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_15</name><pose>688.7 744.43 25.518 0 0 0.66894</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_16</name><pose>673.66 822.38 47.201 0 0 0.76717</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_14</name><pose>750.09 1048.69 94.774 0 0 4.96085</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_15</name><pose>707.66 1046.96 92.461 0 0 0.142683</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_16</name><pose>773.77 998.49 83.525 0 0 2.28863</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_14</name><pose>724.26 1066.04 95.797 0 0 2.35193</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_13</name><pose>756.31 1346.98 112.326 0 0 2.25664</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_20</name><pose>649.68 1317.92 103.522 0 0 4.44667</pose></include>
+    <include><uri>model://rock_large</uri><name>rock_large_13</name><pose>722.43 1299.23 108.38 0 0 1.68921</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_15</name><pose>705.32 1240.06 99.761 0 0 4.38361</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_14</name><pose>839.22 810.83 27.185 0 0 0.288222</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_11</name><pose>943.73 779.73 22.35 0 0 2.01654</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_12</name><pose>909.27 839.44 33.966 0 0 0.763029</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_13</name><pose>869.91 765.7 19.208 0 0 0.336032</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_16</name><pose>981.08 1022.55 84.434 0 0 0.119388</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_15</name><pose>997.18 989.8 68.181 0 0 2.93099</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_14</name><pose>1012.44 1012.85 73.424 0 0 5.57051</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_16</name><pose>1036.36 947.55 50.274 0 0 5.43819</pose></include>
+    <include><uri>model://rock_large</uri><name>rock_large_14</name><pose>970.34 1286.56 80.224 0 0 4.65523</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_17</name><pose>1067.39 1194.47 79.695 0 0 3.15686</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_21</name><pose>984.49 1241.77 67.968 0 0 3.94615</pose></include>
+    <include><uri>model://rock_needle</uri><name>rock_needle_14</name><pose>991.37 1249.19 68.409 0 0 2.64079</pose></include>
+    <include><uri>model://rock_large</uri><name>rock_large_15</name><pose>1230.21 690.81 -0.808 0 0 2.48286</pose></include>
+    <include><uri>model://rock_large</uri><name>rock_large_16</name><pose>1142.59 680.84 5.062 0 0 4.25274</pose></include>
+    <include><uri>model://rock_wide</uri><name>rock_wide_17</name><pose>1261.11 688.97 -2.961 0 0 4.95314</pose></include>
+    <include><uri>model://rock_moss</uri><name>rock_moss_17</name><pose>1105.18 684.8 7.935 0 0 5.72225</pose></include>
+    <include><uri>model://rock_needle</uri><name>rock_needle_15</name><pose>1236.06 996.37 54.635 0 0 5.7046</pose></include>
+    <include><uri>model://rock_block</uri><name>rock_block_22</name><pose>1152.06 980.11 49.014 0 0 0.403385</pose></include>
+    <include><uri>model://rock_needle</uri><name>rock_needle_16</name><pose>1188.64 1022.11 56.501 0 0 1.66924</pose></include>
+    <include><uri>model://rock_low</uri><name>rock_low_18</name><pose>1243.55 883.47 30.758 0 0 5.19406</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_17</name><pose>1199.59 1377.03 121.709 0 0 1.07699</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_18</name><pose>1124 1300.52 104.078 0 0 1.62527</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_19</name><pose>1165.5 1369.47 115.174 0 0 3.32598</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_20</name><pose>1099.42 1405.84 113.294 0 0 5.344</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_21</name><pose>-1259.1 -457.36 -6.277 0 0 2.61787</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_22</name><pose>-774.97 -450.46 -6.687 0 0 5.23258</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_23</name><pose>680.06 -485.85 -3.155 0 0 3.48589</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_24</name><pose>-874.8 -398.8 -7.323 0 0 0.365955</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_25</name><pose>-178.19 -543.61 -4.4 0 0 4.04284</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_15</name><pose>615.16 -442.93 -3.761 0 0 3.0741</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_26</name><pose>1223.56 -513.64 -1.843 0 0 1.11598</pose></include>
+    <include><uri>model://stones_10</uri><name>stones_10_0</name><pose>-1070.55 -422.24 -6.254 0 0 3.16052</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_16</name><pose>814.15 -534.26 -3.355 0 0 5.80654</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_17</name><pose>-1133.74 -439.46 -5.543 0 0 4.84181</pose></include>
+    <include><uri>model://stones_10</uri><name>stones_10_1</name><pose>1310.76 -494.97 -3.707 0 0 5.84409</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_18</name><pose>946.56 -505.72 -2.297 0 0 3.27307</pose></include>
+    <include><uri>model://rock_flat</uri><name>rock_flat_27</name><pose>-1409.66 -468.87 -5.38 0 0 5.85726</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_19</name><pose>-216.65 -552.39 -4.197 0 0 6.01647</pose></include>
+    <include><uri>model://stones_10</uri><name>stones_10_2</name><pose>-451.58 -488.26 -4.767 0 0 4.41684</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_20</name><pose>-1013.81 -400.82 -6.451 0 0 3.22333</pose></include>
+    <include><uri>model://stones_10</uri><name>stones_10_3</name><pose>621.84 -453.68 -3.703 0 0 5.56781</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_21</name><pose>888.59 -525.26 -3.521 0 0 1.42624</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_22</name><pose>1196.83 -525 -2.037 0 0 0.0914978</pose></include>
+    <include><uri>model://stones_10</uri><name>stones_10_4</name><pose>-774.04 -446.8 -6.823 0 0 5.6484</pose></include>
+    <include><uri>model://rock_round</uri><name>rock_round_23</name><pose>743.25 -514.08 -2.721 0 0 1.22692</pose></include>
+    <include><uri>model://stones_10</uri><name>stones_10_5</name><pose>-409.76 -508.89 -4.379 0 0 2.98336</pose></include>
+    <include><uri>model://farmland_trees</uri><name>farmland_trees_0</name><pose>0 0 0 0 0 0</pose></include>
+  </world>
+</sdf>

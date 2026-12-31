@@ -5,6 +5,7 @@ import cv2
 import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates
 
+import fields as F
 from build import CREDIT, OUT, block, noise, quad
 from gltf import ModelWriter, Part, merge
 from ground import landscape, maps
@@ -44,15 +45,12 @@ u, v = (x * np.cos(turn) + y * np.sin(turn)) / 260, (-x * np.sin(turn) + y * np.
 u = u + 0.35 * (np.floor(v) % 2) + 0.03 * np.sin(v * 5)
 cell = np.stack([np.floor(u), np.floor(v)]).astype(int)
 key = (cell[0] * 73856093 ^ cell[1] * 19349663) & 0xFFFF
-kinds = np.array([[52, 92, 74], [46, 84, 62], [58, 104, 88], [84, 150, 168], [70, 128, 150], [60, 78, 98], [44, 88, 58], [66, 112, 92]], float)  # BGR
-colour = kinds[(key // 7) % len(kinds)]
+colour = np.zeros((POINTS, POINTS, 3)) + [45, 78, 69]  # BGR, what grows between the fields
 border = np.minimum(np.minimum(u % 1, 1 - u % 1) * 260, np.minimum(v % 1, 1 - v % 1) * 150)
-furrow = 1 + 0.10 * np.sin(np.where(key % 2 == 0, u * 260, v * 150) * 0.55)
 wood = np.clip((noise((POINTS, POINTS), 95, 95, 13) + 0.75 * rim - 0.80) / 0.05, 0, 1) * (apart > 130)
-meadow = np.array([56, 88, 74.0])
+meadow = np.array([46, 74, 62.0])
 near = np.clip(1 - apart / 60, 0, 1)[..., None]
-colour = colour * furrow[..., None]
-colour = np.where((border < 4)[..., None], [48, 74, 60], colour)
+colour = np.where((border < 4)[..., None], [40, 63, 51], colour)
 colour = colour * (1 - wood[..., None]) + np.array([26, 42, 34]) * wood[..., None]
 stripes = 1 + 0.10 * np.sign(np.sin(y * np.pi / 14))
 colour = colour * (1 - near) + (meadow * stripes[..., None]) * near
@@ -60,7 +58,11 @@ road = (abs(y + 150 + 14 * np.sin(x / 300)) < 4) | ((abs(x - 120 - 10 * np.sin(y
 colour = np.where(road[..., None], [118, 126, 132], colour)
 colour *= (0.82 + 0.36 * noise((POINTS, POINTS), 9, 9, 14))[..., None]
 photo = cv2.resize(np.clip(colour, 0, 255).astype(np.uint8), (2048, 2048), interpolation=cv2.INTER_LINEAR)
-landscape("airfield_ground", ground, STEP, (ROW, COLUMN), photo, [("grass_ground", 2.5, 0), ("aerial_rocks_02", 12, 40)], CREDIT)
+landscape("airfield_ground", ground, STEP, (ROW, COLUMN), photo, [("grass_ground", 2.5, 0), ("aerial_rocks_02", 12, 40)], CREDIT,
+          fields=(-COLUMN * STEP, ROW * STEP, (POINTS - 1) * STEP))
+# What the farmers grow around it, through the year. Not on the aerodrome, in the woods, on the roads and on the hills.
+free = (apart > 14) & (wood < 0.15) & ~cv2.dilate(road.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & (rim < 0.35)
+print(len(F.write(OUT, "airfield_ground", F.quilt(260, 150, turn, 2480, np.random.default_rng(31)), -COLUMN * STEP, ROW * STEP, (POINTS - 1) * STEP, free=free)), "surfaces")
 
 
 def place(px, py):

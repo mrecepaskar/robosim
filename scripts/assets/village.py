@@ -5,6 +5,7 @@ import cv2
 import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates
 
+import fields as F
 from build import OUT
 from ground import landscape
 from plants import scatter, small, tree
@@ -37,22 +38,26 @@ ground[outside < 14] = 0
 ground -= ground[ROW, COLUMN]
 
 # What the land looks like from above: lawns in the village, fields beyond, the road that leads away.
-lawn, meadow = np.array([44, 82, 62.0]), np.array([52, 92, 78.0])  # BGR
-kinds = np.array([[52, 92, 74], [46, 84, 62], [58, 104, 88], [84, 150, 168], [70, 128, 150], [60, 78, 98], [44, 88, 58], [66, 112, 92]], float)
+lawn, meadow = np.array([37, 69, 52.0]), np.array([43, 76, 65.0])  # BGR
 u, v = (x * np.cos(.3) + y * np.sin(.3)) / 210, (-x * np.sin(.3) + y * np.cos(.3)) / 120
 u = u + .35 * (np.floor(v) % 2) + .03 * np.sin(v * 5)
 key = (np.floor(u).astype(int) * 73856093 ^ np.floor(v).astype(int) * 19349663) & 0xFFFF
 border = np.minimum(np.minimum(u % 1, 1 - u % 1) * 210, np.minimum(v % 1, 1 - v % 1) * 120)
-fields = kinds[(key // 7) % len(kinds)] * (1 + .10 * np.sin(np.where(key % 2 == 0, u * 210, v * 120) * .55))[..., None]
-fields = np.where((border < 3.5)[..., None], [48, 74, 60], fields)
 wood = np.clip((noise((POINTS, POINTS), 52, 52, 23) + .5 * np.clip((outside - 250) / 400, 0, 1) - .78) / .05, 0, 1) * (outside > 40)
-colour = np.where((outside < 6)[..., None], lawn, fields)
+colour = np.where((outside < 6)[..., None], lawn, meadow)
 colour = colour * (1 - wood[..., None]) + np.array([26, 42, 34]) * wood[..., None]
 road = (abs(y + 30 - 16 * np.sin(np.maximum(abs(x) - 270, 0) / 170) * np.sign(x)) < 4.2) & (abs(x) > 255)
 colour = np.where(road[..., None], [62, 60, 60], colour)
 colour *= (.80 + .4 * noise((POINTS, POINTS), 7, 7, 24))[..., None]
 photo = cv2.resize(np.clip(colour, 0, 255).astype(np.uint8), (2048, 2048), interpolation=cv2.INTER_LINEAR)
-landscape("village_ground", ground, STEP, (ROW, COLUMN), photo, [("grass_ground", 2.5, 0), ("aerial_rocks_02", 12, 40)], CREDIT)
+landscape("village_ground", ground, STEP, (ROW, COLUMN), photo, [("grass_ground", 2.5, 0), ("aerial_rocks_02", 12, 40)], CREDIT,
+          fields=(-COLUMN * STEP, ROW * STEP, (POINTS - 1) * STEP))
+free = (outside > 30) & (wood < .15) & ~cv2.dilate(road.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+gardens = [F.Field([(a, c), (b, c), (b, d), (a, d)], crop, angle=turn, lines=0, uneven=.4) for a, b, c, d, crop, turn in ((-136, -56, 132, 192, "wheat", 0), (86, 146, 112, 172, "maize", PI / 2))]      # beside the farms
+for g in gardens:
+    (a, c), (b, d) = g.corners[0], g.corners[2]
+    free |= (x > a) & (x < b) & (y > c) & (y < d)
+print(len(F.write(OUT, "village_ground", F.quilt(210, 120, .3, 1100, np.random.default_rng(32)) + gardens, -COLUMN * STEP, ROW * STEP, (POINTS - 1) * STEP, free=free)), "surfaces")
 
 
 def height(px, py):
@@ -137,10 +142,10 @@ put("house_row", -88 + 46, 118, NORTH, 12), put("house_row", -88 + 28, 118, NORT
 put("barn", 40, 160, WEST, 14), put("silo", 66, 160, 0, 10), put("greenhouse", 40, 186, 0, 14), put("greenhouse", 40, 197, 0, 14), put("hay_bales", 24, 148, 0, 4), put("house_villa", -30, 158, WEST, 13)
 for i in range(4):
     for j in range(3):
-        put("wheat_20", -66 - 20 * i, 142 + 20 * j, 0, 15)
+        taken.append((-66 - 20 * i, 142 + 20 * j, 15))
 for i in range(3):
     for j in range(3):
-        put("corn_20", 96 + 20 * i, 122 + 20 * j, 0, 15)
+        taken.append((96 + 20 * i, 122 + 20 * j, 15))
 put("warehouse", 206, 42, SOUTH, 26), put("site_office", 160, 60, NORTH, 6), put("building_shell", 148, 92, 0, 14), put("tower_crane", 128, 88, .5, 5), put("scaffolding", 148, 82.6, 0, 3), put("concrete_pipes", 166, 84, .3, 4), put("pallet_bricks", 162, 78, 0, 2), put("cable_drum", 160, 74, .8, 2), put("transformer_box", 96, -46, SOUTH, 3)
 for i in range(4):
     w.put("site_fence", 133 + 10.6 * i, 74.0)
