@@ -42,7 +42,7 @@ def catalogue():
 
 def sources():
     """In the source tree everything is where it was made."""
-    return ROOT / "assets/models" if (ROOT / "unreal").is_dir() else None
+    return ROOT / "assets" if (ROOT / "unreal").is_dir() else None
 
 
 def version_here(name):
@@ -59,7 +59,8 @@ def listing():
         have = version_here(name)
         one = {"name": name, **{k: p.get(k) for k in ("title", "about", "size", "unpacked", "needs", "worlds", "picture")},
                "state": "here" if have and have == p["sha256"] else "old" if have else "away", "share": 0.0, "error": ""}
-        if one["state"] == "away" and sources() and p.get("models") and all((sources() / m).is_dir() for m in p["models"]):
+        parts = [f"models/{m}" for m in p.get("models", [])] + [f"skies/{s}.png" for s in p.get("skies", [])]
+        if one["state"] == "away" and sources() and parts and all((sources() / m).exists() for m in parts):
             one["state"] = "source"
         try:
             now = json.loads((HOME / f".{name}.json").read_text())
@@ -106,7 +107,7 @@ def checksum(file):
 
 def fetch(name, pack, target, show):
     """Goes on where an earlier try stopped."""
-    base = os.environ.get("ROBOSIM_PACKS_URL") or catalogue()["url"]
+    base = os.environ.get("ROBOSIM_PACKS_URL") or pack.get("url") or catalogue()["url"]
     url = f"{base.rstrip('/')}/{pack['file']}"
     for attempt in range(4):
         have = target.stat().st_size if target.exists() else 0

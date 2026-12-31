@@ -110,7 +110,7 @@ rs_weather ClimateClock::At(double z, const rs_weather &asked) const {
 
 void ClimateClock::SunWay(double out[3]) const {
   const double rad = M_PI / 180, day = (settings_.month - 0.5) * 30.4;
-  const double tilt = -23.44 * rad * std::cos(2 * M_PI * (day + 10) / 365.24), at = latitude_ * rad, turned = (hour_ - 12) * 15 * rad;
+  const double tilt = -23.44 * rad * std::cos(2 * M_PI * (day + 10) / 365.24), at = Latitude() * rad, turned = (hour_ - 12) * 15 * rad;
   // Towards the sun: east, north, up.
   const double e = -std::cos(tilt) * std::sin(turned), n = std::cos(at) * std::sin(tilt) - std::sin(at) * std::cos(tilt) * std::cos(turned);
   const double u = std::sin(at) * std::sin(tilt) + std::cos(at) * std::cos(tilt) * std::cos(turned);
@@ -122,7 +122,7 @@ std::string ClimateClock::Tell() const {
   out << "now=" << std::round((now_.ground - kZeroCelsius) * 100) / 100 << " ground=" << settings_.ground << " lapse=" << settings_.lapse << " swing=" << settings_.swing
       << " warmest=" << settings_.warmest << " hour=" << std::round(hour_ * 100) / 100 << " day=" << settings_.day << " humidity=" << settings_.humidity
       << " pressure=" << settings_.pressure << " sun=" << (settings_.sun ? "yes" : "no") << " month=" << settings_.month << " given=" << (settings_.given ? "yes" : "no")
-      << " record=" << Quoted(settings_.record);
+      << (std::isnan(settings_.latitude) ? "" : " latitude=" + std::to_string(settings_.latitude)) << " record=" << Quoted(settings_.record);
   if (way_.on && time_ < way_.start + way_.length) out << " to=" << way_.to << " in=" << std::round(way_.start + way_.length - time_);
   return out.str();
 }

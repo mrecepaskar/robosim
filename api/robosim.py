@@ -413,11 +413,22 @@ class World:
             words += f' {key}="{value}"' if isinstance(value, (str, os.PathLike)) else f" {key}={value}"
         answer = C.create_string_buffer(16384)
         self._check(self._core.rs_tell(self._handle, what.encode(), words.encode(), answer, len(answer)), answer)
-        return {key: quoted or plain for key, quoted, plain in re.findall(r'(\w+)=(?:"([^"]*)"|(\S*))', answer.value.decode())}
+        return {key: quoted or plain for key, quoted, plain in re.findall(r'([\w.]+)=(?:"([^"]*)"|(\S*))', answer.value.decode())}
 
     def set_sky(self, name):
         """A state of the sky by its name: clear, partly_cloudy, overcast, fog, rain, storm, snow ... (docs/weather.md)"""
         return self.tell("weather", sky=name)
+
+    def set_sky_of(self, place, date=None, hour=12, draw=None, month=None):
+        """The sky of a real place, "Ankara" or (39.9, 32.9): with a date that of this day by the record, which is fetched from
+        archive-api.open-meteo.com; without one what is usual there in this month at this hour, or with `draw` (any number) one of its
+        real skies by chance. Sets weather, clouds, temperature, wind and sun; returns them and where they come from (docs/clouds.md)."""
+        import robosim_sky
+
+        wanted, about = robosim_sky.sky(place, date, hour, draw, month=month)
+        for what, values in wanted.items():
+            self.tell(what, robosim_sky.words(values))
+        return wanted, about
 
     def set_temperature(self, ground=None, **wanted):
         """Degrees Celsius at z = 0. lapse: colder for each kilometre up (6.5). swing: warmer by day and colder by night by so

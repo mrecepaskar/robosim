@@ -64,12 +64,15 @@ for name, size in (("tree_of_test", 30000), ("tree_plain", 10), ("wood_ground", 
     (source / "assets/models" / name / "model.config").write_text("<model/>")
     (source / "assets/models" / name / "meshes/a.bin").write_bytes(os.urandom(size))
 (source / "worlds").mkdir()
+(source / "assets/skies").mkdir()
+for name in ("mackerel", "plain"):
+    (source / f"assets/skies/{name}.png").write_bytes(name.encode())
 (source / "worlds/wood.sdf").write_text("<sdf/>")
 (source / "scripts").mkdir()
 (source / "config").mkdir()
 shutil.copy(ROOT / "scripts/packs.py", source / "scripts/packs.py")
-(source / "config/addons.json").write_text(json.dumps({"url": "http://nowhere.invalid", "package": ["tree_plain"], "packs": {
-    "trees": {"title": "Trees", "about": "all", "models": ["tree_*"]}, "wood": {"title": "Wood", "about": "one", "needs": ["trees"], "models": ["wood_*"], "worlds": ["wood"]}}}))
+(source / "config/addons.json").write_text(json.dumps({"url": "http://nowhere.invalid", "package": ["tree_plain", "plain"], "packs": {
+    "trees": {"title": "Trees", "about": "all", "models": ["tree_*"]}, "wood": {"title": "Wood", "about": "one", "needs": ["trees"], "models": ["wood_*"], "worlds": ["wood"], "skies": ["*"]}}}))
 
 
 def make():
@@ -78,7 +81,7 @@ def make():
 
 try:
     outside = subprocess.run([sys.executable, "-B", source / "scripts/packs.py", "--outside"], check=True, capture_output=True, text=True).stdout.split()
-    assert outside == ["assets/models/tree_of_test", "assets/models/wood_ground", "worlds/wood.sdf"], outside
+    assert outside == ["assets/models/tree_of_test", "assets/models/wood_ground", "worlds/wood.sdf", "assets/skies/mackerel.png"], outside
     make()
     once = (served / "wood.tar.zst").read_bytes()
     make()
@@ -94,6 +97,7 @@ try:
     assert ranges == [None, f"bytes={len(once) // 2}-"], ranges
     assert all(a[2] == "robosim" for a in asked)
     assert (home / "wood/worlds/wood.sdf").read_text() == "<sdf/>" and (home / "trees/models/tree_of_test/meshes/a.bin").stat().st_size == 30000
+    assert [p.name for p in (home / "wood/skies").iterdir()] == ["mackerel.png"]
     assert not (home / "trees/models/tree_plain").exists() and [p.name for p in home.glob(".*") if p.suffix != ".lock"] == []
     before = len(asked)
     assert not list(home.glob(".*.json"))

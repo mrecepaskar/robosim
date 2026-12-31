@@ -1,7 +1,9 @@
 {
 "url": "https://github.com/mrecepaskar/robosim/releases/download/packs-1",
-"package": ["tree_birch", "tree_bush", "tree_cypress", "tree_fir_large", "tree_fir_slim", "tree_hornbeam", "tree_linden", "tree_maple", "tree_maple_autumn", "tree_oak", "tree_olive", "tree_palm", "tree_palm_small", "tree_poplar", "tree_spruce", "tree_willow"],
+"package": ["tree_birch", "tree_bush", "tree_cypress", "tree_fir_large", "tree_fir_slim", "tree_hornbeam", "tree_linden", "tree_maple", "tree_maple_autumn", "tree_oak", "tree_olive", "tree_palm", "tree_palm_small", "tree_poplar", "tree_spruce", "tree_willow",
+ "cumulus_humilis", "cumulus_mediocris", "cumulus_fractus", "stratocumulus", "stratus", "nimbostratus", "cumulonimbus", "altocumulus", "altostratus", "cirrus_fibratus"],
 "packs": {
+ "skies": {"title": "Cloud library", "about": "14 more kinds of clouds: streets, towers, ripples, lenses, hooks of ice, contrails, the ring around the sun", "url": "https://github.com/mrecepaskar/robosim/releases/download/packs-2", "skies": ["*"]},
  "trees": {"title": "Tree library", "about": "58 kinds of trees and shrubs in three ages, and dead trees; the forests are made of them", "models": ["tree_*"]},
  "forest_black_sea": {"title": "Black Sea forest", "about": "Beeches, firs, spruces and chestnuts on steep slopes", "needs": ["trees"], "models": ["forest_black_sea_*"], "worlds": ["forest_black_sea"]},
  "forest_turkish_pine": {"title": "Turkish pine forest", "about": "Pines and evergreen bushes of the Taurus", "needs": ["trees"], "models": ["forest_turkish_pine_*"], "worlds": ["forest_turkish_pine"]},

@@ -2,6 +2,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,7 @@ struct ClimateSettings {
   double humidity = 0.5, pressure = 1013.25;  // hPa, brought to the level of the sea
   bool sun = false;        // the sun moves with the hour
   double month = 6;        // for the sun
+  double latitude = NAN;   // for the sun, when not that of the world
   std::string record;      // a table of time (s) and temperature
 };
 
@@ -42,7 +44,7 @@ class ClimateClock {
   const ClimateNow &Step(double time, double passed, const rs_weather &asked);
   const ClimateNow &Now() const { return now_; }
   double Hour() const { return hour_; }
-  double Latitude() const { return latitude_; }
+  double Latitude() const { return std::isnan(settings_.latitude) ? latitude_ : settings_.latitude; }
   /// What falls and lies at a height, given what the user has asked for.
   rs_weather At(double z, const rs_weather &asked) const;
   /// The weather was set: its ground counts from now on.

@@ -84,7 +84,9 @@ namespace
 	UTexture2D* CloudMap(ARobosimWorld& Owner, const FString& Kind)
 	{
 		static TMap<FString, FString> Files;
+		static TMap<FString, double> Again; // an add-on may bring the right one while the program runs
 		FString* File = Files.Find(Kind);
+		if (double* Then = Again.Find(Kind); File && Then && FPlatformTime::Seconds() > *Then) File = nullptr;
 		if (!File)
 		{
 			TArray<FString> Folders, Names = {Kind};
@@ -97,8 +99,12 @@ namespace
 			for (const FString& Name : Names)
 				for (const FString& Folder : Folders)
 					if (const FString Path = FPaths::GetPath(Folder) / TEXT("skies") / Name + TEXT(".png"); File->IsEmpty() && FPaths::FileExists(Path)) *File = Path;
-			if (File->IsEmpty()) { ROBOSIM_LOG(Warning, TEXT("There is no map for the cloud %s"), *Kind); }
-			else if (!File->EndsWith(Kind + TEXT(".png"))) { ROBOSIM_LOG(Display, TEXT("The cloud %s is drawn like %s: get the add-on skies"), *Kind, *FPaths::GetBaseFilename(*File)); }
+			const bool bFirst = !Again.Contains(Kind);
+			if (File->EndsWith(TEXT("/") + Kind + TEXT(".png"))) Again.Remove(Kind);
+			else Again.Add(Kind, FPlatformTime::Seconds() + 3);
+			if (!bFirst) {}
+			else if (File->IsEmpty()) { ROBOSIM_LOG(Warning, TEXT("There is no map for the cloud %s"), *Kind); }
+			else if (!File->EndsWith(TEXT("/") + Kind + TEXT(".png"))) { ROBOSIM_LOG(Display, TEXT("The cloud %s is drawn like %s: get the add-on skies"), *Kind, *FPaths::GetBaseFilename(*File)); }
 		}
 		return File->IsEmpty() ? nullptr : Owner.LoadTexture(*File, false);
 	}

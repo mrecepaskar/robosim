@@ -10,6 +10,7 @@ usage: robosim [WORLD] [options] [-- Unreal arguments]
        robosim test FILE             flies the scenario of FILE in each of its winds and weathers, without a window, and judges it; docs/scenarios.md
        robosim show FILE             flies the same scenario live in the window, such as: robosim show twenty
        robosim do TOOL key=value ... flies and changes the robosim that runs: takeoff, land, fly_to to=[10,0,5]; "robosim do" lists all
+       robosim sky PLACE             the weather and clouds of a real place and time, "robosim sky" tells more; docs/clouds.md
        robosim packs                 add-ons: more worlds and models. "robosim packs add NAME" fetches one, "robosim packs" lists them; docs/addons.md
        robosim mcp    lets an AI agent use robosim (Model Context Protocol):  claude mcp add robosim -- robosim mcp
 
@@ -41,11 +42,12 @@ END
 airframes() { for f in "$HERE"/vehicles/*/px4.params; do f="${f%/px4.params}"; echo "${f##*/}"; done
   for f in "$PX4_ETC"/init.d-posix/airframes/*_gz_*; do f="${f##*/}"; [[ $f == *.post ]] || echo "${f#*_gz_}"; done | sort; }
 fail() { echo "robosim: $*" >&2; exit 1; }
-case "${1:-}" in mcp|do|test|show|packs) command -v python3 >/dev/null || fail "\"$1\" needs python3: sudo apt install python3" ;; esac
+case "${1:-}" in mcp|do|test|show|packs|sky) command -v python3 >/dev/null || fail "\"$1\" needs python3: sudo apt install python3" ;; esac
 [ "${1:-}" = mcp ] && exec python3 "$HERE/api/robosim_mcp.py"
 [ "${1:-}" = do ] && { shift; exec python3 "$HERE/api/robosim_mcp.py" --do "$@"; }
 [ "${1:-}" = test ] && { shift; exec python3 -B "$HERE/api/robosim_test.py" "$@"; }
 [ "${1:-}" = show ] && { shift; exec python3 -B "$HERE/api/robosim_show.py" "$@"; }
+[ "${1:-}" = sky ] && { shift; exec python3 -B "$HERE/api/robosim_sky.py" "$@"; }
 [ "${1:-}" = packs ] && { shift; exec python3 -B "$HERE/api/robosim_packs.py" "$@"; }
 [ $# = 0 ] && START_SCREEN=1 || START_SCREEN=
 

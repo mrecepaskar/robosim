@@ -55,6 +55,24 @@ static rs_environment Now() {
 int main(int argc, char **argv) {
   if (argc < 4) return 2;
   using namespace robosim;
+  {  // The same June noon: the sun stands high in Ankara, low in the far south; "latitude" gives a world another one.
+    ClimateSettings s;
+    s.month = 6;
+    s.hour = 12;
+    s.sun = true;
+    s.latitude = 40;
+    ClimateClock north;
+    north.Set(s, "");
+    s.latitude = -40;
+    ClimateClock south;
+    south.Set(s, "");
+    Near("the latitude that was given", north.Latitude(), 40, 1e-9);
+    Check("and it is told", north.Tell().find("latitude=40") != std::string::npos, north.Tell());
+    double up[3], low[3];
+    north.SunWay(up);
+    south.SunWay(low);
+    Check("the sun of June is higher in the north", up[2] < low[2] - .3);
+  }
   {  // The clock alone: a day with a mean of 5 and a swing of 10 degrees.
     ClimateClock clock;
     ClimateSettings s;

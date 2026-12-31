@@ -392,7 +392,7 @@ constexpr ClimateKey kClimateKeys[] = {{"ground", &ClimateSettings::ground, -80,
                                        {"swing", &ClimateSettings::swing, 0, 40},       {"warmest", &ClimateSettings::warmest, 0, 24},
                                        {"hour", &ClimateSettings::hour, 0, 24},         {"day", &ClimateSettings::day, 10, 1e7},
                                        {"humidity", &ClimateSettings::humidity, 0, 1},  {"pressure", &ClimateSettings::pressure, 850, 1090},
-                                       {"month", &ClimateSettings::month, 1, 12}};
+                                       {"month", &ClimateSettings::month, 1, 12},        {"latitude", &ClimateSettings::latitude, -90, 90}};
 
 // The sounds that somebody gave to things.
 void KeepAll(const EntityComponentManager &ecm, const char *kind, const std::vector<std::string> &all_words) {
@@ -1041,6 +1041,7 @@ class SceneSystem : public System,
     if (c.given) {
       for (const auto &key : kClimateKeys) {
         if (c.*key.value == usual.*key.value && key.value != &ClimateSettings::ground) continue;
+        if (std::isnan(c.*key.value)) continue;
         std::ostringstream text;
         text << c.*key.value;
         values.emplace_back(key.name, text.str());

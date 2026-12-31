@@ -1102,6 +1102,43 @@ def set_weather(sky=None, **wanted):
     return told(session(), "weather", asked + " ".join(f"{k}={v}" for k, v in wanted.items())).split(" skies=")[0]
 
 
+CLOUDS = [
+    "cumulus_humilis", "cumulus_mediocris", "cumulus_congestus", "cumulus_fractus", "cumulus_radiatus", "stratocumulus",
+    "stratocumulus_undulatus", "stratocumulus_open", "stratus", "nimbostratus", "cumulonimbus_calvus", "cumulonimbus",
+    "altocumulus", "altocumulus_floccus", "altocumulus_castellanus", "altocumulus_undulatus", "altocumulus_lenticularis", "altostratus",
+    "cirrus_fibratus", "cirrus_uncinus", "cirrus_spissatus", "cirrocumulus", "cirrostratus", "contrails",
+]
+
+
+@tool("Sets the clouds by their kinds, each with the share of the sky it covers: up to three low and middle ones and one high one (cirr..., contrails) at a "
+      "time. Usually the weather, the month and the hour choose them; auto=true goes back to that. They go with the wind at their height. "
+      "Without any value it only tells them. What belongs to a real place and time tells sky_of_place.",
+      kinds=({"type": "object", "description": "kind: share from 0 to 1; KIND.base and KIND.thick: metres. Example: {\"cumulus_mediocris\": 0.4, "
+              "\"cumulus_mediocris.base\": 1500, \"cirrus_uncinus\": 0.3}. Kinds: " + " ".join(CLOUDS), "additionalProperties": {"type": "number"}}, False),
+      pattern=(number("another number, another arrangement of the same clouds"), False), auto=(flag("the weather chooses"), False))
+def set_clouds(kinds=None, pattern=None, auto=None):
+    asked = " ".join(f"{k}={v}" for k, v in (kinds or {}).items()) + (f" pattern={int(pattern)}" if pattern is not None else "") + (" auto=yes" if auto else "")
+    return told(session(), "clouds", asked).split(" kinds=")[0]
+
+
+@tool("Gives the world the sky of a real place: weather, clouds, temperature, wind and sun. With a date that of this very day (fetched from the open "
+      "record ERA5 at archive-api.open-meteo.com; only the coordinates and the date are sent). Without a date what is usual there in the month at this "
+      "hour, offline; with draw one of the real skies of such months by chance, for varied data sets.",
+      place=(string("LATITUDE,LONGITUDE such as 39.9,32.9, or a city of the table such as Ankara, Rize, Antalya, London, Delhi"), True),
+      date=(string("YYYY-MM-DD, a day that is over"), False), month=(number("1 to 12, without a date; else the present one", minimum=1, maximum=12), False),
+      hour=(number("local time, 0 to 23.99; usual: 12", minimum=0, maximum=23.99), False), draw=(string("any number or word"), False))
+def sky_of_place(place, date=None, month=None, hour=12, draw=None):
+    import robosim_sky as skies
+    sim = session()
+    try:
+        got, about = skies.sky(place, date, hour, draw, month=int(month) if month else None)
+    except (skies.Failed, ValueError) as error:
+        raise Failed(str(error)) from None
+    for what, wanted in got.items():
+        told(sim, what, skies.words(wanted))
+    return about + "\n" + "\n".join(f"{what}: {skies.words(wanted)}" for what, wanted in got.items())
+
+
 @tool("Sets the temperature of the air. It falls with the height; below 0 degrees Celsius what falls is snow, and thin or dense air changes "
       "the lift of propellers and wings. Fixed (ground), with day and night (swing, day), or on its way (to, within). "
       "Without any value it only tells the temperature.",

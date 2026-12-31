@@ -7,6 +7,7 @@ set -euo pipefail
 . "$(dirname "$0")/env.sh"
 OUT="$(realpath -m "${1:-$ROOT/dist/robosim}")"; SYS=/usr/lib/x86_64-linux-gnu; PX4_BUILD="$PX4_DIR/build/px4_sitl_default"
 command -v patchelf >/dev/null || { echo "package: patchelf is missing"; exit 1; }
+[ -d "$ROOT/assets/skies" ] || { echo "package: run scripts/assets/clouds.py first"; exit 1; }
 [ -d "$ROOT/assets/models" ] || { echo "package: run scripts/assets/build.py first"; exit 1; }
 if [ -e "$OUT" ] && [ ! -f "$OUT/.robosim-package" ]; then echo "package: $OUT is not a robosim package, not replacing it"; exit 1; fi
 if [ -z "${UNREAL_STAGE:-}" ]; then
@@ -24,7 +25,7 @@ find "$OUT/engine" \( -name '*.debug' -o -name '*.sym' -o -name 'libVkLayer_*' -
 mkdir -p "$OUT/engine/Robosim/Content/Certificates"
 cp "${UE_ROOT:-$HOME/UnrealEngine-5.9}/Engine/Content/Certificates/ThirdParty/cacert.pem" "$OUT/engine/Robosim/Content/Certificates/"
 
-cp -a "$ROOT/config" "$ROOT/api" "$ROOT/ros" "$ROOT/docs" "$ROOT/README.md" "$ROOT/README.tr.md" "$ROOT/worlds" "$ROOT/scenarios" "$ROOT/wind" "$ROOT/vehicles" "$OUT/"; cp -a "$ROOT/assets/models" "$ROOT/assets/ui" "$OUT/assets/"; rm -rf "$OUT/api/__pycache__"
+cp -a "$ROOT/config" "$ROOT/api" "$ROOT/ros" "$ROOT/docs" "$ROOT/README.md" "$ROOT/README.tr.md" "$ROOT/worlds" "$ROOT/scenarios" "$ROOT/wind" "$ROOT/vehicles" "$OUT/"; cp -a "$ROOT/assets/models" "$ROOT/assets/skies" "$ROOT/assets/ui" "$OUT/assets/"; rm -rf "$OUT/api/__pycache__"
 "$ROOT/scripts/packs.py" --outside | while read -r one; do rm -rf "${OUT:?}/${one:?}"; done; rm "$OUT/config/addons.json"  # add-ons: docs/addons.md
 cp "$ROOT/packaging/robosim" "$ROOT"/packaging/{NOTICE,LICENSE}.txt "$OUT/"; cp "$ROOT/packaging/gz" /usr/libexec/gz/transport13/gz-transport-{topic,service} "$OUT/bin/"
 cp "$ROOT/build/robosim-headless" "$OUT/bin/"; cp -L "$ROOT/build/librobosim_core.so" "$OUT/lib/"

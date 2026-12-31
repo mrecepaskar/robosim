@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Makes the add-ons of robosim: archives of worlds and models that are too large for the package, and config/packs.json, which describes them.
+"""Makes the add-ons of robosim: archives of worlds, models and skies that are too large for the package, and config/packs.json, which describes them.
 
 usage: packs.py [NAME...]          makes the archives (default: all) in dist/packs, and writes their sizes and checksums to config/packs.json
        packs.py --out FOLDER ...   puts them somewhere else
        packs.py --list FILE        writes the list there and not to config/packs.json
-       packs.py --outside          the models and worlds that the package leaves out, one path a line
+       packs.py --outside          the models, worlds and skies that the package leaves out, one path a line
 
-What belongs to an add-on stands in config/addons.json: patterns for models and worlds. The archives of the same files are the same
-bytes every time. They go to the release that "url" names (scripts/release.sh): one that is out never changes, a new set gets a new number."""
+What belongs to an add-on stands in config/addons.json: patterns for models, worlds and skies (the maps of
+clouds, see scripts/assets/clouds.py). The archives of the same files are the same
+bytes every time. They go to the release that "url" names, its own or that of all (scripts/release.sh): one that is out never changes, a new set gets a new number."""
 import argparse
 import concurrent.futures as cf
 import fnmatch
@@ -22,37 +23,41 @@ ROOT = Path(__file__).resolve().parent.parent
 MOST = 2 << 30  # bytes that GitHub takes for one file
 
 
-def members(pack, models, worlds, inside):
-    """The models and worlds of an add-on; `inside`: models that the package has already."""
+KINDS = ("models", "worlds", "skies")
+PLACE = {"models": "assets/models/{}", "worlds": "worlds/{}.sdf", "skies": "assets/skies/{}.png"}
+
+
+def members(pack, there, inside):
+    """The models, worlds and skies of an add-on; `inside`: those that the package has already."""
     pick = lambda patterns, names: sorted({n for p in patterns for n in fnmatch.filter(names, p)} - inside)
-    return pick(pack.get("models", []), models), pick(pack.get("worlds", []), worlds)
+    return tuple(pick(pack.get(kind, []), there[kind]) for kind in KINDS)
 
 
 def every(folder):
     plan = json.loads((ROOT / "config/addons.json").read_text())
-    models = [p.name for p in (folder / "assets/models").iterdir() if p.is_dir()]
-    worlds = [p.stem for p in (folder / "worlds").glob("*.sdf")]
+    there = {"models": [p.name for p in (folder / "assets/models").iterdir() if p.is_dir()], "worlds": [p.stem for p in (folder / "worlds").glob("*.sdf")],
+             "skies": [p.stem for p in (folder / "assets/skies").glob("*.png")]}
     out, seen = {}, {}
     for name, pack in plan["packs"].items():
-        out[name] = members(pack, models, worlds, set(plan["package"]))
-        for one in out[name][0]:
+        out[name] = members(pack, there, set(plan["package"]))
+        for one in out[name][0] + out[name][2]:
             if one in seen:
                 raise SystemExit(f"packs: {one} belongs to {seen[one]} and to {name}")
             seen[one] = name
-        for kind, there in zip(("models", "worlds"), out[name]):
-            if pack.get(kind) and not there:
+        for kind, found in zip(KINDS, out[name]):
+            if pack.get(kind) and not found:
                 raise SystemExit(f"packs: {name} finds none of its {kind}: {' '.join(pack[kind])}")
     return plan, out
 
 
-def make(name, models, worlds, out):
+def make(name, parts, out):
     """A .tar.zst whose bytes depend on nothing but the files."""
     file = out / f"{name}.tar.zst"
     unpacked = 0
     with open(file, "wb") as to:
         run = subprocess.Popen(["zstd", "-q", "-12", "-T2", "-c"], stdin=subprocess.PIPE, stdout=to)
         with tarfile.open(fileobj=run.stdin, mode="w|", format=tarfile.GNU_FORMAT) as tar:
-            todo = [(ROOT / "assets/models" / m, f"models/{m}") for m in models] + [(ROOT / "worlds" / f"{w}.sdf", f"worlds/{w}.sdf") for w in worlds]
+            todo = [(ROOT / PLACE[kind].format(one), PLACE[kind].format(one).removeprefix("assets/")) for kind, all_ in zip(KINDS, parts) for one in all_]
             for path, inside in todo:
                 for f in sorted([path] if path.is_file() else path.rglob("*")):
                     if not f.is_file():
@@ -81,8 +86,8 @@ def main():
     want = ask.parse_args()
     plan, parts = every(ROOT)
     if want.outside:
-        for models, worlds in parts.values():
-            print("\n".join([f"assets/models/{m}" for m in models] + [f"worlds/{w}.sdf" for w in worlds]))
+        for one in parts.values():
+            print("\n".join(PLACE[kind].format(n) for kind, names in zip(KINDS, one) for n in names))
         return
     for name in want.names:
         if name not in parts:
@@ -91,17 +96,17 @@ def main():
     want.out.mkdir(parents=True, exist_ok=True)
     names = want.names or list(parts)
     with cf.ThreadPoolExecutor(3) as pool:
-        made = dict(zip(names, pool.map(lambda n: make(n, *parts[n], want.out), names)))
+        made = dict(zip(names, pool.map(lambda n: make(n, parts[n], want.out), names)))
     packs = {}
     for name, pack in plan["packs"].items():
         if name not in made and name not in old:
             continue
-        models, worlds = parts[name]
-        about = {k: pack[k] for k in ("title", "about") if k in pack}
-        packs[name] = {**about, "needs": pack.get("needs", []), "worlds": worlds, "models": models,
+        models, worlds, skies = parts[name]
+        about = {k: pack[k] for k in ("title", "about", "url") if k in pack}
+        packs[name] = {**about, "needs": pack.get("needs", []), "worlds": worlds, "models": models, **({"skies": skies} if skies else {}),
                        **(made.get(name) or {k: old[name][k] for k in ("file", "size", "unpacked", "sha256")})}
         if name in made:
-            print(f"{name:22s} {len(models):4d} models {len(worlds)} worlds  {packs[name]['size'] / 1e6:6.0f} MB, unpacked {packs[name]['unpacked'] / 1e6:6.0f} MB")
+            print(f"{name:22s} {len(models):4d} models {len(worlds)} worlds {len(skies):2d} skies  {packs[name]['size'] / 1e6:6.0f} MB, unpacked {packs[name]['unpacked'] / 1e6:6.0f} MB")
     # One name a line that starts with one blank: the launcher, a shell script, reads them so.
     want.list.write_text("{\n" + f'"url": {json.dumps(plan["url"])},\n"packs": {{\n' + ",\n".join(f" {json.dumps(n)}: {json.dumps(p)}" for n, p in packs.items()) + "\n}\n}\n")
     print(f"packs: ok, {want.list}")
