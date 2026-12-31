@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 33
+#define RS_ABI_VERSION 34
 
 #ifdef __cplusplus
 extern "C" {
@@ -130,6 +130,7 @@ typedef struct {
   double depth;      /* optical depth of the thickest place, level 2 */
   double drift[2];   /* metres that the wind at its height has carried it */
   double along;      /* the way that the x axis of its map shows, radians from +x */
+  double lean[2];    /* metres that it leans for each metre up, east and north: a strong wind bends the towers */
 } rs_cloud_layer;
 
 typedef struct {

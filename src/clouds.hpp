@@ -31,12 +31,14 @@ struct CloudTimes {
   bool given = false;      // the two below are known
   double celsius = 15, humidity = 0.5;
 };
-/// The clouds that belong to this weather, this month and this hour. Together the low and middle ones cover weather.clouds of the sky.
-std::vector<CloudLayer> CloudsFor(const rs_weather &weather, const CloudTimes &times);
+/// The clouds that belong to this weather, this month, this hour and this wind (m/s near the ground). Together the low and middle ones cover weather.clouds of the sky.
+std::vector<CloudLayer> CloudsFor(const rs_weather &weather, const CloudTimes &times, double wind = 0);
 /// The share of the sky behind low and middle clouds that lie by chance above each other.
 double CloudShare(const std::vector<CloudLayer> &layers);
 /// How fast and where to a layer goes, m/s. Aloft it blows harder and turned to the right of the wind below (to the left south of the equator).
 void CloudWind(const rs_wind &wind, const CloudLayer &layer, double latitude, double out[2]);
+/// Metres that a cloud leans for each metre up, east and north. A usual wind bends the clouds of the files already; a calm sets them up a little.
+void CloudLean(const rs_wind &wind, const CloudLayer &layer, double latitude, double out[2]);
 
 /// Holds what was asked for and moves it on.
 class CloudClock {
@@ -56,12 +58,13 @@ class CloudClock {
 
  private:
   std::vector<CloudLayer> given_, now_;
-  struct Way { double drift[2] = {0, 0}, along = 0; };
+  struct Way { double drift[2] = {0, 0}, along = 0, speed[2] = {0, 0}, lean[2] = {0, 0}; };
   std::vector<Way> ways_;
   rs_weather weather_{};
   CloudTimes times_;
   rs_wind wind_{};
-  double time_ = 0, hour_ = 12;
+  double time_ = 0, hour_ = 12, blown_ = 0;  // blown_: the wind that the clouds were chosen for
+  bool turning_ = false;                     // a new wind is changing them
   int pattern_ = 0;
   bool chosen_ = false;
 };

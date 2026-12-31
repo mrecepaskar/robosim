@@ -25,7 +25,20 @@ In the window the list "Sky" stands in the panel on the right when nothing is se
 | `rain` | mm an hour |
 | `snow` | mm of water an hour |
 | `clouds`, `wet`, `snow_cover` | 0 to 1: how much of the sky, how wet and how white the ground is |
-| `season` | `spring`, `summer`, `autumn`, `winter`, or a month with its share such as 10.5: [the trees](trees.md) follow it |
+| `season` | `spring`, `summer`, `autumn`, `winter`, or a month with its share such as 10.5 |
+
+## A season and a sky are enough
+
+`season=winter sky=snow` is all that has to be said while robosim runs. The rest follows:
+
+- [The trees](trees.md), the temperature through the day, the humidity and the way of the sun are those that are usual in this month, at the latitude and height of the
+  world, below this sky. Say how warm it is (`temperature ground=5`), and that stays; `temperature usual=yes` lets it follow again.
+- [The clouds](clouds.md) fit the season, the hour, the temperature, the wind and what falls. `rain=4` alone brings a rain cloud along.
+- What hardly occurs in nature is possible for who asks for it: `sky=clear`, then `rain=4 clouds=0` is rain out of a blue sky. The answer then says so,
+  `unusual="it rains or snows out of an almost clear sky"`.
+
+The usual temperature is a formula of month, latitude, height and clouds for places inland, not a record of the place; [the sky of a real place](clouds.md) has that.
+In a world file `season` alone changes only the trees and clouds, because the temperature there is part of the experiment.
 
 The weather reaches the sensors: fog and rain take range from LiDAR and depth cameras, drops land on lenses, radar loses a little in rain,
 infrared cameras see a cold clear sky and wet ground, microphones hear the rain.

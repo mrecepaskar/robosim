@@ -20,7 +20,7 @@ import os
 import re
 import sys
 
-ABI = 33
+ABI = 34
 _HERE = os.path.dirname(os.path.realpath(__file__))
 _ROOT = os.path.dirname(_HERE)
 
@@ -418,6 +418,11 @@ class World:
     def set_sky(self, name):
         """A state of the sky by its name: clear, partly_cloudy, overcast, fog, rain, storm, snow ... (docs/weather.md)"""
         return self.tell("weather", sky=name)
+
+    def set_season(self, season):
+        """spring, summer, autumn, winter, or a month with its share. Trees, temperature, humidity, sun and clouds follow; a
+        temperature that was set stays."""
+        return self.tell("weather", season=season)
 
     def set_sky_of(self, place, date=None, hour=12, draw=None, month=None):
         """The sky of a real place, "Ankara" or (39.9, 32.9): with a date that of this day by the record, which is fetched from

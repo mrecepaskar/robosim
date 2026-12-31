@@ -109,7 +109,7 @@ def sky_of(row, month, hour, lat):
         weather["visibility"] = 300 if wet >= 99 else 800
         add("stratus", max(low, .9), 150)
     elif thunder:
-        add("cumulonimbus", max(low, mid, .5), base), add("cumulus_fractus", .25)
+        add("cumulonimbus", max(low, mid, .5) * .6, base), add("nimbostratus", max(low, mid, .5), base), add("cumulus_fractus", .25)
     elif fall >= .4:
         if heat > .45 and low < .85: add("cumulus_congestus", max(low, .4), base)
         else: add("nimbostratus", max(low, mid, .9)), add("cumulus_fractus", .25)

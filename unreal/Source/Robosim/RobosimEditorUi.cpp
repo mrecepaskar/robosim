@@ -1231,10 +1231,18 @@ TSharedRef<SWidget> SRobosimEditor::WeatherCard()
 					// Rain makes the ground wet at once, and snow white.
 					if (K == 1 && Value > 0 && Sky[1] == 0) Sky[3] = 1;
 					if (K == 4 && Value > 0 && Sky[4] == 0) Sky[5] = 1;
+					// And both fall out of clouds; who wants them out of a clear sky takes the clouds away again.
+					if ((K == 1 || K == 4) && Value > 0 && Sky[1] + Sky[4] == 0) Sky[2] = 1;
 					Sky[K] = Value;
 					E->ChangeWeather(ToWeather(Sky));
 				})
-				.OnMouseCaptureEnd_Lambda([this, E] { bSkyHeld = false; E->WeatherChanged(ToWeather(SkyBefore), ToWeather(Sky)); })
+				.OnMouseCaptureEnd_Lambda([this, E, K]
+				{
+					bSkyHeld = false;
+					E->WeatherChanged(ToWeather(SkyBefore), ToWeather(Sky));
+					// Temperature, sun and clouds follow the season as well.
+					if (const double Month = ToWeather(Sky).season; K == 6 && Month > 0) E->Tell("weather", FString::Printf(TEXT("season=%.2f"), Month));
+				})
 			];
 	};
 	return SNew(SBorder).BorderImage(CardBrush()).Padding(10)
@@ -1258,7 +1266,7 @@ TSharedRef<SWidget> SRobosimEditor::WeatherCard()
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Wet", "Wet ground"), TEXT("Wet"), 3)]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Snow", "Snow"), TEXT("Snow"), 4)]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("SnowCover", "Snow on the ground"), TEXT("SnowCover"), 5)]
-			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Season", "Season of the trees"), TEXT("Season"), 6)]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Season", "Season"), TEXT("Season"), 6)]
 		];
 }
 

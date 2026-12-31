@@ -208,7 +208,7 @@ void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVe
 	Blow(Now, Moment);
 	Drift(Now, Eye, Moment);
 	// Seen from above clouds are as snow to a camera: white by day, 190 to 200 of 255 in films of drones, and not grey.
-	if (Look) Look->Settings.AutoExposureBias = Exposed + TryOr(TEXT("Snowy"), 1.3f) * FMath::Square(Under) * FMath::SmoothStep(0.1, 0.45, Height);
+	if (Look) Look->Settings.AutoExposureBias = Exposed - TryOr(TEXT("Threat"), 1.f) * Threat + TryOr(TEXT("Snowy"), 1.3f) * FMath::Square(Under) * FMath::SmoothStep(0.1, 0.45, Height);
 	if (Clouds) Clouds->SetShadowViewSampleCountScale(Height < 0.35 ? 2 : 1); // else a low sun draws facets on their undersides
 	if (Shown.rain > 0 || Shown.snow > 0)
 	{
@@ -282,6 +282,7 @@ void FRobosimWeather::Drift(const rs_environment& Now, const FVector& Eye, int64
 	bool bIce = false;
 	double Low = 1e9, High = 0, Closed = 0, Shade = 0;
 	Under = 0;
+	double Tower = 0, Sheet = 0;
 	for (int32 I = 0; I < Now.cloud_count; ++I)
 		if (Now.clouds[I].cover > 0.8 && Now.clouds[I].level < 2) Closed = FMath::Max(Closed, double(Now.clouds[I].base));
 	for (int32 I = 0; I < Now.cloud_count; ++I)
@@ -332,9 +333,13 @@ void FRobosimWeather::Drift(const rs_environment& Now, const FVector& Eye, int64
 		CloudLook->SetVectorParameterValue(Name(TEXT("A")), A);
 		CloudLook->SetVectorParameterValue(Name(TEXT("B")), B);
 		// Whole laps of the fine turbulence within one of the clouds: no seams.
-		CloudLook->SetVectorParameterValue(Name(TEXT("D")), Vector(L.Rim * TryOr(TEXT("Rim"), 1), 0, 0, 0));
-		CloudLook->SetVectorParameterValue(Name(TEXT("C")), Vector(C.takes, L.Fray * TryOr(TEXT("Fray"), 1), FMath::RoundToDouble(C.period / L.Fine) / C.period, 0.12 * FMath::Clamp((C.cover - 0.85) / 0.15, 0.0, 1.0)));
+		const FVector2D Lean(C.lean[0], -C.lean[1]);
+		const double Torn = 1 + 1.5 * FMath::Max(Lean.Size() - 0.15, 0.0); // a strong wind tears the edges
+		CloudLook->SetVectorParameterValue(Name(TEXT("D")), Vector(L.Rim * TryOr(TEXT("Rim"), 1), Lean.X * X + Lean.Y * Y, Lean.Y * X - Lean.X * Y, 0));
+		CloudLook->SetVectorParameterValue(Name(TEXT("C")), Vector(C.takes, L.Fray * Torn * TryOr(TEXT("Fray"), 1), FMath::RoundToDouble(C.period / L.Fine) / C.period, 0.12 * FMath::Clamp((C.cover - 0.85) / 0.15, 0.0, 1.0)));
 		Shade = FMath::Max(Shade, double(C.cover));
+		if (!FCStringAnsi::Strcmp(C.kind, "cumulonimbus")) Tower = C.cover;
+		if (!FCStringAnsi::Strcmp(C.kind, "nimbostratus")) Sheet = C.cover;
 		Under = FMath::Max(Under, C.cover * FMath::Clamp((Eye.Z / 100 - C.base - Thick * 0.7) / (Thick * 0.3 + 50), 0.0, 1.0));
 		Low = FMath::Min(Low, C.base), High = FMath::Max(High, C.base + Thick);
 		++Many;
@@ -344,9 +349,10 @@ void FRobosimWeather::Drift(const rs_environment& Now, const FVector& Eye, int64
 	for (int32 I = Many; I < 3; ++I) CloudLook->SetVectorParameterValue(*FString::Printf(TEXT("A%d"), I), FLinearColor(0, 0, 0, 0));
 	CloudLook->SetScalarParameterValue(TEXT("Seconds"), FMath::Fmod(Moment * 1e-9, 1e5));
 	// Below closed layers the light has gone through so much cloud that nothing is left of the blue of the sky.
-	const float Grey = Closed > 0 ? 1 : 0;
+	const float Grey = Closed > 0 ? 1 : FMath::Clamp(Sheet * 2, 0.0, 1.0);
+	Threat = Shown.rain > 0 ? 0 : FMath::Clamp(Tower * 3, 0.0, 1.0) * FMath::Clamp(Sheet * 1.6, 0.0, 1.0);
 	CloudLook->SetVectorParameterValue(TEXT("Shade"), Vector(TryOr(TEXT("Under"), 0.12f), TryOr(TEXT("Over"), 0.08f), 0, 0));
-	CloudLook->SetVectorParameterValue(TEXT("White"), Vector(1, FMath::Lerp(1.f, TryOr(TEXT("Green"), 0.95f), Grey), FMath::Lerp(1.f, TryOr(TEXT("Blue"), 0.86f), Grey), 1));
+	CloudLook->SetVectorParameterValue(TEXT("White"), Vector(1, FMath::Lerp(1.f, TryOr(TEXT("Green"), 0.95f), Grey), FMath::Lerp(1.f, TryOr(TEXT("Blue"), 0.86f), Grey) * (1 - TryOr(TEXT("ThreatBlue"), 0.24f) * float(Threat)), 1));
 	Clouds->SetVisibility(Many > 0);
 	// Fields and woods throw back 15 % of the light, not the 40 % of Unreal; and nothing where the clouds shade them.
 	const uint8 Ground = uint8(FMath::Lerp(TryOr(TEXT("Ground"), 108.f), 40.f, FMath::Clamp(Shade * 1.2, 0.0, 1.0)));

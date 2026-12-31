@@ -31,7 +31,13 @@ struct ClimateSettings {
   double month = 6;        // for the sun
   double latitude = NAN;   // for the sun, when not that of the world
   std::string record;      // a table of time (s) and temperature
+  bool usual = false;      // nobody said how warm it is: it follows the season, the place and the sky
 };
+
+/// The temperature and humidity that are usual in this month (1 to 12.99), at this place (degrees north, metres above the sea), below this sky.
+void MakeUsual(ClimateSettings &settings, double month, double latitude, double elevation, const rs_weather &sky);
+/// What hardly occurs in nature together, in words; empty when all fits.
+std::string Unusual(const rs_weather &weather, double month, double latitude, double celsius);
 
 class ClimateClock {
  public:
@@ -44,6 +50,7 @@ class ClimateClock {
   const ClimateNow &Step(double time, double passed, const rs_weather &asked);
   const ClimateNow &Now() const { return now_; }
   double Hour() const { return hour_; }
+  double Elevation() const { return elevation_; }
   double Latitude() const { return std::isnan(settings_.latitude) ? latitude_ : settings_.latitude; }
   /// What falls and lies at a height, given what the user has asked for.
   rs_weather At(double z, const rs_weather &asked) const;

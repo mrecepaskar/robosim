@@ -1425,7 +1425,7 @@ def puff():
 # Low and middle clouds, see docs/clouds.md, scripts/assets/les.py for the air they come from, clouds.py for the files and RobosimWeather.cpp for the
 # numbers. All in metres. A: base, thickness, 1 / period, cover. B: how far it has come (x, y), the way of the file's x axis (cos, sin).
 # C: light taken per metre by 1 g/kg of water, how much the finer turbulence moves the edge, 1 / period of that, more water everywhere (in the code of the file).
-# D: how much sooner it melts above and below than in the middle.
+# D: how much sooner it melts above and below than in the middle; how far it leans for each metre up, in the axes of the file.
 CLOUDS = """
 struct Sky
 {
@@ -1436,7 +1436,7 @@ struct Sky
         float h = (p.z - A.x) / max(A.y, 1);
         if (A.w <= 0 || h <= 0 || h >= 1) return 0;
         float2 q = p.xy - B.xy;
-        q = float2(dot(q, B.zw), dot(q, float2(-B.w, B.z)));
+        q = float2(dot(q, B.zw), dot(q, float2(-B.w, B.z))) - D.yz * max(p.z - A.x, 0);
         float v = Vol.SampleLevel(VolSampler, float3(q * A.z, clamp(h, 0.01, 0.99)), 0).r - 0.4 + C.w;
         // Clouds that this share of the sky has no room for melt away; MELT and SOFT of clouds.py. Sheets first above and below: their rims are thin.
         float rim = 2 * h - 0.9, late = Map.SampleLevel(MapSampler, q * A.z, 0).r - A.w + D.x * rim * rim * saturate(5 - 5 * A.w), melt = 0.8 * saturate(late / 0.2);
@@ -1447,7 +1447,7 @@ struct Sky
         float3 big = Shape.SampleLevel(ShapeSampler, at, 0).rgb, small = Edge.SampleLevel(EdgeSampler, at * 7.3 + big * 0.12, 0).rgb;
         // Air that rises starts to condense everywhere at the same height: undersides are flat and soft.
         // High up all is ice, which falls slowly out of every billow and leaves it smooth.
-        float calm = lerp(0.2 - 0.17 * saturate(A.y / 5000 - 0.2), 1, saturate((p.z - A.x) / max(300, 0.1 * A.y))) * lerp(1, 0.4, saturate((p.z - 7000) / 3000));
+        float calm = lerp(0.2 - 0.17 * saturate(A.y / 5000 - 0.2), 1, saturate((p.z - A.x) / max(300, 0.1 * A.y))) * lerp(1, 0.4, saturate((p.z - 9000) / 3000));
         // The billows between two points of the file: turbulence carries the cloud along with it, up to about two of its cells.
         if (v < 0.6)
         {
@@ -1463,11 +1463,11 @@ struct Sky
     }
 
     // How much cloud lies over a place, as an optical depth: three looks upwards.
-    float Over(Texture2D Map, SamplerState MapSampler, Texture3D Vol, SamplerState VolSampler, float4 A, float4 B, float4 C, float3 p)
+    float Over(Texture2D Map, SamplerState MapSampler, Texture3D Vol, SamplerState VolSampler, float4 A, float4 B, float4 C, float4 D, float3 p)
     {
         if (A.w <= 0 || p.z >= A.x + A.y) return 0;
         float2 q = p.xy - B.xy;
-        q = float2(dot(q, B.zw), dot(q, float2(-B.w, B.z)));
+        q = float2(dot(q, B.zw), dot(q, float2(-B.w, B.z))) - D.yz * max(p.z - A.x, 0);
         float less = 0.4 - C.w + 0.8 * saturate((Map.SampleLevel(MapSampler, q * A.z, 0).r - A.w) / 0.2), sum = 0;
         const float2 Looks[3] = {float2(60, 130), float2(300, 420), float2(1100, 1500)}; // so many metres up, and for how many it stands
         for (int i = 0; i < 3; ++i)
@@ -1529,7 +1529,7 @@ def clouds():
         call = f"S.At(Map{i}, Map{i}Sampler, Vol{i}, Vol{i}Sampler, Shape, ShapeSampler, Edge, EdgeSampler, A{i}, B{i}, C{i}, D{i}, p, Seconds, "
         fine += f"sum += {call}false) * C{i}.x;\n"
         rough += f"sum += {call}true) * C{i}.x;\n"
-        over += f"sum += S.Over(Map{i}, Map{i}Sampler, Vol{i}, Vol{i}Sampler, A{i}, B{i}, C{i}, p);\n"
+        over += f"sum += S.Over(Map{i}, Map{i}Sampler, Vol{i}, Vol{i}Sampler, A{i}, B{i}, C{i}, D{i}, p);\n"
     scalar = lambda name, value, y: (node(m, "ScalarParameter", -700, y, parameter_name=name, default_value=value), "")
     begin = CLOUDS + "float3 p = float3(P.xy / 100, Up / 100);\nfloat sum = 0;\n"
     # Thicker than Most a cloud looks the same, and the steps of the light through it get too long.

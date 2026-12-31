@@ -70,6 +70,7 @@ private:
 	TObjectPtr<UVolumetricCloudComponent> Clouds;
 	bool bAmong = false; // the viewer is as high as the clouds
 	double Under = 0;    // the share of the ground that clouds hide from above
+	double Threat = 0;   // a thunderstorm stands there and does not rain yet: dark
 	float Exposed = 0;    // of the exposure, for the weather
 	TMap<FString, float> Tried; // of the command line
 	float TryOr(const TCHAR* Name, float Usual) const;

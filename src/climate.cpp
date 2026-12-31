@@ -121,10 +121,36 @@ std::string ClimateClock::Tell() const {
   std::ostringstream out;
   out << "now=" << std::round((now_.ground - kZeroCelsius) * 100) / 100 << " ground=" << settings_.ground << " lapse=" << settings_.lapse << " swing=" << settings_.swing
       << " warmest=" << settings_.warmest << " hour=" << std::round(hour_ * 100) / 100 << " day=" << settings_.day << " humidity=" << settings_.humidity
-      << " pressure=" << settings_.pressure << " sun=" << (settings_.sun ? "yes" : "no") << " month=" << settings_.month << " given=" << (settings_.given ? "yes" : "no")
+      << " pressure=" << settings_.pressure << " sun=" << (settings_.sun ? "yes" : "no") << " month=" << settings_.month << " usual=" << (settings_.usual ? "yes" : "no") << " given=" << (settings_.given ? "yes" : "no")
       << (std::isnan(settings_.latitude) ? "" : " latitude=" + std::to_string(settings_.latitude)) << " record=" << Quoted(settings_.record);
   if (way_.on && time_ < way_.start + way_.length) out << " to=" << way_.to << " in=" << std::round(way_.start + way_.length - time_);
   return out.str();
+}
+
+void MakeUsual(ClimateSettings &s, double month, double latitude, double elevation, const rs_weather &w) {
+  const double far = std::min(std::fabs(latitude), 75.0), summer = 0.5 + 0.5 * std::cos(2 * M_PI * (month - 7.7 + (latitude < 0 ? 6 : 0)) / 12);
+  const double shut = std::clamp(w.clouds, 0.0, 1.0), falls = w.rain + w.snow;
+  // Means over land: 16 degrees in the year at 40 degrees north, 11 more in July and 11 less in January; clouds keep the sun off in summer and the warmth in in winter.
+  double warm = 27 - 0.007 * far * far + 0.28 * far * (2 * summer - 1) - 6.5 * elevation / 1000 + shut * shut * (summer > 0.5 ? -12 * (summer - 0.5) : 4 * (0.5 - summer));
+  double swing = 6.5 - 5 * shut * shut;
+  if (w.snow > 0) warm = std::min(warm, -2.0), swing = 0;
+  else if (w.snow_cover > 0.5) warm = std::min(warm, -3.0), swing = 2;
+  if (!s.given) s.sun = true;
+  s.given = s.usual = true, s.record.clear(), s.month = std::floor(month);
+  s.ground = std::round(warm * 10) / 10, s.swing = std::round(swing * 10) / 10;
+  s.humidity = falls > 0 ? 0.93 : w.visibility > 0 && w.visibility < 3000 ? 0.98 : std::round((0.72 - 0.27 * summer + 0.15 * shut) * 100) / 100;
+}
+
+std::string Unusual(const rs_weather &w, double month, double latitude, double celsius) {
+  const double falls = w.rain + w.snow, summer = 0.5 + 0.5 * std::cos(2 * M_PI * (month - 7.7 + (latitude < 0 ? 6 : 0)) / 12);
+  std::string out;
+  const auto add = [&](const char *what) { out += (out.empty() ? "" : "; ") + std::string(what); };
+  if (falls > 0 && w.clouds < 0.3) add("it rains or snows out of an almost clear sky");
+  if ((w.snow > 0 || w.snow_cover > 0.5) && summer > 0.6 && std::fabs(latitude) > 25 && std::fabs(latitude) < 65) add("snow in summer");
+  if (w.snow > 0 && std::fabs(latitude) < 20) add("snow in the tropics");
+  if (w.rain > 0 && w.snow <= 0 && celsius < -1) add("rain in the frost, which falls as snow");
+  if (w.visibility > 0 && w.visibility < 1000 && w.clouds < 0.5 && falls <= 0 && celsius > 25) add("fog in the heat");
+  return out;
 }
 
 const std::vector<Sky> &Skies() {

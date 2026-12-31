@@ -47,21 +47,31 @@ double Rises(const CloudTimes &t, const CloudKind &k) {
 }
 }  // namespace
 
-std::vector<CloudLayer> CloudsFor(const rs_weather &w, const CloudTimes &t) {
+std::vector<CloudLayer> CloudsFor(const rs_weather &w, const CloudTimes &t, double wind) {
   std::vector<CloudLayer> out;
   const double summer = Summer(t), share = std::clamp(w.clouds, 0.0, 1.0);
   const auto add = [&](const char *name, double cover) -> CloudLayer & {
     const CloudKind &k = CloudNamed(name);
     const bool rising = std::strncmp(name, "cumul", 5) == 0 && std::strcmp(name, "cumulus_fractus") != 0;
     out.push_back({&k, cover, rising ? Rises(t, k) : k.base * summer + k.winter * (1 - summer), k.thick});
+    // Towers end where the stratosphere begins, and in winter that is much lower.
+    if (k.thick > 4000) out.back().thick *= 0.65 + 0.35 * summer;
     return out.back();
   };
   // Two layers that hide `share` of the sky together, when the first hides `first` of it.
   const auto rest = [&](double first) { return first >= 1 ? 0 : std::clamp(1 - (1 - share) / (1 - first), 0.0, 1.0); };
   const double falls = w.rain + w.snow;
+  const bool day = t.hour > 7 && t.hour < 20;
   if (share <= 0) return out;
   if (w.rain >= 15) {
-    add("cumulonimbus", share), add("cumulus_fractus", 0.3);
+    // A thunderstorm: its tower, and around it the dark flat base that comes before the rain. The heavy rain of winter falls out of sheets.
+    if (summer < 0.25 && w.rain < 30) {
+      add("nimbostratus", share);
+    } else {
+      const double base = add("cumulonimbus", share * 0.5).base;
+      add("nimbostratus", rest(share * 0.5)).base = base;
+    }
+    add("cumulus_fractus", 0.3);
   } else if (falls >= 1) {
     // Showers of a summer afternoon come out of towers, the rain of all other days out of a sheet.
     if (share < 0.95) add("cumulus_congestus", share);
@@ -71,17 +81,19 @@ std::vector<CloudLayer> CloudsFor(const rs_weather &w, const CloudTimes &t) {
   } else if (w.visibility > 0 && w.visibility < 3000 && share > 0.5) {
     add("stratus", share).base = 150;
   } else if (share >= 0.9) {
-    if (summer < 0.35) add("stratus", share).base = 450;
+    if (summer < 0.35) add("stratus", share).base = wind > 8 ? 600 : 450;  // the wind stirs it and lifts it
     else add("stratocumulus", 0.85), add("altostratus", rest(0.85));
   } else if (share >= 0.6) {
     const bool heaps = summer > 0.4 && t.hour > 10 && t.hour < 18;
     const double first = share * 0.75;
-    add(heaps ? "cumulus_mediocris" : "stratocumulus", first), add("altocumulus", rest(first));
+    add(heaps ? "cumulus_mediocris" : wind > 7 ? "stratocumulus_undulatus" : "stratocumulus", first), add("altocumulus", rest(first));
   } else {
     // The sun lifts the heaps: flat before noon, highest in the afternoon, sinking in the evening. In winter they stay flat.
     const double lift = summer * std::clamp(std::sin(M_PI * (t.hour - 8) / 12), 0.0, 1.0);
-    const bool day = t.hour > 7 && t.hour < 20;
-    add(!day ? "stratocumulus" : lift > 0.45 && share > 0.2 ? "cumulus_mediocris" : "cumulus_humilis", share);
+    // A fresh wind sets them in streets, a strong one tears them.
+    const double torn = day ? std::clamp((wind - 9) / 6, 0.0, 1.0) * 0.6 * share : 0;
+    add(!day ? "stratocumulus" : wind > 5 && wind <= 14 && share > 0.1 ? "cumulus_radiatus" : lift > 0.45 && share > 0.2 ? "cumulus_mediocris" : "cumulus_humilis", rest(torn));
+    if (torn > 0.02) add("cumulus_fractus", torn).base = std::max(out[0].base - 200, 300.0);
     if (share > 0.15) add(summer > 0.5 ? "cirrus_fibratus" : "cirrus_uncinus", 0.35);
   }
   out.erase(std::remove_if(out.begin(), out.end(), [](const CloudLayer &l) { return l.cover < 0.01; }), out.end());
@@ -97,6 +109,15 @@ void CloudWind(const rs_wind &wind, const CloudLayer &layer, double latitude, do
   // From where it blows, like a compass; so it goes to the other side.
   const double from = (wind.direction + (latitude < 0 ? -1 : 1) * kTurn[level]) * M_PI / 180;
   out[0] = -std::sin(from) * speed, out[1] = -std::cos(from) * speed;
+}
+
+void CloudLean(const rs_wind &wind, const CloudLayer &layer, double latitude, double out[2]) {
+  double v[2];
+  CloudWind(wind, layer, latitude, v);
+  const double speed = std::hypot(v[0], v[1]);
+  // The files were computed in a wind that carries clouds at about 8 m/s. Low clouds only: thin sheets have no height to lean, and ice is drawn flat.
+  const double lean = layer.kind->level == 0 && speed > 0.1 ? std::clamp(0.025 * (speed - 8), -0.15, 0.6) : 0;
+  for (int k = 0; k < 2; ++k) out[k] = lean == 0 ? 0 : v[k] / speed * lean;
 }
 
 void CloudClock::Set(const std::string &words) {
@@ -131,49 +152,60 @@ void CloudClock::Set(const std::string &words) {
 void CloudClock::Step(double time, const rs_weather &w, const CloudTimes &t, const rs_wind &wind) {
   const double passed = time - time_;
   time_ = time;
-  if (passed < 0) ways_.clear(), chosen_ = false;
+  if (passed < 0) ways_.clear(), chosen_ = turning_ = false;
   const bool other = w.clouds != weather_.clouds || w.rain + w.snow != weather_.rain + weather_.snow || w.visibility != weather_.visibility;
   const double hours = std::fabs(std::remainder(t.hour - hour_, 24.0));
+  // Another wind changes them within some minutes, not at once.
+  if (chosen_ && std::fabs(wind.speed - blown_) > 0.5) turning_ = true;
+  const double most = hours >= 0.25 ? 0.1 : 0.01 * std::max(passed, 0.0);
+  const bool look = hours >= 0.25 || (turning_ && passed > 0);
   std::vector<CloudLayer> want = now_;
-  if (Given()) want = given_;
-  else if (!chosen_ || other || hours >= 0.25) want = CloudsFor(w, t);
+  if (Given()) want = given_, turning_ = false;
+  else if (!chosen_ || other || look) want = CloudsFor(w, t, wind.speed), blown_ = wind.speed;
   // What the hour alone changes comes slowly: a kind goes before another takes its place. What somebody asked for is there at once.
   if (chosen_ && !other && !Given()) {
-    if (hours >= 0.25) {
+    if (look) {
       std::vector<CloudLayer> next;
       for (CloudLayer l : now_) {
         const auto same = std::find_if(want.begin(), want.end(), [&](const CloudLayer &q) { return q.kind == l.kind; });
         const double aim = same == want.end() ? 0 : same->cover;
-        l.cover += std::clamp(aim - l.cover, -0.1, 0.1);
-        if (same != want.end()) l.base += (same->base - l.base) * 0.3;
-        if (l.cover > 0.005) next.push_back(l);
+        l.cover += std::clamp(aim - l.cover, -most, most);
+        if (same != want.end()) l.base += (same->base - l.base) * 3 * most;
+        if (aim > 0 || l.cover > 0.005) next.push_back(l);
       }
       const auto many = [&](bool high) { return std::count_if(next.begin(), next.end(), [&](const CloudLayer &q) { return (q.kind->level == 2) == high; }); };
       for (CloudLayer l : want) {
         const bool high = l.kind->level == 2;
         if (std::any_of(next.begin(), next.end(), [&](const CloudLayer &q) { return q.kind == l.kind; }) || many(high) >= (high ? 1 : 3)) continue;
-        l.cover = std::min(l.cover, 0.1), next.push_back(l);
+        l.cover = std::min(l.cover, most), next.push_back(l);
       }
+      const auto there = [&](const CloudLayer &q) { return std::any_of(next.begin(), next.end(), [&](const CloudLayer &p) { return p.kind == q.kind && std::fabs(p.cover - q.cover) < 1e-6; }); };
+      if (next.size() == want.size() && std::all_of(want.begin(), want.end(), there)) turning_ = false;
       want = next;
     }
   }
   if (!chosen_ || other || hours >= 0.25) hour_ = t.hour;
+  if (other) turning_ = false;
   chosen_ = true, weather_ = w, times_ = t, wind_ = wind;
   // Layers that stay keep their place on the sky.
   std::vector<Way> ways(want.size());
   for (size_t i = 0; i < want.size(); ++i) {
-    double v[2];
-    CloudWind(wind, want[i], t.latitude, v);
+    double v[2], lean[2];
+    CloudWind(wind, want[i], t.latitude, v), CloudLean(wind, want[i], t.latitude, lean);
     size_t old = 0;
     while (old < ways_.size() && now_[old].kind != want[i].kind) ++old;
     if (old < ways_.size()) {
       ways[i] = ways_[old];
+      // A cloud is heavy: it takes the new wind on within a minute.
+      const double part = 1 - std::exp(-std::max(passed, 0.0) / 20);
+      for (int k = 0; k < 2; ++k) ways[i].speed[k] += (v[k] - ways[i].speed[k]) * part, ways[i].lean[k] += (lean[k] - ways[i].lean[k]) * part;
     } else {
+      std::copy(v, v + 2, ways[i].speed), std::copy(lean, lean + 2, ways[i].lean);
       ways[i].along = std::hypot(v[0], v[1]) > 0.1 ? std::atan2(v[1], v[0]) : M_PI / 2 - (wind.direction + 180) * M_PI / 180;
       // Each pattern looks at another part of the map.
       for (int k = 0; k < 2; ++k) ways[i].drift[k] = std::fmod((pattern_ * 0.618034 + k * pattern_ * 0.414214), 1.0) * want[i].kind->period;
     }
-    if (passed > 0) for (int k = 0; k < 2; ++k) ways[i].drift[k] += v[k] * passed;
+    if (passed > 0) for (int k = 0; k < 2; ++k) ways[i].drift[k] += ways[i].speed[k] * passed;
   }
   now_ = std::move(want), ways_ = std::move(ways);
 }
@@ -187,7 +219,7 @@ void CloudClock::Out(rs_environment &e) const {
     std::snprintf(c.kind, sizeof c.kind, "%s", l.kind->name);
     c.level = l.kind->level, c.cover = l.cover, c.base = l.base, c.thick = l.thick, c.period = l.kind->period;
     c.takes = l.kind->takes, c.depth = l.kind->depth, c.along = ways_[i].along;
-    std::copy(ways_[i].drift, ways_[i].drift + 2, c.drift);
+    std::copy(ways_[i].drift, ways_[i].drift + 2, c.drift), std::copy(ways_[i].lean, ways_[i].lean + 2, c.lean);
   }
 }
 

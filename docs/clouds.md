@@ -82,6 +82,12 @@ Those with a * come with the add-on `skies` (66 MB): `robosim packs add skies`, 
 
 ## Wind
 
+Set another wind, and the clouds follow within a minute or two:
+
+- They go faster or slower, and another way.
+- Towers and heaps lean with it, and a strong wind tears their edges.
+- When the weather chooses the kinds, a wind of 5 to 14 m/s sets the heaps in streets, more than that tears them to shreds, and a closed layer gets rolls.
+
 Clouds go with the wind at their own height, which is stronger than on the ground and turned to the right of it, south of the equator to the left; the one near the ground is that of
 [wind.md](wind.md). Even over a calm ground it blows up there. Lenticular clouds stand still, as they do behind mountains. The way they go depends on the time of the simulation alone:
 the same run gives the same sky.
@@ -93,7 +99,7 @@ drawn in much finer steps. A low sun costs a little more. A kind takes 17 to 34 
 
 ## Not there
 
-- The dark, smooth shelf in front of a great storm: seen from below, a lone thundercloud is brighter here than a real one. With `sky=storm` rain hides it.
+- A thunderstorm that comes up is dark and flat below when it has its base: `cumulonimbus=0.5 nimbostratus=0.75 nimbostratus.base=1000`. `sky=storm` has both, behind its rain. A shelf that is bent like a bow is not there.
 - While robosim runs, clouds move but do not form, grow or dissolve: each kind is a moment of a computation made beforehand, whose pattern repeats after 13 to 80 km. And rain falls everywhere, not only below its cloud. They do not carry a plane up.
 - High clouds are drawn on the sky: a plane at 10 km does not fly through them.
 

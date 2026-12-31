@@ -525,6 +525,8 @@ class SceneSystem : public System,
   }
 
   // Throws and changes nothing when a value is not valid.
+  double sky_hour = 12;  // that the world file says; climate_mutex
+
   void SetClimate(const ClimateSettings &c) {
     std::lock_guard lock(climate_mutex);
     climate.Set(c, world_folder);
@@ -1025,7 +1027,7 @@ class SceneSystem : public System,
     CloudTimes times;
     times.month = weather_.season > 0 ? weather_.season : c.given ? c.month + 0.5 : 7, times.hour = climate.Hour(), times.latitude = climate.Latitude();
     if (!c.given)
-      if (const auto *scene = ecm.Component<components::Scene>(worldEntity(ecm)); scene && scene->Data().Sky()) times.hour = scene->Data().Sky()->Time();
+      if (const auto *scene = ecm.Component<components::Scene>(worldEntity(ecm)); scene && scene->Data().Sky()) times.hour = sky_hour = scene->Data().Sky()->Time();
     times.given = c.given, times.celsius = climate.Now().ground - kZeroCelsius, times.humidity = c.humidity;
     rs_wind blows;
     {
@@ -1047,6 +1049,7 @@ class SceneSystem : public System,
         values.emplace_back(key.name, text.str());
       }
       if (c.sun) values.emplace_back("sun", "yes");
+      if (c.usual) values.emplace_back("usual", "yes");
       if (!c.record.empty()) values.emplace_back("record", c.record);
     }
     KeepInWorld(ecm, kTemperature, values);
@@ -1068,11 +1071,14 @@ class SceneSystem : public System,
   };
   static ClimateSettings ReadClimate(const std::string &words, ClimateSettings c, Way *way) {
     int given = -1;  // counts wherever it stands
+    bool usual = false, said = false, warm = false, swings = false;
     for (const Word &w : Words(words)) {
+      warm = warm || w.key == "ground" || w.key == "record" || w.key == "to", swings = swings || w.key == "swing";
       const auto key = std::find_if(std::begin(kClimateKeys), std::end(kClimateKeys), [&](const ClimateKey &k) { return w.key == k.name; });
       if (key != std::end(kClimateKeys)) c.*(key->value) = w.Number(key->least, key->most), c.given = true;
       else if (w.key == "sun") c.sun = w.Yes(), c.given = true;
       else if (w.key == "record") c.record = w.text, c.given = true;
+      else if (w.key == "usual") usual = w.Yes(), said = true;
       else if (w.key == "given") given = w.Yes();
       else if (way && w.key == "to") way->on = true, way->to = w.Number(-80, 60);
       else if (way && w.key == "in") way->in = w.Number(0, 1e7);
@@ -1080,6 +1086,9 @@ class SceneSystem : public System,
       else throw std::runtime_error("there is no " + w.key);
     }
     if (given >= 0) c.given = given;
+    // Who says how warm it is does not want it to follow the season.
+    if (warm && c.usual && !usual && !swings) c.swing = 0;
+    if (said || warm || !c.given) c.usual = usual && c.given;
     return c;
   }
 
@@ -1872,6 +1881,10 @@ class GzBackend : public Backend {
   }
   // In the world's own SDF, so that saving writes it, and read back from there.
   void KeepWeather(EntityComponentManager &ecm, const rs_weather &w) {
+    {
+      std::lock_guard one(told_mutex_);
+      told_at_ = -1;  // it stands in the world now
+    }
     std::vector<std::pair<std::string, std::string>> values;
     for (const auto &[name, value] : kWeatherKeys) {
       std::ostringstream text;
@@ -1997,18 +2010,26 @@ class GzBackend : public Backend {
     return out.str();
   }
 
+  std::mutex told_mutex_;
+  rs_weather told_{};      // the last weather in words, and the time of the world then
+  int64_t told_at_ = -1;
+
   // "sky=partly_cloudy", "rain=4 clouds=1".
   std::string TellWeather(const std::string &text) {
     const auto now = Latest();
     rs_weather w = now->asked;
     if (now->climate.given) w = now->environment.weather, w.season = now->asked.season;
-    bool set = false;
+    // Two calls before the next step: the second goes on from the first.
+    std::lock_guard one(told_mutex_);
+    if (told_at_ == now->sim_time_ns) w = told_;
+    const double fell = w.rain + w.snow;
+    bool set = false, season = false, clouds = false;
     const Sky *sky = nullptr;
     for (const Word &word : Words(text)) {
-      set = true;
+      set = true, season = season || word.key == "season", clouds = clouds || word.key == "clouds";
       if (word.key == "sky") {
-        const double season = w.season;
-        sky = &SkyNamed(word.text), w = sky->weather, w.season = season;
+        const double month = w.season;
+        sky = &SkyNamed(word.text), w = sky->weather, w.season = month;
         continue;
       }
       const auto at = std::find_if(std::begin(kWeatherKeys), std::end(kWeatherKeys), [&](const WeatherKey &k) { return word.key == k.name; });
@@ -2017,9 +2038,24 @@ class GzBackend : public Backend {
     }
     if (set) {
       CheckWeather(w);
+      // Rain and snow bring their clouds along. Who wants them out of a clear sky says so: "rain=4 clouds=0".
+      const bool begins = !sky && !clouds && w.rain + w.snow > 0 && fell <= 0;
+      if (begins) w.clouds = 1;
+      {
+        // A season is more than its leaves: temperature, humidity and sun follow it and the sky, unless somebody said how warm it is.
+        std::lock_guard lock(scene_->climate_mutex);
+        auto c = scene_->climate.Settings();
+        if (season && w.season <= 0 && c.usual) {
+          scene_->climate.Set({}, ""), scene_->climate_changed = true;  // no season any more
+        } else if ((season && w.season > 0 && !c.given) || c.usual) {
+          if (!c.given) c.hour = scene_->sky_hour;
+          MakeUsual(c, w.season > 0 ? w.season : c.month + 0.5, scene_->climate.Latitude(), scene_->climate.Elevation(), w);
+          scene_->climate.Set(c, ""), scene_->climate_changed = true;
+        }
+      }
       if (sky) {
         // Who asks for snow wants snow: the air gets cold enough. Who asks for rain in the frost gets snow.
-        if (sky->weather.snow > 0 && now->climate.given && now->environment.temperature > 0) {
+        if (sky->weather.snow > 0 && now->climate.given && !scene_->climate.Settings().usual && now->environment.temperature > 0) {
           std::lock_guard lock(scene_->climate_mutex);
           auto c = scene_->climate.Settings();
           c.ground = -3, c.record.clear(), c.swing = 0;
@@ -2039,15 +2075,31 @@ class GzBackend : public Backend {
       {
         std::lock_guard lock(scene_->climate_mutex);
         // Another sky brings its own clouds.
-        if (scene_->clouds.Given() && (sky || std::fabs(w.clouds - now->asked.clouds) > 1e-9)) scene_->clouds.Auto(), scene_->clouds_changed = true;
+        if (scene_->clouds.Given() && (sky || begins || std::fabs(w.clouds - now->asked.clouds) > 1e-9)) scene_->clouds.Auto(), scene_->clouds_changed = true;
       }
       scene_->Wish([this, w](EntityComponentManager &ecm) { KeepWeather(ecm, w); });
+      told_ = w, told_at_ = now->sim_time_ns;
     }
     std::ostringstream out;
     out << "sky=" << (sky ? sky->name : NameOfSky(w)) << ' ';
     for (const auto &[name, value] : kWeatherKeys) out << name << '=' << std::round(w.*value * 1000) / 1000 << ' ';
-    const double all = w.rain + w.snow, share = now->climate.given ? SnowShare(now->climate, 0) : all > 0 ? w.snow / all : 0;
-    out << "falls=" << (all <= 0 ? "nothing" : share >= 1 ? "snow" : share <= 0 ? "rain" : "both") << " skies=\"";
+    const double all = w.rain + w.snow;
+    double share = all > 0 ? w.snow / all : 0;
+    {
+      std::lock_guard lock(scene_->climate_mutex);
+      if (scene_->climate.Settings().given) {
+        if (set) scene_->climate.Step(now->sim_time_ns * 1e-9, 0, w);  // the answer counts with the new air
+        share = SnowShare(scene_->climate.Now(), 0);
+      }
+    }
+    out << "falls=" << (all <= 0 ? "nothing" : share >= 1 ? "snow" : share <= 0 ? "rain" : "both");
+    {
+      std::lock_guard lock(scene_->climate_mutex);
+      const auto &c = scene_->climate.Settings();
+      const std::string odd = Unusual(w, w.season > 0 ? w.season : c.given ? c.month + 0.5 : 4, scene_->climate.Latitude(), c.given ? c.ground : 15);
+      if (!odd.empty()) out << " unusual=" << Quoted(odd);
+    }
+    out << " skies=\"";
     for (const Sky &s : Skies()) out << (&s == &Skies().front() ? "" : " ") << s.name;
     out << '"';
     return out.str();
@@ -2093,6 +2145,11 @@ class GzBackend : public Backend {
         std::lock_guard lock(scene_->climate_mutex);
         scene_->climate.Go(to, way.in), scene_->climate_changed = true;
       } else {
+        if (c.usual) {
+          const rs_weather w = Latest()->asked;
+          std::lock_guard lock(scene_->climate_mutex);
+          c.given = true, MakeUsual(c, w.season > 0 ? w.season : c.month + 0.5, scene_->climate.Latitude(), scene_->climate.Elevation(), w);
+        }
         scene_->SetClimate(c);
       }
     }
