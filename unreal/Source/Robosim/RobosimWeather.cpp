@@ -1,5 +1,7 @@
 #include "RobosimWeather.h"
 
+#include "RobosimWorld.h"
+
 #include "Async/Async.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -48,19 +50,61 @@ namespace
 		}
 	}
 
-	/** The number of Unreal's clouds that covers this share of the sky; measured by looking up. */
-	float Coverage(float Share)
+	template <typename T> T* Load(const TCHAR* Path) { return LoadObject<T>(nullptr, Path); }
+
+	/** What a kind of cloud looks like, besides its map and what the core tells: see CLOUDS in make_materials.py. */
+	struct FCloudLook
 	{
-		static const FVector2f Seen[] = {{0, -0.45f}, {0.01f, -0.405f}, {0.08f, -0.32f}, {0.25f, -0.235f}, {0.43f, -0.15f}, {0.72f, -0.065f}, {0.93f, 0.02f}, {1, 0.7f}};
-		int32 I = 1;
-		while (I < 7 && Share > Seen[I].X) ++I;
-		return FMath::GetMappedRangeValueClamped(FVector2f(Seen[I - 1].X, Seen[I].X), FVector2f(Seen[I - 1].Y, Seen[I].Y), Share);
+		const TCHAR* Kind; // the names that begin so
+		float Edge, Billow, Carve, Anvil, Under, Lean, Firm; // for ice, Anvil is the strength of the ring around the sun
+	};
+	const FCloudLook& LookOf(const FString& Kind)
+	{
+		static const FCloudLook Looks[] = {
+			{TEXT("cumulus_humilis"), 0.14f, 700, 0.55f, 0, 0.05f, 0.3f, 0.8f},
+			{TEXT("cumulus_congestus"), 0.22f, 1900, 0.5f, 0, 0.03f, 0.2f, 1},
+			{TEXT("cumulus_fractus"), 0.16f, 500, 0.75f, 0, 0.3f, 0.6f, 0.4f},
+			{TEXT("cumulus"), 0.18f, 1100, 0.55f, 0, 0.04f, 0.3f, 1},
+			{TEXT("stratocumulus"), 0.3f, 1100, 0.45f, 0, 0.35f, 0.2f, 0.6f},
+			{TEXT("stratus"), 0.3f, 1500, 0.45f, 0, 0.3f, 0, 0.3f},
+			{TEXT("nimbostratus"), 0.2f, 3000, 0.4f, 0, 0.1f, 0, 0.3f},
+			{TEXT("cumulonimbus"), 0.2f, 3200, 0.45f, 1, 0.02f, 0.15f, 1},
+			{TEXT("altocumulus_lenticularis"), 0.12f, 6000, 0.12f, 0, 0.3f, 0, 1},
+			{TEXT("altocumulus"), 0.25f, 420, 0.5f, 0, 0.4f, 0.5f, 0.6f},
+			{TEXT("altostratus"), 0.3f, 4000, 0.3f, 0, 0.2f, 0, 0},
+			{TEXT("cirrostratus"), 0.1f, 0, 0, 1, 0, 0, 0},
+			{TEXT("cirrocumulus"), 0.15f, 0, 0, 0, 0, 0, 0},
+			{TEXT(""), 0.25f, 1000, 0.4f, 0.25f, 0, 0, 0}};
+		const FCloudLook* L = Looks;
+		while (*L->Kind && !Kind.StartsWith(L->Kind)) ++L;
+		return *L;
 	}
 
-	template <typename T> T* Load(const TCHAR* Path) { return LoadObject<T>(nullptr, Path); }
+	/** assets/skies/KIND.png beside any folder of models; without it that of a relative which has one. */
+	UTexture2D* CloudMap(ARobosimWorld& Owner, const FString& Kind)
+	{
+		static TMap<FString, FString> Files;
+		FString* File = Files.Find(Kind);
+		if (!File)
+		{
+			TArray<FString> Folders, Names = {Kind};
+			FPlatformMisc::GetEnvironmentVariable(TEXT("GZ_SIM_RESOURCE_PATH")).ParseIntoArray(Folders, TEXT(":"));
+			Folders.Add(FPaths::ProjectDir() / TEXT("../assets/models"));
+			for (const TCHAR* Other : {TEXT("cumulus_mediocris"), TEXT("stratocumulus"), TEXT("stratus"), TEXT("altocumulus"), TEXT("cirrus_fibratus")})
+				if (Kind.Left(6) == FString(Other).Left(6)) Names.Add(Other);
+			Names.Add(Kind.StartsWith(TEXT("cirr")) || Kind == TEXT("contrails") ? TEXT("cirrus_fibratus") : TEXT("stratocumulus"));
+			File = &Files.Add(Kind);
+			for (const FString& Name : Names)
+				for (const FString& Folder : Folders)
+					if (const FString Path = FPaths::GetPath(Folder) / TEXT("skies") / Name + TEXT(".png"); File->IsEmpty() && FPaths::FileExists(Path)) *File = Path;
+			if (File->IsEmpty()) { ROBOSIM_LOG(Warning, TEXT("There is no map for the cloud %s"), *Kind); }
+			else if (!File->EndsWith(Kind + TEXT(".png"))) { ROBOSIM_LOG(Display, TEXT("The cloud %s is drawn like %s: get the add-on skies"), *Kind, *FPaths::GetBaseFilename(*File)); }
+		}
+		return File->IsEmpty() ? nullptr : Owner.LoadTexture(*File, false);
+	}
 }
 
-FRobosimWeather::FRobosimWeather(AActor& InOwner, const FRobosimApi& InApi) : Owner(InOwner), Api(InApi)
+FRobosimWeather::FRobosimWeather(ARobosimWorld& InOwner, const FRobosimApi& InApi) : Owner(InOwner), Api(InApi)
 {
 	Values = Load<UMaterialParameterCollection>(TEXT("/Game/Robosim/Weather.Weather"));
 	Cover = Load<UTextureRenderTarget2D>(TEXT("/Game/Robosim/T_Cover.T_Cover"));
@@ -69,8 +113,9 @@ FRobosimWeather::FRobosimWeather(AActor& InOwner, const FRobosimApi& InApi) : Ow
 	for (TActorIterator<APostProcessVolume> It(Owner.GetWorld()); It; ++It) Look = *It;
 	if (Clouds)
 	{
-		UMaterialInterface* Material = Load<UMaterialInterface>(TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"));
-		CloudLook = UMaterialInstanceDynamic::Create(Material, &Owner);
+		CloudLook = UMaterialInstanceDynamic::Create(Load<UMaterialInterface>(TEXT("/Game/Robosim/M_Clouds.M_Clouds")), &Owner);
+		Clouds->SetMaterial(CloudLook);
+		Clouds->SetVisibility(false);
 	}
 }
 
@@ -100,6 +145,8 @@ void FRobosimWeather::AddReferencedObjects(FReferenceCollector& Collector)
 	Collector.AddReferencedObject(Fog);
 	Collector.AddReferencedObject(Clouds);
 	Collector.AddReferencedObject(CloudLook);
+	Collector.AddReferencedObject(IceLook);
+	Collector.AddReferencedObject(Dome);
 	Collector.AddReferencedObject(Rain);
 	Collector.AddReferencedObject(Snow);
 	Collector.AddReferencedObject(Look);
@@ -122,9 +169,10 @@ void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVe
 		Look->Settings.ColorOffsetShadows = FVector4(0, 0, -0.004 * Blue, 0.015 * FMath::SmoothStep(0.0, 0.15, double(Height)));
 	}
 	if (Look) Look->Settings.bOverride_AutoExposureBiasCurve = Height > 0.12 && Now.weather.clouds < 0.7; // below closed clouds an open field is as dim as a sunny wood
-	Sunlit = Height <= 0 ? 0 : Sun->Intensity * FMath::Exp(-0.15 / FMath::Max(Height, 0.02)) * (1 - 0.95 * Now.weather.clouds) / (2 * UE_DOUBLE_PI);
+	Sunlit = Height <= 0 ? 0 : Sun->Intensity * FMath::Exp(-0.15 / FMath::Max(Height, 0.02)) * (1 - 0.95 * Now.weather.clouds) * (1 + 1.5 * FMath::Square(1 - double(Now.weather.clouds))) / (2 * UE_DOUBLE_PI);
 	if (FMemory::Memcmp(&Now.weather, &Shown, sizeof Shown) != 0 || bByHeight != bool(Now.temperature_given)) Show(Now, Sun);
 	Blow(Now, Moment);
+	Drift(Now, Eye, Moment);
 	if (Shown.rain > 0 || Shown.snow > 0)
 	{
 		if (UMaterialParameterCollectionInstance* Set = Values ? Owner.GetWorld()->GetParameterCollectionInstance(Values) : nullptr)
@@ -153,6 +201,76 @@ void FRobosimWeather::Blow(const rs_environment& Now, int64 Moment)
 	Set->SetVectorParameterValue(TEXT("Plants"), FLinearColor(PlantsReach, 0, 0, 0));
 	Air = Next;
 	if (Shown.rain <= 0 && Shown.snow <= 0) Set->SetVectorParameterValue(TEXT("Wind"), FLinearColor(Now.wind[0], -Now.wind[1], Now.wind[2], Shutter));
+}
+
+void FRobosimWeather::Drift(const rs_environment& Now, const FVector& Eye, int64 Moment)
+{
+	const auto Vector = [](double A, double B, double C, double D) { return FLinearColor(A, B, C, D); };
+	int32 Volumes = 0;
+	bool bIce = false;
+	double Low = 1e9, High = 0;
+	for (int32 I = 0; I < Now.cloud_count; ++I)
+	{
+		const rs_cloud_layer& C = Now.clouds[I];
+		UTexture2D* Map = CloudMap(Owner, UTF8_TO_TCHAR(C.kind));
+		if (!Map || C.cover <= 0) continue;
+		const double Along = -C.along, X = FMath::Cos(Along), Y = FMath::Sin(Along);
+		// Whole laps of the map away; its numbers stay small and the clouds where they are.
+		const FVector2D Went(C.drift[0], -C.drift[1]);
+		const double U = FMath::Fmod(Went.X * X + Went.Y * Y, C.period), V = FMath::Fmod(Went.Y * X - Went.X * Y, C.period);
+		const FLinearColor A = Vector(C.base, C.thick, 1 / C.period, C.cover), B = Vector(U * X - V * Y, U * Y + V * X, X, Y);
+		const FCloudLook& L = LookOf(UTF8_TO_TCHAR(C.kind));
+		if (C.level == 2)
+		{
+			if (bIce) continue;
+			if (!Dome)
+			{
+				IceLook = UMaterialInstanceDynamic::Create(Load<UMaterialInterface>(TEXT("/Game/Robosim/M_Ice.M_Ice")), &Owner);
+				Dome = NewObject<UStaticMeshComponent>(&Owner);
+				Dome->SetMobility(EComponentMobility::Movable);
+				Dome->SetStaticMesh(Load<UStaticMesh>(TEXT("/Engine/BasicShapes/Sphere.Sphere")));
+				Dome->SetMaterial(0, IceLook);
+				Dome->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Dome->SetCastShadow(false);
+				Dome->SetVisibleInRayTracing(false);
+				Dome->SetAffectDistanceFieldLighting(false);
+				Dome->SetAffectDynamicIndirectLighting(false);
+				Dome->SetWorldScale3D(FVector(4e5)); // 200 km around the viewer
+				Dome->ComponentTags.Add(TEXT("sky"));
+				Dome->RegisterComponent();
+			}
+			Dome->SetWorldLocation(Eye);
+			IceLook->SetTextureParameterValue(TEXT("Map"), Map);
+			IceLook->SetVectorParameterValue(TEXT("A"), A);
+			IceLook->SetVectorParameterValue(TEXT("B"), B);
+			IceLook->SetVectorParameterValue(TEXT("C"), Vector(C.depth, L.Anvil, L.Edge, 0));
+			bIce = true;
+			continue;
+		}
+		if (Volumes == 3 || !CloudLook) continue;
+		const auto Name = [Volumes](const TCHAR* What) { return FName(*FString::Printf(TEXT("%s%d"), What, Volumes)); };
+		CloudLook->SetTextureParameterValue(Name(TEXT("Map")), Map);
+		CloudLook->SetVectorParameterValue(Name(TEXT("A")), A);
+		CloudLook->SetVectorParameterValue(Name(TEXT("B")), B);
+		CloudLook->SetVectorParameterValue(Name(TEXT("C")), Vector(C.takes, L.Edge, C.period / FMath::RoundToDouble(C.period / L.Billow), L.Carve));
+		CloudLook->SetVectorParameterValue(Name(TEXT("D")), Vector(L.Anvil, L.Under, L.Lean * C.thick, L.Firm));
+		Low = FMath::Min(Low, C.base), High = FMath::Max(High, C.base + C.thick);
+		++Volumes;
+	}
+	if (Dome) Dome->SetVisibility(bIce);
+	if (!CloudLook) return;
+	for (int32 I = Volumes; I < 3; ++I) CloudLook->SetVectorParameterValue(*FString::Printf(TEXT("A%d"), I), FLinearColor(0, 0, 0, 0));
+	CloudLook->SetScalarParameterValue(TEXT("Seconds"), FMath::Fmod(Moment * 1e-9, 1e5));
+	Clouds->SetVisibility(Volumes > 0);
+	const FVector2f Next(Low / 1000, (High - Low) / 1000);
+	if (Volumes == 0 || Next.Equals(Layer, 0.005f)) return;
+	Layer = Next;
+	Clouds->SetLayerBottomAltitude(Layer.X);
+	Clouds->SetLayerHeight(Layer.Y);
+	Clouds->SetTracingMaxDistance(80);
+	Clouds->SetTracingStartMaxDistance(350);
+	Clouds->SetViewSampleCountScale(3);
+	Clouds->SetShadowTracingDistance(FMath::Clamp(Layer.Y * 1.2f, 1.5f, 8.f));
 }
 
 void FRobosimWeather::LookFrom(const rs_world* World, const FVector& Place, const FVector& Velocity)
@@ -199,12 +317,6 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 		Fog->SetFogDensity(Now.extinction * 10 / UE_LN2);
 	}
 	const float Covered = Shown.clouds;
-	if (CloudLook)
-	{
-		CloudLook->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"), Coverage(Covered));
-		Clouds->SetMaterial(CloudLook);
-		Clouds->SetVisibility(Covered > 0);
-	}
 	// The blue in front of far hills is sunlight that the air scatters: below a closed sky there is little of it.
 	if (Haze) Haze->SetAerialPespectiveViewDistanceScale(FMath::Lerp(0.4f, 0.15f, FMath::Square(Covered)));
 	if (Sun)
@@ -215,8 +327,8 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 	}
 	if (Look)
 	{
-		// A camera sets its white by the light, which is bluer without sun, and in the shade below a sky without white clouds.
-		Look->Settings.WhiteTemp = FMath::Lerp(6500.f, 7200.f, FMath::Square(Covered)) + 1300 * FMath::Square(1 - FMath::Clamp(Covered / 0.25f, 0.f, 1.f));
+		// A camera sets its white by the light: closed clouds, white on their sunny side, come out grey, and the shade below an empty sky not blue.
+		Look->Settings.WhiteTemp = FMath::Lerp(6500.f, FMath::Lerp(5750.f, 6900.f, FMath::Clamp(float(Now.extinction) / 0.0004f, 0.f, 1.f)), FMath::Square(Covered)) + 1300 * FMath::Square(1 - FMath::Clamp(Covered / 0.25f, 0.f, 1.f));
 		static const float Stops = [] { float Value = 0; FParse::Value(FCommandLine::Get(), TEXT("RobosimStops="), Value); return FMath::Clamp(Value, -5.f, 5.f); }();
 		// The eye takes fog, snow and a closed sky for bright, not for grey.
 		const float Pale = FMath::Max(1 - FMath::Exp(-300 * float(Now.extinction)), 0.15f * FMath::Square(Covered));
@@ -224,10 +336,10 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 		Look->Settings.AutoExposureHighPercent = FMath::Lerp(84.f, 58.f, FMath::Square(Covered));
 		// Thick fog comes out light grey, 150 to 180 of 255, and land in the rain is not dusk; but a storm is darker than rain.
 		const float Drops = FMath::Clamp(float(Shown.rain) / 2, 0.f, 1.f), Storm = FMath::Clamp(float(Shown.rain - 8) / 32, 0.f, 1.f);
-		Look->Settings.AutoExposureBias = FMath::Lerp(0.2f, -1.45f, FMath::Square(Covered)) + 1.1f * Pale + 1.5f * FMath::Square(Pale)
-			+ (1.05f + 0.6f * FMath::Square(Covered)) * float(Shown.snow_cover) * (1 - 0.6f * FMath::Square(Pale)) + 0.5f * Drops - 0.75f * Storm
+		Look->Settings.AutoExposureBias = FMath::Lerp(0.2f, -0.3f, FMath::Square(Covered)) + (1.1f + 2.2f * FMath::Square(1 - Covered)) * Pale + 1.5f * FMath::Square(Pale)
+			+ (1.05f + 0.6f * FMath::Square(Covered)) * float(Shown.snow_cover) * (1 - 0.6f * FMath::Square(Pale)) + 0.5f * Drops - 1.3f * Storm
 			// Thin mist takes the glare from the sky, and the camera, which measured that, would make a grey day dusk.
-			+ 0.85f * FMath::Square(Covered) * FMath::Clamp(float(Now.extinction) / 0.0003f, 0.f, 1.f) * (1 - 0.9f * FMath::Square(Pale)) * (1 - 0.6f * Storm)
+			+ 0.3f * FMath::Square(Covered) * FMath::Clamp(float(Now.extinction) / 0.0003f, 0.f, 1.f) * (1 - 0.9f * FMath::Square(Pale)) * (1 - 0.6f * Storm)
 			+ Stops;
 	}
 	const float Flakes = FMath::Clamp(FMath::Sqrt(Shown.snow / HeavySnow), 0.0, 1.0);

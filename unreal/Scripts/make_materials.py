@@ -1422,7 +1422,166 @@ def puff():
     finish(m)
 
 
+# Low and middle clouds, see docs/clouds.md, scripts/assets/clouds.py for the maps and RobosimWeather.cpp for the numbers. All in metres.
+# A: base, thickness, 1 / period, cover. B: how far it has come (x, y), the way of the map's x axis (cos, sin).
+# C: light taken per metre, ranks from the edge of a cloud to its core, size of its billows, how much they carve out.
+# D: how much its anvil counts, how far its underside rises at the edge, how far its top leans, firmness.
+CLOUDS = """
+struct Sky
+{
+    // How full of cloud a place is; without the noise it is at least as much as with it.
+    float At(Texture2D Map, SamplerState MapSampler, Texture3D Shape, SamplerState ShapeSampler, Texture3D Edge, SamplerState EdgeSampler,
+             float4 A, float4 B, float4 C, float4 D, float3 p, float seconds, bool rough)
+    {
+        float h = (p.z - A.x) / max(A.y, 1);
+        if (A.w <= 0 || h <= 0 || h >= 1) return 0;
+        float2 q = p.xy - B.xy - B.zw * (h * D.z);
+        q = float2(dot(q, B.zw), dot(q, float2(-B.w, B.z)));
+        float4 m = Map.SampleLevel(MapSampler, q * A.z, 0);
+        // How deep within the cloud, counted in thirds of a billow, from above and from the side.
+        float inside = (m.r - 1 + A.w) / C.y + saturate((A.w - 0.9) * 10) * 2, unit = min(0.33 * C.z, 0.42 * A.y * m.g);
+        if (inside <= 0 && m.a * D.x <= 0) return 0;
+        inside = max(inside, 0);
+        // Heaps upon heaps: no two parts of a cloud grow equally high, and its outline wanders.
+        float3 at = float3(q, p.z - seconds * 0.7) / C.z;
+        float big = Shape.SampleLevel(ShapeSampler, float3(at.xy * 0.5, at.z * 0.25) + 0.31, 0).r - 0.5;
+        inside *= rough ? 1.5 : 1 + big;
+        float top = saturate(m.g * (1 - 0.7 * exp(-1.8 * inside)) * (rough ? 1.3 : 1 + 0.9 * big)) * 0.98, foot = D.y * exp(-2 * inside) * m.g;
+        float above = (top - h) * A.y / unit, deep = min(above, inside * 1.6);
+        float spread = D.x * (m.a * 3 - 0.35) * smoothstep(0.72, 0.80 + 0.06 * m.a, h) * saturate((0.985 - h) / 0.05);
+        deep = max(deep, spread);
+        float flat = saturate((h - foot) * A.y / min(0.1 * unit + 10, 0.1 * A.y));
+        if (rough || deep <= 0 || flat <= 0) return saturate(deep) * flat;
+        // The billows rise slowly within the cloud. The base, where the air becomes a cloud all at one height, is flat.
+        float3 s = Shape.SampleLevel(ShapeSampler, at, 0).rgb;
+        float up = saturate((h - foot) * A.y / unit * 0.8), ice = saturate(spread * 2);
+        float d = deep - C.w * lerp(2, 0.9, saturate(A.w * 10 - 9)) * (1 - saturate(s.r * 0.6 + s.g * 0.3 + s.b * 0.15)) * lerp(0.4, 1, up) * (1 - 0.85 * ice);
+        if (d <= 0) return 0;
+        float firm = m.b * D.w * (1 - ice), small = Edge.SampleLevel(EdgeSampler, at * 4 + s * 0.15, 0).r;
+        // Cauliflowers above, shreds below.
+        d -= lerp(small, 1 - small, up * firm) * 0.38 * saturate(1.2 - d) * lerp(0.5, 1, up) * (1 - 0.8 * ice);
+        return saturate(d * lerp(0.8, 3, firm)) * flat * lerp(1, 0.25, ice);
+    }
+} S;
+"""
+
+
+def cloud_noise():
+    """The two volumes of noise, from the flat pictures of scripts/assets/clouds.py."""
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    folder = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()) + "../build/noise/"
+    made = []
+    for name, size in (("T_CloudShape", 128), ("T_CloudEdge", 32)):
+        task = unreal.AssetImportTask()
+        for key, value in dict(filename=folder + name + ".png", destination_path=FOLDER, destination_name=name + "_flat", automated=True, save=True, replace_existing=True).items():
+            task.set_editor_property(key, value)
+        tools.import_asset_tasks([task])
+        flat = unreal.load_asset(f"{FOLDER}/{name}_flat")
+        flat.set_editor_property("srgb", False)
+        flat.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_VECTOR_DISPLACEMENTMAP)
+        volume = tools.create_asset(name, FOLDER, unreal.VolumeTexture, unreal.VolumeTextureFactory())
+        volume.set_editor_property("srgb", False)
+        volume.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_VECTOR_DISPLACEMENTMAP)
+        volume.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+        volume.set_editor_property("source2d_texture", flat)  # before the sizes, which it guesses
+        volume.set_editor_property("source2d_tile_size_x", size)
+        volume.set_editor_property("source2d_tile_size_y", size)
+        assets.save_loaded_asset(flat)
+        assets.save_loaded_asset(volume)
+        made.append(volume)
+    return made
+
+
+def clouds():
+    m = new_material("M_Clouds")
+    m.set_editor_property("material_domain", unreal.MaterialDomain.MD_VOLUME)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    m.set_editor_property("used_with_volumetric_cloud", True)
+    shape, edge = cloud_noise()
+    kind = unreal.MaterialSamplerType
+    inputs = {"P": (node(m, "WorldPosition", -1400, 0), ""), "Up": (node(m, "CloudSampleAttribute", -1400, 100), "Altitude"),
+              "Seconds": (node(m, "ScalarParameter", -1400, 200, parameter_name="Seconds", default_value=0), ""),
+              "Shape": (node(m, "TextureObjectParameter", -1400, 300, parameter_name="Shape", texture=shape, sampler_type=kind.SAMPLERTYPE_LINEAR_COLOR), ""),
+              "Edge": (node(m, "TextureObjectParameter", -1400, 500, parameter_name="Edge", texture=edge, sampler_type=kind.SAMPLERTYPE_LINEAR_COLOR), "")}
+    takes, thick, rough = "", "", ""
+    for i in range(3):
+        inputs[f"Map{i}"] = (node(m, "TextureObjectParameter", -1000, 300 * i, parameter_name=f"Map{i}", texture=unreal.load_asset(WHITE), sampler_type=kind.SAMPLERTYPE_COLOR), "")
+        for j, name in enumerate("ABCD"):
+            inputs[f"{name}{i}"] = (node(m, "VectorParameter", -1200, 1200 * i + 250 * j, parameter_name=f"{name}{i}", default_value=unreal.LinearColor(0, 0, 0, 0)), "RGBA")
+        call = f"S.At(Map{i}, Map{i}Sampler, Shape, ShapeSampler, Edge, EdgeSampler, A{i}, B{i}, C{i}, D{i}, p, Seconds, "
+        thick += f"sum += {call}false) * C{i}.x;\n"
+        rough += f"sum += {call}true) * C{i}.x;\n"
+    begin = CLOUDS + "float3 p = float3(P.xy / 100, Up / 100);\nfloat sum = 0;\n"
+    fine = custom(m, begin + thick + "return float3(sum, sum, sum);", inputs, "FLOAT3", -500, 0)
+    coarse = custom(m, begin + rough + "return float4(sum, 0, 0, 0);", inputs, "FLOAT4", -500, 400)
+    lib.connect_material_property(node(m, "Constant3Vector", -200, -100, constant=unreal.LinearColor(1, 1, 1, 1)), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    lib.connect_material_property(fine, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    # Light from the sky comes from above; what is below a cloud hides in it.
+    open_ = custom(m, "return lerp(0.35, 1, saturate(H * 1.6));", {"H": (inputs["Up"][0], "NormAltitudeInLayer")}, "FLOAT1", -500, 200)
+    lib.connect_material_property(open_, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    out = node(m, "VolumetricAdvancedMaterialOutput", -200, 400, const_phase_g=0.8, const_phase_g2=-0.25, const_phase_blend=0.4, multi_scattering_approximation_octave_count=2,
+               const_multi_scattering_contribution=0.55, const_multi_scattering_occlusion=0.3, const_multi_scattering_eccentricity=0.5,
+               ground_contribution=True, ray_march_volume_shadow=True)
+    lib.connect_material_expressions(coarse, "", out, "ConservativeDensity")
+    finish(m)
+
+
+# Thin clouds of ice far up, drawn on the sky behind everything else. A and B as above, base above the ground of the Earth.
+# C: optical depth of the thickest place, how strong the ring around the sun is, ranks at the edge.
+ICE = """
+float3 dir = -Parameters.CameraVector;
+float3 sun = MaterialExpressionSkyAtmosphereLightDiskLuminance(Parameters, 0, -1) + MaterialExpressionSkyAtmosphereLightDiskLuminance(Parameters, 1, -1);
+const float R = 6360e3;
+float z = max(Eye.z / 100, 0), up = A.x - z;
+if (A.w <= 0 || up <= 100 || dir.z < 0.004) return Air + sun;
+float b = (R + z) * dir.z, far = up * (2 * R + A.x + z);
+far = far / (b + sqrt(b * b + far));
+float steep = max((b + far) / (R + A.x), 0.12);
+float2 q = Eye.xy / 100 + dir.xy * far - B.xy;
+float2 uv = float2(dot(q, B.zw), dot(q, float2(-B.w, B.z))) * A.z;
+float pixel = far * 2 * abs(ResolvedView.ClipToView[0][0]) * ResolvedView.ViewSizeAndInvSize.z / sqrt(steep) * A.z * 1024;
+float4 m = Map.SampleLevel(MapSampler, uv, max(log2(pixel), 0));
+// Finer threads than the map holds, out of itself.
+float2 fine = uv * float2(5, 7) + 0.37;
+float detail = lerp(1, 0.55 + 0.9 * Map.SampleLevel(MapSampler, fine, max(log2(pixel * 7), 0)).g / 0.5 * 0.5, saturate(1.5 - log2(max(pixel * 7, 1)) / 4) * 0.7);
+float depth = C.x * m.g * (0.75 + 0.5 * m.b) * detail * smoothstep(0, C.z, m.r - 1 + A.w + C.z * saturate((A.w - 0.9) * 10)) / steep;
+float through = exp(-depth), some = 1 - through;
+float3 place = float3(dir.xy * far, dir.z * far) * 100 + ResolvedView.TranslatedWorldCameraOrigin;
+float3 light = MaterialExpressionSkyAtmosphereDistantLightScatteredLuminance(Parameters) * some;
+for (uint i = 0; i < 2; ++i)
+{
+    float c = dot(dir, MaterialExpressionSkyAtmosphereLightDirection(Parameters, i)), angle = degrees(acos(clamp(c, -1, 1)));
+    // Plates and columns throw most light forward, and with their prisms some of it 22 degrees aside, red innermost.
+    float phase = 0.72 * (1 - 0.64) / pow(1.64 - 1.6 * c, 1.5) + 0.28;
+    float3 ring = float3(21.7, 22.1, 22.6);
+    ring = exp(-pow((angle - ring) / float3(0.45, 0.5, 0.6), 2)) * 0.9 + saturate((angle - 21.8) / 0.4) * exp(-(angle - 21.8) / 4.5) * 0.35;
+    float3 E = MaterialExpressionSkyAtmosphereLightIlluminance(Parameters, place, i);
+    // Seen through once, and then what was thrown about more than once.
+    light += E / 12.566 * (phase + C.y * ring) * depth * exp(-0.6 * depth) + E * 0.06 * some * some;
+}
+float4 between = MaterialExpressionSkyAtmosphereAerialPerspective(Parameters, place);
+float haze = exp(-far / 90000);
+return (Air + sun * step(0, dir.z)) * through + Air * some * (1 - haze) + light * haze;
+"""
+
+
+def ice():
+    m = new_material("M_Ice")
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("is_sky", True)
+    zero = unreal.LinearColor(0, 0, 0, 0)
+    inputs = {"Air": (node(m, "SkyAtmosphereViewLuminance", -900, 0), ""), "Eye": (node(m, "CameraPositionWS", -900, 100), ""),
+              "Map": (node(m, "TextureObjectParameter", -900, 200, parameter_name="Map", texture=unreal.load_asset(WHITE), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR), "")}
+    for j, name in enumerate("ABC"):
+        inputs[name] = (node(m, "VectorParameter", -900, 400 + 200 * j, parameter_name=name, default_value=zero), "RGBA")
+    lib.connect_material_property(custom(m, ICE, inputs, "FLOAT3", -400, 0), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(m)
+
+
 puff()
+clouds()
+ice()
 glow()
 wire()
 marker("M_Marker", False)

@@ -42,6 +42,7 @@ class ClimateClock {
   const ClimateNow &Step(double time, double passed, const rs_weather &asked);
   const ClimateNow &Now() const { return now_; }
   double Hour() const { return hour_; }
+  double Latitude() const { return latitude_; }
   /// What falls and lies at a height, given what the user has asked for.
   rs_weather At(double z, const rs_weather &asked) const;
   /// The weather was set: its ground counts from now on.

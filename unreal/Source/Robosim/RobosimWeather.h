@@ -5,6 +5,7 @@
 #include "UObject/GCObject.h"
 
 class APostProcessVolume;
+class ARobosimWorld;
 class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UMaterialInstanceDynamic;
@@ -23,7 +24,7 @@ class UVolumetricCloudComponent;
 class FRobosimWeather : public FGCObject
 {
 public:
-	FRobosimWeather(AActor& Owner, const FRobosimApi& Api);
+	FRobosimWeather(ARobosimWorld& Owner, const FRobosimApi& Api);
 	virtual ~FRobosimWeather() override;
 
 	/** Once a frame. `Eye` is where the viewer stands, `Moment` the time that the picture shows, nanoseconds of the simulation. */
@@ -52,11 +53,13 @@ private:
 	/** Tells the plants the time and the wind. */
 	void Blow(const rs_environment& Now, int64 Moment);
 	void Show(const rs_environment& Now, UDirectionalLightComponent* Sun);
+	/** The clouds of the moment, where the wind has brought them. */
+	void Drift(const rs_environment& Now, const FVector& Eye, int64 Moment);
 	/** Quads all around the viewer, moved by their material: how many of the kinds 0, 1 and 2. */
 	UStaticMeshComponent* MakeDrops(const TCHAR* Material, std::initializer_list<int32> Kinds);
 	void MakeCover(const rs_world* World, uint64 SceneVersion, const FVector& Eye);
 
-	AActor& Owner;
+	ARobosimWorld& Owner;
 	const FRobosimApi& Api;
 	rs_weather Shown{-1, -1, -1, -1, -1, -1};
 	bool bByHeight = false; // rain and snow by the temperature
@@ -66,7 +69,9 @@ private:
 	TObjectPtr<UExponentialHeightFogComponent> Fog;
 	TObjectPtr<UVolumetricCloudComponent> Clouds;
 	TObjectPtr<USkyAtmosphereComponent> Haze;
-	TObjectPtr<UMaterialInstanceDynamic> CloudLook;
+	TObjectPtr<UMaterialInstanceDynamic> CloudLook, IceLook;
+	TObjectPtr<UStaticMeshComponent> Dome; // carries the thin clouds of ice
+	FVector2f Layer = FVector2f(0, 0);      // base and height of all low and middle clouds, km
 	TObjectPtr<UStaticMeshComponent> Rain, Snow;
 	TObjectPtr<APostProcessVolume> Look;
 

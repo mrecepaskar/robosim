@@ -1,0 +1,69 @@
+// Which clouds there are, how high, and how far the wind up there has carried them. The pictures are made elsewhere from rs_cloud_layer.
+#pragma once
+
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "climate.hpp"
+#include "robosim/core.h"
+
+namespace robosim {
+
+struct CloudKind {
+  const char *name;
+  int level;  // 0 low, 1 middle, 2 high and of ice
+  double base, winter, thick, period, cover, takes, depth, wind;
+  const char *about;
+};
+const std::vector<CloudKind> &CloudKinds();
+/// Throws with all the names when there is none like it.
+const CloudKind &CloudNamed(const std::string &name);
+
+struct CloudLayer {
+  const CloudKind *kind;
+  double cover, base, thick;
+};
+
+/// What the choice depends on.
+struct CloudTimes {
+  double month = 7, hour = 12, latitude = 45;
+  bool given = false;      // the two below are known
+  double celsius = 15, humidity = 0.5;
+};
+/// The clouds that belong to this weather, this month and this hour. Together the low and middle ones cover weather.clouds of the sky.
+std::vector<CloudLayer> CloudsFor(const rs_weather &weather, const CloudTimes &times);
+/// The share of the sky behind low and middle clouds that lie by chance above each other.
+double CloudShare(const std::vector<CloudLayer> &layers);
+/// How fast and where to a layer goes, m/s. Aloft it blows harder and turned to the right of the wind below (to the left south of the equator).
+void CloudWind(const rs_wind &wind, const CloudLayer &layer, double latitude, double out[2]);
+
+/// Holds what was asked for and moves it on.
+class CloudClock {
+ public:
+  /// "cumulus_mediocris=0.4 cumulus_mediocris.base=1200 cirrus_uncinus=0.3 pattern=2" or "auto=yes". Throws, and leaves everything as it was.
+  void Set(const std::string &words);
+  void Auto() { given_.clear(), chosen_ = false; }
+  bool Given() const { return !given_.empty(); }
+  const std::vector<CloudLayer> &Layers() const { return now_; }
+  double Share() const { return CloudShare(given_); }
+  /// `time` seconds of the simulation; when it runs back, the clouds are where they began.
+  void Step(double time, const rs_weather &weather, const CloudTimes &times, const rs_wind &wind);
+  void Out(rs_environment &out) const;
+  /// As words for the world file; empty when chosen by the weather.
+  std::vector<std::pair<std::string, std::string>> Values() const;
+  std::string Tell();
+
+ private:
+  std::vector<CloudLayer> given_, now_;
+  struct Way { double drift[2] = {0, 0}, along = 0; };
+  std::vector<Way> ways_;
+  rs_weather weather_{};
+  CloudTimes times_;
+  rs_wind wind_{};
+  double time_ = 0, hour_ = 12;
+  int pattern_ = 0;
+  bool chosen_ = false;
+};
+
+}  // namespace robosim

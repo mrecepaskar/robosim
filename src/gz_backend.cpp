@@ -87,6 +87,7 @@
 #include "backend.hpp"
 #include "camera.hpp"
 #include "climate.hpp"
+#include "clouds.hpp"
 #include "bare_meshes.hpp"
 #include "battery.hpp"
 #include "launcher.hpp"
@@ -350,6 +351,7 @@ rs_weather ReadWeather(const EntityComponentManager &ecm) {
   return w;
 }
 
+constexpr char kClouds[] = "robosim:clouds";
 constexpr char kWind[] = "robosim:wind";
 struct WindKey {
   const char *name;
@@ -485,6 +487,8 @@ class SceneSystem : public System,
   Hearing hearing{[this](const Point &at, const Point &velocity) { return WeatherFor(at, velocity); }};
   const bool films_hear = (video.listen = [this](const std::string &microphone, uint64_t place) { return hearing.Line(microphone, place); }, true);
   mutable std::mutex climate_mutex;
+  CloudClock clouds;  // under the same lock
+  std::atomic<bool> clouds_changed{false};
   mutable ClimateClock climate;
   bool climate_changed = false;
   std::string world_folder;
@@ -599,6 +603,7 @@ class SceneSystem : public System,
       e.temperature = now.ground - kZeroCelsius, e.lapse = now.lapse * 1000, e.humidity = now.humidity;
       e.temperature_given = now.given, e.hour = climate.Hour();
       next->climate = now, next->asked = weather_;
+      clouds.Out(e);
     }
     next->environment.extinction = AirOf(next->environment.weather).extinction;
     SetSeason(next->environment.weather.season);
@@ -988,6 +993,7 @@ class SceneSystem : public System,
     const double passed = info.paused ? 0 : std::max(0.0, std::chrono::duration<double>(info.dt).count());
     const double now = std::chrono::duration<double>(info.simTime).count();
     ClimateNow air = climate.Step(now, passed, weather_);
+    MoveClouds(ecm, first, now);
     air.water = weather_.rain > 0 || (weather_.visibility > 0 && weather_.visibility < 1000) ? 1 : weather_.snow > 0 ? 0.5 : 0;
     ecm.SetComponentData<ClimateNowComponent>(world, air);
     if (climate.Settings().sun) {
@@ -1002,6 +1008,31 @@ class SceneSystem : public System,
     SetTime(out.mutable_header(), std::chrono::duration_cast<std::chrono::nanoseconds>(info.simTime).count());
     out.set_data(climate.Now().ground - kZeroCelsius);
     temperature_topic_.Publish(out);
+  }
+
+  // With climate_mutex held.
+  void MoveClouds(EntityComponentManager &ecm, bool first, double now) {
+    if (first)
+      if (const std::string words = WordsOfWorld(ecm, kClouds); !words.empty()) try {
+        clouds.Set(words);
+        if (clouds.Given()) weather_.clouds = clouds.Share();
+      } catch (const std::exception &e) {
+        std::fprintf(stderr, "[robosim] clouds: %s\n", e.what());
+      }
+    if (clouds_changed) clouds_changed = false, KeepInWorld(ecm, kClouds, clouds.Values());
+    const ClimateSettings &c = climate.Settings();
+    const rs_weather falling = climate.At(0, weather_);
+    CloudTimes times;
+    times.month = weather_.season > 0 ? weather_.season : c.given ? c.month + 0.5 : 7, times.hour = climate.Hour(), times.latitude = climate.Latitude();
+    if (!c.given)
+      if (const auto *scene = ecm.Component<components::Scene>(worldEntity(ecm)); scene && scene->Data().Sky()) times.hour = scene->Data().Sky()->Time();
+    times.given = c.given, times.celsius = climate.Now().ground - kZeroCelsius, times.humidity = c.humidity;
+    rs_wind blows;
+    {
+      std::lock_guard lock(wind_mutex);
+      blows = wind.Settings();
+    }
+    clouds.Step(now, falling, times, blows);
   }
 
   void KeepClimate(EntityComponentManager &ecm) {
@@ -1641,7 +1672,7 @@ class GzBackend : public Backend {
     Step(0);
     name_ = scene_->world_name;
     // For programs without our interface; see docs/services.md.
-    for (const char *what : {"wind", "weather", "temperature", "video", "camera", "sound", "battery", "sensor", "motor", "map", "route", "radio", "launch", "push", "publish"}) {
+    for (const char *what : {"wind", "weather", "clouds", "temperature", "video", "camera", "sound", "battery", "sensor", "motor", "map", "route", "radio", "launch", "push", "publish"}) {
       std::function<bool(const gz::msgs::StringMsg &, gz::msgs::StringMsg &)> answer = [this, what](const gz::msgs::StringMsg &ask, gz::msgs::StringMsg &reply) {
         try {
           reply.set_data(Tell(what, ask.data()));
@@ -1897,6 +1928,7 @@ class GzBackend : public Backend {
   std::string Tell(const std::string &what, const std::string &text) override {
     if (what == "wind") return TellWind(text);
     if (what == "weather") return TellWeather(text);
+    if (what == "clouds") return TellClouds(text);
     if (what == "temperature") return TellTemperature(text);
     if (what == "video") return scene_->video.Tell(text);
     if (what == "camera") return TellCamera(text);
@@ -2003,6 +2035,11 @@ class GzBackend : public Backend {
           scene_->SetWind(before_sky_);  // the storm is over
         }
       }
+      {
+        std::lock_guard lock(scene_->climate_mutex);
+        // Another sky brings its own clouds.
+        if (scene_->clouds.Given() && (sky || std::fabs(w.clouds - now->asked.clouds) > 1e-9)) scene_->clouds.Auto(), scene_->clouds_changed = true;
+      }
       scene_->Wish([this, w](EntityComponentManager &ecm) { KeepWeather(ecm, w); });
     }
     std::ostringstream out;
@@ -2013,6 +2050,21 @@ class GzBackend : public Backend {
     for (const Sky &s : Skies()) out << (&s == &Skies().front() ? "" : " ") << s.name;
     out << '"';
     return out.str();
+  }
+
+  // "cumulus_mediocris=0.4 cirrus_uncinus=0.3", "auto=yes", "pattern=3".
+  std::string TellClouds(const std::string &text) {
+    const auto now = Latest();
+    std::lock_guard lock(scene_->climate_mutex);
+    if (!text.empty()) {
+      scene_->clouds.Set(text), scene_->clouds_changed = true;
+      if (scene_->clouds.Given()) {
+        rs_weather w = now->asked;
+        w.clouds = std::round(scene_->clouds.Share() * 1000) / 1000;
+        scene_->Wish([this, w](EntityComponentManager &ecm) { KeepWeather(ecm, w); });
+      }
+    }
+    return scene_->clouds.Tell();
   }
 
   // "ground=-5", "ground=8 swing=6 day=600 sun=yes", "to=-5 in=120", "record=NAME" or "given=no".

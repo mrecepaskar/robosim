@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 32
+#define RS_ABI_VERSION 33
 
 #ifdef __cplusplus
 extern "C" {
@@ -117,6 +117,21 @@ typedef struct {
                          * speed (m/s), direction (degrees). See docs/wind.md */
 } rs_wind;
 
+/* One sheet or field of clouds, see docs/clouds.md. In a world file: <robosim:clouds cumulus_mediocris="0.4" cirrus_uncinus="0.3"/> inside <world>;
+ * without it they are chosen by the weather, the month and the hour. */
+#define RS_MAX_CLOUDS 4
+typedef struct {
+  char kind[32];     /* a name of src/cloud_kinds.inc, its map is assets/skies/KIND.png */
+  int32_t level;     /* 0 low, 1 middle, 2 high: a thin sheet of ice */
+  double cover;      /* share of the sky, 0 to 1 */
+  double base, thick; /* metres above z = 0, and from there to its top */
+  double period;     /* metres after which its map repeats */
+  double takes;      /* light, per metre in its middle */
+  double depth;      /* optical depth of the thickest place, level 2 */
+  double drift[2];   /* metres that the wind at its height has carried it */
+  double along;      /* the way that the x axis of its map shows, radians from +x */
+} rs_cloud_layer;
+
 typedef struct {
   float ambient[3], background[3];
   int32_t sky;         /* the world asks for a sky instead of the background colour */
@@ -138,6 +153,8 @@ typedef struct {
   int32_t lightning;          /* a number of its own for each flash; 0: none yet, or no storm */
   double lightning_age;       /* seconds since it struck */
   double lightning_place[3];  /* metres, world frame */
+  int32_t cloud_count;
+  rs_cloud_layer clouds[RS_MAX_CLOUDS];
 } rs_environment;
 
 /* A camera that the host renders. It looks along +x of its own frame, z is up.
