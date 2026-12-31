@@ -453,7 +453,7 @@ float texels = max(length(ddx(At)), length(ddy(At))) * 2048 * exp2(Bias);
 float blur = saturate(texels / 25);  // leaves that run into one another in the picture have a mean number
 float wide = lerp(0.04, 1, blur);
 #define PART(from, to) saturate(((when - (from)) / max((to) - (from), 0.01) * (1 + wide) - wide * 0.5 - S.r) / wide + 0.5)
-float4 C = BaseColorMap.SampleBias(BaseColorMapSampler, At, Bias);
+float4 C = BaseColorMap.SampleGrad(BaseColorMapSampler, At, ddx(At) * exp2(Bias), ddy(At) * exp2(Bias));
 float cover = C.a;
 float3 leaf = C.rgb;
 if (Falls.y > 0)
@@ -485,7 +485,7 @@ cover = max(cover, bough);
 float bloom = saturate((when - Falls.z) / 0.25) * saturate((Falls.w - when) / 0.4);
 if (bloom > 0)
 {
-    float4 F = BloomMap.SampleBias(BloomMapSampler, At, Bias);
+    float4 F = BloomMap.SampleGrad(BloomMapSampler, At, ddx(At) * exp2(Bias), ddy(At) * exp2(Bias));
     seen = lerp(seen, F.rgb, F.a * bloom);
     cover = max(cover, F.a * bloom);
 }
