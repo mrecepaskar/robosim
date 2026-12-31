@@ -7,7 +7,6 @@
 
 namespace
 {
-	constexpr double CloudBase = 1200; // metres, where it comes from
 	constexpr double Lasts = 0.7;  // seconds
 
 	/** A flash is three or four strokes through the same channel, each gone within some hundredths of a second. */
@@ -96,6 +95,8 @@ void FRobosimLightning::Tick(const rs_environment& Now, const FVector& Eye)
 	}
 	FVector Foot = RobosimFrames::Position(Now.lightning_place); // the middle of it, where the thunder comes from
 	Foot.Z = 0;
+	for (int32 I = 0; I < Now.cloud_count; ++I)
+		if (Now.clouds[I].level == 0 && Now.clouds[I].thick > 1500) CloudBase = Now.clouds[I].base + 100; // out of the thundercloud, not from below it
 	if (Last != Now.lightning) Strike(Now.lightning, Foot, Eye);
 	Last = Now.lightning;
 	const double Strength = Brightness(Now.lightning, Now.lightning_age), Far = FMath::Max((Eye - Foot).Size() / 100, 200.0);

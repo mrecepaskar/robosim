@@ -113,6 +113,9 @@ def sky_of(row, month, hour, lat):
     elif fall >= .4:
         if heat > .45 and low < .85: add("cumulus_congestus", max(low, .4), base)
         else: add("nimbostratus", max(low, mid, .9)), add("cumulus_fractus", .25)
+    # What falls comes out of something, also when the record, a mean of 25 km, has little there.
+    elif fall > .05 and heat > .25 and low < .85: add("cumulus_congestus", max(low, .3), base)
+    elif fall > .05 and low < .6: add("nimbostratus", max(low, mid, .85))
     elif low >= .85: add("stratus" if base < 500 else "stratocumulus", low, max(base, 250))
     elif heat > .25 and base > 350:
         deep = heat * (1.2 if mid > .3 else 1)

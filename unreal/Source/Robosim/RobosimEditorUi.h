@@ -59,6 +59,7 @@ private:
 	TSharedRef<SWidget> TemperatureCard();
 	TSharedRef<SWidget> EnvironmentTabs();
 	void ListSkies();
+	void ListClouds();
 	void HearTemperature(); // how it is set now
 	void ListWinds();
 	TSharedRef<SWidget> DialogBox();
@@ -80,7 +81,9 @@ private:
 	bool bAirHeld = false;
 	enum class EPart { Weather, Temperature, Wind } Tab = EPart::Weather; // of the surroundings, that is shown
 	FString SkyNow;
-	TSharedPtr<class SUniformGridPanel> SkyButtons;
+	TSharedPtr<class SUniformGridPanel> SkyButtons, CloudButtons;
+	TArray<FString> CloudsNow;
+	bool bCloudsAuto = true, bCloudKinds = false; // whether the weather chooses them; whether the list is open
 	/** The sliders of the temperature: at the ground, less per kilometre, half of day less night, hour, humidity. */
 	double Warmth[5] = {}, DayLength = 86400;
 	bool bWarmthHeld = false, bWarmthGiven = false, bSunMoves = false;

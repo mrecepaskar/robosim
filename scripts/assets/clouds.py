@@ -143,9 +143,9 @@ def threads(rng, k, heads, length, bend, spread):
     return wide / np.percentile(wide, 99.3)
 
 
-def sheet(f, grain=None):
+def sheet(f, grain=None, first=None):
     """A thin sheet: its thickness is the place's own, the ranks say where it appears first."""
-    return pack(rank(f), np.clip(f, 0, 1) ** .8, .5 if grain is None else np.clip(.5 + .2 * grain, 0, 1), 1)
+    return pack(rank(f if first is None else first), np.clip(f, 0, 1) ** .8, .5 if grain is None else np.clip(.5 + .2 * grain, 0, 1), 1)
 
 
 def make(kind):
@@ -197,7 +197,7 @@ def make(kind):
             s = rng.uniform(.5, 1)
             dx, dy = (X - x + .5) % 1 - .5 + .02 * np.cos(2 * np.pi * (Y - y)) - .02, (Y - y + .5) % 1 - .5
             f = np.maximum(f, s * np.clip(1 - np.hypot(dx / (.022 * s), dy / (.085 * s)) ** 2, 0, 1))
-        return pack(rank(f + 1e-3 * noise(rng, -2, 1, 20)), np.clip(f, .05, 1) ** .6, 0)
+        return pack(rank(cv2.GaussianBlur(np.pad(f, 64, mode="wrap"), (0, 0), 5)[64:-64, 64:-64] + 1e-3 * noise(rng, -2, 1, 20)), np.clip(f, .05, 1) ** .6, 0)
     if kind == "altostratus": return pack(rank(noise(rng, -1.8, 1, 60, stretch=2)), np.clip(.75 + .12 * noise(rng, -1.7, 1, 120, stretch=3), .3, 1), 0)
     if kind == "cirrus_fibratus": return sheet(threads(rng, k, 2600, 17000, .15, 7) * np.clip(.7 + .35 * noise(rng, -2, 1, 6), .05, 1.6))
     if kind == "cirrus_uncinus": return sheet(threads(rng, k, 420, 11000, 1.3, 5))
@@ -207,10 +207,10 @@ def make(kind):
     if kind == "cirrocumulus":
         # Grains nearly everywhere, ripples only here and there.
         grains, ripples = (lumps(rng, k, 190, bands=b, relief=.9)[..., 1] / 255. for b in (0, 58))
-        share = np.clip(.5 + .7 * noise(rng, -2, 1, 8), 0, 1)
-        r = warped(grains * (1 - share) + ripples * share, .012 * noise(rng, -2, 1, 14), .012 * noise(rng, -2, 1, 14))
-        patch = np.clip(.5 + .8 * noise(rng, -1.8, 1, 9), 0, 1.4)
-        return sheet(patch * (.25 + .75 * r), 3 * (r - .5))
+        share = np.clip(.15 + .6 * noise(rng, -2, 1, 12), 0, .8)
+        r = warped(grains * (1 - share) + ripples * share, .02 * noise(rng, -2, 1, 24), .02 * noise(rng, -2, 1, 24))
+        patch = np.clip(.5 + .45 * noise(rng, -1.5, 1, 30), 0, 1.4)
+        return sheet(patch * (.12 + .88 * r), 3 * (r - .5), patch + .15 * r + 1e-3 * noise(rng, -1, 20, 300))
     if kind == "cirrostratus": return sheet(np.clip(.6 + .16 * noise(rng, -1.7, 1, 80, stretch=5) + .15 * threads(rng, k, 700, 20000, .2, 9), .05, 1))
     if kind == "contrails":
         f = np.zeros((N, N), np.float32)

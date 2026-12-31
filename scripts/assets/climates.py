@@ -24,9 +24,12 @@ SPREAD = np.array([4, 12, .5, .5, 1e9, 1e9, 20, 25, 30, 2, 1e9])  # what counts 
 
 def frequent(rows):
     """The middle one of the most frequent kind of sky."""
-    kinds = [(r[2] > .05, int(r[6] > 20) + int(r[6] > 80), r[7] > 40, r[8] > 40) for r in rows]
-    most = collections.Counter(kinds).most_common(1)[0][0]
-    same = rows[[k == most for k in kinds]]
+    same = rows
+    # First how much there is of anything, then where: else the many sorts of a grey day count for less than the one of a clear day.
+    for kind in (lambda r: (r[2] > .05, int(max(r[6], r[7], r[8] / 2) > 15) + int(max(r[6], r[7]) > 75)), lambda r: int(r[6] > 20) + int(r[6] > 75), lambda r: (r[7] > 40, r[8] > 40)):
+        kinds = [kind(r) for r in same]
+        most = collections.Counter(kinds).most_common(1)[0][0]
+        same = same[[k == most for k in kinds]]
     away = np.abs(same[:, None] - same[None]) / SPREAD
     return same[away.sum((1, 2)).argmin()]
 

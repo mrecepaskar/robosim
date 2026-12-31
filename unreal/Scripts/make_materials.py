@@ -1514,10 +1514,15 @@ def clouds():
     begin = CLOUDS + "float3 p = float3(P.xy / 100, Up / 100);\nfloat sum = 0;\n"
     fine = custom(m, begin + thick + "return float3(sum, sum, sum);", inputs, "FLOAT3", -500, 0)
     coarse = custom(m, begin + rough + "return float4(sum, 0, 0, 0);", inputs, "FLOAT4", -500, 400)
-    lib.connect_material_property(node(m, "Constant3Vector", -200, -100, constant=unreal.LinearColor(1, 1, 1, 1)), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    # Shreds below a closed layer, and its underside, get grey light and that of the ground, not the blue of the sky above it, which is all that
+    # Unreal knows: where shreds hide the ground from the layer it would be blue.
+    # Shade: how much of the sky they see, their green and blue, and up to where in the layer.
+    shade = node(m, "VectorParameter", -800, -200, parameter_name="Shade", default_value=unreal.LinearColor(1, 1, 1, 0))
+    white = custom(m, "return lerp(float3(1, T.gb), float3(1, 1, 1), smoothstep(T.a - 0.02, T.a + 0.02, H));", {"T": (shade, "RGBA"), "H": (inputs["Up"][0], "NormAltitudeInLayer")}, "FLOAT3", -500, -200)
+    lib.connect_material_property(white, "", unreal.MaterialProperty.MP_BASE_COLOR)
     lib.connect_material_property(fine, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     # Light from the sky comes from above; what is below a cloud hides in it.
-    open_ = custom(m, "return lerp(0.35, 1, saturate(H * 1.6));", {"H": (inputs["Up"][0], "NormAltitudeInLayer")}, "FLOAT1", -500, 200)
+    open_ = custom(m, "return lerp(0.35, 1, saturate(H * 1.6)) * lerp(T.r, 1, saturate((H - T.a) / max(1 - T.a, 0.01)));", {"T": (shade, "RGBA"), "H": (inputs["Up"][0], "NormAltitudeInLayer")}, "FLOAT1", -500, 200)
     lib.connect_material_property(open_, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
     out = node(m, "VolumetricAdvancedMaterialOutput", -200, 400, const_phase_g=0.8, const_phase_g2=-0.25, const_phase_blend=0.4, multi_scattering_approximation_octave_count=2,
                const_multi_scattering_contribution=0.55, const_multi_scattering_occlusion=0.3, const_multi_scattering_eccentricity=0.5,

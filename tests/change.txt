@@ -136,6 +136,27 @@ expect told weather sky=dense_fog
 expect weather 50 0 1 0.4
 click Undo
 expect told weather sky=partly_cloudy
+# Kinds of clouds: one more, the other high ones go for the new ones, one away, and back to those of the weather
+click Kinds of clouds
+wait 0.5
+click Ac. undulatus
+wait 0.5
+expect told clouds auto=no
+expect told clouds altocumulus_undulatus=0.6
+click Cirrocumulus
+wait 0.5
+expect told clouds cirrocumulus=0.4
+wait 1
+shot OUT/clouds.png
+click Undo
+wait 0.5
+expect told clouds altocumulus_undulatus=0.6
+click As the weather
+wait 0.5
+expect told clouds auto=yes
+click Undo
+click Undo
+click Kinds of clouds
 click Undo
 expect weather 0 0 0 0 0 0
 

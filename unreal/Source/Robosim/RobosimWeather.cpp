@@ -73,7 +73,7 @@ namespace
 			{TEXT("altocumulus"), 0.25f, 420, 0.5f, 0, 0.4f, 0.5f, 0.6f},
 			{TEXT("altostratus"), 0.3f, 4000, 0.3f, 0, 0.2f, 0, 0},
 			{TEXT("cirrostratus"), 0.1f, 0, 0, 1, 0, 0, 0},
-			{TEXT("cirrocumulus"), 0.15f, 0, 0, 0, 0, 0, 0},
+			{TEXT("cirrocumulus"), 0.6f, 0, 0, 0, 0, 0, 0},
 			{TEXT(""), 0.25f, 1000, 0.4f, 0.25f, 0, 0, 0}};
 		const FCloudLook* L = Looks;
 		while (*L->Kind && !Kind.StartsWith(L->Kind)) ++L;
@@ -179,6 +179,7 @@ void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVe
 	if (FMemory::Memcmp(&Now.weather, &Shown, sizeof Shown) != 0 || bByHeight != bool(Now.temperature_given)) Show(Now, Sun);
 	Blow(Now, Moment);
 	Drift(Now, Eye, Moment);
+	if (Clouds) Clouds->SetShadowViewSampleCountScale(Height < 0.35 ? 2 : 1); // else a low sun draws facets on their undersides
 	if (Shown.rain > 0 || Shown.snow > 0)
 	{
 		if (UMaterialParameterCollectionInstance* Set = Values ? Owner.GetWorld()->GetParameterCollectionInstance(Values) : nullptr)
@@ -214,7 +215,9 @@ void FRobosimWeather::Drift(const rs_environment& Now, const FVector& Eye, int64
 	const auto Vector = [](double A, double B, double C, double D) { return FLinearColor(A, B, C, D); };
 	int32 Volumes = 0;
 	bool bIce = false;
-	double Low = 1e9, High = 0;
+	double Low = 1e9, High = 0, Closed = 0;
+	for (int32 I = 0; I < Now.cloud_count; ++I)
+		if (Now.clouds[I].cover > 0.8 && Now.clouds[I].level < 2) Closed = FMath::Max(Closed, double(Now.clouds[I].base));
 	for (int32 I = 0; I < Now.cloud_count; ++I)
 	{
 		const rs_cloud_layer& C = Now.clouds[I];
@@ -224,7 +227,9 @@ void FRobosimWeather::Drift(const rs_environment& Now, const FVector& Eye, int64
 		// Whole laps of the map away; its numbers stay small and the clouds where they are.
 		const FVector2D Went(C.drift[0], -C.drift[1]);
 		const double U = FMath::Fmod(Went.X * X + Went.Y * Y, C.period), V = FMath::Fmod(Went.Y * X - Went.X * Y, C.period);
-		const FLinearColor A = Vector(C.base, C.thick, 1 / C.period, C.cover), B = Vector(U * X - V * Y, U * Y + V * X, X, Y);
+		// Shreds end below the layer that rains.
+		const double Thick = C.base < Closed - 50 ? FMath::Min(double(C.thick), Closed - C.base - 10) : C.thick;
+		const FLinearColor A = Vector(C.base, Thick, 1 / C.period, C.cover), B = Vector(U * X - V * Y, U * Y + V * X, X, Y);
 		const FCloudLook& L = LookOf(UTF8_TO_TCHAR(C.kind));
 		if (C.level == 2)
 		{
@@ -259,14 +264,15 @@ void FRobosimWeather::Drift(const rs_environment& Now, const FVector& Eye, int64
 		CloudLook->SetVectorParameterValue(Name(TEXT("A")), A);
 		CloudLook->SetVectorParameterValue(Name(TEXT("B")), B);
 		CloudLook->SetVectorParameterValue(Name(TEXT("C")), Vector(C.takes, L.Edge, C.period / FMath::RoundToDouble(C.period / L.Billow), L.Carve));
-		CloudLook->SetVectorParameterValue(Name(TEXT("D")), Vector(L.Anvil, L.Under, L.Lean * C.thick, L.Firm));
-		Low = FMath::Min(Low, C.base), High = FMath::Max(High, C.base + C.thick);
+		CloudLook->SetVectorParameterValue(Name(TEXT("D")), Vector(L.Anvil, L.Under, L.Lean * Thick, L.Firm));
+		Low = FMath::Min(Low, C.base), High = FMath::Max(High, C.base + Thick);
 		++Volumes;
 	}
 	if (Dome) Dome->SetVisibility(bIce);
 	if (!CloudLook) return;
 	for (int32 I = Volumes; I < 3; ++I) CloudLook->SetVectorParameterValue(*FString::Printf(TEXT("A%d"), I), FLinearColor(0, 0, 0, 0));
 	CloudLook->SetScalarParameterValue(TEXT("Seconds"), FMath::Fmod(Moment * 1e-9, 1e5));
+	CloudLook->SetVectorParameterValue(TEXT("Shade"), Vector(Closed > Low + 50 ? 0.12 : 1, 1, 0.97, Closed > Low + 50 ? (Closed - Low) / FMath::Max(High - Low, 1.0) : -1));
 	Clouds->SetVisibility(Volumes > 0);
 	const FVector2f Next(Low / 1000, (High - Low) / 1000);
 	if (Volumes == 0 || Next.Equals(Layer, 0.005f)) return;
@@ -342,7 +348,7 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 		Look->Settings.AutoExposureHighPercent = FMath::Lerp(84.f, 58.f, FMath::Square(Covered));
 		// Thick fog comes out light grey, 150 to 180 of 255, and land in the rain is not dusk; but a storm is darker than rain.
 		const float Drops = FMath::Clamp(float(Shown.rain) / 2, 0.f, 1.f), Storm = FMath::Clamp(float(Shown.rain - 8) / 32, 0.f, 1.f);
-		Look->Settings.AutoExposureBias = FMath::Lerp(0.2f, -0.3f, FMath::Square(Covered)) + (1.1f + 2.2f * FMath::Square(1 - Covered)) * Pale + 1.5f * FMath::Square(Pale)
+		Look->Settings.AutoExposureBias = FMath::Lerp(0.2f, -0.3f, FMath::Square(Covered)) + (1.1f + 4.f * FMath::Square(1 - Covered)) * Pale + 1.5f * FMath::Square(Pale)
 			+ (1.05f + 0.6f * FMath::Square(Covered)) * float(Shown.snow_cover) * (1 - 0.6f * FMath::Square(Pale)) + 0.5f * Drops - 1.3f * Storm
 			// Thin mist takes the glare from the sky, and the camera, which measured that, would make a grey day dusk.
 			+ 0.3f * FMath::Square(Covered) * FMath::Clamp(float(Now.extinction) / 0.0003f, 0.f, 1.f) * (1 - 0.9f * FMath::Square(Pale)) * (1 - 0.6f * Storm)

@@ -23,6 +23,6 @@
 {"cirrus_fibratus", 2, 9500, 8000, 600, 80000, 0.4, 0, 0.8, 1, "long fine threads"},
 {"cirrus_uncinus", 2, 9200, 7800, 900, 80000, 0.3, 0, 1.1, 1, "hooks: heads that trail falling ice"},
 {"cirrus_spissatus", 2, 9800, 8200, 1200, 80000, 0.3, 0, 2.5, 1, "dense patches, left over from anvils"},
-{"cirrocumulus", 2, 8500, 7200, 200, 30000, 0.4, 0, 0.5, 1, "tiny grains and ripples"},
+{"cirrocumulus", 2, 8500, 7200, 200, 30000, 0.4, 0, 0.35, 1, "tiny grains and ripples"},
 {"cirrostratus", 2, 9000, 7500, 1000, 80000, 1, 0, 0.7, 1, "a milky veil, often with a ring around the sun"},
 {"contrails", 2, 10500, 9500, 250, 80000, 0.1, 0, 0.5, 1, "trails of airliners, fresh and spread"},

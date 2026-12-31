@@ -1246,6 +1246,15 @@ TSharedRef<SWidget> SRobosimEditor::WeatherCard()
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Fog", "Fog"), TEXT("Fog"), 0)]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Rain", "Rain"), TEXT("Rain"), 1)]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Clouds", "Clouds"), TEXT("Clouds"), 2)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
+			[
+				Button(LOCTEXT("CloudKinds", "Kinds of clouds"), LOCTEXT("CloudKindsTip", "Which clouds are in the sky; usually the weather, the month and the hour choose them"),
+					[this] { bCloudKinds = !bCloudKinds; }, true, TAttribute<bool>::CreateLambda([this] { return bCloudKinds; }), true)
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)
+			[
+				SAssignNew(CloudButtons, SUniformGridPanel).SlotPadding(FMargin(1)).Visibility_Lambda([this] { return bCloudKinds ? EVisibility::Visible : EVisibility::Collapsed; })
+			]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Wet", "Wet ground"), TEXT("Wet"), 3)]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("Snow", "Snow"), TEXT("Snow"), 4)]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(LOCTEXT("SnowCover", "Snow on the ground"), TEXT("SnowCover"), 5)]
@@ -1325,6 +1334,28 @@ void SRobosimEditor::ListSkies()
 		[
 			Button(FText::FromString(Title), LOCTEXT("SkyTip", "Makes the sky so; the sliders below change it further"), [E, Name = Names[I]] { E->SetSky(Name); }, true,
 				TAttribute<bool>::CreateLambda([this, Name = Names[I]] { return SkyNow == Name; }), true)
+		];
+	}
+}
+
+/** The kinds of clouds: those that are there stand out; a click adds one or takes it away. */
+void SRobosimEditor::ListClouds()
+{
+	FRobosimEditor* E = Editor.Pin().Get();
+	const TArray<FString> Names = E->Clouds(CloudsNow, bCloudsAuto);
+	if (CloudButtons->GetChildren()->Num() == Names.Num() + (Names.Num() > 0)) return;
+	CloudButtons->ClearChildren();
+	for (int32 I = 0; I <= Names.Num() && Names.Num(); ++I)
+	{
+		const FString Name = I ? Names[I - 1] : FString();
+		FString Title = I ? Name.Replace(TEXT("_"), TEXT(" ")) : FString(TEXT("As the weather"));
+		if (Title.Len() > 18) Title.ReplaceInline(TEXT("altocumulus"), TEXT("Ac.")), Title.ReplaceInline(TEXT("stratocumulus"), TEXT("Sc.")); // as meteorologists write
+		Title[0] = FChar::ToUpper(Title[0]);
+		CloudButtons->AddSlot(I % 2, I / 2)
+		[
+			Button(FText::FromString(Title), I ? LOCTEXT("CloudTip", "Adds these clouds or takes them away: up to three kinds of low and middle ones and one high one")
+				: LOCTEXT("CloudAutoTip", "The weather, the month and the hour choose the clouds"), [E, Name] { E->ToggleCloud(Name); }, true,
+				TAttribute<bool>::CreateLambda([this, Name] { return Name.IsEmpty() ? bCloudsAuto : CloudsNow.Contains(Name); }), true)
 		];
 	}
 }
@@ -1667,7 +1698,7 @@ void SRobosimEditor::Tick(const FGeometry& Geometry, const double Time, const fl
 	if (Time > NextLook && !E->Selected.Len())
 	{
 		NextLook = Time + 0.25;
-		if (Tab == EPart::Weather) ListSkies();
+		if (Tab == EPart::Weather) ListSkies(), ListClouds();
 		if (Tab == EPart::Temperature) HearTemperature();
 	}
 	if (LastDialog != E->Dialog)

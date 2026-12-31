@@ -217,6 +217,10 @@ public:
 	void Gust(double Strength, double Duration); // one, now
 	/** A named state of the sky, "partly_cloudy"; the core knows them. With undo. */
 	void SetSky(const FString& Name);
+	/** All kinds of clouds; which of them are there; whether the weather chooses them. */
+	TArray<FString> Clouds(TArray<FString>& There, bool& bAuto) const;
+	/** Adds this kind, or takes it away; without a name the weather chooses again. */
+	void ToggleCloud(const FString& Kind);
 	TArray<FString> Skies(FString* Which = nullptr) const;
 	/** Settings as words, see rs_tell; says what is wrong. */
 	FString Tell(const char* What, const FString& Words = FString());

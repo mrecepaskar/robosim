@@ -60,6 +60,8 @@ for name, place in table.items():
                 most = max(most, len(named))
                 good = (len(row) == len(sky.FIELDS) and len(named) <= 4 and levels.count("2") <= 1 and all(0 < got["clouds"][k] <= 1 for k in named)
                         and all(k.split(".")[0] in KINDS or k == "auto" for k in got["clouds"]) and 850 <= got["temperature"]["pressure"] <= 1090
+                        and (not got["weather"]["rain"] or any(k in ("nimbostratus", "stratus", "stratocumulus", "cumulus_congestus", "cumulonimbus")
+                             or k.startswith("stratoc") for k in named))
                         and -80 < got["temperature"]["ground"] < 60)
                 if not good:
                     wrong.append((name, month, part, row, got["clouds"]))

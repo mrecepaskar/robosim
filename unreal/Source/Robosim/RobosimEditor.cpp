@@ -884,6 +884,39 @@ void FRobosimEditor::SetSky(const FString& Name)
 	}, [=, this] { Tell("weather", TEXT("sky=") + Name); });
 }
 
+TArray<FString> FRobosimEditor::Clouds(TArray<FString>& There, bool& bAuto) const
+{
+	TArray<FString> Names, Set;
+	FString Answer, Left, Rest;
+	There.Reset();
+	if (!Robots.IsValid() || !Robots->Tell("clouds", FString(), Answer) || !Answer.Split(TEXT(" kinds=\""), &Left, &Rest)) return Names;
+	Rest.LeftChop(1).ParseIntoArrayWS(Names);
+	Left.ParseIntoArrayWS(Set);
+	bAuto = Set.Contains(TEXT("auto=yes"));
+	for (const FString& Word : Set)
+		if (FString Key; Word.Split(TEXT("="), &Key, nullptr) && Names.Contains(Key)) There.Add(Key);
+	return Names;
+}
+
+void FRobosimEditor::ToggleCloud(const FString& Kind)
+{
+	const FString Was = Tell("clouds");
+	TArray<FString> Words, Keep;
+	Was.Left(Was.Find(TEXT(" kinds="))).ParseIntoArrayWS(Words);
+	const auto High = [](const FString& Name) { return Name.StartsWith(TEXT("cirr")) || Name.StartsWith(TEXT("contrails")); };
+	bool bAuto = true, bThere = false;
+	for (const FString& Word : Words)
+	{
+		if (Word.StartsWith(TEXT("auto="))) bAuto = Word == TEXT("auto=yes");
+		else if (Word.StartsWith(Kind + TEXT("=")) || Word.StartsWith(Kind + TEXT("."))) bThere = true;
+		else if (!Word.StartsWith(TEXT("pattern=")) && !(High(Kind) && High(Word))) Keep.Add(Word); // there is one high kind at a time
+	}
+	const FString From = bAuto ? FString(TEXT("auto=yes")) : FString::Join(Words, TEXT(" ")).Replace(TEXT("auto=no "), TEXT(""));
+	if (!Kind.IsEmpty() && !bThere) Keep.Add(Kind);
+	const FString To = Kind.IsEmpty() || Keep.IsEmpty() ? FString(TEXT("auto=yes")) : FString::Join(Keep, TEXT(" "));
+	if (!Tell("clouds", To).IsEmpty()) Told("clouds", From, To, TEXT("Changed the clouds"));
+}
+
 TArray<FString> FRobosimEditor::WindRecords()
 {
 	TArray<FString> Folders, Names;

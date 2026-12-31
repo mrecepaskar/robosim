@@ -27,6 +27,7 @@ private:
 
 	AActor& Owner;
 	int32 Last = 0;
+	double CloudBase = 1200; // metres, where it comes from
 	TObjectPtr<UInstancedStaticMeshComponent> Bolt;
 	TObjectPtr<UMaterialInstanceDynamic> Glow;
 	TObjectPtr<UDirectionalLightComponent> Light;
