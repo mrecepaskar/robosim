@@ -130,9 +130,42 @@ for camera in data["cameras"]:
         kind = int(re.search(rf"(\d+): \"{names[a['category_id']]}\"", yaml).group(1))
         want = [kind, (x + w / 2) / size[0], (y + h / 2) / size[1], w / size[0], h / size[1]]
         near("    line for YOLO", min(sum(abs(float(f) - g) for f, g in zip(l.split(), want)) for l in lines if l), 0, 1e-5)
+    sorts = np.array(Image.open(f"{out}/{image['semantic']}"))
+    near("  what pixels are: nothing, ground, wood, crowns, things, other", np.unique(sorts).tolist() == [0, 1, 2, 3, 5, 6] or camera["model"] != "equidistant" and np.unique(sorts).tolist() == [1, 2, 3, 5, 6], 1, 0)
+    near("  things in both", int(((sorts == 5) != (instances > 0)).sum()), 0, 0)
     crate = seen["crate"]
     near("  crate: size", math.dist(crate["size_3d"], (1, 2, 0.6)), 0, 1e-4)
     near("    turn", 2 * math.atan2(crate["rotation_3d"][3], crate["rotation_3d"][0]), 0.6, 1e-4)
+# Trees as things of their own, up to 25 m away.
+print("trees")
+lib.rs_collect_trees(world, C.c_double(25))
+grove = out + "_trees"
+shutil.rmtree(grove, ignore_errors=True)
+assert lib.rs_collect(world, grove.encode(), every, err, 512) == 0, err.value
+run(5)
+lib.rs_collect(world, None, every, err, 512)
+lib.rs_collect_trees(world, C.c_double(0))
+data = json.load(open(grove + "/annotations.json"))
+near("  kinds", sorted(c["name"] for c in data["categories"]) == ["ball", "black_pine", "crate"], 1, 0)
+image = next(i for i in data["images"] if i["camera"].endswith("plain"))
+pines = sorted((a for a in data["annotations"] if a["image_id"] == image["id"] and "tree" in a), key=lambda a: a["track_id"])
+near("  the two near ones, each by itself", len(pines), 2, 0)
+instances, sorts = (np.array(Image.open(f"{grove}/{image[k]}")) for k in ("instances", "semantic"))
+for a, p, scale in zip(pines, ((18, 8, -3), (18, -9, -3)), (1, 0.8)):
+    near("  foot", math.dist(a["tree"]["place"], p), 0, 0.001)
+    near("    height", a["tree"]["height"], 5 * scale, 0.001)
+    near("    crown", a["tree"]["crown_diameter"], 2 * scale, 0.001)
+    near("    trunk", a["tree"]["trunk_diameter"], 0.3 * scale, 0.001)
+    near("    middle of the box", math.dist(a["center_3d"], (p[0], p[1], p[2] + 2.5 * scale)), 0, 0.001)
+    mask = instances == a["instance"]
+    near("    wood and crown in one mask", sorted(np.unique(sorts[mask]).tolist()) == [2, 3], 1, 0)
+    top = pixel(next(c for c in data["cameras"] if c["name"] == image["camera"]), (p[0] - scale, p[1], p[2] + 5 * scale))
+    near("    its top in the picture", a["bbox"][1], top[1], 1.5)
+far = (sorts == 3) & (instances == 0)
+near("  the far one is part of the landscape", far.sum() > 20, 1, 0)
+rows = open(grove + "/trees.csv").read().split()
+near("  all three in the list of trees", len(rows), 4, 0)
+near("  with the numbers of the annotations", int(rows[1].split(",")[0]), pines[0]["track_id"], 0)
 # Fog in which one sees 11 m: the ball at 12.4 m is no part of the picture any more.
 print("fog")
 assert lib.rs_set_weather(world, (C.c_double * 7)(11), err, 512) == 0, err.value  # all of rs_weather, the rest 0

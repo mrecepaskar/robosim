@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Films one tree without wind, in a wind and at night: it stands still, it sways slowly, the night is dark from its first second on,
-its leaves neither flicker nor change at once while the camera flies, no crown vanishes when one comes near,
+its leaves neither flicker nor change at once while the camera flies, no crown vanishes when one comes near, no branch ends as a bare spike,
 and in a take every tree keeps its mesh.
 The crowns of a wood do not grow through each other.
 
     scripts/trees_test.py [FOLDER]      needs the built Unreal project; about three minutes, one picture card"""
+import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -92,15 +94,17 @@ def pace(pictures):
 
 
 def flicker(pictures):
-    """What differs between two pictures after the motion of the camera is taken away, as a share of the contrast; and the largest share of the crown in which much changes at once."""
+    """What differs between two pictures after the motion of the camera is taken away, as a share of its edges, for an airy crown before the sky has more of them; and the largest share of the crown in which much changes at once."""
     small = [p[190:350, 380:580].astype(np.uint8) for p in pictures[8:]]
     y, x = np.mgrid[0:160, 0:200].astype(np.float32)
-    left, sudden = [], []
+    left, edges, sudden = [], [], []
     for a, b in zip(small, small[1:]):
         flow = cv2.calcOpticalFlowFarneback(b, a, None, .5, 3, 21, 3, 7, 1.5, 0)
         off = cv2.absdiff(cv2.remap(a, x + flow[..., 0], y + flow[..., 1], cv2.INTER_CUBIC), b)[10:-10, 10:-10].astype(np.float32)
+        b = b.astype(np.float32)
+        edges.append(np.hypot(cv2.Sobel(b, cv2.CV_32F, 1, 0) / 8, cv2.Sobel(b, cv2.CV_32F, 0, 1) / 8)[10:-10, 10:-10].mean())
         left.append(off.mean()), sudden.append((cv2.blur(off, (9, 9)) > 25).mean())
-    return float(np.mean(left) / small[0].std()), float(max(sudden))
+    return float(np.mean(left) / np.mean(edges)), float(max(sudden))
 
 
 def filled(picture):
@@ -153,6 +157,31 @@ for name in ("nordmann_fir", "oriental_beech"):
     sky = np.floor((1 - up) / 128)     # a file of the kind OBJ counts from below
     check(f"{name}: its wood knows how much of the sky it sees", sky.min() >= 1 and sky.max() <= 16 and len(set(sky)) > 4, f"{sky.min():.0f} to {sky.max():.0f}")
 
+for name in ("black_sea", "oak"):
+    files = [f"{ROOT}/assets/models/forest_{name}_trees/meshes/{one}" for one in os.listdir(f"{ROOT}/assets/models/forest_{name}_trees/meshes") if one.endswith("_crown.obj.instances")]
+    at = np.vstack([np.loadtxt(one, ndmin=2)[:, :2] for one in files])
+    twice = len(at) - len(np.unique(np.round(at, 1), axis=0))
+    check(f"forest_{name}: no two trees in one place", twice < 1e-3 * len(at), f"{twice} of {len(at)}")
+
+
+def holes_in_grass(name):
+    """The share of a meadow around the origin without a tuft of grass within a metre: there one sees smooth ground, like a pond."""
+    from scipy.spatial import cKDTree
+    folder = f"{ROOT}/assets/models/forest_{name}_floor/meshes"
+    tufts = cKDTree(np.vstack([np.loadtxt(f"{folder}/{one}", ndmin=2)[:, :2] for one in os.listdir(folder) if one.startswith("grass") and one.endswith(".instances")]))
+    spots = np.random.default_rng(1).uniform(-60, 60, (40000, 2))
+    near = tufts.query_ball_point(spots, 4)
+    meadow = np.array([len(one) for one in near]) > 60     # below the trees there are fewer
+    holes = 0
+    for k in np.flatnonzero(meadow & (tufts.query(spots)[0] > 1)):
+        way = tufts.data[near[k]] - spots[k]
+        way = way[np.hypot(*way.T) < 2.4]
+        holes += len(set((np.arctan2(way[:, 1], way[:, 0]) // (np.pi / 4)).astype(int))) == 8     # with grass on all sides: a road is no hole
+    return holes / meadow.sum()
+
+
+share = holes_in_grass("black_sea")     # what is left lies below single trees
+check("forest_black_sea: no holes in the grass of its meadow", share < .0012, f"{share:.2%}")
 sheets = [cv2.imread(f"{ROOT}/assets/models/tree_{name}/textures/{name}_sheet.png", cv2.IMREAD_UNCHANGED) for name in ("dead_spruce", "oriental_spruce")]
 near = cv2.imread(f"{ROOT}/assets/models/tree_nordmann_fir/textures/nordmann_fir_sheet.png", cv2.IMREAD_UNCHANGED)[:1536, :1536].astype(float)
 light = ((near[..., :3] / 255) ** 2.2 @ [.1, .6, .3])[near[..., 3] > 200]
@@ -163,6 +192,49 @@ dead, alive = map(holes, boughs)
 check("from afar one sees through the boughs of a dead spruce", dead > .6 and dead > 1.5 * alive, f"gaps {dead:.2f} of the wood, of a living one {alive:.2f}")
 twigs = [np.median(p[p[..., 3] > 128][:, :3].mean(1)) for p in (sheets[0][:len(sheets[0]) * 3 // 4], boughs[0])]
 check("and they are as bright as its twigs near by", .75 < twigs[1] / twigs[0] < 1.33, f"{twigs[1] / twigs[0]:.2f}")
+
+
+def longest(p):
+    """The longest edge of each triangle."""
+    e = np.stack([p[:, 1] - p[:, 0], p[:, 2] - p[:, 1], p[:, 0] - p[:, 2]], 1)
+    return e[np.arange(len(e)), np.linalg.norm(e, axis=2).argmax(1)]
+
+
+def spike(name):
+    """How far the end of a branch is from the nearest spray at most, in lengths of a spray."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+    wood, sprays = (triangles(f"{ROOT}/assets/models/{name}/meshes/tree_{part}.obj")[0] for part in ("stem", "crown"))
+    spots, which = np.unique(np.round(wood.reshape(-1, 3), 3), axis=0, return_inverse=True)
+    which = which.reshape(-1, 3)
+    branch = connected_components(coo_matrix((np.ones(2 * len(which)), (which[:, :2].T.ravel("F"), which[:, 1:].T.ravel("F"))), (len(spots), len(spots))))[1]
+    start = np.unique(branch[which[:, 0]], return_index=True)[1]
+    ends = wood[[*start[1:] - 1, len(wood) - 1]].mean(1)     # a tube is written from where it begins to its tip
+    long = np.median(np.linalg.norm(longest(sprays), axis=1))
+    places = np.concatenate([sprays.reshape(-1, 3), sprays.mean(1)])
+    return cKDTree(places).query(ends)[0].max() / long
+
+
+for name in ("tree_hornbeam_young", "tree_oriental_beech", "tree_pedunculate_oak", "tree_sessile_oak_young"):
+    far = spike(name)
+    check(f"{name}: no branch ends as a bare spike", far < .75, f"at most {far:.2f} of a spray away")
+
+
+def afloat(name):
+    """Share of the twigs whose foot touches no wood: in summer leaves hide that, in winter they hang in the air."""
+    from scipy.spatial import cKDTree
+    folder = f"{ROOT}/assets/models/{name}/meshes/tree_"
+    foot = triangles(folder + "crown.obj")[0][::4, :2].mean(1)
+    steps = np.linspace(0, 1, 9)[:, None, None]
+    wood = triangles(folder + "stem.obj")[0]
+    along = np.concatenate([wood[:, a] * steps + wood[:, b] * (1 - steps) for a, b in ((0, 1), (1, 2), (2, 0))]).reshape(-1, 3)
+    return (cKDTree(along).query(foot)[0] > .08).mean()
+
+
+for name in ("tree_oriental_beech", "tree_sweetgum", "tree_sessile_oak_young", "tree_birch"):
+    share = afloat(name)
+    check(f"{name}: bare twigs sit on branches", share < .05, f"{share:.0%} hang in the air")
 
 
 def leaf(name, level):
@@ -219,6 +291,21 @@ def crowns():
     check("whoever had room stays", (apart[~lives].min(1) < .76).all(), f"{lives.sum()} of 4000 trees")
 
 
+def outer(name):
+    """Behind the end of the land the wood goes on with trees that stand on the hills there, not with a painted slope."""
+    folder = f"{ROOT}/assets/models/forest_{name}"
+    at = np.vstack([np.loadtxt(f"{folder}_trees/meshes/{one}", ndmin=2) for one in os.listdir(f"{folder}_trees/meshes") if one.endswith("_beyond_crown.obj.instances")])
+    away = abs(at[:, :2]).max(1)
+    check(f"{name}: trees on the hills behind the land", len(at) > 30000 and away.min() > 1280 and away.max() > 2000, f"{len(at)}, from {away.min():.0f} to {away.max():.0f} m")
+    from scipy.spatial import cKDTree
+    hills = np.array([line.split()[1:4] for line in open(f"{folder}_beyond/meshes/hills.obj") if line.startswith("v ")], float)
+    off, near = cKDTree(hills[:, :2]).query(at[:, :2])
+    close = off < 3
+    check(f"{name}: they stand on the ground", abs(at[close, 2] - hills[near[close], 2]).max() < 6, f"{abs(at[close, 2] - hills[near[close], 2]).max():.1f} m off at most, of {close.sum()}")
+
+
+for name in ("black_sea", "sweetgum"):
+    outer(name)
 crowns()
 sheets = [f"{ROOT}/assets/models/tree_{name}/textures/{name}_sheet.png" for name in ("black_pine", "turkish_pine", "sessile_oak", "oriental_beech", "hazel", "alder", "ash")]
 full = float(np.mean([filled(one) for one in sheets]))
@@ -251,13 +338,45 @@ for k, one in enumerate(near):
         seen.append((abs(a - b) > 8).mean())
     check(f"{one}: its crown does not vanish when one comes near", min(seen) > .75 * max(seen), " ".join(f"{v / max(seen):.2f}" for v in seen))
 # A tree keeps in a take the mesh of the nearest place: who went away from it sees at last another one than who always stood there.
-back = [f"{{:.3f}} 0 {-d * .8:.2f} {12 + d * .6:.2f} 0 0 12 40" for d in (30, 80, 130)]
+back = [f"{{:.3f}} 0 {-d} 40 0 0 12 60" for d in (30, 400, 900)]
 way = "\n".join([back[2].format(6), back[2].format(7), "", *(line.format(8 + .5 * k) for k, line in enumerate(back)), back[2].format(9.5)]) + "\n"
-keep = film("keep", way=way, trees=(("scots_pine", 0),))
-cut = next(k for k in range(1, len(keep)) if np.abs(keep[k] - keep[k - 1]).mean() > 3)
-stood, went = (cv2.GaussianBlur(p[150:390, 360:600], (0, 0), 1) for p in (keep[cut - 5], keep[-3]))
-other = float(np.abs(stood - went)[np.abs(stood - np.median(stood)) > 12].mean())
-check("a tree keeps its mesh while the camera flies away", other > 6, f"differs by {other:.1f} from the simpler one")
-check("leaves do not flicker while the camera flies", rest < .04, f"{rest:.3f} of the contrast")
+film("keep", way=way, trees=(("scots_pine", 0),))
+used = [[int(n) for n in one.split()] for one in re.findall(r"parts by mesh((?: \d+)+)", open(f"{OUT}/keep.log", errors="replace").read())]
+check("a tree keeps its mesh while the camera flies away", len(used) == 2 and used[0][0] == 0 and used[1][0] == sum(used[1]) > 0, f"parts by mesh, who stood there {used[0]}, who went there {used[-1]}")
+check("leaves do not flicker while the camera flies", rest < .30, f"{rest:.2f} of the edges")     # every second picture blurred by half a pixel: 0.37; tufts that change by 3 %: 0.34
 check("no part of a crown changes at once", sudden < .01, f"{sudden:.1%}")
+
+
+def collected():
+    """Training data from a world with a tree: from its first moment on and as often as was asked for, however long each picture takes."""
+    folder, world = f"{OUT}/collected", f"{OUT}/collected.sdf"
+    shutil.rmtree(folder, ignore_errors=True)
+    sensor = ('<model name="eye"><static>true</static><pose>0 -20 6 0 0 1.57</pose><link name="l"><sensor name="c" type="camera"><update_rate>30</update_rate><topic>c</topic><camera>'
+              '<horizontal_fov>1.2</horizontal_fov><image><width>640</width><height>360</height></image><clip><near>0.1</near><far>300</far></clip></camera></sensor></link></model>'
+              '<plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>'
+              '<plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors"><render_engine>ogre2</render_engine></plugin>')
+    with open(world, "w") as f:
+        f.write(open(f"{OUT}/windy.sdf").read().replace("</world>", sensor + "</world>"))
+    with open(f"{OUT}/collected.log", "w") as f:
+        run = subprocess.Popen(["bash", "-c", f'. "{ROOT}/scripts/env.sh"; exec "{ROOT}/scripts/run_unreal.sh" "$@"', "collect", world, "-RenderOffscreen", "-ResX=320", "-ResY=180", "-nosound",
+                                f"-RobosimDataset={folder}", "-RobosimDatasetEvery=0.1"], stdin=subprocess.DEVNULL, stdout=f, stderr=f, start_new_session=True,
+                               env=dict(os.environ, GZ_PARTITION=f"trees_test_{os.getpid()}", XDG_STATE_HOME=OUT + "/state"))
+    limit, times = time.monotonic() + 90, []
+    while run.poll() is None and time.monotonic() < limit and len(times) < 12:
+        time.sleep(1)
+        try:
+            times = [one["sim_time"] for one in json.load(open(folder + "/annotations.json"))["images"]]
+        except (OSError, ValueError):
+            pass
+    if run.poll() is None:
+        os.killpg(run.pid, signal.SIGTERM)
+        try:
+            run.wait(20)
+        except subprocess.TimeoutExpired:
+            os.killpg(run.pid, signal.SIGKILL)
+    check("training data begin with the world", bool(times) and times[0] < .11, times[:1])
+    check("none of the pictures asked for is left out", len(times) >= 12 and np.abs(np.diff(times) - .1).max() < .01, [round(t, 3) for t in times[:12]])
+
+
+collected()
 sys.exit(failures > 0)

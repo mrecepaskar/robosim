@@ -124,6 +124,7 @@ UTexture2DArray* ARobosimWorld::LoadPictures(const FString& Folder, const TCHAR*
 			Image = MoveTemp(Half);
 		}
 	}
+	for (FTexture2DMipMap& Mip : Mips) Mip.BulkData.SetBulkDataFlags(BULKDATA_SingleUse);
 	Texture->UpdateResource();
 	return Texture;
 }

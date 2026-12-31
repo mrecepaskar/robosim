@@ -122,6 +122,7 @@ private:
 		int32 Waking = 0; // images that are still to be drawn for nobody
 		float Bias = 1e9f; // of the weather, as the captures have it
 		FVector LastPlace = FVector::ZeroVector;
+		FVector Speed = FVector::ZeroVector; // m/s, between its last two images
 	};
 
 	void StartWorld();
@@ -138,6 +139,7 @@ private:
 	void AddCaptures(FCamera& Camera, USceneComponent* Mount);
 	void RemoveCaptures(FCamera& Camera);
 	void ShootCameras(const FVector& Eye); // where the window looks from
+	int32 Settling = 0; // pictures that are still to be drawn of the moment at which the world stands
 	/** Shows walking people as they are now, in RobosimActors.cpp. */
 	void MoveActors();
 	UStaticMesh* ActorFrame(const FString& Mesh, uint32 Frame);
@@ -215,6 +217,7 @@ private:
 	TArray<FVector4> HeldFor;
 	int32 GrovesHeld = 0;
 	bool bCollects = false;
+	double CollectEvery = 0.5; // seconds between two pictures that are kept
 	void SetReach(const FGrove& Grove) const;
 	enum class EGrowth { None, Leaves, Wood } Growth = EGrowth::None; // of the visual that is built just now
 	int32 Tall = 0; // of the same, when it is a plant, metres

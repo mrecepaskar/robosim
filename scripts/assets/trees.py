@@ -62,10 +62,10 @@ def sized(name, age, crowd=0.0, height=None, seed=1):
         young = np.clip(1 - f / .8, 0, 1)
         out["angle"] = tuple(a * (1 - .22 * young - .12 * crowd) + 6 * old for a in s["angle"])
         out["leader"] = float(np.clip(s["leader"] + .22 * young + .14 * crowd - .14 * old, .35, .97))
-        out["bumps"] = s.get("bumps", 1.0 if "needle" in s and s["needle"]["kind"] == "scale" else 1.4)
+        out["bumps"] = s.get("bumps", 1.0 if "needle" in s and s["needle"]["kind"] == "scale" else 1.4 if "needle" in s else 2.0)
         out["stray"] = (.45 if "needle" in s else .75) * (1 - .55 * crowd)
         out["limbs"] = max(6, int(s["limbs"] * (1 - .25 * young)))
-        out["gaps"] = s.get("gaps", -.55) + .22 * old
+        out["gaps"] = s.get("gaps", -.55 if "needle" in s else -.30) + .22 * old
         out["widest"] = min(.75, s["widest"] + .12 * crowd)
         if "plates" in s:
             out["plates"] = s["plates"] / k
@@ -78,13 +78,41 @@ def sized(name, age, crowd=0.0, height=None, seed=1):
     return out
 
 
+def ragged(p, parent, r, leafy, seen, near):
+    """Points that need sprays although the room between the boughs is there: a branch that one sees must not end as a bare spike.
+    leafy: points with sprays; seen: how thick a branch is where its wood ends; near: how far from there the next spray may be."""
+    next_ = np.full(len(p), -1)
+    for i in np.argsort(r[1:], kind="stable") + 1:         # the thickest child is written last
+        next_[parent[i]] = i
+    ends = np.flatnonzero((r > seen) & (next_ >= 0) & (r[next_] <= seen))
+    far, _ = cKDTree(p[leafy]).query(p[ends])
+    out = []
+    for i in ends[far > near]:
+        while next_[i] >= 0:
+            i = next_[i]
+            out.append(i)
+    # Thin twigs in the gaps and below the crown: as few sprays as leave none of them bare.
+    tips = np.flatnonzero(next_ < 0)
+    far = cKDTree(p[np.concatenate([leafy, np.array(out, int)])]).query(p[tips])[0]
+    while len(tips) and far.max() > 1.7 * near:
+        i = far.argmax()
+        out.append(tips[i])
+        far = np.minimum(far, np.linalg.norm(p[tips] - p[tips[i]], axis=1))
+    return np.setdiff1d(np.array(out, int), leafy)
+
+
 def crown(s, p, parent, r, rng, own=0.0135):
     """Sprays on all thin branches, 6 points and 4 triangles each, in the scale of the skeleton."""
     way = unit(p - p[np.maximum(parent, 0)])
     thin = np.flatnonzero((r < own) & (p[:, 2] > s["base"] * .8))
     ends = np.bincount(parent[1:], minlength=len(p)) == 0
     if "needle" not in s:  # boughs of a metre, with room between them that one sees into
-        thin = thin[grow.lumps(rng, p[thin] * s["scale"], .75) > -.22]
+        thin = thin[grow.lumps(rng, p[thin] * s["scale"], .75) + .7 * grow.lumps(rng, p[thin] * s["scale"], 2.2) > -.10]
+        dice = rng.random((len(p), 2))
+        thin = thin[ends[thin] | (p[thin, 2] >= s["height"] - 2) | (dice[thin].min(1) <= s["leafy"])]     # only these get sprays
+        sure = ragged(p, parent, r, thin, own / 1.5, .55 * s["long"] / s["scale"])
+        thin = np.concatenate([thin, sure])
+        dice[sure] = 0
     middle = np.array([0, 0, s["base"] + .42 * (s["height"] - s["base"])])
     size = np.array([s["width"] / 2, s["width"] / 2, (s["height"] - s["base"]) / 2])
     size = np.maximum(size, .35 * size.max())
@@ -95,7 +123,7 @@ def crown(s, p, parent, r, rng, own=0.0135):
     out_p, out_n, out_uv = [], [], []
     for i in thin:
         for k in range((2 if ends[i] else 1) + (0 if brush else 1)):
-            if not ends[i] and rng.random() > s["leafy"] and p[i][2] < s["height"] - 2:
+            if not ends[i] and (rng.random() if "needle" in s else dice[i, k]) > s["leafy"] and p[i][2] < s["height"] - 2:
                 continue
             tip = ends[i] and k == 0
             side = unit(np.cross(way[i], UP) * rng.choice([-1, 1]) + rng.normal(0, .35, 3))
@@ -125,7 +153,7 @@ def crown(s, p, parent, r, rng, own=0.0135):
             for t in (0, .5, 1):
                 spine = p[i] - to * .02 + to * long * t * (1 - .06 * t) - UP * hang * t ** 2
                 for x in (0, 1):
-                    out_p.append(spine + across * long * slim * (x - .5) - UP * .05 * long)
+                    out_p.append(spine + across * long * slim * (x - .5) - UP * .05 * long * (min(1, 2 * t) if "fall" in s else 1))
                     # The crown takes the light as a body, each spray a little its own way.
                     out_n.append(unit(.62 * out + .38 * unit(face - to * (t - .5) * .6 + across * (x - .5) * .6) + .18 * UP))
                     u = 1 - x if flip else x
@@ -211,12 +239,16 @@ def tree(name, age, crowd=0.0, height=None, seed=1):
     p, lines = grow.chains(p, parent, r)
     s["tile"] = s["bark"][1] / s["scale"]
     k = s["scale"] ** .5
-    near = grow.wood(s, p, r, lines, rng, (.012 if s.get("cone") else .009) / k, (16, 3), 2)
+    # What loses its leaves shows all its branches in winter: without the thin ones the twigs would float in the air.
+    near = grow.wood(s, p, r, lines, rng, (.012 if s.get("cone") else .004 if "fall" in s else .009) / k, (16, 3), 2, .0085 / k if "fall" in s else 0)
     far = grow.wood(s, p, r, lines, rng, .018 / k, (7, 3), 1)
+    if "fall" in s:
+        s["mid"] = grow.wood(s, p, r, lines, rng, .0055 / k, (9, 3), 1, .0085 / k)
+        s["mid"].p = s["mid"].p * s["scale"]
     top = crown(s, p, parent, r, rng, max(.0135 / k, 1.6 * .0045 / k))
     for part in (near, far, top):
         part.p = part.p * s["scale"]
-    light(top, near, crowd, far)
+    light(top, near, crowd, far, *([s["mid"]] if "mid" in s else []))
     if s.get("bare"):
         s["far"] = [boughs(p * s["scale"], [*lines, *lines], top, rng, .45 * s["long"], 1, wider) for wider in (1.25, 1.35)]
     elif name.startswith("dead") and s.get("cone"):   # boughs without needles are no closed surfaces: from afar they are fewer and larger ones of the same twigs
@@ -469,7 +501,7 @@ def sparse(part, share, wider):
     return Part("", p.reshape(-1, 3), n.reshape(-1, 3), uv.reshape(-1, 2), (part.index[:4] + 6 * np.arange(len(pick))[:, None, None]).reshape(-1, 3))
 
 
-def steps(name, high, stem, crowns):
+def steps(name, high, stem, crowns, mid=None):
     """From how many metres on a tree is drawn how: [(metres, mesh)] of its wood and of its crown."""
     k, needles = float(np.clip(high / 14, .55, 1.7)), "needle" in SPECIES[name]
     if SPECIES[name].get("bare"):    # thin boughs, larger than they are, would look like leaves
@@ -479,7 +511,7 @@ def steps(name, high, stem, crowns):
                 "crown": [(round(48 * k), crowns[0]), (round(74 * k), crowns[1]), (round(122 * k), light), (round(330 * k), far), (round(750 * k), sparse(far, .5, 1.3))]}
     light = sparse(crowns[1], *((.5, 1.3) if SPECIES[name].get("whorl") else (.36, 1.5)))
     far = sparse(light, .45, 1.75)
-    return {"stem": [(round((24 if "dead" not in name else 75) * k), stem), (round((210 if needles else 165) * k), None)],
+    return {"stem": [*([(round(34 * k), mid)] if mid else []), (round((75 if mid or "dead" in name else 24) * k), stem), (round((210 if needles else 165) * k), None)],
             "crown": [(round(46 * k), crowns[0]), (round(74 * k), crowns[1]), (round(122 * k), light), (round(330 * k), far), (round(750 * k), sparse(far, .5, 1.4))]}
 
 
@@ -533,12 +565,13 @@ def bake(name, kinds=None, file=None, height=None, seed=None):
     for number, (kind, (age, crowd)) in enumerate(kinds.items()):
         near, far, top, now = tree(name, age, crowd, height, (seed or 11) + number)
         high = max(top.p[:, 2].max(), near.p[:, 2].max())
-        levels = steps(name, high, far, now["far"] if "far" in now else [fewer(top, .55, 0), fewer(top, .33, 1)])
+        levels = steps(name, high, far, now["far"] if "far" in now else [fewer(top, .55, 0), fewer(top, .33, 1)], now.get("mid"))
         out[kind] = ({"stem": (near, maps), "crown": (top, {"color": BAKED / f"{file}_sheet.png"})}, float(high), now["trunk"] * now["scale"], levels)
         if "bark_high" in s:
-            (low, thin), (low_far, thin_far) = upper(near, .42 * high), upper(far, .42 * high)
+            low, thin = upper(near, .42 * high)
             out[kind][0].update(stem=(low, maps), upper=(thin, bark(name, "bark_high")))
-            levels.update(stem=[(levels["stem"][0][0], low_far), levels["stem"][1]], upper=[(levels["stem"][0][0], thin_far), levels["stem"][1]])
+            both = [(metres, upper(part, .42 * high) if part else (None, None)) for metres, part in levels["stem"]]
+            levels.update(stem=[(metres, parts[0]) for metres, parts in both], upper=[(metres, parts[1]) for metres, parts in both])
         print(f"  {file} {kind or 'grown'}: {age:.0f} years, {high:.1f} m, trunk {2 * out[kind][2]:.2f} m, {len(near.index)} + {len(top.index)} triangles", flush=True)
     write_sheet(name, BAKED, f"{file}_sheet", sheet, [bare(s, 5 + k, 1.9 + 1.7 * k) if s.get("bare") else cluster(sheet, wide, 5 + k, "fan" if s.get("needle", {}).get("kind") in ("fir", "spruce") else "tufts" if s.get("needle", {}).get("kind") == "cedar" else "") for k, wide in enumerate(pictured(s))])
     kept.write_bytes(pickle.dumps(out))

@@ -16,6 +16,8 @@
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "MeshDescription.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "RenderingThread.h"
 #include "StaticMeshAttributes.h"
 #include "TextureResource.h"
@@ -115,7 +117,9 @@ void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVe
 	{
 		// By day some light strays within every lens: its blacks are dark grey, in five of six real drone films 0.3 to 3 % of a picture is below L* 8.
 		Look->Settings.bOverride_ColorOffsetShadows = true;
-		Look->Settings.ColorOffsetShadows = FVector4(0, 0, 0, 0.015 * FMath::SmoothStep(0.0, 0.15, double(Height)));
+		// Leaves in the shade are green in the pictures of real drones, also below a sky without a cloud.
+		const double Blue = FMath::Square(1 - FMath::Clamp(double(Now.weather.clouds) / 0.25, 0.0, 1.0)) * FMath::SmoothStep(0.0, 0.15, double(Height));
+		Look->Settings.ColorOffsetShadows = FVector4(0, 0, -0.004 * Blue, 0.015 * FMath::SmoothStep(0.0, 0.15, double(Height)));
 	}
 	if (Look) Look->Settings.bOverride_AutoExposureBiasCurve = Height > 0.12 && Now.weather.clouds < 0.7; // below closed clouds an open field is as dim as a sunny wood
 	Sunlit = Height <= 0 ? 0 : Sun->Intensity * FMath::Exp(-0.15 / FMath::Max(Height, 0.02)) * (1 - 0.95 * Now.weather.clouds) / (2 * UE_DOUBLE_PI);
@@ -211,13 +215,20 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 	}
 	if (Look)
 	{
-		Look->Settings.WhiteTemp = FMath::Lerp(6500.f, 7200.f, FMath::Square(Covered)); // a camera sets its white by the light, which is bluer without sun
+		// A camera sets its white by the light, which is bluer without sun, and in the shade below a sky without white clouds.
+		Look->Settings.WhiteTemp = FMath::Lerp(6500.f, 7200.f, FMath::Square(Covered)) + 1300 * FMath::Square(1 - FMath::Clamp(Covered / 0.25f, 0.f, 1.f));
+		static const float Stops = [] { float Value = 0; FParse::Value(FCommandLine::Get(), TEXT("RobosimStops="), Value); return FMath::Clamp(Value, -5.f, 5.f); }();
 		// The eye takes fog, snow and a closed sky for bright, not for grey.
 		const float Pale = FMath::Max(1 - FMath::Exp(-300 * float(Now.extinction)), 0.15f * FMath::Square(Covered));
 		// Below a closed sky, many times brighter than the land, a camera lets the sky nearly burn out; in the sun it saves the bright leaves.
 		Look->Settings.AutoExposureHighPercent = FMath::Lerp(84.f, 58.f, FMath::Square(Covered));
-		Look->Settings.AutoExposureBias = FMath::Lerp(0.2f, -1.45f, FMath::Square(Covered)) + 1.1f * Pale + 1.5f * float(Shown.snow_cover)
-			- 1.1f * FMath::Clamp(float(Shown.rain - 8) / 32, 0.f, 1.f); // but a storm is dark
+		// Thick fog comes out light grey, 150 to 180 of 255, and land in the rain is not dusk; but a storm is darker than rain.
+		const float Drops = FMath::Clamp(float(Shown.rain) / 2, 0.f, 1.f), Storm = FMath::Clamp(float(Shown.rain - 8) / 32, 0.f, 1.f);
+		Look->Settings.AutoExposureBias = FMath::Lerp(0.2f, -1.45f, FMath::Square(Covered)) + 1.1f * Pale + 1.5f * FMath::Square(Pale)
+			+ (1.05f + 0.6f * FMath::Square(Covered)) * float(Shown.snow_cover) * (1 - 0.6f * FMath::Square(Pale)) + 0.5f * Drops - 0.75f * Storm
+			// Thin mist takes the glare from the sky, and the camera, which measured that, would make a grey day dusk.
+			+ 0.85f * FMath::Square(Covered) * FMath::Clamp(float(Now.extinction) / 0.0003f, 0.f, 1.f) * (1 - 0.9f * FMath::Square(Pale)) * (1 - 0.6f * Storm)
+			+ Stops;
 	}
 	const float Flakes = FMath::Clamp(FMath::Sqrt(Shown.snow / HeavySnow), 0.0, 1.0);
 	const bool bEither = bByHeight && Shown.rain + Shown.snow > 0;

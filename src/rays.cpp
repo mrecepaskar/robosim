@@ -54,6 +54,7 @@ void Bvh::Build(const std::vector<Box3> &items) {
   for (const auto &b : items) root.box.Add(b);
   nodes_.push_back(root);
   Split(0, items, 0);
+  nodes_.shrink_to_fit();
 }
 
 void Bvh::Split(uint32_t index, const std::vector<Box3> &items, int depth) {
@@ -111,7 +112,13 @@ void Bvh::Split(uint32_t index, const std::vector<Box3> &items, int depth) {
 }
 
 struct TriangleMesh {
-  std::vector<std::array<Vec3, 3>> triangles;
+  // As in the file: a forest has some million triangles, and twice the digits would only take memory.
+  std::vector<std::array<std::array<float, 3>, 3>> triangles;
+  std::array<Vec3, 3> Triangle(size_t i) const {
+    std::array<Vec3, 3> out;
+    for (int c = 0; c < 3; ++c) std::copy(triangles[i][c].begin(), triangles[i][c].end(), out[c].begin());
+    return out;
+  }
   std::vector<std::array<float, 6>> uvs;
   struct Part {
     std::array<float, 3> diffuse;
@@ -197,17 +204,20 @@ std::shared_ptr<const TriangleMesh> ReadMesh(const rs_visual &v, uint32_t frame 
   }
   auto mesh = std::make_shared<TriangleMesh>();
   std::vector<Box3> boxes;
+  size_t many = 0;
+  for (size_t s = 0; s < source->submesh_count; ++s) many += source->submeshes[s].index_count / 3;
+  mesh->triangles.reserve(many), mesh->uvs.reserve(many), mesh->part.reserve(many), boxes.reserve(many);
   for (size_t s = 0; s < source->submesh_count; ++s) {
     const rs_submesh &part = source->submeshes[s];
     mesh->parts.push_back({{part.diffuse[0], part.diffuse[1], part.diffuse[2]}, part.metallic, part.albedo_map});
     for (size_t i = 0; i + 2 < part.index_count; i += 3) {
-      std::array<Vec3, 3> t;
+      std::array<std::array<float, 3>, 3> t;
       std::array<float, 6> uv{};
       Box3 box;
       for (int c = 0; c < 3; ++c) {
         const float *p = part.positions + 3 * size_t{part.indices[i + c]};
         t[c] = {p[0], p[1], p[2]};
-        box.Add(t[c]);
+        box.Add(Vec3{p[0], p[1], p[2]});
         if (part.uvs) uv[2 * c] = part.uvs[2 * size_t{part.indices[i + c]}], uv[2 * c + 1] = part.uvs[2 * size_t{part.indices[i + c]} + 1];
       }
       mesh->triangles.push_back(t);
@@ -276,9 +286,11 @@ RayScene::RayScene(const std::vector<rs_visual> &visuals) : visuals_(visuals) {
         rs_mesh_instances(v.mesh, copies.data(), copies.size());
         item.copy = true;
         item.wood = IsWood(v.mesh);
+        items_.reserve(items_.size() + copies.size());
         for (const auto &c : copies) {
           item.local = {c.x, c.y, c.z};
           item.yaw = c.yaw;
+          item.number = static_cast<uint32_t>(&c - copies.data());
           for (int k = 0; k < 3; ++k) item.size[k] = v.size[k] * c.scale;
           items_.push_back(item);
         }
@@ -556,7 +568,7 @@ void RayScene::Describe(const Item &item, const Vec3 &at, const Spot &spot, doub
       break;
     }
     default: {
-      const auto &t = item.mesh->triangles[spot.triangle];
+      const auto t = item.mesh->Triangle(spot.triangle);
       Vec3 e1 = Sub(t[1], t[0]), e2 = Sub(t[2], t[0]);
       for (int k = 0; k < 3; ++k) e1[k] *= s[k], e2[k] *= s[k];
       n = Cross(e1, e2);
@@ -619,13 +631,15 @@ bool RayScene::Look(const Vec3 &o, const Vec3 &d, double tmin, double tmax, doub
   return true;
 }
 
-double RayScene::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, rs_id *hit, bool leaves, double *facing) const {
+double RayScene::Cast(const Vec3 &o, const Vec3 &d, double tmin, double tmax, rs_id *hit, bool leaves, double *facing,
+                      uint32_t *copy) const {
   const Item *last = nullptr;
   const auto nearer = [&](const Item &item, double limit) {
     if ((item.alpha || item.wood) && !leaves) return limit;
     const double t = CastItem(item, o, d, tmin, limit);
     if (t >= limit) return limit;
     if (hit) *hit = visuals_[item.visual].id;
+    if (copy) *copy = item.number;
     last = &item;
     return t;
   };
@@ -701,7 +715,7 @@ std::vector<Vec3> RayScene::Outline(rs_id visual) const {
           break;
         default:
           for (const auto &t : item.mesh->triangles)
-            for (const Vec3 &p : t) add(p[0] * s[0], p[1] * s[1], p[2] * s[2]);
+            for (const auto &p : t) add(p[0] * s[0], p[1] * s[1], p[2] * s[2]);
       }
     }
   }
@@ -834,7 +848,7 @@ double RayScene::CastItem(const Item &item, const Vec3 &origin, const Vec3 &dir,
   }
   bool met = false;
   const double t = item.mesh->bvh.Cast(o, d, tmin, tmax, [&](uint32_t i, double limit) {
-    const auto &tri = item.mesh->triangles[i];
+    const auto tri = item.mesh->Triangle(i);
     const Vec3 e1 = Sub(tri[1], tri[0]), e2 = Sub(tri[2], tri[0]), p = Cross(d, e2);
     const double det = Dot(e1, p);
     if (det == 0) return limit;

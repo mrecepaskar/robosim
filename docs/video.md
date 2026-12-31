@@ -80,6 +80,7 @@ What it gives to the simulator, after `--`:
 | `-RobosimPath=FILE` | the takes; read again while it runs, so they can be written during the flight |
 | `-RobosimFilm` | a picture is the mean of four moments of its sixtieth of a second (motion blur); `-RobosimFilm=8` of eight, for fast pans |
 | `-RobosimSlow=4` | slow motion: four times as many pictures of each second of the simulation, 1 to 16 |
+| `-RobosimStops=-1` | every picture darker (or, above 0, brighter) by so many stops, such as for a white aircraft in the sun above a dark forest |
 | `-RobosimTakes` | only the takes: the time between them is hurried through, and the program ends after the last one. For films of recordings; the log tells which second of the video is which of the simulation. `-RobosimTakes=1` hurries no faster than real time, for a film of a flight that PX4 flies meanwhile, and sees takes that are written during it |
 
 A line of the path file is `TIME EX EY EZ TX TY TZ FOV [MODEL|@MODEL|- [F [SEASON]]]`: second of the simulation, eye, target (metres), degrees from left to right.

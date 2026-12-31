@@ -42,8 +42,9 @@ public:
 	/**
 	 * Draws now. Skips the image when too many are still on their way. A camera that slept has neither found its brightness
 	 * nor the light that walls throw back: its first kWaking images count down with `Waking` and are not handed over.
+	 * When the world stands still meanwhile, bStands, a camera that was awake keeps what it knows.
 	 */
-	void Shoot(int64 SimTimeNs, int32 Waking = 0);
+	void Shoot(int64 SimTimeNs, int32 Waking = 0, bool bStands = false);
 	static constexpr int32 kWaking = 8;
 	/** For films: waits until there is room instead of skipping an image. */
 	static inline bool bPatient = false;

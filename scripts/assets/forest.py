@@ -16,7 +16,7 @@ from scipy.spatial import cKDTree
 
 import grow
 import trees
-from beyond import beyond, stands
+from beyond import beyond, outside, stands
 from build import CREDIT, OUT, noise
 from gltf import CACHE, ModelWriter, Part, merge
 from ground import landscape
@@ -87,7 +87,9 @@ def deadwood(rng):
             one = grow.tube(points, radii, sides, .5, rng)
             made.append((*one[:3], one[3] + base))
             base += len(one[0])
-        out.append((Part("", *[np.concatenate([m[i] for m in made]) for i in range(4)]), long))
+        whole = Part("", *[np.concatenate([m[i] for m in made]) for i in range(4)])
+        whole.uv = whole.uv - np.floor(whole.uv.min(0)) + [0, 128 * (1 + 7)]     # half as much light as in the open, see light() in trees.py
+        out.append((whole, long))
     return out
 
 
@@ -244,6 +246,7 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     fills = both[rivals(at[both], wide[both], tall[both], np.where(lives, share, .62)[both], rng)]
     fills = fills[~lives[fills]]
     plant(at[fills], species[fills], kind[fills], size[fills])
+    lost[fills] = False      # they stand already: twice at one place, two trunks and crowns would be in each other
     below = np.flatnonzero(lost & (rng.random(len(at)) < .06))
     plant(at[below], species[below], kind[below], size[below] * .65)
     # Bushes and seedlings: many in the light, few in the dark of a thicket.
@@ -282,7 +285,7 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
     colour = np.dstack([np.clip(colour, 0, 255), 255 * (1 - under * (.76 + .24 * min(1, shed * 1.3)))])
     zero = landscape(f"{title}_ground", ground, STEP, (MIDDLE, MIDDLE), colour, [(image, size, 0), (rock, 10, 43)], CREDIT)
     assert abs(zero) < 1e-6
-    beyond(title, f["trees"], grass, ground, STEP, high, 100 * own + 70)
+    hills = beyond(title, f["trees"], grass, ground, STEP, high, 100 * own + 70)
 
     # ---- the trees ----
     w = World(title, "forest.py", CREDIT, place, sun=(.62, .42, -.60))
@@ -291,18 +294,30 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
         w.text = w.text.replace('sky="few_clouds"', f'sky="few_clouds" season="{season}"')
     w.put(f"{title}_ground")
     w.put(f"{title}_beyond")
-    kinds, trunks, count = {}, [], 0
+    kinds, trunks, count, about = {}, [], 0, {}
+
+    def tell(label, species, kind, high, radius):    # what stands there, in metres, as a forester would measure it: the trunk as wide as at the height of a breast
+        wide, _ = crowns(np.array([species]), np.array([kind]), np.ones(1))
+        about[label] = dict(species=species, height=high, crown=wide[0], trunk=2 * radius)
     for s in sorted({s for s, _ in rows}):
         made = ready(s)
         for (_, k), some in sorted((key, v) for key, v in rows.items() if key[0] == s):
             some = np.concatenate(some)
             parts, tallness, radius, levels = made[k]
             kinds[f"{s}_{k or 'grown'}"] = (parts, some, levels)
+            tell(f"{s}_{k or 'grown'}", s, k, tallness, radius)
             close = some[(np.hypot(some[:, 0], some[:, 1]) < 170) & (radius * some[:, 4] > .05)]
             trunks += [(a, b, z - .4, radius * q * .85, tallness * q * .7) for a, b, z, _, q in close]
             count += len(some)
+    # On the hills behind the land, from 1 km off: crowns of few, large sprays.
+    for s, some in outside(f["trees"], STEP * MIDDLE, f["apart"], *hills, np.random.default_rng(100 * own + 58)):
+        parts, high_, radius, levels = ready(s)["forest"]
+        tell(f"{s}_beyond", s, "forest", high_, radius)
+        plain = trees.sparse(levels["crown"][-1][1], .5, 1.4)
+        kinds[f"{s}_beyond"] = ({"crown": (plain, parts["crown"][1])}, some, {})
+        count += len(some)
     trunks = sorted(trunks, key=lambda one: np.hypot(*one[:2]))[:2000]  # more of them slow the physics down
-    scatter(OUT, f"{title}_trees", kinds, CREDIT, trunks)
+    scatter(OUT, f"{title}_trees", kinds, CREDIT, trunks, about=about)
     w.put(f"{title}_trees")
 
     # ---- what covers the floor where people and drones start ----
@@ -316,24 +331,34 @@ def forest(name, title=None, season=None, age=.5, density=1.0, glades=.10, relie
         ok = (rng.random(len(at)) < np.where(free[r, c], .95, {"grass": .34, "moss": .32, "leaves": .20}.get(f["floor"], .08))) & (road[r, c] > 2.2) & (off[r, c] > 12)
         at = at[ok]
         plants_[f"grass{i}"] = ({"all": (near, maps_)}, np.column_stack([at, rise(at), rng.uniform(0, 6.28, len(at)), rng.uniform(.6, 1.15, len(at))]), {"all": [(20, far), (60, None)]})
+    # Tufts that fall at random leave holes, and the smooth ground in them looks like a pond with duckweed: each hole gets one, fewer far out.
+    own_rng = np.random.default_rng(100 * own + 57)
+    x, y = np.meshgrid(np.arange(-130, 130, .9), np.arange(-130, 130, .9))
+    at = np.column_stack([x.ravel(), y.ravel()]) + own_rng.uniform(-.2, .2, (x.size, 2))
+    r, c = cell(at)
+    stand = np.vstack([plants_[f"grass{i}"][1][:, :2] for i in range(len(tufts_))])
+    ok = free[r, c] & (road[r, c] > 2.2) & (off[r, c] > 12) & (own_rng.random(len(at)) < np.clip((130 - np.hypot(*at.T)) / 60, 0, 1)) & (cKDTree(stand).query(at)[0] > .5)
+    for i, more in enumerate(np.array_split(own_rng.permutation(at[ok]), len(tufts_))):
+        shape, rows_, far = plants_[f"grass{i}"]
+        plants_[f"grass{i}"] = (shape, np.vstack([rows_, np.column_stack([more, rise(more), own_rng.uniform(0, 6.28, len(more)), own_rng.uniform(.8, 1.15, len(more))])]), far)
     if f["floor"] in ("moss", "leaves", "grass"):
         for i, (shape, maps) in enumerate(ferns):
             at = np.clip(rng.normal(0, 100, (24000, 2)), -260, 260)
             r, c = cell(at)
-            ok = (rng.random(len(at)) < np.clip(6 * (n(18, 16)[r, c] - .40), 0, 1) * (.8 if f["floor"] == "moss" else .65)) & ~free[r, c]
+            ok = (rng.random(len(at)) < np.clip(6 * (n(18, 16)[r, c] - .40), .07, 1) * (.8 if f["floor"] == "moss" else .65)) & ~free[r, c]
             at = at[ok]
             plants_[f"fern{i}"] = ({"all": (shape, maps)}, np.column_stack([at, rise(at), rng.uniform(0, 6.28, len(at)), rng.uniform(.7, 1.5, len(at))]), {"all": [(70, None)]})
     # What the crowns let fall: twigs, limbs and thin trunks. They lie along the slope, so that both ends touch the ground.
     down, right = np.gradient(ground, STEP)
     lying = rotten(title, trees.bark(max(f["trees"], key=f["trees"].get)))
     for i, (shape, long) in enumerate(deadwood(np.random.default_rng(100 * own + 31))):
-        at = np.clip(rng.normal(0, 85, ((9000, 4200, 420)[i // 2], 2)), -240, 240)
+        at = np.clip(rng.normal(0, 85, ((20000, 5200, 420)[i // 2], 2)), -240, 240)
         r, c = cell(at)
         level = np.degrees(np.arctan(np.hypot(down, right)))[r, c]
         ok = ~free[r, c] & ~cliff[r, c] & (road[r, c] > 6) & (level < 40) & (rng.random(len(at)) < .15 + .85 * (n(24, 32)[r, c] > .5))
         at, r, c = at[ok], r[ok], c[ok]
         yaw = np.where(level[ok] < 6, rng.uniform(0, 6.28, len(at)), np.arctan2(right[r, c], down[r, c]) + rng.normal(0, np.where(level[ok] < 15, .7, .45)) + np.pi * rng.integers(0, 2, len(at)))
-        plants_[f"deadwood{i}"] = ({"all": (shape, lying)}, np.column_stack([at, rise(at) - .01, yaw, rng.uniform(.6, 1.3, len(at))]), {"all": [((28, 60, 110)[i // 2], None)]})
+        plants_[f"deadwood{i}"] = ({"stem": (shape, lying)}, np.column_stack([at, rise(at) - .01, yaw, rng.uniform(.6, 1.3, len(at))]), {"stem": [((28, 60, 110)[i // 2], None)]})
     scatter(OUT, f"{title}_floor", plants_, CREDIT)
     w.put(f"{title}_floor")
     # Rocks, fallen trunks and stumps.

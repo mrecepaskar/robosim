@@ -48,8 +48,32 @@ std::string Kind(std::string name) {
   return end ? name.substr(0, end) : name;
 }
 
-// Rows of 8-bit colours or 16-bit grey.
-void WritePng(const fs::path &path, uint32_t width, uint32_t height, const void *data, bool color) {
+// What a pixel shows, in semantic/.
+enum Sort : uint8_t { kNothing, kGround, kWood, kCrown, kLowPlants, kThing, kOther };
+
+// What is known of a plant whose mesh stands in the world many times, X_crown.obj, from the text file X_crown.obj.plant; metres for a scale of 1.
+struct Plant {
+  std::string species;
+  double height = 0, crown = 0, trunk = 0;
+};
+Plant ReadPlant(const std::string &mesh) {
+  Plant out;
+  std::ifstream in(mesh + ".plant");
+  for (std::string word; in >> word;) {
+    if (word == "species") in >> out.species;
+    else if (word == "height") in >> out.height;
+    else if (word == "crown") in >> out.crown;
+    else if (word == "trunk") in >> out.trunk;
+  }
+  return out;
+}
+bool Ends(const std::string &s, const char *with) {
+  const size_t n = std::strlen(with);
+  return s.size() > n && !s.compare(s.size() - n, n, with);
+}
+
+// Rows of 8-bit colours, or of grey with 16 or 8 bits.
+void WritePng(const fs::path &path, uint32_t width, uint32_t height, const void *data, bool color, int bytes = 2) {
   const std::unique_ptr<std::FILE, int (*)(std::FILE *)> file(std::fopen(path.c_str(), "wb"), std::fclose);
   if (!file) throw std::runtime_error("cannot write " + path.string());
   png_structp png = png_create_write_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
@@ -59,14 +83,14 @@ void WritePng(const fs::path &path, uint32_t width, uint32_t height, const void 
     throw std::runtime_error("cannot write " + path.string());
   }
   png_init_io(png, file.get());
-  png_set_IHDR(png, info, width, height, color ? 8 : 16, color ? PNG_COLOR_TYPE_RGB : PNG_COLOR_TYPE_GRAY, PNG_INTERLACE_NONE,
+  png_set_IHDR(png, info, width, height, color || bytes == 1 ? 8 : 16, color ? PNG_COLOR_TYPE_RGB : PNG_COLOR_TYPE_GRAY, PNG_INTERLACE_NONE,
                PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
   png_set_compression_level(png, 2);
   png_set_filter(png, 0, color ? PNG_FILTER_SUB : PNG_FILTER_UP);
   png_write_info(png, info);
-  if (!color) png_set_swap(png);  // PNG has the high byte first
+  if (!color && bytes == 2) png_set_swap(png);  // PNG has the high byte first
   const auto *rows = static_cast<const uint8_t *>(data);
-  for (uint32_t y = 0; y < height; ++y) png_write_row(png, rows + size_t{y} * width * (color ? 3 : 2));
+  for (uint32_t y = 0; y < height; ++y) png_write_row(png, rows + size_t{y} * width * (color ? 3 : bytes));
   png_write_end(png, nullptr);
   png_destroy_write_struct(&png, &info);
 }
@@ -109,6 +133,18 @@ struct Collector::Writer {
   std::unique_ptr<RayScene> rays;
   std::vector<Thing> things;
   std::unordered_map<rs_id, uint32_t> thing_of;  // of a visual, from 1
+
+  // Trees and bushes, all of one shape; its wood and its crown are visuals of their own with the same copies.
+  struct Wood {
+    Plant plant;
+    rs_id visual;  // one of them, for the pose
+    std::vector<rs_instance> at;
+    uint32_t first;  // the number of its first tree, counted on from the things
+  };
+  double trees = 0;  // metres
+  std::vector<Wood> woods;
+  std::unordered_map<rs_id, uint32_t> wood_of;  // of a visual, from 1
+  std::unordered_map<rs_id, Sort> sort_of;
   std::unordered_map<rs_id, const rs_entity *> entities;
 
   struct Camera {
@@ -140,9 +176,10 @@ struct Collector::Writer {
   void SetScene(const Snapshot &now) {
     if (scene == now.scene) return void(rays->Move(now.poses));
     scene = now.scene;
+    place = now.poses;
     rays = std::make_unique<RayScene>(scene->visuals);
     rays->Move(now.poses);
-    entities.clear(), things.clear(), thing_of.clear();
+    entities.clear(), things.clear(), thing_of.clear(), woods.clear(), wood_of.clear(), sort_of.clear();
     for (const auto &e : scene->entities) entities[e.id] = &e;
     const auto name_of = [&](rs_id id) { const auto e = entities.find(id); return e == entities.end() ? std::string("thing") : Kind(e->second->name); };
     const bool labelled = scene->marks && std::any_of(scene->marks->marks.begin(), scene->marks->marks.end(), [](const Mark &m) { return m.label != 0; });
@@ -170,6 +207,67 @@ struct Collector::Writer {
       things.push_back({owner, Top(owner), labels[owner], name_of(owner), std::move(visuals)});
       for (const rs_id v : things.back().visuals) thing_of[v] = static_cast<uint32_t>(things.size());
     }
+    SetPlants();
+  }
+
+  void SetPlants() {
+    std::map<std::string, uint32_t> known;
+    uint32_t next = static_cast<uint32_t>(things.size()) + 1;
+    std::string all;
+    for (const auto &v : scene->visuals) {
+      const std::string mesh = v.shape == RS_SHAPE_MESH ? v.mesh : "";
+      Sort &sort = sort_of[v.id] = v.shape == RS_SHAPE_HEIGHTMAP || v.shape == RS_SHAPE_PLANE ? kGround : kOther;
+      std::string base;
+      for (const char *end : {"_stem.obj", "_upper.obj", "_crown.obj"})
+        if (Ends(mesh, end)) base = mesh.substr(0, mesh.size() - std::strlen(end));
+      const std::string crown = base + "_crown.obj";
+      if (base.empty() || !fs::exists(crown)) {
+        if (fs::exists(mesh + ".plant")) sort = kCrown;  // wooded hills
+        else if (!mesh.empty() && rs_mesh_instances(mesh.c_str(), nullptr, 0)) sort = Ends(mesh, "_stem.obj") ? kWood : kLowPlants;  // dead branches on the floor
+        continue;
+      }
+      const Plant plant = ReadPlant(crown);
+      sort = mesh != crown || !plant.species.compare(0, 5, "dead_") ? kWood : kCrown;
+      if (trees <= 0 || plant.species.empty()) continue;
+      const auto [old, fresh] = known.try_emplace(base + "@" + std::to_string(Top(v.id)), static_cast<uint32_t>(woods.size()) + 1);
+      if (fresh) {
+        Wood wood{plant, v.id, std::vector<rs_instance>(rs_mesh_instances(mesh.c_str(), nullptr, 0)), next};
+        if (wood.at.empty()) {
+          known.erase(old);
+          continue;
+        }
+        rs_mesh_instances(mesh.c_str(), wood.at.data(), wood.at.size());
+        next += static_cast<uint32_t>(wood.at.size());
+        woods.push_back(std::move(wood));
+      }
+      wood_of[v.id] = old->second;
+    }
+    if (woods.empty()) return;
+    std::unordered_map<rs_id, const rs_pose *> poses;
+    for (const auto &p : place) poses[p.id] = &p.pose;
+    for (const Wood &wood : woods)
+      for (uint32_t i = 0; i < wood.at.size(); ++i) {
+        const auto pose = poses.find(wood.visual);
+        if (pose == poses.end()) break;
+        const Vec3 foot = Foot(wood, i, *pose->second);
+        const double s = wood.at[i].scale;
+        all += Format("%llu,%s,%.2f,%.2f,%.2f,%.2f,%.2f,%.3f\n", static_cast<unsigned long long>(TrackOf(wood, i)), wood.plant.species.c_str(), foot[0], foot[1], foot[2], wood.plant.height * s, wood.plant.crown * s, wood.plant.trunk * s);
+      }
+    WriteText(folder / "trees.csv", "track_id,species,x,y,z,height,crown_diameter,trunk_diameter\n" + all);
+  }
+  std::vector<rs_entity_pose> place;  // where all is, when the scene is new
+  // Above all numbers of models, and the same in all pictures.
+  uint64_t TrackOf(const Wood &wood, uint32_t copy) const { return 1000000000ull + static_cast<uint64_t>(&wood - woods.data()) * 1000000 + copy; }
+  static Vec3 Foot(const Wood &wood, uint32_t copy, const rs_pose &pose) {
+    const auto &c = wood.at[copy];
+    Vec3 foot = Rotate(RotationOf(pose.q), {c.x, c.y, c.z});
+    for (int k = 0; k < 3; ++k) foot[k] += pose.p[k];
+    return foot;
+  }
+  // The wood a number of a picture belongs to; null for a thing.
+  const Wood *WoodOf(uint32_t id) const {
+    if (woods.empty() || id < woods.front().first) return nullptr;
+    return &*std::prev(std::upper_bound(woods.begin(), woods.end(), id, [](uint32_t i, const Wood &w) { return i < w.first; }));
   }
 
   Camera &CameraOf(rs_id id, const CameraLook &look) {
@@ -186,7 +284,7 @@ struct Collector::Writer {
     c.about = Format("{\"name\": %s, \"width\": %u, \"height\": %u, \"model\": \"%s\", \"fx\": %.9g, \"fy\": %.9g, \"cx\": %.9g, \"cy\": %.9g, \"distortion\": ",
                      InQuotes(c.name).c_str(), look.width, look.height, look.wide ? "equidistant" : "plumb_bob", look.fx, look.fy, look.cx, look.cy) +
               Numbers(look.distortion.data(), look.distortion.size()) + "}";
-    for (const char *kind : {"images", "labels", "instances", "depth"}) fs::create_directories(folder / kind / c.name);
+    for (const char *kind : {"images", "labels", "instances", "semantic", "depth"}) fs::create_directories(folder / kind / c.name);
     return c;
   }
 
@@ -210,16 +308,28 @@ struct Collector::Writer {
     const double thick = then.environment.extinction, clear = thick > 0 ? 3.912 / thick : INFINITY;
     std::vector<uint32_t> shown(count);
     std::vector<uint16_t> depth(count);
+    std::vector<uint8_t> sorts(count);
     InParts(count, [&](size_t from, size_t to) {
       for (size_t i = from; i < to; ++i) {
         const auto &r = look.rays[i];
         if (r[0] == 0 && r[1] == 0 && r[2] == 0) continue;
         const double forwards = look.wide ? 1 : r[0];
         rs_id hit = 0;
-        const double range = rays->Cast(origin, Rotate(rotation, {r[0], r[1], r[2]}), look.near / forwards, look.far / forwards, &hit);
+        uint32_t copy = 0;
+        const double range = rays->Cast(origin, Rotate(rotation, {r[0], r[1], r[2]}), look.near / forwards, look.far / forwards, &hit, true, nullptr, &copy);
         if (!std::isfinite(range)) continue;
         depth[i] = static_cast<uint16_t>(std::clamp(std::round(range * forwards * 256), 1.0, 65535.0));
         if (const auto t = thing_of.find(hit); range <= clear && t != thing_of.end() && things[t->second - 1].model != own) shown[i] = t->second;
+        else if (const auto w = wood_of.find(hit); range <= clear && w != wood_of.end()) {
+          const Wood &wood = woods[w->second - 1];
+          if (const auto pose = poses.find(wood.visual); pose != poses.end() && copy < wood.at.size()) {
+            const Vec3 foot = Foot(wood, copy, *pose->second);
+            if (std::hypot(foot[0] - origin[0], foot[1] - origin[1], foot[2] - origin[2]) <= trees) shown[i] = wood.first + copy;
+          }
+        }
+        if (range > clear) continue;
+        const auto sort = sort_of.find(hit);
+        sorts[i] = sort == sort_of.end() ? kOther : sort->second == kOther && shown[i] ? kThing : sort->second;
       }
     }, 8);
 
@@ -243,7 +353,9 @@ struct Collector::Writer {
     for (auto &[id, s] : seen) {
       if (s.area < kFewest || number == UINT16_MAX) continue;
       s.number = ++number;
-      const Thing &thing = things[id - 1];
+      const Wood *wood = WoodOf(id);
+      const uint32_t copy = wood ? id - wood->first : 0;
+      const Thing thing = wood ? Thing{wood->visual, 0, 0, wood->plant.species, {}} : things[id - 1];
       const size_t kind = ClassOf(thing.label, thing.kind);  // only what was seen gets a number
       const double w = s.right - s.left + 1, h = s.bottom - s.top + 1;
       yolo += Format("%zu %.6f %.6f %.6f %.6f\n", kind, (s.left + w / 2) / width, (s.top + h / 2) / height, w / width, h / height);
@@ -260,7 +372,16 @@ struct Collector::Writer {
       }
       runs += std::to_string(count - from);
       std::string solid;
-      if (const auto body = poses.find(thing.owner); body != poses.end()) {
+      if (const auto body = poses.find(thing.owner); wood && body != poses.end()) {
+        // It stands upright: a box along the axes of the world.
+        const double s = wood->at[copy].scale, size[3] = {wood->plant.crown * s, wood->plant.crown * s, wood->plant.height * s};
+        const Vec3 foot = Foot(*wood, copy, *body->second);
+        const Vec3 middle = Rotate(inverse, {foot[0] - eye.p[0], foot[1] - eye.p[1], foot[2] + size[2] / 2 - eye.p[2]});
+        const double turn[4] = {eye.q[0], -eye.q[1], -eye.q[2], -eye.q[3]};
+        solid = ", \"center_3d\": " + Numbers(middle.data(), 3) + ", \"size_3d\": " + Numbers(size, 3) + ", \"rotation_3d\": " + Numbers(turn, 4) +
+                Format(", \"tree\": {\"height\": %.2f, \"crown_diameter\": %.2f, \"trunk_diameter\": %.3f, \"place\": ", size[2], size[0], wood->plant.trunk * s) +
+                Numbers(foot.data(), 3) + "}";
+      } else if (body != poses.end()) {
         // A box along the axes of the thing.
         const auto r = RotationOf(body->second->q);
         const double *p = body->second->p;
@@ -283,8 +404,8 @@ struct Collector::Writer {
       if (annotation_count++) annotations += ",\n";
       annotations += Format("{\"id\": %llu, \"image_id\": %llu, \"category_id\": %d, \"bbox\": [%u, %u, %.0f, %.0f], \"area\": %zu, \"iscrowd\": 0",
           static_cast<unsigned long long>(annotation_count), static_cast<unsigned long long>(image), classes[kind].id, s.left, s.top, w, h, s.area) +
-          Format(", \"contrast\": %.3g", std::exp(-thick * s.nearest / 256)) + Format(", \"instance\": %u, \"track_id\": %llu, \"name\": ", s.number, static_cast<unsigned long long>(thing.owner)) +
-          InQuotes(entity == entities.end() ? "" : entity->second->name) + solid +
+          Format(", \"contrast\": %.3g", std::exp(-thick * s.nearest / 256)) + Format(", \"instance\": %u, \"track_id\": %llu, \"name\": ", s.number, static_cast<unsigned long long>(wood ? TrackOf(*wood, copy) : thing.owner)) +
+          InQuotes(wood ? thing.kind : entity == entities.end() ? "" : entity->second->name) + solid +
           Format(", \"segmentation\": {\"size\": [%u, %u], \"counts\": [", height, width) + runs + "]}}";
     }
     std::vector<uint16_t> instances(count);
@@ -293,12 +414,13 @@ struct Collector::Writer {
 
     WritePng(folder / "images" / (file + ".png"), width, height, job.rgb.data(), true);
     WritePng(folder / "instances" / (file + ".png"), width, height, instances.data(), false);
+    WritePng(folder / "semantic" / (file + ".png"), width, height, sorts.data(), false, 1);
     WritePng(folder / "depth" / (file + ".png"), width, height, depth.data(), false);
     WriteText(folder / "labels" / (file + ".txt"), yolo);
     const double place[7] = {eye.p[0], eye.p[1], eye.p[2], eye.q[0], eye.q[1], eye.q[2], eye.q[3]};
     images += (image > 1 ? ",\n" : "") + Format("{\"id\": %llu, \"file_name\": ", static_cast<unsigned long long>(image)) + InQuotes("images/" + file + ".png") +
               Format(", \"width\": %u, \"height\": %u, \"camera\": ", width, height) + InQuotes(camera.name) + Format(", \"sim_time\": %.9g", then.sim_time_ns * 1e-9) +
-              ", \"instances\": " + InQuotes("instances/" + file + ".png") + ", \"depth\": " + InQuotes("depth/" + file + ".png") + ", \"camera_pose\": " + Numbers(place, 7) + "}";
+              ", \"instances\": " + InQuotes("instances/" + file + ".png") + ", \"semantic\": " + InQuotes("semantic/" + file + ".png") + ", \"depth\": " + InQuotes("depth/" + file + ".png") + ", \"camera_pose\": " + Numbers(place, 7) + "}";
     if (std::chrono::steady_clock::now() - saved > std::chrono::seconds(1)) Save();
   }
 
@@ -313,6 +435,7 @@ struct Collector::Writer {
       list.reset(std::fopen((folder / "annotations.json").c_str(), "wb"));
       annotations = "{\"info\": {\"description\": " + InQuotes("robosim, world " + world) +
                     ", \"depth\": \"metres = value / 256; 0 where nothing is; along the axis of the camera, but along the ray for equidistant ones\", "
+                    "\"semantic\": \"0 nothing, 1 ground, 2 wood, 3 crowns, 4 low plants, 5 things, 6 other\", "
                     "\"poses\": \"x forwards, y left, z up; quaternions w, x, y, z; 3D boxes relative to the camera\"},\n\"annotations\": [" + annotations;
     }
     const std::string rest = "],\n\"images\": [" + images + "],\n\"cameras\": [" + about + "],\n\"categories\": [" + categories + "]}\n";
@@ -325,13 +448,13 @@ struct Collector::Writer {
   }
 };
 
-Collector::Collector(const std::string &folder, double every, const std::string &world)
+Collector::Collector(const std::string &folder, double every, const std::string &world, double trees)
     : writer_(std::make_unique<Writer>()), every_(static_cast<int64_t>(std::max(0.0, every) * 1e9)) {
   if (folder.empty()) throw std::runtime_error("a folder is required");
   std::error_code error;
   if (fs::exists(folder, error) && !fs::is_empty(folder, error)) throw std::runtime_error(folder + " exists already and is not empty");
   fs::create_directories(folder);
-  writer_->folder = folder, writer_->world = world;
+  writer_->folder = folder, writer_->world = world, writer_->trees = trees;
   thread_ = std::thread([this] { Run(); });
 }
 

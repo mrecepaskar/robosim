@@ -28,6 +28,7 @@ usage: robosim [WORLD] [options] [-- Unreal arguments]
   --record FOLDER   record the run in a new folder. Give that folder in the place of WORLD to play it again
   --dataset FOLDER  keep what the cameras see for training in a new folder: pictures, masks, depth, boxes (YOLO, COCO)
   --every SECONDS   how often, in seconds of simulation (default: 0.5)
+  --trees METRES    each tree up to that distance is a thing of its own, with species, height and trunk (default: 0, none)
   --list            show the worlds and the vehicles
   --help
 
@@ -63,7 +64,7 @@ use_px4_tree() {  # everything from the user's PX4, so that changed models and a
 # --px4-dir counts for --list and for the vehicle names wherever it stands.
 for ((i = 1; i < $#; i++)); do [ "${!i}" = -- ] && break; [ "${!i}" = --px4-dir ] && { j=$((i + 1)); use_px4_tree "${!j}"; }; done
 
-WORLD=industrial_yard; VEHICLE=; POSE=; HEADLESS=; NO_GCS=; DATALINK=; JOIN=; MODEL=; RECORD=; DATASET=; EVERY=0.5; EXTRA=()
+WORLD=industrial_yard; VEHICLE=; POSE=; HEADLESS=; NO_GCS=; DATALINK=; JOIN=; MODEL=; RECORD=; DATASET=; EVERY=0.5; TREES=0; EXTRA=()
 while [ $# -gt 0 ]; do
   case "$1" in
     # Not grep -q: it stops reading at the first vehicle, and pipefail then takes the broken pipe for "not found".
@@ -75,6 +76,7 @@ while [ $# -gt 0 ]; do
     --record) [ $# -gt 1 ] || fail "--record needs a folder"; [ -e "$2" ] && fail "$2 exists already"; RECORD="$(realpath -m "$2")"; shift ;;
     --dataset) [ $# -gt 1 ] || fail "--dataset needs a folder"; [ -e "$2" ] && fail "$2 exists already"; DATASET="$(realpath -m "$2")"; shift ;;
     --every) [ $# -gt 1 ] || fail "--every needs a number"; EVERY="$2"; shift ;;
+    --trees) [ $# -gt 1 ] || fail "--trees needs metres"; TREES="$2"; shift ;;
     --datalink) [ $# -gt 1 ] || fail "--datalink needs a module, such as sik_433"; DATALINK="$2"; shift ;;
     --physics) case "${2:-}" in dart|bullet|bullet-featherstone|mujoco|jolt) export ROBOSIM_PHYSICS="$2"; shift ;; *) fail "--physics is dart, bullet, bullet-featherstone, mujoco or jolt" ;; esac ;;
     --no-gcs) NO_GCS=1 ;;
@@ -218,7 +220,7 @@ if [ -n "$HEADLESS" ]; then
   SIM=(env PYTHONHOME="$HERE/python" "$HERE/bin/robosim-headless" "$WORLD" --config "$HERE/config/server.config" ${RECORD:+--record "$RECORD"} "${EXTRA[@]}")
 else
   SIM=(env PYTHONHOME="$HERE/python" "$HERE/engine/Robosim/Binaries/Linux/Robosim" Robosim -RobosimCore="$HERE/lib/librobosim_core.so"
-       -RobosimConfig="$HERE/config/server.config" -RobosimWorld="$WORLD" -RobosimRemote="$SESSION/remote" ${START_SCREEN:+-RobosimHome} ${RECORD:+-RobosimRecord="$RECORD"} ${DATASET:+-RobosimDataset="$DATASET" -RobosimDatasetEvery="$EVERY"} -nosplash "${EXTRA[@]}")
+       -RobosimConfig="$HERE/config/server.config" -RobosimWorld="$WORLD" -RobosimRemote="$SESSION/remote" ${START_SCREEN:+-RobosimHome} ${RECORD:+-RobosimRecord="$RECORD"} ${DATASET:+-RobosimDataset="$DATASET" -RobosimDatasetEvery="$EVERY" -RobosimDatasetTrees="$TREES"} -nosplash "${EXTRA[@]}")
 fi
 [ -n "$VEHICLE" ] || exec "${SIM[@]}"
 

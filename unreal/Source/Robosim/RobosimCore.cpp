@@ -86,6 +86,9 @@ uint32 FRobosimRunner::Run()
 	{
 		double Every = 0.5;
 		FParse::Value(FCommandLine::Get(), TEXT("RobosimDatasetEvery="), Every);
+		// -RobosimDatasetTrees=METRES: each tree up to there is a thing of its own.
+		double Trees = 0;
+		if (FParse::Value(FCommandLine::Get(), TEXT("RobosimDatasetTrees="), Trees)) Api.rs_collect_trees(W, Trees);
 		if (Api.rs_collect(W, TCHAR_TO_UTF8(*Dataset), Every, Err, sizeof Err))
 			ROBOSIM_LOG(Error, TEXT("No training data: %s"), UTF8_TO_TCHAR(Err));
 	}

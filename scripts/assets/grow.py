@@ -255,8 +255,10 @@ def tube(line, r, sides, tile, rng, foot=False):
         ring = np.cos(a)[:, None] * side + np.sin(a)[:, None] * other
         wide = np.full(k, r[i])
         if foot:  # the roots spread at the ground, and no trunk is quite round
-            wide = wide * (1 + 0.05 * np.sin(2 * a + phase[0] + line[i][2]) + 0.03 * np.sin(3 * a + phase[1])
-                           + np.exp(-max(line[i][2] + 0.1, 0) / 0.22) * (0.45 + 0.22 * np.sin(5 * a + phase[2])))
+            high = max(line[i][2] + 0.1, 0) / max(r.max(), 0.02)     # in radii of the trunk: a thick one flares higher up
+            ribs = np.sin(4 * a + phase[2]) + 0.6 * np.sin(3 * a + phase[1] + 0.1 * high)
+            wide = wide * (1 + 0.06 * np.sin(2 * a + phase[0] + line[i][2]) + 0.035 * np.sin(3 * a + phase[1] - 0.8 * line[i][2])
+                           + 0.025 * np.sin(2.9 * line[i][2] + phase[2]) + np.exp(-high / 5) * (0.16 + 0.07 * ribs) + np.exp(-high / 1.4) * (0.50 + 0.26 * ribs))
         p.append(line[i] + ring * wide[:, None]), n.append(ring)
         uv.append(np.column_stack([a / (2 * np.pi) * around + start[0], np.full(k, start[1] - height[i])]))
     i, rows = np.arange(sides), []
@@ -265,12 +267,12 @@ def tube(line, r, sides, tile, rng, foot=False):
     return np.concatenate(p), np.concatenate(n), np.concatenate(uv), np.concatenate(rows)
 
 
-def wood(s, p, r, lines, rng, thinnest, sides, fine):
-    """All branches thicker than so much."""
+def wood(s, p, r, lines, rng, thinnest, sides, fine, slim=0):
+    """All branches thicker than so much. Those thinner than `slim` have half as many bends: a tree has some thousand of them."""
     out, base = [], 0
     for start, line in lines:
         keep = [i for i in line if r[i] > thinnest]
-        if len(keep) < 2:
+        if len(keep) < min(2, len(line)):
             continue
         foot = start == 0
         points, radii = p[keep], r[keep].copy()
@@ -282,6 +284,10 @@ def wood(s, p, r, lines, rng, thinnest, sides, fine):
             points, radii = np.concatenate([p[[0]], points]), np.concatenate([[radii[0]], radii])
         k = fine if radii.max() > 0.02 else max(1, fine // 2)
         points, radii = curve(points, radii, k)
+        if slim:
+            i = np.arange(len(points))
+            some = (radii >= slim) | (i % (2 * k) == 0) | (i == len(i) - 1)
+            points, radii = points[some], radii[some]
         radii[-1] *= 0.3
         count = max(sides[1], min(sides[0], int(round(4 + 70 * radii.max()))))
         one = tube(points, radii, count, s["tile"], rng, foot)

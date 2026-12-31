@@ -117,7 +117,9 @@ class RayScene {
   // Distance to the first surface between tmin and tmax, or infinity. dir is a unit vector.
   // `hit` gets the visual, when there is one. Without `leaves` there are neither leaves nor the trees that carry them: rain and snow fall between.
   // `facing` gets the cosine between the ray and the normal of the surface, 0 at an edge.
-  double Cast(const Vec3 &origin, const Vec3 &dir, double tmin, double tmax, rs_id *hit = nullptr, bool leaves = true, double *facing = nullptr) const;
+  // `copy` gets which one it is of a mesh that stands in the scene many times, in the order of rs_mesh_instances.
+  double Cast(const Vec3 &origin, const Vec3 &dir, double tmin, double tmax, rs_id *hit = nullptr, bool leaves = true, double *facing = nullptr,
+              uint32_t *copy = nullptr) const;
   // Whether anything stands in the way; quicker than Cast.
   bool Blocked(const Vec3 &origin, const Vec3 &dir, double tmax) const;
   // The same as Cast with what the surface looks like. Call ReadColours once before it.
@@ -140,6 +142,7 @@ class RayScene {
     std::shared_ptr<const Heights> ground;
     bool wood = false;  // the stem and the branches of a plant
     bool copy = false;  // one of many, standing at `local` in the visual, turned by `yaw`
+    uint32_t number = 0;  // among them
     Vec3 local{};
     double yaw = 0;
     Vec3 position{};

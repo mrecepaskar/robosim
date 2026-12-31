@@ -42,6 +42,7 @@ struct rs_world {
   // Made and ended by rs_collect; the calls that use it hold a share.
   std::shared_ptr<robosim::Collector> collector;
   mutable std::mutex collector_mutex;
+  std::atomic<double> collect_trees{0};
   std::shared_ptr<robosim::Collector> Collecting() const {
     std::lock_guard lock(collector_mutex);
     return collector;
@@ -376,11 +377,12 @@ int rs_collect(rs_world *w, const char *folder, double every, char *err, size_t 
   return Try(err, size, [&] {
     std::shared_ptr<robosim::Collector> last;
     if (folder && w->Collecting()) throw std::runtime_error("training data is being collected already");
-    auto next = folder ? std::make_shared<robosim::Collector>(folder, every, w->backend->WorldName()) : nullptr;
+    auto next = folder ? std::make_shared<robosim::Collector>(folder, every, w->backend->WorldName(), w->collect_trees) : nullptr;
     std::lock_guard lock(w->collector_mutex);
     last = std::move(w->collector), w->collector = std::move(next);
   }) ? 0 : -1;
 }
+void rs_collect_trees(rs_world *w, double metres) { w->collect_trees = metres > 0 ? metres : 0; }
 uint64_t rs_collected(const rs_world *w) {
   const auto collector = w->Collecting();
   return collector ? collector->Count() : 0;

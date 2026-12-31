@@ -2,6 +2,7 @@
 import cv2
 import numpy as np
 from PIL import Image
+from scipy.interpolate import LinearNDInterpolator
 from scipy.ndimage import gaussian_filter, map_coordinates
 
 from build import CREDIT, OUT, noise
@@ -9,6 +10,7 @@ from gltf import CACHE, ModelWriter, Part
 from species import HOSTS, SPECIES
 
 FAR, SIZE, TILE = 15000.0, 2048, 3200.0  # metres to the horizon, pixels and metres of the picture that repeats
+OUTSIDE = 900.0     # metres on which trees stand on them
 
 
 def stands(shares, wide, close, rng):
@@ -58,12 +60,16 @@ def canopy(trees, meadow, seed):
             light = np.clip(.72 + .42 * (dy - .3 * dx) / np.maximum(radius[on], 1), .25, 1.15)
             out[y, x], rank[y, x] = green[on] * light[:, None], turns[on]
     glade = np.clip((wrap(26, 1) + .5 * wrap(9, 2) - 1.02) * 14, 0, 1)[..., None]
-    out = np.clip(out.mean(-1, keepdims=True) + 1.25 * (out - out.mean(-1, keepdims=True)), 0, 1) * .40   # crowns shade each other: from afar a wood is dark
-    return rank, out + glade * (.8 * (np.array(meadow, float)[::-1] / 255) ** 2.2 - out)
+    out = np.clip(out.mean(-1, keepdims=True) + 1.25 * (out - out.mean(-1, keepdims=True)), 0, 1) * .35   # crowns shade each other: from afar a wood is dark
+    out = out + glade * (.8 * (np.array(meadow, float)[::-1] / 255) ** 2.2 - out)
+    # Seen from the side a crown in a flat picture is a stroke of a brush. So far off crowns run into each other: their shade is in the colour.
+    soft = lambda a: gaussian_filter(a, 2.0, mode="wrap")
+    return soft(rank), np.dstack([soft(out[..., k]) for k in range(3)]), glade[..., 0]
 
 
 def beyond(name, trees, meadow, ground, step, high, seed):
-    """Writes the model NAME_beyond; ground: the heights of the land inside, rows from north to south, whose rim it goes on from."""
+    """Writes the model NAME_beyond; ground: the heights of the land inside, rows from north to south, whose rim it goes on from.
+    Returns how high these hills are at places (x, y), and how much of a glade is there, from 0 to 1."""
     half = step * (len(ground) // 2)
     rings, turns = np.geomspace(1, FAR / half, 70), np.linspace(0, 2 * np.pi, 361)
     way = np.stack([np.cos(turns), np.sin(turns)], 1)
@@ -92,7 +98,7 @@ def beyond(name, trees, meadow, ground, step, high, seed):
     i = (a * len(turns) + b).ravel()
     faces = np.concatenate([np.stack([i, i + len(turns), i + len(turns) + 1], 1), np.stack([i, i + len(turns) + 1, i + 1], 1)])
     file = CACHE / "baked" / f"{name}_beyond.jpg"
-    rank, colour = canopy(trees, meadow, seed)
+    rank, colour, glade = canopy(trees, meadow, seed)
     Image.fromarray((np.clip(colour, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(file, quality=90)
     w = ModelWriter(OUT, f"{name}_beyond")
     w.add("hills", [Part("", p.reshape(-1, 3), up.reshape(-1, 3), p[..., :2].reshape(-1, 2) / TILE, faces)], {"color": file}, roughness=1.0)
@@ -105,3 +111,28 @@ def beyond(name, trees, meadow, ground, step, high, seed):
             f"picture {file.stem}_season.png", "twig 0.085 0.068 0.050", f"late {s.get('late', 0):g}", f"out {pair(s['out'])}", f"turn {pair(s['turn'])}",
             f"fall {pair(s['fall'])}", "autumn " + "  ".join(pair(c) for c in s["autumn"]))) + "\n")
     w.save(CREDIT)
+    (w.folder / "meshes" / "hills.obj.plant").write_text("hills\n")      # their colour is crowns, see docs/dataset.md
+    near = p[rings * half < half + 2 * OUTSIDE].reshape(-1, 3)
+    rise = LinearNDInterpolator(near[:, :2], near[:, 2])
+    return rise, lambda at: glade[np.floor(at[:, 1] / TILE % 1 * SIZE).astype(int) % SIZE, np.floor(at[:, 0] / TILE % 1 * SIZE).astype(int) % SIZE]
+
+
+def outside(trees, half, apart, rise, glade, rng):
+    """Trees on the first of those hills, so that the wood does not end in a painted slope: [(species, rows of x y z yaw scale)].
+    They thin out with the distance, where the picture of the crowns below them takes over."""
+    reach = half + OUTSIDE
+    x, y = np.meshgrid(np.arange(-reach, reach, apart), np.arange(-reach, reach, apart * .87))
+    at = np.column_stack([x.ravel(), y.ravel()])
+    at += rng.normal(0, .28, at.shape) * apart
+    away = abs(at).max(1) - half
+    ok = (away > 1) & (away < OUTSIDE) & (rng.random(len(at)) < .36 - .18 * away / OUTSIDE) & (rng.random(len(at)) < (OUTSIDE - away) / 250)
+    at = at[ok]
+    at = at[glade(at) < .4]
+    cell, n = 8.0, int(2 * (reach + 60) / 8.0)
+    r, c = (np.clip(((at[:, k] + reach + 60) / cell).astype(int), 0, n - 1) for k in (1, 0))
+    seeds = rng.integers(0, 2 ** 31, (2, len(trees)))
+    fields = [[noise((n, n), metres / cell, metres / cell, int(s))[r, c] for s in some] for metres, some in zip((80, 32), seeds)]
+    kind = stands(trees, *fields, rng)
+    rows = np.column_stack([at, rise(at) - .4, rng.uniform(0, 6.28, len(at)), rng.normal(1.08, .15, len(at)).clip(.7, 1.45)])
+    assert np.isfinite(rows).all()
+    return [(s, rows[kind == i]) for i, s in enumerate(trees) if (kind == i).any()]

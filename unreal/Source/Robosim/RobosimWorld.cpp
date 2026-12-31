@@ -28,6 +28,10 @@
 #include "StaticMeshOperations.h"
 #include "TextureResource.h"
 
+#if PLATFORM_LINUX
+#include <malloc.h>
+#endif
+
 namespace
 {
 	template <typename T, typename F>
@@ -63,6 +67,8 @@ namespace
 	// So many times farther off do the simpler meshes of trees begin where time does not count, in films and in training data: there a change
 	// is hard to see. In the window twice as far would cost a quarter of the speed.
 	constexpr float FarReach = 8;
+	// Small plants and thin trunks, which are left out in the distance, are drawn so many times farther off in a take of a film.
+	constexpr double GoneReach = 3;
 
 	constexpr double LargePlane = 20.0; // metres; larger planes are drawn as ground
 }
@@ -78,6 +84,7 @@ void ARobosimWorld::BeginPlay()
 	Super::BeginPlay();
 	FString Folder;
 	bCollects = FParse::Value(FCommandLine::Get(), TEXT("RobosimDataset="), Folder); // as FRobosimRunner reads it
+	FParse::Value(FCommandLine::Get(), TEXT("RobosimDatasetEvery="), CollectEvery);
 	PaintMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Paint.M_Paint"));
 	GlassMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Glass.M_Glass"));
 	WireMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Wire.M_Wire"));
@@ -113,6 +120,8 @@ void ARobosimWorld::BeginPlay()
 void ARobosimWorld::StartWorld()
 {
 	Runner = MakeUnique<FRobosimRunner>(Api, WorldFile, ConfigFile);
+	// To load a forest takes longer than many a recording: its first seconds would be over before the first picture.
+	if (bCollects) Runner->HoldAt = 1;
 }
 
 void ARobosimWorld::Clear()
@@ -320,7 +329,7 @@ void ARobosimWorld::Tick(float DeltaSeconds)
 	const double Real = FPlatformTime::Seconds(), Passed = LastTick > 0 ? Real - LastTick : 0;
 	LastTick = Real;
 	if (bFilm) bFilmNew = NextFilmPoses(W);
-	else PosesAt(W, Api.rs_next_moment(W, Passed));
+	else if (!Settling) PosesAt(W, Api.rs_next_moment(W, Passed));
 	if (Poses.IsEmpty()) Poses = Fetch<rs_entity_pose>([&](rs_entity_pose* Out, size_t N) { return Api.rs_poses(W, Out, N, nullptr); });
 	PoseOf.Reset();
 	for (const rs_entity_pose& P : Poses)
@@ -393,6 +402,7 @@ void ARobosimWorld::SetReach(const FGrove& Grove) const
 void ARobosimWorld::Collect(bool bNow)
 {
 	bCollects = bNow;
+	if (!bFilm && Runner) Settling = 0, Runner->HoldAt = MAX_int64;
 	for (const TWeakObjectPtr<UStaticMeshComponent>& Plant : Plants)
 		if (Plant.IsValid()) Plant->SetWorldPositionOffsetDisableDistance(SwayReach());
 	for (const FGrove& Grove : Groves) SetReach(Grove);
@@ -434,9 +444,9 @@ void ARobosimWorld::HoldTrees(const TArray<FVector4>& Way)
 				Near = FMath::Min(Near, FMath::PointDistToSegment(At, FVector(A), FVector(B)) / FMath::Max(A.W, B.W));
 			}
 			Near /= Tree.GetMaximumAxisScale();
-			if (Grove.Gone > 0 && Near > Grove.Gone) { ++Count.Last(); continue; }
+			if (Grove.Gone > 0 && Near > GoneReach * Grove.Gone) { ++Count.Last(); continue; }
 			int32 Level = 0;
-			while (Level < Grove.From.Num() && Near >= Grove.From[Level]) ++Level;
+			while (Level < Grove.From.Num() && Near >= FarReach * Grove.From[Level]) ++Level;
 			++Count[Level];
 			Shares[Level].Seeds.Add({Shares[Level].Where.Num(), SeedAt(Tree.GetLocation() * All->GetComponentScale(), Grove.Model)});
 			Shares[Level].Where.Add(Tree);
@@ -578,9 +588,23 @@ void ARobosimWorld::ShootCameras(const FVector& Eye)
 {
 	rs_world* W = Runner->World();
 	bool bLooked = false;
+	// Leaves and twigs are smaller than a pixel, so one picture of a wood is full of dots, and where it moves the pictures before do not help.
+	// For training data the world stands still until each picture has come to rest.
+	const bool bSettles = Settling > 0, bStands = bSettles || (bCollects && !bFilm && Plants.Num() > 0);
+	if (bSettles) --Settling;
+	bool bBegins = false;
 	for (auto& [Id, Camera] : Cameras)
 	{
 		for (URobosimCapture* Capture : Camera.Captures) Capture->Collect();
+		if (bSettles)
+		{
+			if (Camera.Waking == 0) continue;
+			Camera.Waking = Settling;
+			Weather->LookFrom(W, Camera.LastPlace, Camera.Speed);
+			bLooked = true;
+			for (URobosimCapture* Capture : Camera.Captures) Capture->Shoot(SimTime, Settling, true);
+			continue;
+		}
 		// The first poses at or after each due time are drawn, and stamped as such.
 		const double Period = Camera.Spec.update_rate > 0 ? 1e9 / Camera.Spec.update_rate : 1;
 		const bool bRewound = SimTime < Camera.LastShot;
@@ -592,7 +616,8 @@ void ARobosimWorld::ShootCameras(const FVector& Eye)
 		if (Camera.Captures.Num())
 		{
 			const FVector Place = Camera.Captures[0]->GetComponentLocation();
-			Weather->LookFrom(W, Place, SimTime > Camera.LastShot && Camera.LastShot >= 0 ? (Place - Camera.LastPlace) / 100 / ((SimTime - Camera.LastShot) * 1e-9) : FVector::ZeroVector);
+			Camera.Speed = SimTime > Camera.LastShot && Camera.LastShot >= 0 ? (Place - Camera.LastPlace) / 100 / ((SimTime - Camera.LastShot) * 1e-9) : FVector::ZeroVector;
+			Weather->LookFrom(W, Place, Camera.Speed);
 			Camera.LastPlace = Place;
 			bLooked = true;
 		}
@@ -610,11 +635,29 @@ void ARobosimWorld::ShootCameras(const FVector& Eye)
 			}
 			for (URobosimCapture* Capture : Camera.Captures) Capture->Follow(Spec, Camera.Bias);
 		}
+		if (bStands)
+		{
+			bBegins = true;
+			Camera.Waking = URobosimCapture::kWaking;
+			for (URobosimCapture* Capture : Camera.Captures) Capture->Shoot(SimTime, Camera.Waking, true);
+			Camera.LastShot = SimTime;
+			continue;
+		}
 		if (Camera.Waking == 0 && (Camera.LastShot < 0 || bRewound || SimTime - Camera.LastShot > FMath::Max(1e9, 2 * Period))) Camera.Waking = URobosimCapture::kWaking + 1;
 		if (Camera.Waking > 0) --Camera.Waking;
 		for (URobosimCapture* Capture : Camera.Captures) Capture->Shoot(SimTime, Camera.Waking);
 		if (Camera.Waking == 0) Camera.LastShot = SimTime;
 	}
+	if (bBegins) Settling = URobosimCapture::kWaking, Runner->HoldAt = 0;
+	else if (bStands && Settling == 0 && SimTime >= Runner->HoldAt)
+	{
+		// On to the next moment that is to be kept, and no farther, however long the pictures took.
+		double Period = 1;
+		for (const auto& [Id, Camera] : Cameras) Period = FMath::Min(Period, Camera.Spec.update_rate > 0 ? 1 / Camera.Spec.update_rate : 0.0);
+		const int64 Every = FMath::Max(int64(FMath::Max(Period, CollectEvery) * 1e9), int64(1'000'000));
+		Runner->HoldAt = (SimTime / Every + 1) * Every;
+	}
+	else if (!bFilm && !bStands && Runner->HoldAt != MAX_int64) Runner->HoldAt = MAX_int64;
 	if (bLooked) Weather->LookFrom(W, Eye, Weather->Eye()); // the window comes last
 }
 
@@ -775,13 +818,21 @@ void ARobosimWorld::Rebuild()
 	}
 	// The first ray after a change reads meshes; not on this thread.
 	if (Warming.IsValid()) Warming.Wait();
-	Warming = Async(EAsyncExecution::ThreadPool, [this, W]
+	// Without a window nobody points at anything: films and training data save the time and, for a forest, a gigabyte.
+	if (!FParse::Param(FCommandLine::Get(), TEXT("RenderOffscreen"))) Warming = Async(EAsyncExecution::ThreadPool, [this, W]
 	{
 		const double From[3] = {0, 0, 0}, Up[3] = {0, 0, 1};
 		Api.rs_raycast(W, From, Up, 1, nullptr);
 	});
 	ROBOSIM_LOG(Display, TEXT("Scene %llu: %d models, %d parts, %d meshes, %d cameras"),
 		SceneVersion, Models.Num(), Parts.Num(), Meshes.Num(), Cameras.Num());
+	// What reading the files took goes back to the system: for a forest that is much.
+	const uint64 Before = FPlatformMemory::GetStats().UsedPhysical;
+	FMemory::Trim(true);
+#if PLATFORM_LINUX
+	malloc_trim(0);
+#endif
+	ROBOSIM_LOG(Display, TEXT("Memory: %.1f GiB, %.1f before the files were let go"), FPlatformMemory::GetStats().UsedPhysical / 1073741824.0, Before / 1073741824.0);
 }
 
 void ARobosimWorld::Relight(bool bStart)
@@ -1106,7 +1157,8 @@ UMaterialInterface* ARobosimWorld::MakeMaterial(const float* Diffuse, float Meta
 	if (const TObjectPtr<UMaterialInterface>* Known = Materials.Find(Key)) return *Known;
 	const bool bLeaves = !bGround && Finish == RS_FINISH_PLAIN && ColorMap && *ColorMap && Leaves.Contains(LoadTexture(Text(ColorMap), true));
 	rs_season Year;
-	const bool bSeason = bLeaves && SeasonMaterial && Api.rs_image_season(ColorMap, &Year);
+	// A picture without holes has a year, too: that of the wooded hills behind the end of a forest.
+	const bool bSeason = !bGround && Finish == RS_FINISH_PLAIN && ColorMap && *ColorMap && SeasonMaterial && Api.rs_image_season(ColorMap, &Year);
 	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(bGround ? GroundMapMaterial : bSeason ? SeasonMaterial : bLeaves ? FoliageMaterial
 		: Finish == RS_FINISH_PAINT ? PaintMaterial : Finish == RS_FINISH_GLASS ? GlassMaterial
 		: Growth == EGrowth::Wood && WoodMaterial ? WoodMaterial : SurfaceMaterial, this);
@@ -1260,6 +1312,8 @@ UTexture2D* ARobosimWorld::LoadTexture(const FString& File, bool bColor)
 		Mip->BulkData.Unlock();
 		Image = MoveTemp(Half);
 	}
+	// The graphics card gets them, and no copy stays behind: the images of a forest take more than a gigabyte.
+	for (FTexture2DMipMap& Mip : Texture->GetPlatformData()->Mips) Mip.BulkData.SetBulkDataFlags(BULKDATA_SingleUse);
 	Texture->UpdateResource();
 	return Textures.Add(Key, Texture);
 }

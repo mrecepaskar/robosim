@@ -493,6 +493,9 @@ RS_API void rs_heightmap_free(const rs_heightmap *heightmap);
  * and depth. The host has to draw what rs_poses gave it last when rs_camera_wanted says so. NULL for the
  * folder ends it and waits until all is written. See docs/dataset.md. */
 RS_API int rs_collect(rs_world *world, const char *folder, double every, char *err, size_t err_size);
+/* From the next rs_collect on, trees and bushes up to so many metres from a camera are things of their own, each with its
+ * species, height, and the widths of crown and trunk. 0, as at the start: they belong to the landscape. */
+RS_API void rs_collect_trees(rs_world *world, double metres);
 /* Pictures written so far. */
 RS_API uint64_t rs_collected(const rs_world *world);
 

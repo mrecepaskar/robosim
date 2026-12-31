@@ -12,6 +12,8 @@
 <plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl"><initial_linear>0 -1 0</initial_linear></plugin></model>
 <model name="ball_2"><static>true</static><pose>12 3 0 0 0 0</pose><link name="l"><visual name="v"><geometry><sphere><radius>0.5</radius></sphere></geometry></visual></link></model>
 <model name="crate"><static>true</static><pose>8 -2 0.5 0 0 0.6</pose><link name="l"><visual name="v"><geometry><box><size>1 2 0.6</size></box></geometry></visual></link></model>
+<model name="grove"><static>true</static><link name="l"><visual name="stem"><geometry><mesh><uri>grove/pine_stem.obj</uri></mesh></geometry></visual>
+<visual name="crown"><geometry><mesh><uri>grove/pine_crown.obj</uri></mesh></geometry></visual></link></model>
 <model name="robot"><static>true</static><link name="l"><visual name="nose"><pose>0.6 0 -0.25 0 0 0</pose><geometry><box><size>0.2 0.2 0.1</size></box></geometry></visual>
 <sensor name="plain" type="camera"><update_rate>10</update_rate><camera><horizontal_fov>1.2</horizontal_fov><image><width>320</width><height>240</height></image><clip><near>0.1</near><far>100</far></clip></camera></sensor>
 <sensor name="bent" type="camera"><update_rate>10</update_rate><camera><horizontal_fov>1.2</horizontal_fov><image><width>320</width><height>240</height></image><clip><near>0.1</near><far>100</far></clip><distortion><k1>-0.2</k1><k2>0.03</k2><p1>0.001</p1><p2>-0.002</p2><k3>0</k3><center>0.5 0.5</center></distortion></camera></sensor>

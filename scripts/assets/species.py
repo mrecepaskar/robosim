@@ -179,10 +179,10 @@ SPECIES["dead_oak"] = {**_S["turkey_oak"], "tr": "Kurumuş meşe", "latin": "Que
 
 # How the leaves of a species differ from those of the others when a whole crown is seen from the air: birches are yellowish, alders and firs bluish, limes grey.
 TONES = dict(
-    oriental_beech=(.92, 1, .85), sweet_chestnut=(1, .97, .62), hornbeam=(.80, .95, .80), alder=(.62, .82, .95), birch=(1, .90, .50), aspen=(.90, .97, 1), sycamore_maple=(.72, .95, .80),
-    silver_linden=(.84, .92, 1), oriental_spruce=(.78, .90, .94), nordmann_fir=(.70, .88, .93), taurus_fir=(.74, .90, 1), cedar=(.84, .95, 1), greek_juniper=(.95, 1, .90), scots_pine=(.80, .94, 1),
-    black_pine=(.82, .90, .86), turkish_pine=(1, 1, .82), turkey_oak=(.82, .94, .80), sessile_oak=(1, .98, .72), pedunculate_oak=(.78, .92, .92), field_maple=(1, .94, .62), white_willow=(.86, .95, 1),
-    white_poplar=(.90, .97, 1), ash=(.88, 1, .70), elm=(.76, .93, .82), oriental_plane=(1, .99, .70), sweetgum=(.95, 1, .74), hazel=(1, .98, .75), rowan=(.92, 1, .80), laurel=(.70, .88, .90), yew=(.70, .85, .85))
+    oriental_beech=(.92, 1, .85), sweet_chestnut=(1, .97, .62), hornbeam=(.80, .95, .80), alder=(.68, .82, .78), birch=(1, .90, .50), aspen=(.90, .97, 1), sycamore_maple=(.72, .95, .80),
+    silver_linden=(.84, .92, 1), oriental_spruce=(.82, .90, .80), nordmann_fir=(.76, .88, .78), taurus_fir=(.82, .90, .76), cedar=(.92, .95, .80), greek_juniper=(1, .98, .66), scots_pine=(.86, .94, .86),
+    black_pine=(.82, .90, .86), turkish_pine=(1, 1, .82), turkey_oak=(.82, .94, .80), sessile_oak=(1, .98, .72), pedunculate_oak=(.82, .92, .80), field_maple=(1, .94, .62), white_willow=(.86, .95, 1),
+    white_poplar=(.90, .97, 1), ash=(.88, 1, .70), elm=(.76, .93, .82), oriental_plane=(1, .99, .70), sweetgum=(.95, 1, .74), hazel=(1, .98, .75), rowan=(.92, 1, .80), laurel=(.70, .88, .90), yew=(.74, .85, .78))
 for _name, _tone in TONES.items():
     SPECIES[_name]["tone"] = _tone
 

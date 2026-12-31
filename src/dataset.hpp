@@ -21,7 +21,8 @@ namespace robosim {
 class Collector {
  public:
   // The folder must be new or empty. `every`: seconds of simulation between two pictures of a camera.
-  Collector(const std::string &folder, double every, const std::string &world);
+  // `trees`: trees and bushes up to so many metres from the camera are things of their own; 0: they belong to the landscape.
+  Collector(const std::string &folder, double every, const std::string &world, double trees = 0);
   ~Collector();  // writes all that is left
   // What the host draws next.
   void Saw(std::shared_ptr<const Snapshot> now);

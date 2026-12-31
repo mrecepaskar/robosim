@@ -124,9 +124,10 @@ def tree(name):
             height, radius, levels)
 
 
-def scatter(out, name, kinds, credit, trunks=(), boxes=(), tones={}):
+def scatter(out, name, kinds, credit, trunks=(), boxes=(), tones={}, about={}):
     """A model of many copies. kinds: {label: ({part: (Part, maps)}, rows of x y z yaw scale, levels)};
-    trunks: rows of x, y, z, radius, height, which things can hit; tones: {part: its colour is multiplied by this}."""
+    trunks: rows of x, y, z, radius, height, which things can hit; tones: {part: its colour is multiplied by this}.
+    about: {label: {species, height, crown, trunk}} of trees, for the labels of training data, see docs/dataset.md."""
     for old in [*(Path(out) / name / "meshes").glob("*"), *(Path(out) / name / "textures").glob("*")]:
         old.unlink()  # what an earlier run made
     w = ModelWriter(out, name)
@@ -144,6 +145,8 @@ def scatter(out, name, kinds, credit, trunks=(), boxes=(), tones={}):
                     write_obj(w.folder / "meshes" / f"{label}_{part}_far{k}.obj", [simple])
             if names:
                 (w.folder / "meshes" / f"{label}_{part}.obj.levels").write_text("\n".join(names) + "\n")
+        if label in about:
+            (w.folder / "meshes" / f"{label}_crown.obj.plant").write_text("".join(f"{k} {v if isinstance(v, str) else round(float(v), 3)}\n" for k, v in about[label].items()))
     for x, y, z, r, h in trunks:
         w.collisions.append(f'<collision name="c{len(w.collisions)}"><pose>{x:.2f} {y:.2f} {z + h / 2:.2f} 0 0 0</pose>'
                             f"<geometry><cylinder><radius>{r:.2f}</radius><length>{h:.2f}</length></cylinder></geometry></collision>")

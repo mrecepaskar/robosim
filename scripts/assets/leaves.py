@@ -158,12 +158,14 @@ class Twig:
         angle = heading + np.cumsum(self.rng.normal(0, sway, n)) * .4
         line = np.array(at, float) + np.cumsum(np.column_stack([np.sin(angle), np.cos(angle), np.full(n, lift)]) * (long / n), 0)
         self.lines.append((line, angle, long, thick))
+        drawn = np.vstack([np.array(at, float)[None], line])     # from the very place where it leaves the other
+        angle_ = np.append(angle[:1], angle)
         fine = n * 14
-        t = np.linspace(0, n - 1.001, fine)
+        t = np.linspace(0, n - .001, fine)
         i = t.astype(int)
-        q = line[i] + (line[np.minimum(i + 1, n - 1)] - line[i]) * (t - i)[:, None]
+        q = drawn[i] + (drawn[np.minimum(i + 1, n)] - drawn[i]) * (t - i)[:, None]
         across = np.linspace(-1, 1, 9)
-        side = np.column_stack([np.cos(angle), -np.sin(angle), np.zeros(n)])[i]
+        side = np.column_stack([np.cos(angle_), -np.sin(angle_), np.zeros(n + 1)])[i]
         r = thick * (1 - .6 * t / n)
         p = (q[:, None] + side[:, None] * across[None, :, None] * r[:, None, None]).reshape(-1, 3)
         self.bare.put(*self.pixel(p), p[:, 2], np.tile((1.0 - .55 * np.abs(across + .2))[None] * 1.05, (fine, 1)).reshape(-1, 1))
@@ -391,6 +393,20 @@ def spray(rng, s, scans, cell, reach):
             if own > .03:
                 shoot(main[i], angle[i] + u * rng.normal(.80, .10), own, rng.normal(0, .14))
         v = -v
+    if "fall" in s:     # in winter one sees how much finer a twig goes on; its leaves stand where they stood
+        twig.rng, own_rng = np.random.default_rng(len(twig.lines) * 1000 + int(1e6 * abs(main[-1][0])) % 1000), rng
+        for line, angle, long, _ in list(twig.lines):
+            side = twig.rng.choice([-1, 1])
+            for w in np.arange(.14, .97, .038 / long):
+                j = int(w * len(line))
+                own = min(.62 * long, .30 * reach) * (1.05 - w) ** .7 * twig.rng.uniform(.35, 1)
+                if own > .012:
+                    small, turn = twig.shoot(line[j], angle[j] + side * twig.rng.normal(.85, .18), own, twig.rng.normal(.05, .16), .0012, .09)
+                    if own > .07:
+                        k = len(small) // 2
+                        twig.shoot(small[k], turn[k] - side * twig.rng.normal(.8, .2), own * .4, 0, .0010, .09)
+                side = -side
+        twig.rng = own_rng
     if s.get("keep", 1) < 1:
         spots = [one for one in spots if rng.random() < s["keep"]]
     colour, under = np.array(s["colour"]), s.get("under")
