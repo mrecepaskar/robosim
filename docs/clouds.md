@@ -5,8 +5,8 @@ Usually nobody has to choose them: the weather, the month, the hour and the temp
 
 ![Twelve skies](images/clouds.jpg)
 
-*From the left: cumulus humilis, cumulus congestus, cumulonimbus; stratocumulus, altocumulus floccus, altocumulus undulatus; altocumulus lenticularis, cirrus
-uncinus, cirrocumulus; contrails, rain, an evening in June.*
+*From the left: cumulus mediocris, streets of cumulus, cumulus congestus from among them; cumulonimbus calvus, altocumulus, altocumulus undulatus; cirrus fibratus, broken stratus from
+above, stratocumulus from above; the same in the evening, stratus, cirrocumulus.*
 
 ## The sky of a real place
 
@@ -53,22 +53,22 @@ Up to three low and middle kinds and one high kind at a time.
 
 | Kind | Height | Base in summer / winter, m | Thick, m | |
 |---|---|---|---|---|
-| `cumulus_humilis` | low | 1300 / 700 | 450 | flat fair-weather clouds |
-| `cumulus_mediocris` | low | 1300 / 800 | 1100 | heaps as high as wide |
-| `cumulus_congestus` * | low | 1100 / 700 | 3600 | towers like cauliflowers, a shower may follow |
-| `cumulus_fractus` | low | 500 / 350 | 260 | torn shreds in wind or below rain |
-| `cumulus_radiatus` * | low | 1200 / 800 | 700 | streets along the wind |
-| `stratocumulus` | low | 1100 / 700 | 420 | a sheet of soft lumps with gaps |
-| `stratocumulus_undulatus` * | low | 1200 / 800 | 350 | rolls side by side |
-| `stratocumulus_open` * | low | 900 / 700 | 600 | rings behind a cold front, over sea |
-| `stratus` | low | 300 / 200 | 320 | a grey sheet, low |
+| `cumulus_humilis` | low | 1300 / 700 | 480 | flat fair-weather clouds |
+| `cumulus_mediocris` | low | 1300 / 800 | 1250 | heaps as high as wide |
+| `cumulus_congestus` * | low | 1100 / 700 | 4850 | towers like cauliflowers, a shower may follow |
+| `cumulus_fractus` | low | 500 / 350 | 380 | torn shreds in wind or below rain |
+| `cumulus_radiatus` * | low | 1200 / 800 | 750 | streets along the wind |
+| `stratocumulus` | low | 1100 / 700 | 840 | a sheet of soft lumps with gaps |
+| `stratocumulus_undulatus` * | low | 1200 / 800 | 590 | rolls side by side |
+| `stratocumulus_cells` * | low | 900 / 700 | 1410 | wide cells with clear lanes, cold air over sea |
+| `stratus` | low | 300 / 200 | 520 | a grey sheet, low |
 | `nimbostratus` | low | 700 / 450 | 3500 | thick and dark, rain or snow for hours |
-| `cumulonimbus_calvus` * | low | 1000 / 700 | 7000 | a tower that still has a round top |
-| `cumulonimbus` | low | 1000 / 700 | 10000 | a thundercloud with its anvil |
-| `altocumulus` | middle | 3600 / 3000 | 260 | many small lumps, a mackerel sky |
-| `altocumulus_floccus` * | middle | 3900 / 3200 | 350 | tufts with ragged feet |
-| `altocumulus_castellanus` * | middle | 3500 / 3000 | 900 | small turrets in rows; thunder later |
-| `altocumulus_undulatus` * | middle | 3800 / 3200 | 250 | ripples |
+| `cumulonimbus_calvus` * | low | 1000 / 700 | 13200 | a tower that still has a round top |
+| `cumulonimbus` | low | 1000 / 700 | 13200 | a thundercloud with its anvil |
+| `altocumulus` | middle | 3600 / 3000 | 160 | many small lumps, a mackerel sky |
+| `altocumulus_floccus` * | middle | 3900 / 3200 | 640 | tufts with ragged feet |
+| `altocumulus_castellanus` * | middle | 3500 / 3000 | 1220 | small turrets in rows; thunder later |
+| `altocumulus_undulatus` * | middle | 3800 / 3200 | 150 | ripples |
 | `altocumulus_lenticularis` * | middle | 3800 / 3300 | 700 | smooth lenses that stand still behind mountains |
 | `altostratus` | middle | 3200 / 2700 | 1500 | a grey veil, the sun like behind ground glass |
 | `cirrus_fibratus` | high | 9500 / 8000 | 600 | long fine threads |
@@ -78,7 +78,7 @@ Up to three low and middle kinds and one high kind at a time.
 | `cirrostratus` * | high | 9000 / 7500 | 1000 | a milky veil, often with a ring around the sun |
 | `contrails` * | high | 10500 / 9500 | 250 | trails of airliners, fresh and spread |
 
-Those with a * come with the add-on `skies` (12 MB): `robosim packs add skies`, or *Add-ons* in the window. Without it robosim draws the nearest relative in their place.
+Those with a * come with the add-on `skies` (66 MB): `robosim packs add skies`, or *Add-ons* in the window. Without it robosim draws the nearest relative in their place.
 
 ## Wind
 
@@ -88,11 +88,12 @@ the same run gives the same sky.
 
 ## What it costs
 
-A window of 1280 x 720 on a Radeon RX 7800 XT over the airfield: 4.3 ms a picture without clouds, 6 to 7 ms with them. A low sun costs a little more.
+A window of 1280 x 720 on a Radeon RX 7800 XT over the airfield: 4.3 ms a picture without clouds, 6 to 9 ms with them, 11 to 21 ms for a viewer among the clouds, where they are
+drawn in much finer steps. A low sun costs a little more. A kind takes 17 to 34 MB of the card's memory.
 
 ## Not there
 
-- Inside of a thick cloud the picture is too blue; a real one is white or grey there.
+- The dark, smooth shelf in front of a great storm: seen from below, a lone thundercloud is brighter here than a real one. With `sky=storm` rain hides it.
 - While robosim runs, clouds move but do not form, grow or dissolve: each kind is a moment of a computation made beforehand, whose pattern repeats after 13 to 80 km. And rain falls everywhere, not only below its cloud. They do not carry a plane up.
 - High clouds are drawn on the sky: a plane at 10 km does not fly through them.
 
@@ -102,7 +103,7 @@ Nobody drew or sculpted the heaps, sheets and thunderclouds. `scripts/assets/les
 over warm ground (or below a cloud top that cools). Moist air rises, cools, and its water condenses; that warms it, so it rises on, mixes with the dry air around
 it and evaporates at its edges. So undersides are flat and all at one height, tops bulge, old clouds tear into shreds. The grid is 512 x 512 x 80 to 128 points,
 12 to 110 m apart. Each kind has its own air: how warm and moist it is at which height, how the wind grows, how much heat the ground gives off.
-Stratus, nimbostratus, altostratus and lenticular clouds are layers with waves of all lengths, and the high clouds are ice that falls out of heads and is drawn into threads by
+Nimbostratus, altostratus and lenticular clouds are layers with waves of all lengths, and the high clouds are ice that falls out of heads and is drawn into threads by
 the wind; those are made by `scripts/assets/clouds.py`.
 
 The air is as hazy as on a fair day over land (optical depth of its dust about 0.06), so clouds pale with the distance.

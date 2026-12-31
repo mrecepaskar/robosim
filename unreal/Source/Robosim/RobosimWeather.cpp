@@ -59,23 +59,28 @@ namespace
 	struct FCloudLook
 	{
 		const TCHAR* Kind; // the names that begin so
-		float Fray, Fine;  // how much the turbulence that the file does not hold moves the edge, and metres after which that repeats; for ice: ranks at the edge, ring around the sun
+		float Fray, Fine, Rim = 0; // how much the turbulence that the file does not hold moves the edge, and metres after which that repeats; for ice: ranks at the edge, ring around the sun; how much sooner it melts above and below than in the middle
 	};
 	const FCloudLook& LookOf(const FString& Kind)
 	{
 		static const FCloudLook Looks[] = {
-			{TEXT("cumulonimbus"), 0.12f, 1500},
-			{TEXT("cumulus_congestus"), 0.11f, 900},
-			{TEXT("cumulus_fractus"), 0.2f, 450},
+			{TEXT("cumulonimbus"), 0.13f, 1500},
+			{TEXT("stratocumulus_cells"), 0.05f, 1500},
+			{TEXT("cumulus_congestus"), 0.1f, 900},
+			{TEXT("cumulus_fractus"), 0.2f, 450, 0.25f},
 			{TEXT("altocumulus_lenticularis"), 0.02f, 900},
-			{TEXT("altocumulus"), 0.12f, 350},
+			{TEXT("altocumulus_castellanus"), 0.05f, 350},
+			{TEXT("altocumulus"), 0.11f, 300, 0.4f},
 			{TEXT("altostratus"), 0.08f, 1500},
 			{TEXT("nimbostratus"), 0.12f, 1100},
 			{TEXT("cirrostratus"), 0.1f, 1},
 			{TEXT("cirrocumulus"), 0.6f, 0},
 			{TEXT("cirr"), 0.25f, 0.25f},
 			{TEXT("contrails"), 0.25f, 0.25f},
-			{TEXT(""), 0.1f, 500}};
+			{TEXT("stratus"), 0.13f, 600, 1.f},
+			{TEXT("strat"), 0.045f, 700, 0.25f},
+			{TEXT("cumulus_mediocris"), 0.075f, 500},
+			{TEXT(""), 0.075f, 500, 0.25f}};
 		const FCloudLook* L = Looks;
 		while (*L->Kind && !Kind.StartsWith(L->Kind)) ++L;
 		return *L;
@@ -202,6 +207,8 @@ void FRobosimWeather::Tick(const rs_world* World, uint64 SceneVersion, const FVe
 	if (FMemory::Memcmp(&Now.weather, &Shown, sizeof Shown) != 0 || bByHeight != bool(Now.temperature_given)) Show(Now, Sun);
 	Blow(Now, Moment);
 	Drift(Now, Eye, Moment);
+	// Seen from above clouds are as snow to a camera: white by day, 190 to 200 of 255 in films of drones, and not grey.
+	if (Look) Look->Settings.AutoExposureBias = Exposed + TryOr(TEXT("Snowy"), 1.3f) * FMath::Square(Under) * FMath::SmoothStep(0.1, 0.45, Height);
 	if (Clouds) Clouds->SetShadowViewSampleCountScale(Height < 0.35 ? 2 : 1); // else a low sun draws facets on their undersides
 	if (Shown.rain > 0 || Shown.snow > 0)
 	{
@@ -273,7 +280,8 @@ void FRobosimWeather::Drift(const rs_environment& Now, const FVector& Eye, int64
 	const auto Vector = [](double A, double B, double C, double D) { return FLinearColor(A, B, C, D); };
 	int32 Many = 0;
 	bool bIce = false;
-	double Low = 1e9, High = 0, Closed = 0;
+	double Low = 1e9, High = 0, Closed = 0, Shade = 0;
+	Under = 0;
 	for (int32 I = 0; I < Now.cloud_count; ++I)
 		if (Now.clouds[I].cover > 0.8 && Now.clouds[I].level < 2) Closed = FMath::Max(Closed, double(Now.clouds[I].base));
 	for (int32 I = 0; I < Now.cloud_count; ++I)
@@ -324,7 +332,10 @@ void FRobosimWeather::Drift(const rs_environment& Now, const FVector& Eye, int64
 		CloudLook->SetVectorParameterValue(Name(TEXT("A")), A);
 		CloudLook->SetVectorParameterValue(Name(TEXT("B")), B);
 		// Whole laps of the fine turbulence within one of the clouds: no seams.
+		CloudLook->SetVectorParameterValue(Name(TEXT("D")), Vector(L.Rim * TryOr(TEXT("Rim"), 1), 0, 0, 0));
 		CloudLook->SetVectorParameterValue(Name(TEXT("C")), Vector(C.takes, L.Fray * TryOr(TEXT("Fray"), 1), FMath::RoundToDouble(C.period / L.Fine) / C.period, 0.12 * FMath::Clamp((C.cover - 0.85) / 0.15, 0.0, 1.0)));
+		Shade = FMath::Max(Shade, double(C.cover));
+		Under = FMath::Max(Under, C.cover * FMath::Clamp((Eye.Z / 100 - C.base - Thick * 0.7) / (Thick * 0.3 + 50), 0.0, 1.0));
 		Low = FMath::Min(Low, C.base), High = FMath::Max(High, C.base + Thick);
 		++Many;
 	}
@@ -334,17 +345,28 @@ void FRobosimWeather::Drift(const rs_environment& Now, const FVector& Eye, int64
 	CloudLook->SetScalarParameterValue(TEXT("Seconds"), FMath::Fmod(Moment * 1e-9, 1e5));
 	// Below closed layers the light has gone through so much cloud that nothing is left of the blue of the sky.
 	const float Grey = Closed > 0 ? 1 : 0;
-	CloudLook->SetVectorParameterValue(TEXT("Shade"), Vector(TryOr(TEXT("Under"), 0.15f), FMath::Lerp(TryOr(TEXT("Upto"), 0.8f), 1.f, Grey), 0, 0));
+	CloudLook->SetVectorParameterValue(TEXT("Shade"), Vector(TryOr(TEXT("Under"), 0.12f), TryOr(TEXT("Over"), 0.08f), 0, 0));
 	CloudLook->SetVectorParameterValue(TEXT("White"), Vector(1, FMath::Lerp(1.f, TryOr(TEXT("Green"), 0.95f), Grey), FMath::Lerp(1.f, TryOr(TEXT("Blue"), 0.86f), Grey), 1));
 	Clouds->SetVisibility(Many > 0);
+	// Fields and woods throw back 15 % of the light, not the 40 % of Unreal; and nothing where the clouds shade them.
+	const uint8 Ground = uint8(FMath::Lerp(TryOr(TEXT("Ground"), 108.f), 40.f, FMath::Clamp(Shade * 1.2, 0.0, 1.0)));
+	if (const FColor Albedo(Ground, Ground, Ground); Clouds->GroundAlbedo != Albedo) Clouds->SetGroundAlbedo(Albedo);
 	const FVector2f Next(Low / 1000, (High - Low) / 1000);
-	if (Many == 0 || Next.Equals(Layer, 0.005f)) return;
+	// Among the clouds what is near counts: a shorter way in finer steps, else they look like sand.
+	const bool bNowAmong = Eye.Z / 100 > Low - 100 && Eye.Z / 100 < High + 100;
+	if (Many == 0 || (Next.Equals(Layer, 0.005f) && bNowAmong == bAmong)) return;
 	Layer = Next;
+	bAmong = bNowAmong;
 	Clouds->SetLayerBottomAltitude(Layer.X);
 	Clouds->SetLayerHeight(Layer.Y);
-	Clouds->SetTracingMaxDistance(80);
+	Clouds->SetTracingMaxDistance(bAmong ? 30 : 80);
 	Clouds->SetTracingStartMaxDistance(350);
-	Clouds->SetViewSampleCountScale(3);
+	Clouds->SetViewSampleCountScale(bAmong ? TryOr(TEXT("Among"), 20.f) : Layer.Y > 6 ? 5 : 3);
+	// So many steps are only paid for within clouds: through clear air it goes four at a time. From far away that would miss whole clouds.
+	static IConsoleVariable* const Most = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VolumetricCloud.ViewRaySampleMaxCount"));
+	static IConsoleVariable* const Clear = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VolumetricCloud.StepSizeOnZeroConservativeDensity"));
+	if (Most) Most->Set(bAmong ? 3000.f : 768.f, ECVF_SetByCode);
+	if (Clear) Clear->Set(bAmong ? 4 : 1, ECVF_SetByCode);
 	Clouds->SetShadowTracingDistance(FMath::Clamp(Layer.Y * 1.2f, 1.5f, 8.f));
 }
 
@@ -416,6 +438,7 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 			// Thin mist takes the glare from the sky, and the camera, which measured that, would make a grey day dusk.
 			+ 0.3f * FMath::Square(Covered) * FMath::Clamp(float(Now.extinction) / 0.0003f, 0.f, 1.f) * (1 - 0.9f * FMath::Square(Pale)) * (1 - 0.6f * Storm)
 			+ Stops;
+		Exposed = Look->Settings.AutoExposureBias;
 	}
 	const float Flakes = FMath::Clamp(FMath::Sqrt(Shown.snow / HeavySnow), 0.0, 1.0);
 	const bool bEither = bByHeight && Shown.rain + Shown.snow > 0;

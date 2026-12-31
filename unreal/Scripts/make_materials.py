@@ -1425,31 +1425,59 @@ def puff():
 # Low and middle clouds, see docs/clouds.md, scripts/assets/les.py for the air they come from, clouds.py for the files and RobosimWeather.cpp for the
 # numbers. All in metres. A: base, thickness, 1 / period, cover. B: how far it has come (x, y), the way of the file's x axis (cos, sin).
 # C: light taken per metre by 1 g/kg of water, how much the finer turbulence moves the edge, 1 / period of that, more water everywhere (in the code of the file).
+# D: how much sooner it melts above and below than in the middle.
 CLOUDS = """
 struct Sky
 {
     // The water at a place, g/kg. The files hold what was computed, 25 to 100 m from point to point; noise gives what is smaller.
     float At(Texture2D Map, SamplerState MapSampler, Texture3D Vol, SamplerState VolSampler, Texture3D Shape, SamplerState ShapeSampler,
-             Texture3D Edge, SamplerState EdgeSampler, float4 A, float4 B, float4 C, float3 p, float seconds, bool rough)
+             Texture3D Edge, SamplerState EdgeSampler, float4 A, float4 B, float4 C, float4 D, float3 p, float seconds, bool rough)
     {
         float h = (p.z - A.x) / max(A.y, 1);
         if (A.w <= 0 || h <= 0 || h >= 1) return 0;
         float2 q = p.xy - B.xy;
         q = float2(dot(q, B.zw), dot(q, float2(-B.w, B.z)));
         float v = Vol.SampleLevel(VolSampler, float3(q * A.z, clamp(h, 0.01, 0.99)), 0).r - 0.4 + C.w;
-        // Clouds that this share of the sky has no room for melt away; MELT and SOFT of clouds.py.
-        v -= 0.8 * saturate((Map.SampleLevel(MapSampler, q * A.z, 0).r - A.w) / 0.2);
-        if (rough) return v > -C.y ? 1 : 0;
-        if (v <= -C.y) return 0;
+        // Clouds that this share of the sky has no room for melt away; MELT and SOFT of clouds.py. Sheets first above and below: their rims are thin.
+        float rim = 2 * h - 0.9, late = Map.SampleLevel(MapSampler, q * A.z, 0).r - A.w + D.x * rim * rim * saturate(5 - 5 * A.w), melt = 0.8 * saturate(late / 0.2);
+        v -= melt;
+        if (rough) return v > -0.25 ? 1 : 0;
+        if (v <= -0.25) return 0;
         float3 at = float3(q, p.z - seconds * 0.5) * C.z;
-        // Swirls displace, billows and shreds bite; both only near the edge.
         float3 big = Shape.SampleLevel(ShapeSampler, at, 0).rgb, small = Edge.SampleLevel(EdgeSampler, at * 7.3 + big * 0.12, 0).rgb;
-        float n = big.r * 0.45 + big.b * 0.3 + small.r * 0.25 - 0.5, near = saturate(1.15 - 1.6 * v);
         // Air that rises starts to condense everywhere at the same height: undersides are flat and soft.
-        v += C.y * 2 * n * near * near * lerp(0.2, 1, saturate((p.z - A.x) / 300));
+        // High up all is ice, which falls slowly out of every billow and leaves it smooth.
+        float calm = lerp(0.2 - 0.17 * saturate(A.y / 5000 - 0.2), 1, saturate((p.z - A.x) / max(300, 0.1 * A.y))) * lerp(1, 0.4, saturate((p.z - 7000) / 3000));
+        // The billows between two points of the file: turbulence carries the cloud along with it, up to about two of its cells.
+        if (v < 0.6)
+        {
+            float3 off = ((big - 0.5) + (small - 0.5) * 0.35) * calm * C.y * 25 / (512 * A.z) * saturate((0.6 - v) / 0.35);
+            v = Vol.SampleLevel(VolSampler, float3((q + off.xy) * A.z, clamp(h + off.z / A.y, 0.01, 0.99)), 0).r - 0.4 + C.w - melt;
+        }
+        // And bites shreds out of what is thin.
+        float n = big.r * 0.45 + big.b * 0.3 + small.r * 0.25 - 0.5, near = saturate(1.15 - 1.6 * v);
+        v += C.y * 2 * n * near * near * calm;
         // It thins out over some metres; sheets and dying shreds hold little water and are thin of themselves.
         v = max(v, 0) / 0.6;
         return 3 * v * v;
+    }
+
+    // How much cloud lies over a place, as an optical depth: three looks upwards.
+    float Over(Texture2D Map, SamplerState MapSampler, Texture3D Vol, SamplerState VolSampler, float4 A, float4 B, float4 C, float3 p)
+    {
+        if (A.w <= 0 || p.z >= A.x + A.y) return 0;
+        float2 q = p.xy - B.xy;
+        q = float2(dot(q, B.zw), dot(q, float2(-B.w, B.z)));
+        float less = 0.4 - C.w + 0.8 * saturate((Map.SampleLevel(MapSampler, q * A.z, 0).r - A.w) / 0.2), sum = 0;
+        const float2 Looks[3] = {float2(60, 130), float2(300, 420), float2(1100, 1500)}; // so many metres up, and for how many it stands
+        for (int i = 0; i < 3; ++i)
+        {
+            float h = (p.z + Looks[i].x - A.x) / A.y;
+            if (h <= 0 || h >= 1) continue;
+            float v = max(Vol.SampleLevel(VolSampler, float3(q * A.z, h), 0).r - less, 0) / 0.6;
+            sum += 3 * v * v * Looks[i].y;
+        }
+        return sum * C.x;
     }
 } S;
 """
@@ -1492,15 +1520,16 @@ def clouds():
               "Seconds": (node(m, "ScalarParameter", -1400, 200, parameter_name="Seconds", default_value=0), ""),
               "Shape": (node(m, "TextureObjectParameter", -1400, 300, parameter_name="Shape", texture=shape, sampler_type=kind.SAMPLERTYPE_LINEAR_COLOR), ""),
               "Edge": (node(m, "TextureObjectParameter", -1400, 500, parameter_name="Edge", texture=edge, sampler_type=kind.SAMPLERTYPE_LINEAR_COLOR), "")}
-    fine, rough = "", ""
+    fine, rough, over = "", "", ""
     for i in range(3):
         inputs[f"Map{i}"] = (node(m, "TextureObjectParameter", -1000, 300 * i, parameter_name=f"Map{i}", texture=unreal.load_asset(WHITE), sampler_type=kind.SAMPLERTYPE_COLOR), "")
         inputs[f"Vol{i}"] = (node(m, "TextureObjectParameter", -1000, 300 * i + 100, parameter_name=f"Vol{i}", texture=shape, sampler_type=kind.SAMPLERTYPE_LINEAR_COLOR), "")
-        for j, name in enumerate("ABC"):
+        for j, name in enumerate("ABCD"):
             inputs[f"{name}{i}"] = (node(m, "VectorParameter", -1200, 1200 * i + 250 * j, parameter_name=f"{name}{i}", default_value=unreal.LinearColor(0, 0, 0, 0)), "RGBA")
-        call = f"S.At(Map{i}, Map{i}Sampler, Vol{i}, Vol{i}Sampler, Shape, ShapeSampler, Edge, EdgeSampler, A{i}, B{i}, C{i}, p, Seconds, "
+        call = f"S.At(Map{i}, Map{i}Sampler, Vol{i}, Vol{i}Sampler, Shape, ShapeSampler, Edge, EdgeSampler, A{i}, B{i}, C{i}, D{i}, p, Seconds, "
         fine += f"sum += {call}false) * C{i}.x;\n"
         rough += f"sum += {call}true) * C{i}.x;\n"
+        over += f"sum += S.Over(Map{i}, Map{i}Sampler, Vol{i}, Vol{i}Sampler, A{i}, B{i}, C{i}, p);\n"
     scalar = lambda name, value, y: (node(m, "ScalarParameter", -700, y, parameter_name=name, default_value=value), "")
     begin = CLOUDS + "float3 p = float3(P.xy / 100, Up / 100);\nfloat sum = 0;\n"
     # Thicker than Most a cloud looks the same, and the steps of the light through it get too long.
@@ -1509,9 +1538,9 @@ def clouds():
     white = node(m, "VectorParameter", -500, -200, parameter_name="White", default_value=unreal.LinearColor(1, 1, 1, 1))
     lib.connect_material_property(white, "", unreal.MaterialProperty.MP_BASE_COLOR)
     lib.connect_material_property(thick, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
-    # Light from the sky comes from above; what is below a cloud hides in it. x: how much is left at the base, y: up to which share of the layer.
-    shade = node(m, "VectorParameter", -800, 200, parameter_name="Shade", default_value=unreal.LinearColor(0.35, 0.6, 0, 0))
-    open_ = custom(m, "return lerp(T.r, 1, saturate(H / T.g));", {"T": (shade, "RGBA"), "H": (inputs["Up"][0], "NormAltitudeInLayer")}, "FLOAT1", -500, 200)
+    # Light from the sky comes from above. Through a cloud that throws most light forward comes 1 / (1 + 0.11 depth) of it (two streams); x: how much at least.
+    shade = node(m, "VectorParameter", -800, 200, parameter_name="Shade", default_value=unreal.LinearColor(0.06, 0.11, 0, 0))
+    open_ = custom(m, begin + over + "return T.r + (1 - T.r) / (1 + T.g * sum);", {**inputs, "T": (shade, "RGBA")}, "FLOAT1", -500, 200)
     lib.connect_material_property(open_, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
     out = node(m, "VolumetricAdvancedMaterialOutput", -200, 400, multi_scattering_approximation_octave_count=2, ground_contribution=True, ray_march_volume_shadow=True)
     lib.connect_material_expressions(coarse, "", out, "ConservativeDensity")

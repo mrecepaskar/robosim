@@ -1104,7 +1104,7 @@ def set_weather(sky=None, **wanted):
 
 CLOUDS = [
     "cumulus_humilis", "cumulus_mediocris", "cumulus_congestus", "cumulus_fractus", "cumulus_radiatus", "stratocumulus",
-    "stratocumulus_undulatus", "stratocumulus_open", "stratus", "nimbostratus", "cumulonimbus_calvus", "cumulonimbus",
+    "stratocumulus_undulatus", "stratocumulus_cells", "stratus", "nimbostratus", "cumulonimbus_calvus", "cumulonimbus",
     "altocumulus", "altocumulus_floccus", "altocumulus_castellanus", "altocumulus_undulatus", "altocumulus_lenticularis", "altostratus",
     "cirrus_fibratus", "cirrus_uncinus", "cirrus_spissatus", "cirrocumulus", "cirrostratus", "contrails",
 ]
