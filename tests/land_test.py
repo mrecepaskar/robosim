@@ -42,7 +42,7 @@ upper[:n // 2] = 1
 told = E.flow(worn, metres, of=upper) + E.flow(worn, metres, of=1 - upper)
 check("what comes from one half and from the other is all there is", np.allclose(told, E.flow(worn, metres), rtol=1e-4), abs(told - E.flow(worn, metres)).max())
 known = json.loads((ROOT / "assets/ui/worlds.json").read_text())
-check("the first page has a picture and a name of each world", all(w.stem in known and (ROOT / f"assets/ui/worlds/{w.stem}.jpg").exists() for w in (ROOT / "worlds").glob("*.sdf") if w.stem in ("badlands", "pasture", "limestone", "farmland", "harvest", "highland")))
+check("the first page has a picture and a name of each world", all(w.stem in known and (ROOT / f"assets/ui/worlds/{w.stem}.jpg").exists() for w in (ROOT / "worlds").glob("*.sdf") if w.stem in ("badlands", "pasture", "limestone", "farmland", "harvest", "highland", "dunes", "canyon", "glacier", "volcano", "coast", "lake", "river", "delta")))
 again, _ = E.erode(start, metres, 30, soft=.04, creep=.05)
 check("the same land each time", np.array_equal(worn, again))
 layers = np.ones(100)

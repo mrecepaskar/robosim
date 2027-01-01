@@ -86,6 +86,7 @@ def with_needs(names):
     packs, out = catalogue()["packs"], []
 
     def add(name):
+        name = next((n for n, p in packs.items() if name not in packs and name in p.get("worlds", [])), name)      # a world brings the add-on that it is in
         if name not in packs:
             raise Failed(f"there is no add-on called {name}; there are: {' '.join(packs)}")
         for other in packs[name].get("needs", []):

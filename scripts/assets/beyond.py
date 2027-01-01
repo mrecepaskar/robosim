@@ -100,8 +100,8 @@ def mirrored(seen):
     return np.vstack([two, two[::-1]])
 
 
-def beyond(name, trees, meadow, ground, step, high, seed, least=170, seen=None):
-    """Writes the model NAME_beyond; trees: what grows there, None for farmland; least: metres that its hills are high; seen: a picture of untouched land (light, red first) that they look like, None for farmland; ground: the heights of the land inside, rows from north to south, whose rim it goes on from.
+def beyond(name, trees, meadow, ground, step, high, seed, least=170, seen=None, sea=None, above=None):
+    """Writes the model NAME_beyond; above: land lies at least that high, for plains beside water; sea: for places (.., x y) how much of a sea is there, 0 to 1, and how deep its ground lies, None without; trees: what grows there, None for farmland; least: metres that its hills are high; seen: a picture of untouched land (light, red first) that they look like, None for farmland; ground: the heights of the land inside, rows from north to south, whose rim it goes on from.
     Returns how high these hills are at places (x, y), and how much of a glade is there, from 0 to 1."""
     half = step * (len(ground) // 2)
     rings, turns = np.geomspace(1, FAR / half, 70), np.linspace(0, 2 * np.pi, 361)
@@ -122,6 +122,11 @@ def beyond(name, trees, meadow, ground, step, high, seed, least=170, seen=None):
     t = t * t * (3 - 2 * t)
     tall = max(high, least)
     z = (edge[None] - 1.5) * (1 - t) + t * (level - .7 * tall + 2.0 * tall * (look(land, p, cell) - .5) + .035 * tall * away)
+    if above is not None:
+        z = above + np.logaddexp(0, (z - above) / 3) * 3
+    if sea:
+        share, floor = sea(p)
+        z = z * (1 - share) + np.minimum(z, floor) * share
     z[0] -= 4
     p = np.dstack([p, z])
     du, dv = np.gradient(p, axis=0), np.gradient(p, axis=1)

@@ -289,6 +289,10 @@ void FRobosimWeather::Blow(const rs_environment& Now, int64 Moment)
 	const bool bJump = FMath::Abs(Next.R - Air.R) > 1;  // another world, or a film that skips
 	Set->SetVectorParameterValue(TEXT("AirBefore"), bJump ? Next : Air);
 	Set->SetVectorParameterValue(TEXT("Air"), Next);
+	// Waves follow the wind slowly: gusts only ruffle the water. Their phases do not depend on it, so a film may begin anywhere.
+	const double Past = bJump || Sea.B < 0 ? 1 : 1 - FMath::Exp(-FMath::Abs(Next.R - Air.R) / 60);
+	Sea = FLinearColor(FMath::Lerp(Sea.R, Now.wind[0], Past), FMath::Lerp(Sea.G, -Now.wind[1], Past), 0, 0);
+	Set->SetVectorParameterValue(TEXT("Sea"), Sea);
 	Set->SetVectorParameterValue(TEXT("Plants"), FLinearColor(PlantsReach, 0, 0, 0));
 	Set->SetVectorParameterValue(TEXT("Grass"), FLinearColor(Now.grass[0], Now.grass[1], Now.grass[2], 0));
 	Air = Next;
@@ -540,6 +544,7 @@ void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent
 	{
 		Sun->bCastCloudShadows = Covered > 0;
 		Sun->CloudShadowExtent = 20; // km
+		Sun->CloudShadowMapResolutionScale = 4; // a point each 20 m: with Unreal's 80 m a shadow has corners, which shows on water in the sun
 		Sun->MarkRenderStateDirty();
 	}
 	if (Now.shower < 0) Expose(Shown.rain, Now.extinction);

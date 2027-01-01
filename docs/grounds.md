@@ -1,15 +1,15 @@
 # Fields, meadows and rocks
 
-What lies on the ground: 79 surfaces, from a seedbed to ripe wheat, from a salt crust to ledges of rock, and the year of a farm that says when each of them is seen.
+What lies on the ground: 85 surfaces, from a seedbed to ripe wheat, from a salt crust to ledges of rock, and the year of a farm that says when each of them is seen.
 `robosim farmland` is a plain of 3 km with all of it: 287 fields, tracks, a dry stream, a salt pan, a stony ridge with steppe. The airfield and the village stand among such fields too.
 `robosim highland` is hill country: narrow fields that follow the slopes, banks with thorns between them, gullies, a village, a road in the valley. `robosim harvest` is the plain in
 July with [machines at work](routes.md#machines-in-the-fields).
 
 ![The same fields in May, July, November and January](images/fields.jpg)
 
-Three worlds have no field at all: [land that nobody tills](#land-that-nobody-tills).
+Seven worlds have no field at all: [land that nobody tills](#land-that-nobody-tills).
 
-`pasture` comes with robosim. The others are [add-ons](addons.md): `robosim packs add fields` (farmland and harvest), `highland`, `badlands`, `limestone`. All 79 surfaces come with robosim.
+`pasture` comes with robosim. The others are in one [add-on](addons.md): `robosim packs add land`. All 85 surfaces come with robosim.
 
 ## It follows the year and the weather
 
@@ -42,12 +42,18 @@ to touch are not there. Lidars and depth cameras see the ground.
 | `robosim badlands` | 2 km of bare clay hills in grey, red and cream layers, cut by runnels; a dry wash, steppe with low bushes at their feet |
 | `robosim pasture` | 3 km of a highland pasture in June: turf with heaps of stones and the paths of animals, a brook, walls of rock with scree below them, the last snow |
 | `robosim limestone` | 2.5 km of limestone hills in late summer: ledges and pavements of grey rock, red earth, dry grass, kermes oak and juniper |
+| `robosim dunes` | 2 km of sand: crescents up to 40 m high that the wind piled up, with a sharp edge and a slope of 33 degrees in their lee, gravel and dry clay between them |
+| `robosim canyon` | Red and cream layers 200 m deep, cut by a green river with rapids; ledges, fallen blocks, trees on its bars |
+| `robosim glacier` | A tongue of ice between peaks at 3200 m: crevasses, blue ice, bands of stones, drifts of packed snow |
+| `robosim volcano` | A cone of black cinders, 215 m high, with a crater that one can fly into; streams of broken lava, moss on the old one, grass where the ash is thin |
+
+![Dunes, a canyon, a glacier and a volcano](images/bare_land.jpg)
 
 Their land is not noise: `erode.cpp` lets rain run over it for ages. Water gathers, cuts valleys, hard layers stand out as steps, and what gets too steep slides.
 The same numbers then say what lies where: stones below the walls, green where water gathers, bare rock on the steps. Each boulder is a thing that stops a drone;
 each world has tens of thousands of them, and a step of the simulation still takes well under a millisecond.
 
-`badlands.py`, `pasture.py` and `limestone.py` are examples for land of your own; with `look OUT.jpg` they draw it from above in less than a minute and write nothing. `F.paint` takes a map of numbers
+`badlands.py`, `pasture.py` and `limestone.py` are examples for land of your own, and with the class `Land` of `wilds.py` a world such as `glacier.py` has 90 lines; with `look OUT.jpg` they draw it from above in less than a minute and write nothing. `F.paint` takes a map of numbers
 instead of polygons, and `drawn=True` says that the photo from above has the colour and the surface only the grain.
 
 ## A ground of your own

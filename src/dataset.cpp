@@ -13,6 +13,7 @@
 #include <unordered_map>
 
 #include "camera.hpp"
+#include "ground_kinds.hpp"
 #include "ray_sensors.hpp"
 #include "rays.hpp"
 
@@ -49,7 +50,7 @@ std::string Kind(std::string name) {
 }
 
 // What a pixel shows, in semantic/.
-enum Sort : uint8_t { kNothing, kGround, kWood, kCrown, kLowPlants, kThing, kOther };
+enum Sort : uint8_t { kNothing, kGround, kWood, kCrown, kLowPlants, kThing, kOther, kWaters };
 
 // What is known of a plant whose mesh stands in the world many times, X_crown.obj, from the text file X_crown.obj.plant; metres for a scale of 1.
 struct Plant {
@@ -70,6 +71,11 @@ Plant ReadPlant(const std::string &mesh) {
 bool Ends(const std::string &s, const char *with) {
   const size_t n = std::strlen(with);
   return s.size() > n && !s.compare(s.size() - n, n, with);
+}
+
+bool IsWater(const std::string &mesh) {
+  rs_water w;
+  return rs_mesh_water(mesh.c_str(), &w);
 }
 
 // Rows of 8-bit colours, or of grey with 16 or 8 bits.
@@ -143,6 +149,8 @@ struct Collector::Writer {
   };
   double trees = 0;  // metres
   std::vector<Wood> woods;
+  std::unordered_map<rs_id, std::unique_ptr<GroundMapOf>> maps;  // of the grounds
+  std::unordered_map<rs_id, GroundKind> lies_as;                 // meshes that are part of the ground: water, boulders, the land beyond
   std::unordered_map<rs_id, uint32_t> wood_of;  // of a visual, from 1
   std::unordered_map<rs_id, Sort> sort_of;
   std::unordered_map<rs_id, const rs_entity *> entities;
@@ -179,13 +187,14 @@ struct Collector::Writer {
     place = now.poses;
     rays = std::make_unique<RayScene>(scene->visuals);
     rays->Move(now.poses);
-    entities.clear(), things.clear(), thing_of.clear(), woods.clear(), wood_of.clear(), sort_of.clear();
+    entities.clear(), things.clear(), thing_of.clear(), woods.clear(), wood_of.clear(), sort_of.clear(), lies_as.clear();
     for (const auto &e : scene->entities) entities[e.id] = &e;
     const auto name_of = [&](rs_id id) { const auto e = entities.find(id); return e == entities.end() ? std::string("thing") : Kind(e->second->name); };
     const bool labelled = scene->marks && std::any_of(scene->marks->marks.begin(), scene->marks->marks.end(), [](const Mark &m) { return m.label != 0; });
     std::map<rs_id, std::vector<rs_id>> parts;  // sorted, so that numbers do not depend on chance
     std::map<rs_id, int> labels;
     for (const auto &v : scene->visuals) {
+      if (v.shape == RS_SHAPE_MESH && IsWater(v.mesh)) continue;  // a pond is no thing
       const Mark *mark = labelled ? &scene->marks->Of(v.id) : nullptr;
       if (labelled && !mark->label) continue;
       const rs_id owner = labelled ? mark->owner : Top(v.id);
@@ -217,6 +226,15 @@ struct Collector::Writer {
     for (const auto &v : scene->visuals) {
       const std::string mesh = v.shape == RS_SHAPE_MESH ? v.mesh : "";
       Sort &sort = sort_of[v.id] = v.shape == RS_SHAPE_HEIGHTMAP || v.shape == RS_SHAPE_PLANE ? kGround : kOther;
+      if (v.shape == RS_SHAPE_HEIGHTMAP) {
+        const auto look = scene->grounds.find(v.id);
+        if (auto &map = maps[v.id]; !map && look != scene->grounds.end()) map = std::make_unique<GroundMapOf>(look->second);
+      }
+      if (sort == kGround) lies_as[v.id] = kUnknownGround;
+      if (!mesh.empty() && IsWater(mesh)) sort = kWaters, lies_as[v.id] = kWater;
+      else if (Ends(mesh, "_stones.obj")) lies_as[v.id] = kRock;
+      else if (Ends(mesh, "_beyond.obj")) sort = kGround, lies_as[v.id] = kUnknownGround;
+      if (sort == kWaters || Ends(mesh, "_beyond.obj")) continue;
       std::string base;
       for (const char *end : {"_stem.obj", "_upper.obj", "_crown.obj"})
         if (Ends(mesh, end)) base = mesh.substr(0, mesh.size() - std::strlen(end));
@@ -284,8 +302,38 @@ struct Collector::Writer {
     c.about = Format("{\"name\": %s, \"width\": %u, \"height\": %u, \"model\": \"%s\", \"fx\": %.9g, \"fy\": %.9g, \"cx\": %.9g, \"cy\": %.9g, \"distortion\": ",
                      InQuotes(c.name).c_str(), look.width, look.height, look.wide ? "equidistant" : "plumb_bob", look.fx, look.fy, look.cx, look.cy) +
               Numbers(look.distortion.data(), look.distortion.size()) + "}";
-    for (const char *kind : {"images", "labels", "instances", "semantic", "depth"}) fs::create_directories(folder / kind / c.name);
+    for (const char *kind : {"images", "labels", "instances", "semantic", "ground", "depth"}) fs::create_directories(folder / kind / c.name);
     return c;
+  }
+
+  // What the ground is at a place of it.
+  GroundKind LiesAt(const Snapshot &then, rs_id visual, GroundKind kind, const Vec3 &p, const std::unordered_map<rs_id, const rs_pose *> &poses) const {
+    if (kind == kWater) return kind;
+    const double snow = then.lying ? then.lying->At(p[0], p[1])[1] : then.environment.weather.snow_cover;
+    const auto map = maps.find(visual);
+    const auto place = [&](double x, double y) {
+      const auto pose = poses.find(visual);
+      if (pose == poses.end()) return std::array<double, 2>{x, y};
+      const auto turn = RotationOf(pose->second->q);
+      const double dx = x - pose->second->p[0], dy = y - pose->second->p[1], dz = p[2] - pose->second->p[2];
+      return std::array<double, 2>{turn[0] * dx + turn[3] * dy + turn[6] * dz, turn[1] * dx + turn[4] * dy + turn[7] * dz};
+    };
+    const auto at = place(p[0], p[1]);
+    const double season = then.environment.weather.season > 0 ? then.environment.weather.season : 7;
+    const auto of = [&](double steep) { return map != maps.end() && map->second ? map->second->At(at[0], at[1], season, steep) : kind; };
+    kind = of(0);
+    double steep = 0;
+    if (kind == kUnknownGround || snow > 0.5) {
+      // Its slope, from two more points beside this one.
+      const double high = p[2] + 3;
+      const auto rise = [&](double x, double y) {
+        const double down = rays->Cast({x, y, high}, {0, 0, -1}, 0, 9, nullptr, false);
+        return std::isfinite(down) ? 3 - down : 3;
+      };
+      steep = std::hypot(rise(p[0] + 1, p[1]), rise(p[0], p[1] + 1));
+      kind = of(steep);
+    }
+    return snow > 0.5 && steep < 1 ? kSnow : kind;
   }
 
   void Write(const Job &job) {
@@ -308,7 +356,7 @@ struct Collector::Writer {
     const double thick = then.environment.extinction, clear = thick > 0 ? 3.912 / thick : INFINITY;
     std::vector<uint32_t> shown(count);
     std::vector<uint16_t> depth(count);
-    std::vector<uint8_t> sorts(count);
+    std::vector<uint8_t> sorts(count), lies(count);
     InParts(count, [&](size_t from, size_t to) {
       for (size_t i = from; i < to; ++i) {
         const auto &r = look.rays[i];
@@ -330,6 +378,10 @@ struct Collector::Writer {
         if (range > clear) continue;
         const auto sort = sort_of.find(hit);
         sorts[i] = sort == sort_of.end() ? kOther : sort->second == kOther && shown[i] ? kThing : sort->second;
+        if (const auto l = lies_as.find(hit); l != lies_as.end()) {
+          const Vec3 way = Rotate(rotation, {r[0], r[1], r[2]});
+          lies[i] = LiesAt(then, hit, l->second, {origin[0] + range * way[0], origin[1] + range * way[1], origin[2] + range * way[2]}, poses);
+        }
       }
     }, 8);
 
@@ -415,12 +467,13 @@ struct Collector::Writer {
     WritePng(folder / "images" / (file + ".png"), width, height, job.rgb.data(), true);
     WritePng(folder / "instances" / (file + ".png"), width, height, instances.data(), false);
     WritePng(folder / "semantic" / (file + ".png"), width, height, sorts.data(), false, 1);
+    WritePng(folder / "ground" / (file + ".png"), width, height, lies.data(), false, 1);
     WritePng(folder / "depth" / (file + ".png"), width, height, depth.data(), false);
     WriteText(folder / "labels" / (file + ".txt"), yolo);
     const double place[7] = {eye.p[0], eye.p[1], eye.p[2], eye.q[0], eye.q[1], eye.q[2], eye.q[3]};
     images += (image > 1 ? ",\n" : "") + Format("{\"id\": %llu, \"file_name\": ", static_cast<unsigned long long>(image)) + InQuotes("images/" + file + ".png") +
               Format(", \"width\": %u, \"height\": %u, \"camera\": ", width, height) + InQuotes(camera.name) + Format(", \"sim_time\": %.9g", then.sim_time_ns * 1e-9) +
-              ", \"instances\": " + InQuotes("instances/" + file + ".png") + ", \"semantic\": " + InQuotes("semantic/" + file + ".png") + ", \"depth\": " + InQuotes("depth/" + file + ".png") + ", \"camera_pose\": " + Numbers(place, 7) + "}";
+              ", \"instances\": " + InQuotes("instances/" + file + ".png") + ", \"semantic\": " + InQuotes("semantic/" + file + ".png") + ", \"ground\": " + InQuotes("ground/" + file + ".png") + ", \"depth\": " + InQuotes("depth/" + file + ".png") + ", \"camera_pose\": " + Numbers(place, 7) + "}";
     if (std::chrono::steady_clock::now() - saved > std::chrono::seconds(1)) Save();
   }
 
@@ -435,7 +488,8 @@ struct Collector::Writer {
       list.reset(std::fopen((folder / "annotations.json").c_str(), "wb"));
       annotations = "{\"info\": {\"description\": " + InQuotes("robosim, world " + world) +
                     ", \"depth\": \"metres = value / 256; 0 where nothing is; along the axis of the camera, but along the ray for equidistant ones\", "
-                    "\"semantic\": \"0 nothing, 1 ground, 2 wood, 3 crowns, 4 low plants, 5 things, 6 other\", "
+                    "\"semantic\": \"0 nothing, 1 ground, 2 wood, 3 crowns, 4 low plants, 5 things, 6 other, 7 water\", "
+                    "\"ground\": \"" + std::string(kGroundKinds) + "\", "
                     "\"poses\": \"x forwards, y left, z up; quaternions w, x, y, z; 3D boxes relative to the camera\"},\n\"annotations\": [" + annotations;
     }
     const std::string rest = "],\n\"images\": [" + images + "],\n\"cameras\": [" + about + "],\n\"categories\": [" + categories + "]}\n";

@@ -71,52 +71,100 @@
   "place": 12,
   "view": [-45, -38, 16, 0, 0, 2]
  },
+ "dunes": {
+  "title": "Dunes",
+  "about": "Crescents of sand that wander over gravel and clay",
+  "place": 13,
+  "view": [-45, -38, 16, 0, 0, 2]
+ },
+ "canyon": {
+  "title": "Canyon",
+  "about": "Red walls 200 m high above a green river",
+  "place": 14,
+  "view": [-45, -38, 16, 0, 0, 2]
+ },
+ "glacier": {
+  "title": "Glacier",
+  "about": "Crevasses and bands of stones between peaks in snow",
+  "place": 15,
+  "view": [-45, -38, 16, 0, 0, 2]
+ },
+ "volcano": {
+  "title": "Volcano",
+  "about": "A cone of cinders, its crater, lava under moss",
+  "place": 16,
+  "view": [-45, -38, 16, 0, 0, 2]
+ },
+ "coast": {
+  "title": "Coast",
+  "about": "Cliffs and a beach; waves follow the wind",
+  "place": 17,
+  "view": [-45, -38, 16, 0, 0, 2]
+ },
+ "lake": {
+  "title": "Mountain lake",
+  "about": "Clear water below walls of rock",
+  "place": 18,
+  "view": [-45, -38, 16, 0, 0, 2]
+ },
+ "river": {
+  "title": "River",
+  "about": "Rapids, gravel banks, a waterfall and a spring",
+  "place": 19,
+  "view": [-45, -38, 16, 0, 0, 2]
+ },
+ "delta": {
+  "title": "Delta",
+  "about": "Arms of a river, ponds, reeds and salt flats",
+  "place": 20,
+  "view": [-45, -38, 16, 0, 0, 2]
+ },
  "forest_black_sea": {
   "title": "Black Sea forest",
   "about": "Beeches, firs, spruces and chestnuts on steep slopes",
-  "place": 13,
+  "place": 21,
   "view": [-17, -13, 5, 12, 9, 5]
  },
  "forest_turkish_pine": {
   "title": "Turkish pine forest",
   "about": "Pines and evergreen bushes of the Taurus",
-  "place": 14,
+  "place": 22,
   "view": [-17, -13, 5, 12, 9, 5]
  },
  "forest_oak": {
   "title": "Oak forest",
   "about": "Three oaks, hornbeams and maples",
-  "place": 15,
+  "place": 23,
   "view": [-17, -13, 5, 12, 9, 5]
  },
  "forest_cedar": {
   "title": "Cedar forest",
   "about": "Cedars, firs and junipers among rocks",
-  "place": 16,
+  "place": 24,
   "view": [-17, -13, 5, 12, 9, 5]
  },
  "forest_river": {
   "title": "Woods at a river",
   "about": "Planes, willows, alders and poplars at the water",
-  "place": 17,
+  "place": 25,
   "view": [-17, -13, 5, 12, 9, 5]
  },
  "forest_black_pine": {
   "title": "Black pine forest",
   "about": "High pines of inner Anatolia",
-  "place": 18,
+  "place": 26,
   "view": [-17, -13, 5, 12, 9, 5]
  },
  "forest_scots_pine": {
   "title": "Scots pine forest",
   "about": "Pines with orange trunks, 2150 m high",
-  "place": 19,
+  "place": 27,
   "view": [-17, -13, 5, 12, 9, 5]
  },
  "forest_sweetgum": {
   "title": "Sweetgum forest",
   "about": "Oriental sweetgums in a wet valley",
-  "place": 20,
+  "place": 28,
   "view": [-17, -13, 5, 12, 9, 5]
  }
 }

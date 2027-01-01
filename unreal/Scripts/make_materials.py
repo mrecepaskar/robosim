@@ -71,6 +71,9 @@ float2 p = P.xy / 100.0 + 5000.0;
 float w = max(length(ddx(p)), length(ddy(p)));
 """
 
+# The same for the points of a mesh, which have no neighbours.
+NOISE_PLAIN = NOISE[:NOISE.index("float2 p = P.xy")]
+
 def shared_assets():
     """What all materials read about the weather. The program fills it, see RobosimWeather.cpp."""
     tools = unreal.AssetToolsHelpers.get_asset_tools()
@@ -81,8 +84,9 @@ def shared_assets():
     # Fall: rain in mm/h, seconds of the world, how far the wind has come (metres, x and y).
     # Wind: m/s, and how long the shutter is open. Viewer: how fast whoever looks moves, m/s.
     # Air: seconds of the world, how far the wind has come (metres, x and y), its speed. AirBefore: the same a picture earlier.
+    # Sea: the wind that raised the waves, m/s.
     # Plants: how far off they still move, metres. Grass: how much of it sleeps in winter, is dry, is fresh.
-    for name in ("Now", "CoverPlace", "Snow", "Fall", "Wind", "Viewer", "Air", "AirBefore", "Plants", "Grass"):
+    for name in ("Now", "CoverPlace", "Snow", "Fall", "Wind", "Viewer", "Air", "AirBefore", "Plants", "Grass", "Sea"):
         v = unreal.CollectionVectorParameter()
         v.set_editor_property("parameter_name", name)
         v.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
@@ -1834,7 +1838,266 @@ def ice():
     finish(m)
 
 
+# The surface of a sea, a lake or a river. A picture of a wind sea two octaves wide (scripts/assets/waves.py) is laid down in six sizes, from waves of a hand's breadth to
+# those of a storm, each from the directions around the wind, and each runs as fast as waves of its length do. The wind only says how high each size is, after the slopes that Cox and
+# Munk measured over the sea and the longest wave that it raises over `Fetch`. Waves smaller than a pixel count as roughness, so nothing flickers and the sun glitters as wide as it should.
+WAVES = """
+struct Waves
+{
+    float Chance(float i) { return frac(sin(i * 12.9898 + 4.1) * 43758.5453); }
+    // Slope and height (metres) at m, and the variance of the slopes too small to be seen. dx, dy: a step of a pixel. Long: only waves longer than that.
+    float4 Of(float2 m, float2 dx, float2 dy, float t, float2 wind, float fetch, float4 swell, float Long, Value N, Texture2D Tile, SamplerState Wrap)
+    {
+        float u = max(length(wind), 1.2);          // no open water is ever quite still
+        float2 to = normalize(wind + float2(1e-3, 0));
+        // The longest wave: of a grown sea, or what the fetch allows (JONSWAP).
+        float peak = max(min(0.82 * u * u, 0.0812 * pow(fetch, 0.667) * pow(u, 0.667)), 0.05);
+        float all = 0.003 * saturate(u / 2) + 0.00512 * u;          // the variance of all slopes, spread evenly over the octaves from a centimetre to the longest wave
+        float octave = all / max(log2(peak / 0.01), 1);
+        float2 slope = 0;
+        float high = 0, lost = 0.0004 + octave * max(log2(0.1 / 0.01), 0);
+        m += 2.6 * float2(N.At(m / 41), N.At(m / 41 + 50));          // the picture repeats; the sea does not
+        for (int b = 0; b < 6; ++b)
+        {
+            float wave = 0.2 * pow(4.0, b), wide = wave * 32;
+            float here = 2 * octave * exp(-1.25 * pow(wave / (1.4 * peak), 2)) * saturate(2.5 * peak / wave - 0.25);
+            if (here < 1e-7 || wave * 1.6 < Long) continue;
+            float whole = 0, some[8];
+            for (int j = 0; j < 8; ++j)
+            {
+                float a = j * 0.785398 + b * 0.31;
+                float aim = saturate((dot(to, float2(cos(a), sin(a))) - 0.38) / 0.62);
+                some[j] = aim * aim;
+                whole += some[j];
+            }
+            for (int i = 0; i < 8; ++i)
+            {
+                if (some[i] <= 0.001) continue;
+                float a = i * 0.785398 + b * 0.31, id = b * 8 + i;
+                float2 d = float2(cos(a), sin(a)), e = float2(-d.y, d.x);
+                float run = sqrt(9.81 * wave / 6.2832) * (0.92 + 0.16 * Chance(id));
+                float2 at = float2(dot(m, d) - run * t, dot(m, e)) / wide + float2(Chance(id + 50), Chance(id + 90));
+                float part = here * some[i] / max(whole, 1e-3);
+                float4 s = Long > 0 ? Tile.SampleLevel(Wrap, at, max(log2(Long / 3.5 / wide * 1024), 0))
+                    : Tile.SampleGrad(Wrap, at, float2(dot(dx, d), dot(dx, e)) / wide, float2(dot(dy, d), dot(dy, e)) / wide);
+                float2 g = (s.xy - 0.50196) * 8;
+                slope += sqrt(part) * (g.x * d + g.y * e);
+                lost += part * max(s.w * 10 - dot(g, g), 0);          // what the smaller copy of the picture has smoothed away
+                high += sqrt(part) * (s.z - 0.50196) * 10 * 0.00571 * wide;
+            }
+        }
+        if (swell.x > 0)
+            for (int j = 0; j < 3; ++j)      // three close together: waves come in groups
+            {
+                float k = 6.2832 / (swell.y * (1 + 0.11 * (j - 1)));
+                float a = (j - 1) * 0.16;
+                float2 d = float2(swell.z * cos(a) - swell.w * sin(a), swell.z * sin(a) + swell.w * cos(a));
+                float phase = k * (dot(d, m) + 3 * N.At(m / 70 + 31)) - sqrt(9.81 * k) * t + 2.1 * j;
+                slope += d * swell.x * 0.25 * k * cos(phase);
+                high += swell.x * 0.25 * sin(phase);
+            }
+        return float4(slope, high, lost);
+    }
+} Sum;
+"""
+
+# What comes ashore: crests that lie along the beach, break, and run out as a sheet of foam with holes. d: metres to the shore.
+SURF = """
+struct Breakers
+{
+    float2 Of(float2 m, float d, float t, float size, Value N)      // how thick the foam is, and how far the water has run up (metres of height)
+    {
+        float uneven = N.At(m / 41) * 8 + N.At(m / 12) * 2.6 + N.At(m / 3.7) * 0.7;
+        float period = 4 + 4 * size, apart = 6 + 12 * size;
+        float turn = (d + uneven) / apart + t / period;
+        float behind = 1 - frac(turn), which = floor(turn);          // 1 at the front of a wave, 0 before the next one
+        float strong = saturate(0.55 + 1.5 * (N.At(m / 27 + which * 7.3) + 0.25));
+        float reach = 5 + 45 * size, zone = saturate(1.35 * (1 - d / reach));
+        float front = smoothstep(0.90, 0.965, behind) * smoothstep(1.0, 0.985, behind);
+        float sheet = smoothstep(0.1, 1.0, behind) * 1.05 * saturate(1.6 - 2.0 * d / reach) + 0.35 * saturate(1.3 - 2.2 * d / reach);
+        float foam = max(front * 1.25, sheet) * zone * strong * saturate(4 * size);
+        return float2(foam, 0.18 * size * sin(6.2832 * (t / period + uneven / apart)) * saturate(1 - d / 20));
+    }
+} Shore;
+"""
+
+WATER = NOISE + WAVES + SURF + """
+float2 m = P.xy / 100, dx = ddx(m), dy = ddy(m);
+if (Up.z < 0.75)
+{
+    // A fall: threads of white water that come down.
+    float w3 = max(length(ddx(P)), length(ddy(P))) / 100, z = P.z / 100, side = dot(m, normalize(float2(-Up.y, Up.x) + 1e-5));
+    float sway = 0.25 * N.At(float2(side * 0.7, (z + Air.x * 6) / 5));
+    float2 q = float2(side + sway, (z + Air.x * 7.5) / 9);
+    float threads = N.Octave(q, 0.55, w3) + 0.8 * N.Octave(q + 5, 0.19, w3) + 0.6 * N.Octave(float2(side + sway, (z + Air.x * 9) / 5) + 9, 0.075, w3);
+    return float4(0.5 * threads, 0.5 * N.Octave(q + 20, 0.3, w3), saturate(0.74 + (0.8 + 0.5 * At.y) * threads - 0.9 * pow(abs(2 * At.x - 1 + 0.5 * N.At(float2(z / 2.5 + Air.x * 3, 3))), 5)), 0.05);
+}
+float4 map = Shape.w > 0 ? Map.Sample(Material.Clamp_WorldGroupSettings, At) : float4(0.5, 0.5, 1, 1);
+float2 flow = (map.xy - 0.5019608) * 8 * float2(1, -1);
+float speed = length(flow), t = Air.x, white = saturate(1 - 2 * map.w), open = saturate(2 * map.w - 1);
+float fetch = lerp(min(40, Shape.x), Shape.x, open * open);
+float4 far = float4(Swell.x * open, Swell.yzw);
+float2 wind = Sea.xy;
+float d = map.z * 64, u = length(wind);
+float4 s = Sum.Of(m, dx, dy, t, wind, fetch, far, 0, N, Tile, Material.Wrap_WorldGroupSettings);
+float2 slope = s.xy;
+float lost = s.w;
+float foam = 0;
+if (speed > 0.04)
+{
+    // What a stream carries: boils and ripples, drawn twice, each for a while, one fading in while the other fades out.
+    float2 along = flow / speed, side = float2(-along.y, along.x);
+    float rough = saturate(speed / 2.5) * (0.35 + 1.5 * white);
+    for (int j = 0; j < 2; ++j)
+    {
+        float part = frac(t / 5 + 0.5 * j), share = 1 - abs(2 * part - 1);
+        float2 q = m - flow * (part - 0.5) * 5 + 31.7 * j + 7.1 * floor(t / 5 + 0.5 * j);
+        float2 r = float2(dot(q, along) * 0.45, dot(q, side));
+        const float sizes[4] = {2.6, 0.9, 0.34, 0.13};
+        for (int k = 0; k < 4; ++k)
+        {
+            float e = sizes[k] * 0.22;
+            float here = N.Octave(r + 9 * k, sizes[k], w), ahead = N.Octave(r + 9 * k + float2(e, 0), sizes[k], w), beside = N.Octave(r + 9 * k + float2(0, e), sizes[k], w);
+            slope += share * rough * 0.28 * (1 - 0.2 * k) * ((ahead - here) * along + (beside - here) * side) / 0.22;
+            lost += share * rough * rough * 0.012 * (1 - saturate(sizes[k] / max(2 * w, 1e-5) - 0.5));
+        }
+        float torn = N.Octave(r, 1.7, w) + 0.7 * N.Octave(r + 5, 0.6, w) + 0.5 * N.Octave(r + 11, 0.2, w);
+        foam += share * smoothstep(0.02, 0.45, torn + 1.5 * white - 0.62);
+    }
+}
+// White horses: crests that break for some seconds, sharp in front, with lace behind (coverage after Monahan: 1% at 10 m/s, 10% at 20).
+float cover = saturate(3.84e-6 * pow(u, 3.41)) * saturate(fetch / 5000);
+if (cover > 1e-4)
+{
+    float2 to = wind / max(u, 0.1);
+    float torn = N.Octave(m, 0.9, w) + 0.7 * N.Octave(m + 3, 0.31, w) + 0.5 * N.Octave(m + 8, 0.11, w);
+    float2 curl = m + 0.5 * float2(N.At(m / 1.3), N.At(m / 1.3 + 7));
+    float lace = lerp(0.5, 1 - min(abs(N.At(curl / 0.95) + 0.45 * N.At(curl / 0.38 + 3)) * 4.2, 1), saturate(0.33 / max(1.2 * w, 1e-4) - 0.3));
+    float blown = N.At(m / 61) + 0.6 * N.At(m / 23 + 5);          // they come in groups
+    for (int j = 0; j < 4; ++j)
+    {
+        float wide = clamp(0.036 * u * u, 0.9, 12) * (1.25 - 0.27 * j);
+        float a = (j - 1.5) * 0.24;
+        float2 on = float2(to.x * cos(a) - to.y * sin(a), to.x * sin(a) + to.y * cos(a));
+        float2 q = float2(dot(m, on) - t * 0.3 * u, dot(m, float2(-on.y, on.x))) / (wide * float2(2.2, 3.1)) + 17.3 * j;
+        float2 cell = floor(q);
+        float life = t / (2.6 + 0.12 * u) + N.Hash(cell + 3.7), age = frac(life);
+        float2 id = cell + 31.1 * floor(life);
+        float there = saturate(6 * (cover * 34 * (1 + 1.6 * blown) - N.Hash(id + 11.9)) + 0.5);
+        float2 r = (q - cell - 0.5 - 0.36 * (float2(N.Hash(id + 1.3), N.Hash(id + 5.1)) - 0.5)) * float2(2.2, 3.1);      // in widths of the crest
+        r.x += 0.42 * r.y * r.y + 0.11 * N.At(m / (0.22 * wide)) + 0.2 * N.At(m / (0.7 * wide) + 9);
+        float ends = saturate(1 - 2.6 * r.y * r.y), behind = 0.09 + 0.8 * age;
+        float thick = (r.x > 0 ? saturate(1 - r.x / 0.035) : saturate(1 + r.x / behind)) * ends * smoothstep(0, 0.12, age) * saturate(1.3 - 1.25 * age);
+        float near = saturate(wide / max(5 * w, 1e-4) - 0.5);
+        foam += there * near * smoothstep(0.34, 0.95, thick * (0.62 + 0.75 * lace) + 0.42 * torn) * (0.35 + 0.65 * thick) * (1 - 0.6 * age) + 0.25 * cover * (1 - near);
+    }
+}
+if (cover > 1e-4)
+{
+    // What is left of them: a thin veil in strips along the wind, more of it the harder it blows.
+    float2 to = wind / max(u, 0.1);
+    float2 q = float2(dot(m, to) / 5.5 - t * 0.06 * u / 5.5, dot(m, float2(-to.y, to.x)) / 0.8);
+    float strip = N.At(q) + 0.6 * N.At(q * 2.3 + 11) + 0.7 * N.At(m / 37 + 3);
+    foam += 0.30 * smoothstep(1.35 - 9 * cover, 2.1 - 9 * cover, strip) * saturate(0.25 / max(w, 1e-4) - 0.2);
+}
+float size = saturate(0.11 * u * saturate(fetch / 20000) + 0.6 * far.x);
+float2 surf = Shape.w > 0 && d < 60 ? Shore.Of(m, d, t, size, N) : 0;
+if (surf.x > 0.01)
+{
+    // Old foam is a net around holes: bright where two patches of noise meet.
+    float2 q = m + 0.5 * float2(N.At(m / 1.3), N.At(m / 1.3 + 7));
+    float net = 1 - min(abs(N.At(q / 0.95) + 0.45 * N.At(q / 0.38 + 3)) * 4.2, 1);
+    float small = 1 - min(abs(N.At(q / 0.33 + 9)) * 4, 1);
+    foam += lerp(0.9 * surf.x * surf.x, smoothstep(1 - surf.x, 1.35 - surf.x, 0.65 * net + 0.35 * small) * saturate(0.25 + surf.x), saturate(0.4 / max(w, 1e-4) - 0.3));
+}
+// Waves too small to be seen one by one: some turn the sun to whoever looks and some do not, so its image breaks up into sparks.
+float e = log2(max(3.2 * w, 0.02)), part = frac(e);
+float2 glint = 0;
+for (int i = 0; i < 2; ++i)
+{
+    float2 q = m / exp2(floor(e) + i) + 23.7 * (floor(e) + i);
+    float turn = t * 1.7 + 6.2832 * N.At(q * 0.37 + 5);
+    float2 one = float2(N.At(q), N.At(q + 19.3)), other = float2(N.At(q + 41.9), N.At(q + 67.1));
+    glint += (i ? part : 1 - part) * (one * cos(turn) + other * sin(turn));
+}
+slope += glint * sqrt(0.5 * lost) * 1.3;
+lost *= 0.45;
+// Rain makes the surface dull.
+lost += 0.02 * Now.y;
+return float4(slope, saturate(foam), lost);
+"""
+
+LIFT = NOISE_PLAIN + WAVES + SURF + """
+if (Shape.z <= 0) return 0;
+float2 m = P.xy / 100;
+float4 map = Shape.w > 0 ? Map.SampleLevel(Material.Clamp_WorldGroupSettings, At, 0) : float4(0.5, 0.5, 1, 1);
+float d = map.z * 64, u = length(Sea.xy), t = Air.x;
+float open = saturate(2 * map.w - 1), fetch = lerp(min(40, Shape.x), Shape.x, open * open);
+float4 far = float4(Swell.x * open, Swell.yzw);
+float inside = saturate(4 - 4 * length(m) / Shape.z);
+float size = saturate(0.11 * u * saturate(fetch / 20000) + 0.6 * far.x);
+float most = 0.02 * d + 8 * smoothstep(0.8, 1, map.z) + 1e-3;      // it is shallow near the shore, and no wave is higher than the water is deep
+float up = Sum.Of(m, 0, 0, t, Sea.xy, fetch, far, 3.5 * Shape.y, N, Tile, Material.Wrap_WorldGroupSettings).z * saturate(d / 30) * inside;
+up = most * tanh(up / most);
+if (Shape.w > 0 && d < 20) up += Shore.Of(m, d, t, size, N).y;
+return float3(0, 0, up * 100);
+"""
+
+
+def waves():
+    """The picture of scripts/assets/waves.py."""
+    task = unreal.AssetImportTask()
+    for key, value in dict(filename=unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()) + "../build/noise/T_Waves.png", destination_path=FOLDER, destination_name="T_Waves", automated=True, save=True, replace_existing=True).items():
+        task.set_editor_property(key, value)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    made = unreal.load_asset(f"{FOLDER}/T_Waves")
+    made.set_editor_property("srgb", False)
+    made.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_VECTOR_DISPLACEMENTMAP)
+    made.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE)
+    made.set_editor_property("never_stream", True)
+    assets.save_loaded_asset(made)
+    return made
+
+
+def water():
+    m = new_material("M_Water")
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
+    at = lambda name, x, y: (node(m, "CollectionParameter", x, y, collection=WEATHER, parameter_name=name), "")
+    flat = (node(m, "WorldPosition", -1300, 0, world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS), "")
+    look = {"P": flat, "At": (node(m, "TextureCoordinate", -1300, 100), ""),
+            "Map": (node(m, "TextureObjectParameter", -1300, 200, parameter_name="Map", texture=unreal.load_asset(WHITE), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR), ""),
+            "Tile": (node(m, "TextureObject", -1300, 300, texture=waves(), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR), ""),
+            "Swell": (node(m, "VectorParameter", -1300, 400, parameter_name="Swell", default_value=unreal.LinearColor(0, 60, 1, 0)), "RGBA"),
+            "Shape": (node(m, "VectorParameter", -1300, 600, parameter_name="Shape", default_value=unreal.LinearColor(300000, 0, 0, 0)), "RGBA"), "Sea": at("Sea", -1300, 800)}
+    up = (node(m, "VertexNormalWS", -1300, 1050), "")
+    body = (node(m, "VectorParameter", -1300, 1000, parameter_name="Body", default_value=unreal.LinearColor(0.01, 0.035, 0.05, 8)), "RGBA")
+    seen = (custom(m, WATER, {**look, "Air": at("Air", -1300, 900), "Now": at("Now", -1300, 950), "Up": up}, "FLOAT4", -900, 0), "")
+    part = lambda code, kind, y, **more: custom(m, code, {"S": seen, **{k: v for k, v in more.items()}}, kind, -400, y)
+    link = lib.connect_material_property
+    link(part("return lerp(0.02, 0.75, S.z).xxx;", "FLOAT3", 0), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    link(part("return normalize(Up.z < 0.75 ? Up + float3(S.xy, 0) : float3(-S.xy, 1));", "FLOAT3", 150, Up=up), "", unreal.MaterialProperty.MP_NORMAL)
+    m.set_editor_property("tangent_space_normal", False)
+    # Small waves mirror as a rough surface does: alpha squared is the variance of their slopes; half of it, for Unreal's surfaces throw more light far aside than water does.
+    link(part("return lerp(clamp(pow(0.5 * S.w, 0.25), 0.03, 0.75), 0.9, S.z);", "FLOAT1", 300), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    link(part("return lerp(0.25, 0.4, S.z);", "FLOAT1", 400), "", unreal.MaterialProperty.MP_SPECULAR)      # 2% straight down
+    link(part("return S.z;", "FLOAT1", 500), "", unreal.MaterialProperty.MP_OPACITY)
+    # Pure water takes the red, what is dissolved in it the blue; what floats in it throws light back. All per centimetre.
+    out = node(m, "SingleLayerWaterMaterialOutput", 0, 800)
+    takes = "float3 takes = float3(0.34, 0.065, 0.022) + float3(0.10, 0.20, 0.45) * max(1.6 / B.w - 0.04, 0);\n"
+    absorbs = custom(m, takes + "return takes / 100;", {"B": body}, "FLOAT3", -400, 800)
+    throws = custom(m, takes + "return takes * B.rgb * 9 / 100;", {"B": body}, "FLOAT3", -400, 950)
+    for source, pin in ((throws, "ScatteringCoefficients"), (absorbs, "AbsorptionCoefficients"), (node(m, "Constant", -400, 1100, r=0.0), "PhaseG")):
+        if not lib.connect_material_expressions(source, "", out, pin):
+            raise RuntimeError(f"water: no pin {pin}")
+    now, before = (custom(m, LIFT, {**look, "Air": at(name, -1300, 1300 + 100 * k)}, "FLOAT3", -700, 1300 + 200 * k) for k, name in enumerate(("Air", "AirBefore")))
+    either = node(m, "PreviousFrameSwitch", -400, 1300)
+    assert lib.connect_material_expressions(now, "", either, "Current Frame") and lib.connect_material_expressions(before, "", either, "Previous Frame")
+    link(either, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    finish(m)
+
+
 puff()
+water()
 clouds()
 ice()
 glow()

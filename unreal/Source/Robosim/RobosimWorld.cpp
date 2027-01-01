@@ -91,6 +91,7 @@ void ARobosimWorld::BeginPlay()
 	FParse::Value(FCommandLine::Get(), TEXT("RobosimFps="), MostFrames);
 	PaintMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Paint.M_Paint"));
 	GlassMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Glass.M_Glass"));
+	WaterMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Water.M_Water"));
 	WireMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Wire.M_Wire"));
 	SurfaceMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Surface.M_Surface"));
 	FoliageMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Robosim/M_Foliage.M_Foliage"));
@@ -921,6 +922,11 @@ UStaticMeshComponent* ARobosimWorld::BuildVisual(const rs_visual& V)
 	bStill = V.still != 0;
 	Hidden = 0;
 	Finish = V.shape == RS_SHAPE_MESH ? Api.rs_mesh_finish(V.mesh, &Hidden) : RS_FINISH_PLAIN;
+	if (Finish == RS_FINISH_WATER && !Api.rs_mesh_water(V.mesh, &Water))
+	{
+		ROBOSIM_LOG(Warning, TEXT("%s.finish: this is no description of water"), *Text(V.mesh));
+		Finish = RS_FINISH_PLAIN;
+	}
 	UStaticMesh* Mesh = nullptr;
 	FVector Scale = FVector::OneVector;
 	const TArray<rs_instance> Copies = V.shape != RS_SHAPE_MESH ? TArray<rs_instance>()
@@ -1176,8 +1182,9 @@ void ARobosimWorld::FillMesh(UStaticMesh& Mesh, FMeshDescription& Description, c
 UMaterialInterface* ARobosimWorld::MakeMaterial(const float* Diffuse, float Metallic, float Roughness, const char* ColorMap,
 	const char* NormalMap, const char* RoughnessMap, const char* MetalnessMap, bool bGround)
 {
-	const FString Key = FString::Printf(TEXT("%.4f %.4f %.4f %.4f %.4f %d %d %d %d %d %.3f|%s|%s|%s|%s"), Diffuse[0], Diffuse[1], Diffuse[2], Metallic, Roughness,
-		bGround, bStill, int32(Finish), int32(Growth), Tall, Hidden, *Text(ColorMap), *Text(NormalMap), *Text(RoughnessMap), *Text(MetalnessMap));
+	const FString Key = FString::Printf(TEXT("%.4f %.4f %.4f %.4f %.4f %d %d %d %d %d %.3f %s|%s|%s|%s|%s"), Diffuse[0], Diffuse[1], Diffuse[2], Metallic, Roughness,
+		bGround, bStill, int32(Finish), int32(Growth), Tall, Hidden, Finish == RS_FINISH_WATER
+			? *FString::Printf(TEXT("%g %g %g %g %g %g %g"), Water.clear, Water.fetch, Water.swell[0], Water.swell[1], Water.swell[2], Water.step, Water.reach) : TEXT(""), *Text(ColorMap), *Text(NormalMap), *Text(RoughnessMap), *Text(MetalnessMap));
 	if (const TObjectPtr<UMaterialInterface>* Known = Materials.Find(Key)) return *Known;
 	const bool bLeaves = !bGround && Finish == RS_FINISH_PLAIN && ColorMap && *ColorMap && Leaves.Contains(LoadTexture(Text(ColorMap), true));
 	rs_season Year;
@@ -1185,8 +1192,19 @@ UMaterialInterface* ARobosimWorld::MakeMaterial(const float* Diffuse, float Meta
 	const bool bSeason = !bGround && Finish == RS_FINISH_PLAIN && ColorMap && *ColorMap && SeasonMaterial && Api.rs_image_season(ColorMap, &Year);
 	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(bGround ? GroundMapMaterial : bSeason ? SeasonMaterial : bLeaves ? FoliageMaterial
 		: Finish == RS_FINISH_PAINT ? PaintMaterial : Finish == RS_FINISH_GLASS ? GlassMaterial
+		: Finish == RS_FINISH_WATER && WaterMaterial ? WaterMaterial
 		: Growth == EGrowth::Wood && WoodMaterial ? WoodMaterial : SurfaceMaterial, this);
 	Materials.Add(Key, Material);
+	if (Finish == RS_FINISH_WATER)
+	{
+		UTexture2D* Numbers = ColorMap && *ColorMap ? LoadTexture(Text(ColorMap), false) : nullptr;
+		if (Numbers) Material->SetTextureParameterValue(TEXT("Map"), Numbers);
+		Material->SetVectorParameterValue(TEXT("Body"), FLinearColor(Diffuse[0], Diffuse[1], Diffuse[2], Water.clear));
+		const float To = FMath::DegreesToRadians(Water.swell[2]);
+		Material->SetVectorParameterValue(TEXT("Swell"), FLinearColor(Water.swell[0], Water.swell[1], FMath::Cos(To), -FMath::Sin(To)));
+		Material->SetVectorParameterValue(TEXT("Shape"), FLinearColor(Water.fetch, Water.step, Water.reach, Numbers ? 1 : 0));
+		return Material;
+	}
 	if (Finish == RS_FINISH_GLASS) Material->SetScalarParameterValue(TEXT("Hidden"), Hidden);
 	auto Map = [&](const TCHAR* Name, const char* File, bool bColor)
 	{

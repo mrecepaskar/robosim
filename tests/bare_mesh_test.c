@@ -84,6 +84,18 @@ int main(int argc, char **argv) {
     CHECK(rs_mesh_finish(shining, &hidden) == kinds[i]);
     CHECK(hidden == (i == 0 || i == 4 ? -1 : i == 1 ? 0.6f : 0.3f));
   }
+  /* open water */
+  rs_water sea;
+  CHECK(!rs_mesh_water(NULL, &sea) && !rs_mesh_water(shining, &sea) && !rs_mesh_water(argv[3], &sea));
+  const char *const waters[4] = {"water\n", "water\nclear 2.5\nfetch 800\nswell 0.6 90 -140\nmesh 4 600\n", "water\nclear\n", "water\nsalty 3\n"};
+  for (int i = 0; i < 4; i++) {
+    FILE *out = fopen(beside, "w");
+    CHECK(out && fputs(waters[i], out) >= 0 && !fclose(out));
+    memset(&sea, 0, sizeof sea);
+    CHECK(rs_mesh_finish(shining, NULL) == RS_FINISH_WATER && rs_mesh_water(shining, &sea) == (i < 2));
+    if (i == 0) CHECK(sea.clear == 8 && sea.fetch == 300000 && sea.swell[0] == 0 && sea.reach == 0);
+    if (i == 1) CHECK(sea.clear == 2.5f && sea.fetch == 800 && sea.swell[1] == 90 && sea.swell[2] == -140 && sea.step == 4 && sea.reach == 600);
+  }
   snprintf(beside, sizeof beside, "%s.instances", shining);
   FILE *many = fopen(beside, "w");
   CHECK(many && fputs("1 2 3 0.5 1\n\n4 5 6 0 2 0.1 0.2 0.3\nnothing\n7 8 9 0 1\n", many) >= 0 && !fclose(many));

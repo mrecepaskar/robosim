@@ -17,12 +17,13 @@ An AI agent has the tool `addons` for the same.
 
 | Add-on | What it brings |
 |---|---|
+| `atmosphere` | 14 more [kinds of clouds](clouds.md). The ten most usual ones, rain, snow, fog, storms and wind come with robosim |
+| `land` | Nine worlds: [farmland through the year and a harvest](grounds.md), hill country with a village, badlands, limestone hills, [dunes, a canyon, a glacier, a volcano](grounds.md#land-that-nobody-tills) |
+| `water` | Four worlds: [a coast, a lake in the mountains, a river with a waterfall, a delta](water.md) |
 | `trees` | 58 kinds of trees and shrubs, young, grown and old, and dead trees, for the library of the editor: [trees.md](trees.md). All forests need it |
-| `skies` | 14 more [kinds of clouds](clouds.md), 66 MB. The ten most usual ones come with robosim |
-| `fields` | The worlds `farmland` and `harvest`: [a plain of fields](grounds.md) through the year, and machines at work on it |
-| `highland`, `badlands`, `limestone` | [One world each](grounds.md): hill country with a village, coloured clay hills, limestone hills |
 | `forest_...` | one world each: eight forests of Turkey |
 
+- The name of a world will do as well: `robosim packs add dunes` fetches `land`.
 - They lie in `~/.local/share/robosim-packs` (`ROBOSIM_PACKS` names another folder), outside of robosim itself: an update of robosim keeps them.
 - A download that breaks off goes on where it stopped, also after the window was closed.
 - Every archive must have the checksum that this version of robosim knows. It brings models, worlds and pictures of clouds only, no programs. It comes from the

@@ -180,7 +180,9 @@ fi
 
 for w in "$WORLD" "$HERE/worlds/$WORLD.sdf" "${PACKS[@]/%//worlds/$WORLD.sdf}" "$PX4_WORLDS/$WORLD.sdf"; do [ -f "$w" ] || [ -f "$w/state.tlog" ] && break; done
 [ -d "$w" ] && [ -n "$VEHICLE$RECORD" ] && fail "a recording only plays: neither --px4 nor --record go with it"
-[ -f "$w" ] || [ -f "$w/state.tlog" ] || [[ " ${PACKS[*]##*/} " != *" $WORLD "* ]] || fail "$WORLD is an add-on that is not here yet. To fetch it: robosim packs add $WORLD"
+[ -f "$w" ] || [ -f "$w/state.tlog" ] || {
+  [[ "$WORLD" =~ ^[A-Za-z0-9_]+$ ]] && IN="$(sed -n "s/^ \"\([a-z0-9_]*\)\": {.*\"worlds\": \[[^]]*\"$WORLD\"[],].*/\1/p" "${ROBOSIM_PACKS_LIST:-$HERE/config/packs.json}" 2>/dev/null)" && [ -n "$IN" ] &&
+    fail "$WORLD is in the add-on $IN, which is not here yet. To fetch it: robosim packs add $IN"; }
 [ -f "$w" ] || [ -f "$w/state.tlog" ] || fail "no world called $WORLD (see --list)"
 WORLD="$(realpath "$w")"
 

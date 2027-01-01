@@ -726,6 +726,76 @@ def old_snow():
     return p
 
 
+@surface("snow_wind", "Dry snow that the wind packed: low ridges, drawn out along it")
+def packed_snow():
+    rng, p, n = np.random.default_rng(91), Piece(SIZE, PIXELS), PIXELS
+    y, x = np.mgrid[0:n, 0:n] / n * SIZE
+    ridges = np.abs(np.sin(np.pi * (x / (SIZE / 6) + .5 * waves(n, SIZE, .9, rng) + .16 * waves(n, SIZE, .22, rng)))) ** .7 * np.clip(.5 + .6 * waves(n, SIZE, 1.1, rng), 0, 1)
+    high = .006 * ridges + .003 * waves(n, SIZE, .5, rng) + .0007 * waves(n, SIZE, .05, rng) + .0003 * waves(n, SIZE, .008, rng)
+    relief(p, high, A([.86, .875, .90]) * (1 + .012 * waves(n, SIZE, .25, rng) + .012 * waves(n, SIZE, .01, rng) + .03 * (ridges - .4))[..., None])
+    return p
+
+
+@surface("ice", "Ice of a glacier: grains, old cracks that froze again, and a little dust")
+def glacier_ice():
+    rng, p, n = np.random.default_rng(92), Piece(SIZE, PIXELS), PIXELS
+    a, k = fissures(rng, n, .9, .10)
+    b, _ = fissures(rng, n, .07, .015)
+    seam = np.exp(-(a / .012) ** 2)
+    high = .007 * waves(n, SIZE, .7, rng) + .003 * waves(n, SIZE, .12, rng) + .002 * np.clip(b / .012, 0, 1) - .006 * seam
+    relief(p, high, A([.62, .72, .78]) * ((1 + .10 * k + .05 * waves(n, SIZE, .5, rng) + .05 * np.clip(b / .012, 0, 1)) * (1 - .22 * seam))[..., None])
+    stones(p, rng, 500, .002, .008, (.22, .21, .19))
+    return p
+
+
+@surface("sand_wind", "Sand of dunes: ripples a hand apart that fork and end")
+def rippled_sand():
+    rng, p, n = np.random.default_rng(93), Piece(SIZE, PIXELS), PIXELS
+    y, x = np.mgrid[0:n, 0:n] / n * SIZE
+    phase = x / (SIZE / round(SIZE / .11)) + .30 * waves(n, SIZE, .7, rng) + .22 * waves(n, SIZE, .28, rng)
+    f = phase % 1
+    ripple = np.where(f < .7, f / .7, (1 - f) / .3)                    # the lee side is the steep one
+    ripple = ripple * ripple * (3 - 2 * ripple)
+    high = .007 * ripple * (1 + .15 * waves(n, SIZE, .3, rng)) + .0005 * waves(n, SIZE, .01, rng)
+    relief(p, high, A([.56, .42, .26]) * (1 + .05 * (ripple - .5) + .03 * waves(n, SIZE, .01, rng))[..., None])
+    return p
+
+
+@surface("playa", "Floor of a pan that dried: a hard, pale crust in plates")
+def dry_pan():
+    rng, p, n = np.random.default_rng(94), Piece(SIZE, PIXELS), PIXELS
+    a, k = fissures(rng, n, .16, .012)
+    b, _ = fissures(rng, n, .55, .03)
+    plate = np.clip(a / .006, 0, 1) * np.clip(b / .008, 0, 1)
+    relief(p, .003 * plate + .0006 * waves(n, SIZE, .01, rng),
+           A([.58, .50, .385]) * ((.74 + .26 * plate) * (1 + .018 * k + .03 * waves(n, SIZE, .02, rng)))[..., None])
+    stones(p, rng, 500, .003, .009, (.42, .36, .27))
+    return p
+
+
+@surface("lava", "Broken lava: clinker, blocks and splinters, with rust and a few lichens")
+def clinker():
+    rng, p, n = np.random.default_rng(95), Piece(SIZE, PIXELS), PIXELS
+    black = A([.105, .098, .096])
+    relief(p, .03 * waves(n, SIZE, .5, rng) + .006 * waves(n, SIZE, .05, rng), black * .5 * np.ones((n, n, 1)))
+    for many, lo, hi, z in ((24000, .012, .035, 1), (9000, .03, .09, 1), (1500, .08, .20, 1), (110, .18, .42, 1)):
+        q = loose(rng, many)
+        c = black * np.where(rng.random((many, 1)) < .12, A([1.75, 1.15, .95]), 1.0)
+        rocks(p, rng, q, sizes(rng, many, lo, hi), c, .95, .6, .05)
+    return p
+
+
+@surface("moss", "Thick moss over broken lava, grey-green, in cushions")
+def moss_cushions():
+    rng, p, n = np.random.default_rng(96), Piece(SIZE, PIXELS), PIXELS
+    a, k = fissures(rng, n, .34, .06)
+    lump = np.clip(a / .12, 0, 1) ** .6
+    relief(p, .09 * lump * (1 + .3 * k) + .012 * waves(n, SIZE, .06, rng) + .004 * waves(n, SIZE, .012, rng), A([.225, .235, .105]) * ((.5 + .5 * lump) * (1 + .07 * k + .07 * waves(n, SIZE, .015, rng) + .07 * waves(n, SIZE, .2, rng)))[..., None])
+    q = patchy(rng, 900, .5, .9)
+    rocks(p, rng, q, sizes(rng, len(q), .03, .16), (.105, .098, .096), .8, .5, .3)
+    return p
+
+
 PHOTOS = {"rock_slope": ("rocky_terrain_02", 90, "Pasture on a slope with outcrops of rock", "pasture"), "rock_ledges": ("rocky_terrain", 90, "Blocks and ledges of bedrock", "gravel"), "rock_broken": ("aerial_rocks_02", 50, "Broken rock", "gravel"),
           "rock_boulders": ("rocky_terrain_03", 90, "Boulders and broken bedrock", "gravel"), "grass_rock": ("aerial_grass_rock", 15, "Turf with stones in it", "pasture"), "ground_rock": ("aerial_ground_rock", 20, "Stony ground", "gravel"),
           "rock_plates": ("coast_land_rocks_01", 20, "Plates of rock with sand between", "gravel"), "sand_ripples": ("aerial_beach_01", 30, "Sand with ripples of wind and water", ""), "sand": ("aerial_sand", 15, "Sand", ""),

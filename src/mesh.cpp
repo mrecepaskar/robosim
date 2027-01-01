@@ -221,6 +221,7 @@ rs_finish rs_mesh_finish(const char *file, float *hidden) {
     std::string kind;
     if (!(in >> kind)) return RS_FINISH_PLAIN;
     if (kind == "paint") return RS_FINISH_PAINT;
+    if (kind == "water") return RS_FINISH_WATER;
     if (kind != "glass") return RS_FINISH_PLAIN;
     float share = 0.3f;
     if (!(in >> share) || !(share >= 0 && share <= 1)) share = 0.3f;
@@ -229,6 +230,33 @@ rs_finish rs_mesh_finish(const char *file, float *hidden) {
   } catch (...) {
   }
   return RS_FINISH_PLAIN;
+}
+
+int rs_mesh_water(const char *file, rs_water *out) {
+  robosim::PrepareThread();
+  try {
+    if (!file || !*file || !out) return 0;
+    std::ifstream in(std::string(file) + ".finish");
+    std::string word;
+    if (!(in >> word) || word != "water") return 0;
+    rs_water w{8, 300000, {0, 60, 0}, 0, 0};
+    const auto number = [&](float &to, float low, float high) {
+      float v;
+      if (!(in >> v) || !std::isfinite(v)) throw std::runtime_error("a number is missing");
+      to = std::clamp(v, low, high);
+    };
+    while (in >> word) {
+      if (word == "clear") number(w.clear, 0.05f, 60);
+      else if (word == "fetch") number(w.fetch, 1, 1e6f);
+      else if (word == "swell") number(w.swell[0], 0, 12), number(w.swell[1], 5, 400), number(w.swell[2], -360, 360);
+      else if (word == "mesh") number(w.step, 0, 100), number(w.reach, 0, 1e5f);
+      else throw std::runtime_error("unknown word");
+    }
+    *out = w;
+    return 1;
+  } catch (...) {
+  }
+  return 0;
 }
 
 int rs_image_season(const char *file, rs_season *out) {

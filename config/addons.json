@@ -3,7 +3,9 @@
 "package": ["tree_birch", "tree_bush", "tree_cypress", "tree_fir_large", "tree_fir_slim", "tree_hornbeam", "tree_linden", "tree_maple", "tree_maple_autumn", "tree_oak", "tree_olive", "tree_palm", "tree_palm_small", "tree_poplar", "tree_spruce", "tree_willow",
  "cumulus_humilis", "cumulus_mediocris", "cumulus_fractus", "stratocumulus", "stratus", "nimbostratus", "cumulonimbus", "altocumulus", "altostratus", "cirrus_fibratus"],
 "packs": {
- "skies": {"title": "Cloud library", "about": "14 more kinds of clouds: streets, towers, ripples, lenses, hooks of ice, contrails, the ring around the sun", "url": "https://github.com/mrecepaskar/robosim/releases/download/packs-2", "skies": ["*"]},
+ "atmosphere": {"title": "Atmosphere", "about": "14 more kinds of clouds: streets, towers, ripples, lenses, hooks of ice, contrails, the ring around the sun", "url": "https://github.com/mrecepaskar/robosim/releases/download/packs-2", "skies": ["*"]},
+ "land": {"title": "Land", "about": "Nine landscapes: farmland through the year, a harvest, hill country, badlands, limestone, dunes, a canyon, a glacier, a volcano", "url": "https://github.com/mrecepaskar/robosim/releases/download/packs-2", "models": ["farmland_*", "harvest_*", "highland_*", "badlands_*", "limestone_*", "dunes_*", "canyon_*", "glacier_*", "volcano_*"], "worlds": ["farmland", "harvest", "highland", "badlands", "limestone", "dunes", "canyon", "glacier", "volcano"]},
+ "water": {"title": "Water", "about": "A coast, a lake in the mountains, a river with a waterfall, a delta; waves follow the wind", "url": "https://github.com/mrecepaskar/robosim/releases/download/packs-2", "models": ["coast_*", "lake_*", "river_*", "delta_*"], "worlds": ["coast", "lake", "river", "delta"]},
  "trees": {"title": "Tree library", "about": "58 kinds of trees and shrubs in three ages, and dead trees; the forests are made of them", "models": ["tree_*"]},
  "forest_black_sea": {"title": "Black Sea forest", "about": "Beeches, firs, spruces and chestnuts on steep slopes", "needs": ["trees"], "models": ["forest_black_sea_*"], "worlds": ["forest_black_sea"]},
  "forest_turkish_pine": {"title": "Turkish pine forest", "about": "Pines and evergreen bushes of the Taurus", "needs": ["trees"], "models": ["forest_turkish_pine_*"], "worlds": ["forest_turkish_pine"]},
@@ -12,10 +14,6 @@
  "forest_river": {"title": "Woods at a river", "about": "Planes, willows, alders and poplars at the water", "needs": ["trees"], "models": ["forest_river_*"], "worlds": ["forest_river"]},
  "forest_black_pine": {"title": "Black pine forest", "about": "High pines of inner Anatolia", "needs": ["trees"], "models": ["forest_black_pine_*"], "worlds": ["forest_black_pine"]},
  "forest_scots_pine": {"title": "Scots pine forest", "about": "Pines with orange trunks, 2150 m high", "needs": ["trees"], "models": ["forest_scots_pine_*"], "worlds": ["forest_scots_pine"]},
- "forest_sweetgum": {"title": "Sweetgum forest", "about": "Oriental sweetgums in a wet valley", "needs": ["trees"], "models": ["forest_sweetgum_*"], "worlds": ["forest_sweetgum"]},
- "fields": {"title": "Farmland", "about": "Fields through the year, and the harvest with machines at work", "url": "https://github.com/mrecepaskar/robosim/releases/download/packs-2", "models": ["farmland_*", "harvest_*"], "worlds": ["farmland", "harvest"]},
- "highland": {"title": "Hill country", "about": "A village of 200 houses among curved fields and terraces", "url": "https://github.com/mrecepaskar/robosim/releases/download/packs-2", "models": ["highland_*"], "worlds": ["highland"]},
- "badlands": {"title": "Badlands", "about": "Coloured hills of bare clay, cut by rain", "url": "https://github.com/mrecepaskar/robosim/releases/download/packs-2", "models": ["badlands_*"], "worlds": ["badlands"]},
- "limestone": {"title": "Limestone hills", "about": "Bare rock, red earth, junipers and oaks", "url": "https://github.com/mrecepaskar/robosim/releases/download/packs-2", "models": ["limestone_*"], "worlds": ["limestone"]}
+ "forest_sweetgum": {"title": "Sweetgum forest", "about": "Oriental sweetgums in a wet valley", "needs": ["trees"], "models": ["forest_sweetgum_*"], "worlds": ["forest_sweetgum"]}
  }
 }

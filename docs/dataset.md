@@ -14,7 +14,8 @@ A [recording](building.md#recordings) works as the world, too: fly once, then ma
 |---|---|
 | `images/CAMERA/000001.png` | the picture, with the lens and the noise of the camera |
 | `instances/CAMERA/000001.png` | 16 bit: which thing a pixel shows, 0 for none; the numbers are `instance` in the annotations |
-| `semantic/CAMERA/000001.png` | 8 bit: what a pixel shows: 0 nothing (the sky, or hidden by weather), 1 ground, 2 wood, 3 crowns, 4 low plants, 5 things with a number, 6 all else, such as buildings |
+| `semantic/CAMERA/000001.png` | 8 bit: what a pixel shows: 0 nothing (the sky, or hidden by weather), 1 ground, 2 wood, 3 crowns, 4 low plants, 5 things with a number, 6 all else, such as buildings, 7 water |
+| `ground/CAMERA/000001.png` | 8 bit: what the ground is: 0 no ground, 1 soil, 2 grass (and herbs, reeds, moss), 3 crops, 4 rock, 5 stones, 6 sand, 7 snow and ice, 8 water, 9 road, 10 unknown |
 | `depth/CAMERA/000001.png` | 16 bit, as in KITTI: metres = value / 256, 0 for the sky, at most 256 m |
 | `trees.csv` | with `--trees`: every labelled tree of the world, its number, species, place, height, crown and trunk |
 | `labels/CAMERA/000001.txt`, `data.yaml` | boxes for YOLO |
@@ -33,6 +34,12 @@ Boxes and masks hold what can be seen, not what another thing hides.
 
 In a forest rocks and stumps are models of their own and so become classes. Give your targets a label when you do not want
 that. The trees belong to the landscape until you ask for them.
+
+## What the ground is
+
+`ground/` tells it pixel by pixel, from the same map that the ground is drawn with, and by the month: a field is `crops` while something stands or lies on it and `soil` once it is
+ploughed. Where snow covers more than half of a place it is `snow`, on all but cliffs. It is known for every world with a map of its ground ([grounds](grounds.md)): the landscapes, the farmland, the village and
+the airfield. `unknown` are plain planes and images without such a map, the land beyond the edge of a world, and strips between fields. What machines harvest or plough while the simulation runs is not in it.
 
 ## Tree by tree
 

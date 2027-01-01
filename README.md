@@ -55,18 +55,26 @@ More in the [first steps](docs/first_steps.md).
 From a nano drone of 27 g to an observer of 12 m span: thirteen multicopters, thirteen aeroplanes and one that takes off upright, each with its own weight,
 aerodynamics and gains, each flown here from take-off to landing. [Their numbers](docs/vehicles.md)
 
-### Twelve worlds
+### Twenty worlds
 ![Village](docs/images/village.jpg)
-A village with houses, a farm and a park, a [city, an alpine valley from real height data, an airfield, a factory hall and an industrial yard](docs/images/worlds.jpg),
-[hill country with its fields, and a plain at harvest](docs/routes.md#machines-in-the-fields) with combines and ploughs at work,
-[clay badlands, a highland pasture and limestone hills](docs/grounds.md#land-that-nobody-tills).
-The fields, the hill country, the badlands and the limestone hills are [add-ons](docs/addons.md), one click away on the start screen.
+A village with houses, a farm and a park, a [city, an alpine valley from real height data, an airfield, a factory hall, an industrial yard](docs/images/worlds.jpg) and
+a highland pasture come with robosim. The others are in [three add-ons](docs/addons.md), one click away on the start screen: **atmosphere**, **land** and **water**.
 Your own SDF worlds and models from Gazebo open, too.
+
+### Land, as an add-on
+![Dunes, a canyon, a glacier and a volcano](docs/images/bare_land.jpg)
+[Dunes, a canyon, a glacier, a volcano, clay badlands and limestone hills](docs/grounds.md#land-that-nobody-tills), shaped by running water, wind and ice,
+hill country with its village, and a plain at harvest with [combines and ploughs at work](docs/routes.md#machines-in-the-fields).
+
+### Water, as an add-on
+![A coast, a mountain lake, a waterfall and a delta](docs/images/water.jpg)
+A [coast, a mountain lake, a river with a waterfall, a delta](docs/water.md). Waves follow the wind and break on the beach, the sun glitters on them as it was measured from aircraft,
+and the bed shows only where it is shallow.
 
 ### Fields through the year
 ![The same fields in May, July, November and January](docs/images/fields.jpg)
 `robosim farmland`: 3 km of a plain where wheat, rape, sunflowers, beet and maize are sown, ripen and are cut in their months, wet soil turns dark, wind runs through the crops
-and snow leaves the clods of ploughed land bare. [79 surfaces of fields, meadows, soils and rocks](docs/grounds.md) for grounds of your own.
+and snow leaves the clods of ploughed land bare. [85 surfaces of fields, meadows, soils and rocks](docs/grounds.md) for grounds of your own.
 
 ### Forests, as add-ons
 ![Four forests at two times of the year](docs/images/forests.jpg)

@@ -77,6 +77,7 @@ private:
 	uint32 GroundVersion = 0;  // of the map of what lies where, below that of the roofs in Cover; 0: alike everywhere
 	void Lay(const rs_world* World, uint32 Version);
 	FLinearColor Falls = FLinearColor(0, 0, 0, 0), Air = FLinearColor(0, 0, 0, 0);
+	FLinearColor Sea{0, 0, -1, 0}; // the wind that raised the waves, m/s; the third number is below 0 at the start
 	TObjectPtr<UMaterialParameterCollection> Values;
 	TObjectPtr<UTextureRenderTarget2D> Cover;
 	TObjectPtr<UExponentialHeightFogComponent> Fog;

@@ -78,7 +78,7 @@ Up to three low and middle kinds and one high kind at a time.
 | `cirrostratus` * | high | 9000 / 7500 | 1000 | a milky veil, often with a ring around the sun |
 | `contrails` * | high | 10500 / 9500 | 250 | trails of airliners, fresh and spread |
 
-Those with a * come with the add-on `skies` (66 MB): `robosim packs add skies`, or *Add-ons* in the window. Without it robosim draws the nearest relative in their place.
+Those with a * come with the add-on `atmosphere` (66 MB): `robosim packs add atmosphere`, or *Add-ons* in the window. Without it robosim draws the nearest relative in their place.
 
 ## Wind
 

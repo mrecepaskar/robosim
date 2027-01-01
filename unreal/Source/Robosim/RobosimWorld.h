@@ -156,6 +156,7 @@ private:
 		const char* NormalMap = "", const char* RoughnessMap = "", const char* MetalnessMap = "", bool bGround = false);
 	bool bStill = false; // the visual that is being built never moves; water can stand on it
 	rs_finish Finish = RS_FINISH_PLAIN; // of that visual, and how much its glass hides
+	rs_water Water{}; // of that visual, when it is water
 	float Hidden = 0;
 
 	FRobosimApi Api;
@@ -243,6 +244,7 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> SurfaceMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> PaintMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GlassMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> WaterMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> WireMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> FoliageMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> WoodMaterial; // that sways with its leaves

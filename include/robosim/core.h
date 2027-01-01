@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define RS_API __attribute__((visibility("default")))
-#define RS_ABI_VERSION 37
+#define RS_ABI_VERSION 38
 
 #ifdef __cplusplus
 extern "C" {
@@ -497,12 +497,26 @@ RS_API int rs_mesh_glow(const char *mesh_file, rs_glow *out);
 typedef enum {
   RS_FINISH_PLAIN = 0,
   RS_FINISH_PAINT = 1, /* the paint of a car: clear varnish over the colour */
-  RS_FINISH_GLASS = 2  /* one sees through it */
+  RS_FINISH_GLASS = 2, /* one sees through it */
+  RS_FINISH_WATER = 3  /* a sea, a lake or a river, see rs_mesh_water */
 } rs_finish;
 
 /* For pictures only: a text file with the name of the mesh plus ".finish" holds `paint`, or `glass` and how much of what lies
  * behind it is hidden, 0 to 1 (written to `hidden`, 0.3 when nothing is said). */
 RS_API rs_finish rs_mesh_finish(const char *mesh_file, float *hidden);
+
+/* Open water, for pictures: the ".finish" file of its mesh starts with `water`, and then has any of these, each with its numbers.
+ * The colour of the visual is that of deep water. Its albedo map holds numbers over the whole mesh: red and green how the water flows
+ * (0.5: not at all, 0 and 1: 4 m/s towards -x/-y and +x/+y), blue how far the shore is (1: 64 m or more), alpha how open the
+ * water is to wind and swell: 1 the sea, 0.5 a pond or a river; from 0.5 to 0 it is a river that is more and more white with air. Waves come from the wind of the world. */
+typedef struct {
+  float clear;        /* `clear`: metres down to which one sees a white disc; 8 */
+  float fetch;        /* `fetch`: metres over which the wind can raise waves; 300000, a sea */
+  float swell[3];     /* `swell`: waves from far away: height and length in metres, and where they run to, degrees from x to y; none */
+  float step, reach;  /* `mesh`: metres between its points, and how far from the middle that holds: there the surface moves; 0: nowhere */
+} rs_water;
+/* Returns 1 when the mesh is water. */
+RS_API int rs_mesh_water(const char *mesh_file, rs_water *out);
 
 /* A tree through the year. All times are months as in rs_weather.season. */
 typedef struct {

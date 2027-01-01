@@ -68,11 +68,12 @@ for name, size in (("tree_of_test", 30000), ("tree_plain", 10), ("wood_ground", 
 for name in ("mackerel", "plain"):
     (source / f"assets/skies/{name}.png").write_bytes(name.encode())
 (source / "worlds/wood.sdf").write_text("<sdf/>")
+(source / "worlds/clearing.sdf").write_text("<sdf/>")
 (source / "scripts").mkdir()
 (source / "config").mkdir()
 shutil.copy(ROOT / "scripts/packs.py", source / "scripts/packs.py")
 (source / "config/addons.json").write_text(json.dumps({"url": "http://nowhere.invalid", "package": ["tree_plain", "plain"], "packs": {
-    "trees": {"title": "Trees", "about": "all", "models": ["tree_*"]}, "wood": {"title": "Wood", "about": "one", "needs": ["trees"], "models": ["wood_*"], "worlds": ["wood"], "skies": ["*"]}}}))
+    "trees": {"title": "Trees", "about": "all", "models": ["tree_*"]}, "wood": {"title": "Wood", "about": "one", "needs": ["trees"], "models": ["wood_*"], "worlds": ["wood", "clearing"], "skies": ["*"]}}}))
 
 
 def make():
@@ -81,7 +82,7 @@ def make():
 
 try:
     outside = subprocess.run([sys.executable, "-B", source / "scripts/packs.py", "--outside"], check=True, capture_output=True, text=True).stdout.split()
-    assert outside == ["assets/models/tree_of_test", "assets/models/wood_ground", "worlds/wood.sdf", "assets/skies/mackerel.png"], outside
+    assert outside == ["assets/models/tree_of_test", "assets/models/wood_ground", "worlds/clearing.sdf", "worlds/wood.sdf", "assets/skies/mackerel.png"], outside
     make()
     once = (served / "wood.tar.zst").read_bytes()
     make()
@@ -102,6 +103,7 @@ try:
     before = len(asked)
     assert not list(home.glob(".*.json"))
     assert "here already" in run("add", "wood") and len(asked) == before
+    assert "here already" in run("add", "clearing") and len(asked) == before      # a world of it will do as well
     assert "is needed by wood" in run("remove", "trees", good=False)
 
     # A new version is told as such, and takes the place of the old one.

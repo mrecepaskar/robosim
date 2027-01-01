@@ -13,6 +13,7 @@ env -i HOME="$HOME" PATH=/usr/bin:/bin LANG=C.UTF-8 "$UE/Build/BatchFiles/Linux/
 if [ "${1:-}" = --materials ] || [ ! -f "$ROOT/unreal/Content/Robosim/M_Puff.uasset" ]; then
   rm -f "$ROOT"/unreal/Content/Robosim/*.uasset # all are made anew; some use others
   python3 "$ROOT/scripts/assets/clouds.py" --noise "$ROOT/build/noise"
+  python3 "$ROOT/scripts/assets/waves.py" "$ROOT/build/noise/T_Waves.png"
   "$UE/Binaries/Linux/UnrealEditor-Cmd" "$PROJECT" -run=pythonscript \
     -script="$ROOT/unreal/Scripts/make_materials.py" -nullrhi -unattended -nosplash -stdout \
     >"$ROOT/logs/ue_materials.log" 2>&1 || true
