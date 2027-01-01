@@ -93,6 +93,43 @@ def kept(name, make):
         return [f[k] for k in f.files]
 
 
+def filled(h, metres, most=400, free=None):
+    """Without the small pits, up to `most` square metres, that hard layers leave in worn land: what washes into them fills them in nature.
+    free: where the ground may be hollow, such as the bed of a pool."""
+    import heapq
+    from scipy import ndimage
+    n = len(h)
+    z = h.ravel().tolist()
+    seen = bytearray(n * n)
+    queue = []
+    for i in range(n):
+        for k in (i, (n - 1) * n + i, i * n, i * n + n - 1):
+            if not seen[k]:
+                seen[k] = 1
+                queue.append((z[k], k))
+    heapq.heapify(queue)
+    while queue:  # water comes in from the edge, the lowest way first (Barnes, 2014)
+        high, k = heapq.heappop(queue)
+        x = k % n
+        for j in (k - n if k >= n else -1, k + n if k < n * (n - 1) else -1, k - 1 if x else -1, k + 1 if x < n - 1 else -1):
+            if j >= 0 and not seen[j]:
+                seen[j] = 1
+                z[j] = max(z[j], high)
+                heapq.heappush(queue, (z[j], j))
+    up = np.array(z, np.float32).reshape(n, n) - h
+    pits, count = ndimage.label(up > .02)
+    if not count:
+        return h
+    each = np.arange(1, count + 1)
+    fit = ndimage.sum_labels(up > 0, pits, each) * (metres / (n - 1)) ** 2 < most
+    if free is not None:
+        fit &= ndimage.maximum(free, pits, each) == 0
+    fill = np.concatenate([[False], fit])[pits]
+    h = np.where(fill, h + up, h).astype(np.float32)
+    soft = gaussian_filter(np.float32(ndimage.binary_dilation(fill & (up > .3), iterations=2)), 1)
+    return h * (1 - soft) + gaussian_filter(h, 1.2) * soft
+
+
 def line(points, every=4.0):
     """A way through points without corners."""
     p = np.asarray(points, float)

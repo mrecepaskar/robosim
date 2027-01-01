@@ -16,7 +16,7 @@ from ground import landscape
 from plants import scatter
 from trees import shapes, stand
 from water import shore, water
-from wild import A, boulders, crisp, dusty, fbm, hollow, kept, over, picture, slope, smooth, strewn, warped
+from wild import A, boulders, crisp, dusty, fbm, filled, hollow, kept, over, picture, slope, smooth, strewn, warped
 from world import World
 
 CREDIT = "Shaped here by waves and running water, with surfaces made plant by plant and stone by stone; images of rock from polyhaven.com, which are CC0"
@@ -66,6 +66,7 @@ def land():
     share = smooth(-3, 3, s)
     h = up * share + floor * (1 - share)
     x, y = grid(POINTS)
+    h = filled(h, LAND, free=h < .3)
     h += .12 * wild * fbm(POINTS, LAND, 7, 52, 2.5)
     pad = smooth(55, 22, np.hypot(x, y))
     h = h * (1 - pad) + pad * h[m - 11:m + 12, m - 11:m + 12].mean()

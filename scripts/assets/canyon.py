@@ -9,7 +9,7 @@ from scipy.ndimage import gaussian_filter1d
 from erode import erode, flow, sized
 from river import along, near
 from water import water
-from wild import A, bands, fbm, kept, line, over, smooth, warped
+from wild import A, bands, fbm, filled, kept, line, over, smooth, warped
 from wilds import CREDIT, Land
 
 LAND, POINTS = 2560.0, 2049
@@ -45,6 +45,7 @@ def land():
     bed = np.minimum(bed, np.where(off < wide * .75, top - .32, 99))          # it never falls dry
     t = smooth(24, 46, off + 9 * fbm(POINTS, LAND, 70, 23))
     h = bed * (1 - t) + np.maximum(h, strand) * t
+    h = filled(h, LAND, free=off < 40)
     h += .07 * fbm(POINTS, LAND, 6, 52, 2.5)
     m = POINTS // 2
     pad = smooth(46, 18, np.hypot(x, y))

@@ -9,7 +9,7 @@ from scipy.ndimage import gaussian_filter
 from erode import erode, flow, sized
 from river import near
 from water import water
-from wild import A, fbm, kept, line, over, smooth, warped
+from wild import A, fbm, filled, kept, line, over, smooth, warped
 from wilds import CREDIT, Land
 
 LAND, POINTS = 2560.0, 2049
@@ -46,6 +46,7 @@ def land():
     rough = np.abs(noise(16, 50, 1.3, .75)) * 1.5 + .5 * noise(5, 51, 1.3, .8)
     h = h + lava * rough
     h, lava, age = warped(h, LAND, 5, 80, 35, lava, age)
+    h = filled(h, LAND, 150)
     m = POINTS // 2
     pad = smooth(50, 22, np.hypot(x, y))
     return h * (1 - pad) + pad * np.median(h[m - 9:m + 10, m - 9:m + 10]), lava * (1 - pad), age, flow(h, LAND, 6)

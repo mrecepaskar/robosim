@@ -421,13 +421,25 @@ int rs_raycast(const rs_world *w, const double origin[3], const double direction
 int rs_top(const rs_world *w, double x, double y, double step, uint32_t columns, uint32_t rows, float *out) {
   return Try(nullptr, 0, [&] {
     constexpr double kSky = 20000;
+    std::unordered_map<rs_id, bool> waters;  // of what was hit so far
     for (uint32_t r = 0; r < rows; ++r) {
       const auto now = w->backend->Latest();
       std::lock_guard lock(w->rays_mutex);
       w->ReadyRays(*now);
       for (uint32_t c = 0; c < columns; ++c) {
         rs_id hit = 0;
-        const double d = w->rays->Cast({x + c * step, y + r * step, kSky}, {0, 0, -1}, 0, 2 * kSky, &hit, false);
+        double d = w->rays->Cast({x + c * step, y + r * step, kSky}, {0, 0, -1}, 0, 2 * kSky, &hit, false);
+        for (int below = 0; below < 4 && std::isfinite(d); ++below) {
+          const auto [known, fresh] = waters.try_emplace(hit, false);
+          if (fresh) {
+            const auto &all = w->rays_scene->visuals;
+            const auto it = std::find_if(all.begin(), all.end(), [&](const rs_visual &v) { return v.id == hit; });
+            rs_water water;
+            known->second = it != all.end() && it->shape == RS_SHAPE_MESH && rs_mesh_water(it->mesh, &water);
+          }
+          if (!known->second) break;
+          d = w->rays->Cast({x + c * step, y + r * step, kSky}, {0, 0, -1}, d + 0.001, 2 * kSky, &hit, false);
+        }
         *out++ = std::isfinite(d) ? static_cast<float>(kSky - d) : -1e30f;
       }
     }

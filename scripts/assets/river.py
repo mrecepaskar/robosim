@@ -10,7 +10,7 @@ from scipy.spatial import cKDTree
 
 from erode import erode, flow, sized
 from water import fall, water
-from wild import A, fbm, hollow, kept, line, over, slope, smooth, warped
+from wild import A, fbm, filled, hollow, kept, line, over, slope, smooth, warped
 from wilds import CREDIT, Land
 
 LAND, POINTS = 2560.0, 2049
@@ -93,9 +93,10 @@ def land():
     k = smooth(70, 20, d) * smooth(along(BROOK)[-1] - 12, along(BROOK)[-1] - 50, s)
     h = np.where(d < 70, h * (1 - k) + np.minimum(h, valley) * k, h)
     pool = np.hypot(x + 243.5, y - LIP + 11)
-    wide = 1.9 + .5 * noise(9, 31)
+    wide = np.maximum(1.9 + .5 * noise(9, 31), 1.2)
     dug = np.maximum(.55 * smooth(wide * 1.5, wide * .4, d), 2.4 * smooth(10.5, 3, pool + .8 * n2))
     h = np.where(k > .5, np.minimum(h, np.where(dug > .02, water_ + .28 - 1.5 * dug, h)), h)
+    h = filled(h, LAND, free=(dug > .02) & (k > .5) | (off < 90))
     h += .05 * noise(6, 52, 2.5)
     pad = smooth(52, 22, np.hypot(x, y))
     h = h * (1 - pad) + pad * np.maximum(h[m - 11:m + 12, m - 11:m + 12].mean(), float(top[m, m]) + 2.6)

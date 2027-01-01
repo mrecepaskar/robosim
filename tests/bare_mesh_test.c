@@ -127,6 +127,26 @@ int main(int argc, char **argv) {
     CHECK(tree ? top < 0.01 : fabs(top - 9) < 0.01);
   }
 
+  /* and what lies under water is not below a roof */
+  for (int water = 0; water < 2; water++) {
+    snprintf(stem, sizeof stem, "%s.%s.obj", argv[3], water ? "pond" : "lid");
+    FILE *out = fopen(stem, "w");
+    CHECK(out && fputs("v -1 -1 3\nv 1 -1 3\nv 1 1 3\nv -1 1 3\nf 1 2 3\nf 1 3 4\n", out) >= 0 && !fclose(out));
+    strncat(stem, ".finish", sizeof stem - strlen(stem) - 1);
+    out = fopen(stem, "w");
+    CHECK(out && fputs(water ? "water\n" : "paint\n", out) >= 0 && !fclose(out));
+    snprintf(text, sizeof text, "<sdf version='1.9'><model name='lid%d'><static>true</static><link name='l'><visual name='v'><geometry><mesh><uri>file://%s.%s.obj</uri></mesh></geometry></visual></link></model></sdf>",
+             water, argv[3], water ? "pond" : "lid");
+    const rs_pose there = {{40, 10 * water, 0}, {1, 0, 0, 0}};
+    CHECK(rs_spawn(w, text, NULL, &there, err, sizeof err));
+    rs_hit hit;
+    const double from[3] = {40.2, 10 * water + 0.1, 20}, down[3] = {0, 0, -1};
+    for (int i = 0; i < 100 && !(rs_raycast(w, from, down, 100, &hit) && fabs(hit.distance - 17) < 0.01); i++) rs_step(w, 2);
+    CHECK(fabs(hit.distance - 17) < 0.01);
+    float top = 9;
+    CHECK(!rs_top(w, from[0], from[1], 1, 1, 1, &top) && (water ? top < 0.01 : fabs(top - 3) < 0.01));
+  }
+
   const char *good = "<mass>1</mass><inertia><ixx>0.1</ixx><iyy>0.1</iyy><izz>0.1</izz></inertia>", *box_shape = "<box><size>1 1 1</size></box>";
   char mesh[1200], empty[1024];
   CHECK(refused(w, "<box><size>1 0 1</size></box>", good, "size of the box"));

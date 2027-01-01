@@ -8,6 +8,8 @@
 
 #include <set>
 #include <string>
+#include <unordered_map>
+#include <utility>
 
 #include <gz/sim/EntityComponentManager.hh>
 #include <gz/sim/System.hh>
@@ -35,18 +37,29 @@ inline void Lighten(const sdf::ElementPtr &e) {
 
 class LeanSdf : public gz::sim::System, public gz::sim::ISystemReset, public gz::sim::ISystemPostUpdate {
  public:
+  /// A recording that plays gives the models anew for entities that are there already, which are then not new.
+  explicit LeanSdf(bool plays) : plays_(plays) {}
+
   // Without this gz-sim drops the system when the world is reset.
   void Reset(const gz::sim::UpdateInfo &, gz::sim::EntityComponentManager &) override {}
 
   // After the physics, which still asks the new collisions for defaults.
   void PostUpdate(const gz::sim::UpdateInfo &, const gz::sim::EntityComponentManager &ecm) override {
     size_t models = 0;
-    ecm.EachNew<gz::sim::components::ModelSdf>([&](const gz::sim::Entity &, const gz::sim::components::ModelSdf *model) {
-      if (const auto e = model->Data().Element()) Lighten(e), ++models;
+    const auto lighten = [&](const gz::sim::Entity &entity, const gz::sim::components::ModelSdf *model) {
+      const auto e = model->Data().Element();
+      if (!e || (plays_ && std::exchange(done_[entity], e.get()) == e.get())) return true;
+      Lighten(e), ++models;
       return true;
-    });
+    };
+    if (plays_) ecm.Each<gz::sim::components::ModelSdf>(lighten);
+    else ecm.EachNew<gz::sim::components::ModelSdf>(lighten);
     if (models > 20) malloc_trim(0);
   }
+
+ private:
+  bool plays_;
+  std::unordered_map<gz::sim::Entity, const sdf::Element *> done_;
 };
 
 }  // namespace robosim

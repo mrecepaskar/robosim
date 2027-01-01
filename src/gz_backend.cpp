@@ -222,6 +222,24 @@ Ground ToGround(const sdf::Heightmap &h) {
   return ground;
 }
 
+/// The text of a world without the models of which nothing is asked here. Read by sdformat, a village of 500 models takes 4 GB.
+std::string WithoutPlainModels(const std::string &world) {
+  std::string out;
+  size_t done = 0;
+  for (size_t at; (at = world.find("<model ", done)) != std::string::npos;) {
+    size_t end = at, depth = 0;  // models stand in models
+    do {
+      const size_t opens = world.find("<model ", end), closes = world.find("</model>", end);
+      if (closes == std::string::npos) return out.append(world, done);
+      opens < closes ? (++depth, end = opens + 7) : (--depth, end = closes + 8);
+    } while (depth > 0);
+    const std::string_view model(world.data() + at, end - at);
+    const bool asked = model.find("<heightmap") != model.npos || model.find("<robosim:") != model.npos;
+    out.append(world, done, (asked ? end : at) - done), done = end;
+  }
+  return out.append(world, done);
+}
+
 // The states of a recording hold no elements of our own, but its first message is the whole
 // world as text. This gives the heightmaps in it and the length of its steps.
 // `as_written` gets the world with all that is ours in it (sky, wind, temperature, sounds), which the states do not hold.
@@ -233,7 +251,7 @@ std::vector<sdf::Heightmap> RecordedGrounds(const std::string &recording, double
     gz::msgs::StringMsg text;
     sdf::Root root;
     if (!text.ParseFromString(m.Data())) continue;
-    root.LoadSdfString("<sdf version='" SDF_PROTOCOL_VERSION "'>" + text.data() + "</sdf>");  // errors, too, may leave a usable world
+    root.LoadSdfString("<sdf version='" SDF_PROTOCOL_VERSION "'>" + WithoutPlainModels(text.data()) + "</sdf>");  // errors, too, may leave a usable world
     const std::function<void(const sdf::Model &)> look = [&](const sdf::Model &model) {
       for (uint64_t i = 0; i < model.ModelCount(); ++i) look(*model.ModelByIndex(i));
       for (uint64_t i = 0; i < model.LinkCount(); ++i)
@@ -1720,7 +1738,7 @@ class GzBackend : public Backend {
     double recorded_step = 0.001;
     if (plays) scene_->recorded_grounds = RecordedGrounds(recording.string(), recorded_step, scene_->recorded_world);
     if (!server_->AddSystem(scene_).value_or(false) || !server_->AddSystem(std::make_shared<StaleContacts>()).value_or(false) ||
-        !server_->AddSystem(std::make_shared<BareMeshes>()).value_or(false) || !server_->AddSystem(std::make_shared<LeanSdf>()).value_or(false))
+        !server_->AddSystem(std::make_shared<BareMeshes>()).value_or(false) || !server_->AddSystem(std::make_shared<LeanSdf>(plays)).value_or(false))
       throw std::runtime_error("gz-sim did not load the world: " + world_file);
 
     Step(0);
