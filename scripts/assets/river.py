@@ -5,7 +5,7 @@ import sys
 
 import cv2
 import numpy as np
-from scipy.ndimage import gaussian_filter, gaussian_filter1d
+from scipy.ndimage import gaussian_filter, gaussian_filter1d, maximum_filter
 from scipy.spatial import cKDTree
 
 from erode import erode, flow, sized
@@ -73,7 +73,7 @@ def land():
     bed = bar * (1 - edge) + plain * edge
     wide = 15 + 4 * np.sin(down / 83) + 1.6 * n2
     cut = lambda d, w, deep: deep * smooth(w * 1.25, w * .35, d)
-    channel = np.maximum(cut(off, wide, 2.1 + .8 * np.sin(down / 52)), cut(far2 + 1.2 * n2, 6.5 + 2 * n1, 1.35))
+    channel = np.maximum(cut(off, wide, 2.1 + .8 * np.sin(down / 52)), cut(far2 + 1.2 * n2, np.maximum(6.5 + 2 * n1, 3), 1.35))
     bed = bed - channel - .12 * noise(6, 25) * (channel > .1)
     t = smooth(135, 290, off + 40 * noise(150, 26))
     h = bed * (1 - t) + np.maximum(h, top + 3) * t
@@ -144,13 +144,16 @@ def main():
     L.lay(stone * .92, cliff, None, .12)
     L.lay(pebbles, bars, "river_stones", .11)
     L.lay(A([.170, .150, .112]), bars * smooth(.35, .9, noise(16, 81) + .3 * (over_ < .5)) * smooth(.9, .3, over_), "sand", .03)
-    L.lay(A([.125, .150, .060]), .7 * young, "weeds", .09)
+    L.lay(A([.125, .150, .060]), .7 * young, "weeds", .09, height=.22)
     L.lay(pebbles * .72, banks, "river_stones", .11)
     damp = np.maximum(smooth(.24, .05, over_ + .05 * noise(5, 82)) * smooth(150, 110, off), smooth(.45, .1, h - run) * smooth(9, 5, d))
     L.lay(L.colour * .52, damp, "")
     L.lay(A([.060, .085, .030]), .75 * smooth(13, 3, np.hypot(x + 243.5, y - LIP + 4)) * smooth(28, 45, L.steep), "")          # moss in the spray of the fall
     L.lay(pebbles * A([.62, .62, .52]), either > 0, "river_stones", .11)
-    L.lay(L.colour, smooth(46, 52, L.steep), None, .12)
+    # The foot of a wall, too, is rock: a picture of grass that is laid from above runs down it in stripes.
+    wall = maximum_filter(np.where(L.steep > 62, L.steep, 0), 5)
+    L.lay(stone * .92, smooth(62, 66, wall) * (L.steep > 30) * (1 - cliff) * (either <= 0), None, .12)
+    L.lay(L.colour, np.maximum(smooth(46, 52, L.steep), smooth(62, 66, wall) * (L.steep > 30)), None, .12)
     print("land", L.h.min().round(1), L.h.max().round(1), *(f"{k} {v.mean():.3f}" for k, v in dict(bars=bars, wood=wood, rock=rock, cliff=cliff, water=either > 0).items()), "deepest", either.max().round(1), "pad over the river", round(L.zero - float(top[m, m]), 1))
     L.paint()
     foot = smooth(60, 10, abs(y - LIP + 14)) * smooth(120, 60, abs(x + 245)) * smooth(300, 200, h)

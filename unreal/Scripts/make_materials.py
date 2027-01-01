@@ -1117,13 +1117,16 @@ if (FieldPlace.z > 0)
     F.Find(FieldMap, FieldData, FieldPlace, g);
     float top = F.id > 0.5 ? max(F.tall, 0.02) : 0, down = 0;     // down: how deep below the top of the crop, 0 to 1
     // Plants stand up from the ground: go from above down the line of sight until one is met.
-    bool close_ = pixel < 0.35 && eye.z > 0.04;
+    // The ground below it may rise: what counts is how fast the line of sight leaves the slope, or grass at the foot of a wall would stand before the wall.
+    float2 falls_ = up.xy / max(up.z, 0.05);
+    float lifts = eye.z + dot(falls_, eye.xy);
+    bool close_ = pixel < 0.35 && eye.z > 0.04 && lifts > 0.04;
     float near_ = 1 - smoothstep(0.12, 0.34, pixel);      // from far a crop is one even top: the way there is a long one, or a line would show
     if (close_)
     {
         float reach = 1.3;      // no field that is looked into stands higher, but for maize
         if (F.id > 0.5) reach = max(F.tall * 1.15, 0.1);
-        float2 slant = eye.xy / max(eye.z, 0.12);
+        float2 slant = eye.xy / max(lifts, 0.12);
         int steps = int(clamp(reach * length(slant) / max(pixel, 0.03), 4, 22));
         float last = reach, met = 0;
         for (int i = 1; i <= steps; ++i)
@@ -1268,7 +1271,7 @@ if (F.drawn > 0.5)
         float lit = 1;
         if (pixel < 0.6 && sun.z > 0.03 && F.state != 2 && F.tall > 0.12)
         {
-            float2 away = sun.xy / max(sun.z, 0.12);
+            float2 away = sun.xy / max(sun.z + dot(falls_, sun.xy), 0.12);
             float full = F.tall, base = max(top, 0), hidden = 0;
             float own = F.high * F.tall;
             Crops S = F;

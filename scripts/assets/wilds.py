@@ -42,7 +42,7 @@ class Land:
 
     def lay(self, colour, share, surface=None, grain=.06, sharp=False, **more):
         """Something on what is there: its colour (one, or a picture), how much of a place it covers, the surface of the library that it shows near by (None: the images of the ground,
-        for cliffs; "": as what is below); sharp: its border is ragged at each stone, not soft."""
+        for cliffs; "": as what is below); sharp: its border is ragged at each stone, not soft; more: of a Field, and `height` in metres where it is not that of the library."""
         colour = np.broadcast_to(np.float32(colour), self.colour.shape)
         share = np.broadcast_to(np.float32(share), self.h.shape)
         for edge in self.edges:
@@ -116,7 +116,7 @@ class Land:
             stands = np.histogram2d(-self.where[:, 1], self.where[:, 0], n // 4, [[-half, half]] * 2)[0] > 0
             self.photo = over(self.photo, self.photo * self.shade, .6 * gaussian_filter(cv2.resize(stands.astype(np.float32), (n, n)), 2))
         landscape(f"{name}_ground", self.h, self.step, (self.m, self.m), picture(self.photo), list(rocks), CREDIT, fields=(-half, half, self.metres))
-        kinds = [F.Field([], what, lines=0, drawn=True, wild=True, **{"uneven": .5, "soft": 1.5, **dict(more)}) for what, more in self.kinds]
+        kinds = [F.Field([], {1: F.Look(what, dict(more).get("height", 0))}, lines=0, drawn=True, wild=True, **{"uneven": .5, "soft": 1.5, **{k: v for k, v in more if k != "height"}}) for what, more in self.kinds]
         print(*F.paint(OUT, f"{name}_ground", kinds, self.which[:-1, :-1], -half, half, self.metres))
         self.models.append(f"{name}_ground")
         if self.places is not None and len(self.places):
