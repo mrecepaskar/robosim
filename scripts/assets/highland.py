@@ -73,7 +73,7 @@ ground = ground * (1 - roadside) + gaussian_filter(ground, 14) * roadside
 # ---- the village: lanes and the places of its houses, in s and t ----
 VILLAGE = (330, 720, 70, 330)
 WALL = 3        # metres of a piece of wall_stone
-LANES = [np.array(q, float) for q in (((250, 95), (380, 118), (520, 112), (700, 128), (800, 120)), ((400, 118), (430, 190), (420, 262), (470, 330), (440, 470)), ((520, 113), (560, 190), (640, 235), (740, 250)), ((428, 200), (350, 215), (300, 270)), ((422, 262), (520, 275), (600, 226)))]
+LANES = [np.array(q, float) for q in (((250, 95), (380, 118), (520, 112), (700, 128), (800, 120)), ((400, 118), (430, 190), (420, 262), (470, 330), (440, 470)), ((520, 113), (560, 190), (640, 235), (740, 250)), ((428, 200), (350, 215), (300, 270)), ((422, 262), (520, 275), (600, 226)), ((318, 110), (336, 160), (352, 213)), ((470, 318), (560, 322), (650, 300)), ((640, 234), (655, 180), (648, 124)))]
 
 
 def curve(points, every=6.0):
@@ -103,12 +103,18 @@ for lane in LANES:
                 i = int(min(at + rng.uniform(-3, 3), len(p) - 2))
                 d = p[min(i + 3, len(p) - 1)] - p[max(i - 3, 0)]
                 d /= np.hypot(*d)
-                q = p[i] + side * np.array([-d[1], d[0]]) * rng.uniform(13, 21)
-                if all(np.hypot(*(q - h[0])) > 17.5 for h in houses) and min(np.hypot(*(curve(o, 2.0) - q).T).min() for o in LANES) > 10.5 and q[1] < 335:
+                q = p[i] + side * np.array([-d[1], d[0]]) * rng.uniform(11, 17)
+                if all(np.hypot(*(q - h[0])) > 15.5 for h in houses) and min(np.hypot(*(curve(o, 2.0) - q).T).min() for o in LANES) > 9.5 and q[1] < 335:
                     houses.append((q, np.arctan2(d[1], d[0]) + (0 if side > 0 else PI)))
-        at += rng.uniform(16, 23)
+        at += rng.uniform(13, 19)
 MOSQUE = np.array([486.0, 150.0])
 houses = [h for h in houses if np.hypot(*(h[0] - MOSQUE)) > 25]
+backs = []       # what stands behind them: old houses with roofs of earth, ruins, sheds
+for q, turn in houses:
+    for off in rng.permutation(np.arange(-12, 13, 4.0))[:3]:
+        g = q + np.array((-np.sin(turn), np.cos(turn))) * rng.uniform(12.5, 19) + np.array((np.cos(turn), np.sin(turn))) * off
+        if rng.random() < .62 and min(np.hypot(*(g - h[0])) for h in houses + backs) > 11.5 and np.hypot(*(g - MOSQUE)) > 24 and min(np.hypot(*(curve(o, 2.0) - g).T).min() for o in LANES) > 7.5:
+            backs.append((g, turn + rng.choice((0, PI / 2)) + rng.normal(0, .08)))
 
 
 def level(place, r, soft):
@@ -120,7 +126,9 @@ def level(place, r, soft):
 
 
 for q, _ in houses:
-    level(bent(q), 8.5, 9)
+    level(bent(q), 7.5, 7)
+for q, _ in backs:
+    level(bent(q), 5.5, 4)
 level(bent(MOSQUE), 13, 12), level((0, 0), 30, 40)
 
 
@@ -280,21 +288,47 @@ for n, (q, turn) in enumerate(houses):
     p, e = bent(q), turn_at(q, turn)
     kind = rng.choice(("house_rural_white", "house_rural_cream", "house_rural_brick", "house_rural_rough", "house_rural_blue", "house_village", "house_cottage"), p=(.24, .19, .17, .16, .09, .10, .05))
     put(kind, *p, e + (PI if rng.random() < .2 else 0), 9, .15)
-    for name, share in (("shed", .35), ("hay_bales", .16), ("car_pickup", .10), ("car_saloon_80s", .14), ("tractor", .10)):
+    for name, share in (("shed", .35), ("hay_bales", .2), ("car_pickup", .10), ("car_saloon_80s", .14), ("tractor", .10)):
         if rng.random() < share:
             c, d = np.array((np.cos(e), np.sin(e))), rng.choice((-1, 1)) * rng.uniform(9.5, 12)
             g = p + c * d + np.array((-c[1], c[0])) * rng.uniform(-5, 5)
             if min(np.hypot(*(bent(curve(o, 2.0)) - g).T).min() for o in LANES) > 4:
                 put(name, *g, e + rng.choice((0, PI / 2)) + rng.normal(0, .1), 3)
-    if rng.random() < .75:      # dry stone around the yard: towards the lane with a gap, and along the neighbours
-        c, d, half = np.array((np.cos(e), np.sin(e))), np.array((-np.sin(e), np.cos(e))), WALL / 2
-        run = [(m, -9.2, 0) for m in (-WALL - 2, WALL + 2)]
-        side = rng.choice((-1, 1))
-        run += [(side * 11.5, v, PI / 2) for v in np.arange(-9.2 + half, 9, WALL)] + [(v, 10.5, 0) for v in np.arange(-11.5 + half, 11, WALL) if rng.random() < .8]
-        for u, v, more in run:
-            g = p + c * u + d * v
-            if min(np.hypot(*(bent(curve(o, 2.0)) - g).T).min() for o in LANES) > 4.5 and all(np.hypot(*(bent(h[0]) - g)) > 8.5 for h in houses):
-                walls.copy("wall", stones_of, (*g, float(height(*g)[0]) - .12), e + more), hard.append(box((-half, -.25, 0), (half, .25, 1.0)).moved((*g, float(height(*g)[0]) - .12), e + more)), taken.append((*g, 1.2))
+for q, turn in backs:
+    put(rng.choice(("house_earth_roof", "house_ruin", "shed", "house_rural_rough"), p=(.40, .34, .16, .10)), *bent(q), turn_at(q, turn), 6.5, .1)
+lanes, stand_ = [bent(curve(o, 1.0)) for o in LANES], np.array([(*bent(h[0]), r) for group, r in ((houses, 7.2), (backs, 5.6)) for h in group] + [(*bent(MOSQUE), 12)])
+
+
+def wall(points, kind, gaps=.0):
+    """Pieces of 3 m one behind the other, where no lane and no house is; some fell down."""
+    p = curve(points, WALL * .96)
+    for a, b in zip(p, p[1:]):
+        g, e = (a + b) / 2, float(np.arctan2(*(b - a)[::-1]))
+        if rng.random() < gaps or min(np.hypot(*(o - g).T).min() for o in lanes) < 3.5 or (np.hypot(*(stand_[:, :2] - g).T) < stand_[:, 2]).any():
+            continue
+        at = (*g, float(height(*g)[0]) - .12)
+        walls.copy(kind, WALLS[kind], at, e, rng.uniform(.9, 1.1) if kind == "stone" else 1), hard.append(box((-WALL / 2, -.15, 0), (WALL / 2, .15, 1.1)).moved(at, e)), taken.append((*g, 1.0))
+
+
+brick = lambda material: lambda: {material: [box((-WALL / 2, -.1, -.5), (WALL / 2, .1, 1.45), skip="c")], "concrete": [box((-WALL / 2, -.15, 1.45), (WALL / 2, .15, 1.52))]}
+WALLS = {"stone": stones_of, "white": brick("plaster_white"), "block": brick("blocks"), "plain": brick("plaster_grey")}
+for lane in LANES:       # yards lie side by side along the lanes, each behind the wall of its owner, and a wall between two of them
+    p = curve(lane, 1.0)
+    d = np.gradient(p, axis=0)
+    n = np.column_stack([-d[:, 1], d[:, 0]]) / np.hypot(*d.T)[:, None]
+    for side in (-1, 1):
+        at = 3
+        while at < len(p) - 14:
+            wide = int(rng.uniform(15, 27))
+            part, kind = slice(at, min(at + wide, len(p))), str(rng.choice(tuple(WALLS), p=(.62, .12, .14, .12)))
+            deep = rng.uniform(24, 34)
+            if rng.random() < .88:
+                front = bent(p[part] + side * n[part] * 4.6)
+                gate = len(front) // 2 + rng.integers(-3, 4)
+                wall(front[:gate - 1], kind), wall(front[gate + 3:], kind)
+                i = part.stop - 1
+                wall(bent(p[i] + side * n[i] * np.linspace(5, deep, 12)[:, None]), "stone", .1), wall(bent(p[part] + side * n[part] * deep), "stone", .16)
+            at += wide
 walls.solids.append("<geometry><mesh><uri>model://highland_walls/meshes/hard.obj</uri></mesh></geometry>")
 walls.save(), write_obj(OUT / "highland_walls/meshes/hard.obj", hard), (OUT / "highland_walls/library.json").unlink(), w.put("highland_walls")
 for a in np.arange(-1700, 1700, 42):       # the line along the road

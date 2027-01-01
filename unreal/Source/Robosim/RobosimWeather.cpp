@@ -7,6 +7,8 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Engine/SkyLight.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/StaticMesh.h"
@@ -137,6 +139,7 @@ FRobosimWeather::FRobosimWeather(ARobosimWorld& InOwner, const FRobosimApi& InAp
 				if (FString Key, Value; Word.Split(TEXT("="), &Key, &Value)) CloudLook->SetScalarParameterValue(*Key, FCString::Atof(*Value)), Tried.Add(Key, FCString::Atof(*Value));
 		}
 	}
+	for (TActorIterator<ASkyLight> It(Owner.GetWorld()); It; ++It) Ambient = It->GetLightComponent();
 	if (Haze)
 	{
 		// Unreal's air holds hardly any dust, its optical depth is 0.005. Over land it is 0.1 to 0.2 on a fair day, so clouds and hills far away pale in it.
@@ -403,6 +406,10 @@ void FRobosimWeather::Drift(const rs_world* World, const rs_environment& Now, co
 	// Below closed layers the light has gone through so much cloud that nothing is left of the blue of the sky.
 	const float Grey = Closed > 0 ? 1 : FMath::Clamp(Sheet * 2, 0.0, 1.0);
 	Threat = Shown.rain > 0 ? 0 : FMath::Clamp(Tower * 3, 0.0, 1.0) * FMath::Clamp(Sheet * 1.6, 0.0, 1.0);
+	// Light that went about in the heaps of a fair day comes out of their undersides too; between closed layers it is lost.
+	const float Fair = 1 - FMath::SmoothStep(0.3f, 0.7f, float(Shown.clouds));
+	CloudLook->SetScalarParameterValue(TEXT("Again"), TryOr(TEXT("Again"), FMath::Lerp(0.55f, 0.88f, Fair)));
+	CloudLook->SetScalarParameterValue(TEXT("Deep"), TryOr(TEXT("Deep"), FMath::Lerp(0.3f, 0.2f, Fair)));
 	CloudLook->SetVectorParameterValue(TEXT("Shade"), Vector(TryOr(TEXT("Under"), 0.12f), TryOr(TEXT("Over"), 0.08f), 0, 0));
 	CloudLook->SetVectorParameterValue(TEXT("White"), Vector(1, FMath::Lerp(1.f, TryOr(TEXT("Green"), 0.95f), Grey), FMath::Lerp(1.f, TryOr(TEXT("Blue"), 0.86f), Grey) * (1 - TryOr(TEXT("ThreatBlue"), 0.24f) * float(Threat)), 1));
 	// Rain that falls out of towers is seen from afar, as a grey curtain down to the ground.
@@ -430,7 +437,7 @@ void FRobosimWeather::Drift(const rs_world* World, const rs_environment& Now, co
 	else CloudLook->SetVectorParameterValue(TEXT("RainA"), Vector(0, 0, 0, 0));
 	Clouds->SetVisibility(Many > 0);
 	// Fields and woods throw back 15 % of the light, not the 40 % of Unreal; and nothing where the clouds shade them.
-	const uint8 Ground = uint8(FMath::Lerp(TryOr(TEXT("Ground"), 108.f), 40.f, FMath::Clamp(Shade * 1.2, 0.0, 1.0)));
+	const uint8 Ground = uint8(FMath::Lerp(TryOr(TEXT("Ground"), FMath::Lerp(108.f, 160.f, Fair)), 40.f, FMath::Clamp(Shade * 1.2, 0.0, 1.0)));
 	if (const FColor Albedo(Ground, Ground, Ground); Clouds->GroundAlbedo != Albedo) Clouds->SetGroundAlbedo(Albedo);
 	const FVector2f Next(Floor / 1000, (High - Floor) / 1000);
 	// Among the clouds what is near counts: a shorter way in finer steps, else they look like sand.
@@ -486,7 +493,7 @@ void FRobosimWeather::Expose(double Falling, double Extinction)
 	if (!Look) return;
 	const float Covered = Shown.clouds;
 	// A camera sets its white by the light: closed clouds, white on their sunny side, come out grey, and the shade below an empty sky not blue.
-	Look->Settings.WhiteTemp = FMath::Lerp(6500.f, FMath::Lerp(5750.f, 6900.f, FMath::Clamp(float(Extinction) / 0.0004f, 0.f, 1.f)), FMath::Square(Covered)) + 1300 * FMath::Square(1 - FMath::Clamp(Covered / 0.25f, 0.f, 1.f));
+	Look->Settings.WhiteTemp = FMath::Lerp(6500.f, FMath::Lerp(5750.f, 6900.f, FMath::Clamp(float(Extinction) / 0.0004f, 0.f, 1.f)), FMath::Square(Covered)) + TryOr(TEXT("Warm"), 500.f) * FMath::Square(1 - FMath::Clamp(Covered / 0.25f, 0.f, 1.f));
 	static const float Stops = [] { float Value = 0; FParse::Value(FCommandLine::Get(), TEXT("RobosimStops="), Value); return FMath::Clamp(Value, -5.f, 5.f); }();
 	// The eye takes fog, snow and a closed sky for bright, not for grey.
 	const float Pale = FMath::Max(1 - FMath::Exp(-300 * float(Extinction)), 0.15f * FMath::Square(Covered));
@@ -500,6 +507,13 @@ void FRobosimWeather::Expose(double Falling, double Extinction)
 		+ 0.3f * FMath::Square(Covered) * FMath::Clamp(float(Extinction) / 0.0003f, 0.f, 1.f) * (1 - 0.9f * FMath::Square(Pale)) * (1 - 0.6f * Storm)
 		+ Stops;
 	Exposed = Look->Settings.AutoExposureBias;
+	if (Haze)
+	{
+		// A camera shows the blue of a fair sky as bright as the land below it, L* 65 to 80 in films of drones; measured it is darker. The light on the land stays as it is.
+		const float Open = 1 - FMath::SmoothStep(0.3f, 0.75f, Covered), Heaven = FMath::Lerp(1.f, TryOr(TEXT("Heaven"), 1.7f), Open);
+		Haze->SetSkyLuminanceFactor(FLinearColor(Heaven * FMath::Lerp(1.f, 0.88f, Open), Heaven, Heaven * FMath::Lerp(1.f, 1.12f, Open)));
+		if (Ambient) Ambient->SetIntensity(FMath::Pow(Heaven, -0.6f)); // clouds and land give some of it, and they stay as they are
+	}
 }
 
 void FRobosimWeather::Show(const rs_environment& Now, UDirectionalLightComponent* Sun)

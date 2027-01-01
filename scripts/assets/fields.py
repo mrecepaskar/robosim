@@ -64,13 +64,14 @@ def late(crop, months=.6):
     return {day + (months if now.state in (STUBBLE, BARE, RIDGES) and day > 1 else 0): now for day, now in (CALENDAR[crop] if isinstance(crop, str) else crop).items()}
 
 
-GRASSY = {"pasture", "meadow", "meadow_flowers", "steppe_green"}        # colours of these follow the warmth of the place
+GRASSY = {"turf_grazed", "turf_stony", "pasture", "meadow", "meadow_flowers", "steppe_green"}        # colours of these follow the warmth of the place
 # Broad leaves seen beside each other in films from above are darker than one by one; so are the wet stones of a stream.
 SHADE = {**dict.fromkeys(("maize", "maize_young"), (.62, .60, .84)), "beet": (.54, .46, .95), "beet_young": (.75, .70, .95), "alfalfa": (.80, .76, 1.05), "potato": (.68, .70, .80), "cotton_green": (.70, .78, .74), "sunflower": (.72, .70, .85), "sunflower_young": (.72, .70, .85), "gravel": (.72, .72, .74),
          # Straw and earth of the plain are greyer in films than on photographs from near.
          "stubble": (.95, .97, 1.24), "straw": (.95, .97, 1.24), "wheat_ripe": (.94, .95, 1.16), "barley_ripe": (.95, .96, 1.16), "soil_ploughed": (.92, .97, 1.22), "soil_harrowed": (.95, .98, 1.14)}
-PROUD = {"soil_ploughed": .9, "soil_harrowed": .7, "stubble": .8, "stubble_burnt": .7, "gravel": .7, "steppe": .6, "steppe_green": .6, "weeds": .8, "meadow": .4, "grass_dry": .6, "reeds": 1, "vineyard_bare": .3}
-POOLS = {"soil_ploughed": .7, "soil_harrowed": .6, "soil_seedbed": .45, "soil_cracked": .5, "salt_crust": 1, "mud": 1, "dirt": .8, "yard": .8, "track": 1, "stubble": .25, "pasture": .12, "sand_ripples": .7, "mud_cracked": .6, "asphalt": .25, "reeds": .8}
+OWN = {"snow_old"}        # has its own colour wherever it lies
+PROUD = {"scree": .9, "turf_stony": .6, "limestone": .7, "stone_plates": .6, "scree_fine": .5, "soil_red_stony": .5, "soil_ploughed": .9, "soil_harrowed": .7, "stubble": .8, "stubble_burnt": .7, "gravel": .7, "steppe": .6, "steppe_green": .6, "weeds": .8, "meadow": .4, "grass_dry": .6, "reeds": 1, "vineyard_bare": .3}
+POOLS = {"wash": .8, "clay_crust": .15, "limestone": .3, "turf_grazed": .1, "soil_ploughed": .7, "soil_harrowed": .6, "soil_seedbed": .45, "soil_cracked": .5, "salt_crust": 1, "mud": 1, "dirt": .8, "yard": .8, "track": 1, "stubble": .25, "pasture": .12, "sand_ripples": .7, "mud_cracked": .6, "asphalt": .25, "reeds": .8}
 
 
 @dataclass
@@ -91,6 +92,7 @@ class Field:
     soft: float = 6.0             # m, how far the tongues of a wild one reach
     centre: tuple = None          # of the circles that its rows lie on, where they follow a hill instead of running straight
     round: bool = False           # an arm with sprinklers turns about its middle: rows and wheel marks run in circles, `lines` metres apart
+    drawn: bool = False           # the photo of the ground tells its colours, the surface only what is smaller
     wild: bool = None             # laid out by nature: no rows, no wheels, a torn edge. None: as the surface is
 
 
@@ -202,6 +204,26 @@ def write(models, ground, fields, west, north, size, pixels=2048, free=None):
     outside, inside = ((cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5) - .5) / k for m in (number == 0, number > 0))
     away = np.where(number == 0, outside, np.where(inside < away - 2.5 / k, inside, away))
     gap = np.clip(np.round(-(away + second) * 10), 0, 63).astype(np.uint16) * (number > 0) * (second > -1e5)
+    return _save(folder, fields, known, number, away, gap)
+
+
+def paint(models, ground, kinds, which, west, north, size):
+    """Untouched land. which: an image, north up, with the number of what lies there: 1 the first of `kinds`, 0 only the images of the ground itself (cliffs, where a picture from
+    above would be drawn out). Its colours are those of the photo of the ground, and the surfaces give them grain and shape: fields with drawn=True."""
+    folder, known = models / ground / "materials/fields", library(models)
+    folder.mkdir(parents=True, exist_ok=True)
+    which, k = np.asarray(which, np.uint16), len(which) / size
+    inside, top = np.zeros(which.shape, np.float32), which.max()
+    assert top <= len(kinds) < MOST
+    for i in range(top + 1):
+        mine = which == i
+        if mine.any():
+            inside[mine] = (cv2.distanceTransform(mine.astype(np.uint8), cv2.DIST_L2, 5)[mine] - .5) / k
+    square = [(west, north), (west + size, north), (west + size, north - size), (west, north - size)]
+    return _save(folder, [replace(f, corners=square) for f in kinds], known, which, inside, np.zeros(which.shape, np.uint16))
+
+
+def _save(folder, fields, known, number, away, gap):
     names = ["soil_seedbed", "straw"]        # the shader takes these two by their place
     layer = lambda name: names.index(name) if name in names else names.append(name) or len(names) - 1
     data = np.zeros((8 * STEPS, MOST, 4), np.uint8)  # red, green, blue, alpha
@@ -226,7 +248,7 @@ def write(models, ground, fields, west, north, size, pixels=2048, free=None):
             rows[5] = (byte(f.worn * 255), byte(max(now.weeds, f.weeds * (now.state == STUBBLE)) * 255), byte(4 / s["row"] if s["row"] else 0), byte(s["gap"] * 255))
             rows[6] = (byte(s["size"] * 2), byte(f.soft * 5), byte(s["wind"] * 255), layer(s["detail"]) if s["detail"] else 0)
             turf = 1 if now.surface == "soil_cracked" else .5 if now.surface in GRASSY else 0
-            rows[7] = (byte(POOLS.get(now.surface, 0) * 255), 32 * (now.straw + 2 * (f.round and now.state == STANDING) + 4 * (f.centre is not None)), byte(PROUD.get(now.surface, .35 if high > .3 else .1) * 255), byte(turf * 255))
+            rows[7] = (byte(POOLS.get(now.surface, 0) * 255), 32 * (now.straw + 2 * (f.round and now.state == STANDING) + 4 * (f.centre is not None)) + 16 * (f.drawn and now.surface not in OWN), byte(PROUD.get(now.surface, .35 if high > .3 else .1) * 255), byte(turf * 255))
     d = np.round((np.clip(away, -4, FAR - 4) + 4) / FAR * 65535 / 8).astype(np.uint16) * 8      # 2 cm are fine enough, and the file is small
     cv2.imwrite(str(folder / "map.png"), np.dstack([d & 255, d >> 8, number & 255, 255 - (number >> 8) - 4 * gap]).astype(np.uint8))
     cv2.imwrite(str(folder / "data.png"), data[..., [2, 1, 0, 3]])

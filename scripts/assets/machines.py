@@ -325,7 +325,7 @@ def plough(k, back):
     k.add(RUBBER, about_y(turned([(.12, -.08), (.25, -.09), (.28, 0), (.25, .09), (.12, .08)], sides=24)).moved((x0 - 2.3, -.98, .28)))
     k.add("dark_steel", beam((x0 - 2.3, -.88, .28), (x0 - 2.3, -.75, .78), .06, .06))
     k.after.append(f'<robosim:works width="1.7" at="{x0 - 2.2:.2f}" makes="soil"/>')
-    k.dust("soil", (x0 - 1.8, -.3, .4), (1.6, 1.6, .4), 16, (.60, .54, .46), .46, 1.1, 1.25, 8.0, rise=.7)
+    k.dust("soil", (x0 - 1.8, -.3, .4), (1.6, 1.6, .4), 34, (.60, .54, .46), .40, 1.0, .95, 9.0, rise=.9)
 
 
 def drill(k, back):
@@ -344,7 +344,7 @@ def drill(k, back):
         k.add(RUBBER, about_y(turned([(.22, -.10), (.40, -.11), (.45, -.06), (.45, .06), (.40, .11), (.22, .10)], sides=28)).moved((x0 - .1, s * 1.66, .45)))
         k.add("offwhite", about_y(turned([(0, -.04), (.22, -.06), (.23, .06), (0, .04)], sides=20)).moved((x0 - .1, s * 1.66, .45)))
     k.after.append(f'<robosim:works width="3.0" at="{x0 - .8:.2f}" makes="soil"/>')
-    k.dust("soil", (x0 - .9, 0, .3), (.8, 3.2, .4), 20, (.60, .54, .46), thick=.44, grain=1.1, growth=1.25, life=8, rise=.7)
+    k.dust("soil", (x0 - .9, 0, .3), (.8, 3.2, .4), 38, (.60, .54, .46), thick=.38, grain=1.0, growth=.95, life=9, rise=.9)
 
 
 def trailer(k, back):

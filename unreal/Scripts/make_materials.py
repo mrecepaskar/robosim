@@ -845,7 +845,14 @@ struct Meadow
 } Turf;
 float3 q = P / 100.0;
 float3 qx = ddx(q), qy = ddy(q);
+float2 across = max(Place.zw, 1);
+// The lie of the land from a picture: the same from near and from far, where its mesh is coarse. Slopes to the east and to the south.
 float3 up = normalize(V);
+if (ReliefPlace.z > 0)
+{
+    float2 falls = Relief.SampleGrad(C0Sampler, (q.xy - ReliefPlace.xy) / ReliefPlace.zw, qx.xy / ReliefPlace.zw, qy.xy / ReliefPlace.zw).rg;
+    up = normalize(float3(falls, 1));
+}
 float3 side = pow(abs(up), 6);
 side /= side.x + side.y + side.z;
 float steep = degrees(acos(saturate(up.z)));
@@ -856,7 +863,6 @@ float3 color = 0.3, bend = 0;
 Sky = 1; Pool = 0; Holds = 1;
 L.Colored = Place.z > 0;
 // With gradients: the shaders for ray hits, which a package holds too, cannot find them.
-float2 across = max(Place.zw, 1);
 float4 aerial = L.Colored > 0 ? Photo.SampleGrad(C0Sampler, (q.xy - Place.xy) / across, qx.xy / across, qy.xy / across) : float4(0, 0, 0, 1);
 float3 photo = aerial.rgb;
 #define AMOUNT(H) (H.w > 0 ? smoothstep(H.w - 7, H.w + 7, steep + 14 * rough) : smoothstep(H.y - H.z / 2, H.y + H.z / 2 + 0.01, height + rough * max(H.z, 1)))
@@ -913,7 +919,7 @@ struct Crops
 {
     // of the field at a place
     // state: 0 a crop, 1 stubble, 2 bare soil, 3 ridges, 4 what nature laid out: meadow, steppe, rock
-    float id, last, edge, state, tall, layer, lines, gauge, wheel, lodged, uneven, worn, weeds, row, gap, size, soft, wind, detail, pool, swath, proud, turf;
+    float id, last, edge, state, tall, layer, lines, gauge, wheel, lodged, uneven, worn, weeds, row, gap, size, soft, wind, detail, pool, swath, proud, turf, drawn;
     float2 middle; float turn, Now;     // the half month, 0 to 23
     float2 at, along;   // metres in its own frame, first along the rows; and where the rows run
     float3 tint, soil;
@@ -1006,7 +1012,7 @@ struct Crops
             turn = Two(b.rg) * 6.2831853;
             tall = b.b * 5.1; state = round(b.a * 255); layer = round(e.r * 255); lines = e.g * 51; gauge = e.b * 5.1; wheel = e.a * 1.275;
             tint = t.rgb * 2.55; lodged = t.a; soil = g.rgb * 2.55; uneven = g.a; worn = h.r; weeds = h.g; row = 4 / max(round(h.b * 255), 0.01); gap = h.a;
-            size = max(j.r * 127.5, 0.5); soft = j.g * 51; wind = j.b; detail = round(j.a * 255); pool = l.r; float kinds = round(l.g * 255 / 32); swath = fmod(kinds, 2); round_field = kinds > 3.5 ? 2 : kinds > 1.5 ? 1 : 0; proud = l.b; turf = l.a;
+            size = max(j.r * 127.5, 0.5); soft = j.g * 51; wind = j.b; detail = round(j.a * 255); pool = l.r; float kinds = floor(round(l.g * 255) / 32); drawn = fmod(round(l.g * 255), 32) > 8 ? 1 : 0; swath = fmod(kinds, 2); round_field = kinds > 3.5 ? 2 : kinds > 1.5 ? 1 : 0; proud = l.b; turf = l.a;
         }
         // The rows. Along the edge the last round of the drill follows the edge.
         along = float2(cos(turn), -sin(turn));
@@ -1171,6 +1177,19 @@ if (FieldPlace.z > 0)
             float grain = dot(d_.rgb, float3(0.3, 0.6, 0.1)) / max(dot(dm.rgb, float3(0.3, 0.6, 0.1)), 0.001);
             seen *= lerp(1, clamp(grain, 0.35, 1.8), 0.7 * saturate(0.03 / max(pixel, 0.001)));
         }
+        // Untouched land: what it looks like from the air is drawn in the photo; the surface gives it grain. Blades and stones keep some colour of their own.
+if (F.drawn > 0.5)
+        {
+            // What is of another hue than the whole, stones in grass and grass between stones, keeps its own; the rest takes that of the photo.
+            // Where its pieces would be seen to repeat the photo alone is left.
+            float3 grey_ = float3(0.3, 0.6, 0.1);
+            float mine_ = max(dot(seen, grey_), 0.001), all_ = max(dot(mean_.rgb, grey_), 0.001), drawn_ = dot(photo, grey_);
+            float other = saturate(3.5 * length(seen / mine_ - mean_.rgb / all_) - 0.35);
+            float high_ = max(seen.r, max(seen.g, seen.b));
+            other = max(other, (1 - smoothstep(0.17, 0.32, 1 - min(seen.r, min(seen.g, seen.b)) / max(high_, 0.001))) * smoothstep(0.95, 1.1, photo.g / max(photo.r, 0.001)));      // stones stay grey in the greenest grass
+            float3 blend_ = lerp(photo, seen / mine_ * drawn_, other) * pow(mine_ / (0.94 * all_), 0.8);
+            seen = lerp(blend_, photo, 0.85 * smoothstep(0.06, 0.40, pixel));
+        }
         // Wheels: between them and at their rims some plants live on.
         if (sheet < 0.5) seen *= F.soil * lerp(1, float3(0.62, 0.60, 0.58), F.rut * (1 - F.worn) + 0.2);
         else seen *= F.tint;
@@ -1189,7 +1208,8 @@ if (FieldPlace.z > 0)
         float alive = saturate((seen.g - seen.r) / max(seen.g, 0.001) * 3.5);     // what is dead does not turn yellow
         // In a dry year crops turn pale, first where the soil is thin; grass goes with the months and the warmth of the place.
         float plant = F.state == 2 || sheet < 0.5 ? 0 : alive;
-        if (F.turf > 0.01 && F.turf < 0.9) seen = Yearly.Of(seen, Grass, 1.6 * wide, plant);
+        if (F.drawn > 0.5) seen = Yearly.Of(seen, Grass, 1.6 * wide, Yearly.Green(seen));
+        else if (F.turf > 0.01 && F.turf < 0.9) seen = Yearly.Of(seen, Grass, 1.6 * wide, plant);
         else seen = lerp(seen, dot(seen, float3(0.3, 0.6, 0.1)) * float3(1.35, 1.12, 0.55), plant * Grass.y * Grass.y * 0.6 * saturate(0.15 + 1.2 * poor));       // least where somebody waters
         if (F.state > 0.5 && F.state < 1.5 && sheet > 1.5) seen = lerp(seen, float3(0.52, 0.41, 0.255) * (0.55 + 0.9 * c.a), saturate(0.55 + 0.9 * F.Wave(h / float2(9, 0.8)) + 0.8 * F.Wave(g / 2.7) + 0.8 * F.Wave(g / 0.4) * fine_));      // chaff
         if (sheet > 0.5) seen *= lerp(float3(1, 1, 1), poor > 0 ? lerp(float3(1.15, 1.15, 1.16), float3(1.42, 1.16, 1.05), alive) : lerp(float3(0.84, 0.82, 0.80), float3(0.70, 0.84, 0.86), alive), abs(poor) * 1.1);
@@ -1272,7 +1292,7 @@ if (FieldPlace.z > 0)
         there = max(lerp(dot(there, float3(0.3, 0.6, 0.1)), there, 1 - 0.10 * alive), 0);
         if (cover < 1) there = lerp(CropColour.SampleLevel(CropColourSampler, float3(0.5, 0.5, 0), 20).rgb * F.soil * 0.55, there, cover);
         there *= lerp(1, 1.75, Now.x * alive);      // rain darkens soil and straw far more than leaves
-        float whole = wild ? saturate(F.high * 1.6) : 1;
+        float whole = wild && F.drawn < 0.5 ? saturate(F.high * 1.6) : 1;
         color = lerp(color, there, whole);
         bend = lerp(bend, float3(bend2, 0), whole);
         // Water stands in wheel marks, between ridges, and in the hollows of bare soil.
@@ -1304,6 +1324,8 @@ def terrain():
     inputs["Photo"] = (node(m, "TextureObjectParameter", -1500, 1300, parameter_name="Photo", texture=white,
                             sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR), "")
     inputs["Place"] = (node(m, "VectorParameter", -1100, 700, parameter_name="PhotoPlace", default_value=unreal.LinearColor(0, 0, 0, 0)), "RGBA")
+    inputs["Relief"] = (node(m, "TextureObjectParameter", -1500, 2100, parameter_name="Relief", texture=white, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR), "")
+    inputs["ReliefPlace"] = (node(m, "VectorParameter", -1100, 750, parameter_name="ReliefPlace", default_value=unreal.LinearColor(0, 0, 0, 0)), "RGBA")
     crops = pictures()
     for i, name in enumerate(("FieldMap", "FieldData", "Strips")):
         inputs[name] = (node(m, "TextureObjectParameter", -1500, 1450 + 150 * i, parameter_name=name, texture=white, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR), "")

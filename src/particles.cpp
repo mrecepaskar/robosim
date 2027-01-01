@@ -30,7 +30,7 @@ constexpr size_t kMost = 5000;  // of one emitter, as in Gazebo
 struct Emitter::Impl {
   struct Born {
     double time;
-    Vector3d at, velocity;
+    Vector3d at, velocity, wind;
     uint32_t seed;
   };
   rs_id id;
@@ -120,7 +120,7 @@ void Emitter::Change(const Message &m) {
   }
 }
 
-void Emitter::RaisedAt(double speed) { impl_->raised_at = std::isfinite(speed) ? std::max(speed, 0.0) : 0; }
+void Emitter::RaisedAt(double speed) { impl_->raised_at = std::isfinite(speed) ? std::max(speed, 0.0) : 0, impl_->phase = impl_->Number(0, 2 * M_PI); }
 void Emitter::Jet(double turn) {
   Impl &e = *impl_;
   e.jet = true, e.turn = std::isfinite(turn) ? turn : 0, e.phase = e.Number(0, 2 * M_PI);
@@ -139,7 +139,11 @@ void Emitter::Step(double from, double to, const gz::math::Pose3d &parent, const
   e.active += to - from;
   if (e.lifetime <= 0) return;
   const auto pose = parent * e.pose;
-  e.owed += e.rate * (to - from) * (e.raised_at > 0 ? std::clamp(speed / e.raised_at, 0.0, 1.0) : 1.0);
+  double share = 1;
+  if (e.raised_at > 0) {  // the ground gives now more, now less: dust comes in billows
+    share = std::clamp(speed / e.raised_at, 0.0, 1.0) * (1 + 0.45 * std::sin(2.1 * from + e.phase) + 0.4 * std::sin(5.3 * from + 2 * e.phase));
+  }
+  e.owed += e.rate * (to - from) * share;
   const double all = e.owed;
   for (; e.owed >= 1; e.owed -= 1) {
     if (e.alive.size() >= kMost) {
@@ -148,12 +152,16 @@ void Emitter::Step(double from, double to, const gz::math::Pose3d &parent, const
     }
     // Along x of the emitter, as in Gazebo.
     Vector3d velocity = pose.Rot().RotateVector(Vector3d::UnitX) * e.Number(e.slowest, e.fastest);
-    if (e.raised_at > 0) velocity += wind;
+    Vector3d carried;
+    if (e.raised_at > 0) {  // whirls behind the wheels and in the wind throw each puff its own way
+      std::normal_distribution<double> whirl(0, 0.35 + 0.16 * wind.Length());
+      velocity += Vector3d(whirl(e.random), whirl(e.random), 0.3 * std::fabs(whirl(e.random))), carried = wind;
+    }
     if (e.jet) {
       if (e.turn != 0) velocity = gz::math::Quaterniond(0, 0, e.phase + std::remainder(from / e.turn, 1.0) * 2 * M_PI).RotateVector(velocity);
       velocity += wind * 0.4;  // heavier than dust: in its second in the air a drop takes on a part of the wind
     }
-    e.alive.push_back({from + (to - from) * (1 - (e.owed - 1) / std::max(all, 1.0)), pose.CoordPositionAdd(e.Place()), velocity,
+    e.alive.push_back({from + (to - from) * (1 - (e.owed - 1) / std::max(all, 1.0)), pose.CoordPositionAdd(e.Place()), velocity, carried,
                        static_cast<uint32_t>(e.random())});
   }
 }
@@ -170,13 +178,17 @@ void Emitter::Read(double seconds, ParticleSet &out) const {
     const double age = std::max(seconds - b.time, 0.0);
     if (age >= e.lifetime) continue;
     rs_particle p{};
-    const Vector3d at = b.at + b.velocity * age - Vector3d(0, 0, e.jet ? 4.903 * age * age : 0);
+    // The air stops what was thrown up within seconds, and takes it along, slowly at first, because near the ground it is calm.
+    const double thrown = e.raised_at > 0 ? 2 * (1 - std::exp(-age / 2)) : age;
+    const Vector3d at = b.at + b.velocity * thrown + b.wind * (age - 0.8 * (1 - std::exp(-age))) - Vector3d(0, 0, e.jet ? 4.903 * age * age : 0);
     for (int k = 0; k < 3; ++k) p.p[k] = at[k];
-    p.size[0] = static_cast<float>(e.particle.X() + e.growth * age);
-    p.size[1] = static_cast<float>(e.particle.Y() + e.growth * age);
+    const double own = e.raised_at > 0 ? 0.55 + 0.9 * (b.seed % 1024) / 1023.0 : 1;  // small thick puffs and large thin ones
+    p.size[0] = static_cast<float>((e.particle.X() + e.growth * age) * own);
+    p.size[1] = static_cast<float>((e.particle.Y() + e.growth * age) * own);
     p.age = static_cast<float>(age / e.lifetime);
     const Color c = e.At(age / e.lifetime);
     for (int k = 0; k < 4; ++k) p.color[k] = c[k] * e.diffuse[k];
+    if (e.raised_at > 0) p.color[3] = static_cast<float>(std::min(p.color[3] / std::sqrt(own), 1.0));
     p.seed = b.seed;
     all.push_back(p);
   }

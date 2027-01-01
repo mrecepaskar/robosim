@@ -14,6 +14,7 @@ class UStaticMesh;
 class UStaticMeshComponent;
 class UTextureRenderTarget2D;
 class USkyAtmosphereComponent;
+class USkyLightComponent;
 class UVolumetricCloudComponent;
 
 /**
@@ -87,6 +88,7 @@ private:
 	TMap<FString, float> Tried; // of the command line
 	float TryOr(const TCHAR* Name, float Usual) const;
 	TObjectPtr<USkyAtmosphereComponent> Haze;
+	TObjectPtr<USkyLightComponent> Ambient;
 	TObjectPtr<UMaterialInstanceDynamic> CloudLook, IceLook;
 	struct FCloud
 	{

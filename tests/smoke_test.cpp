@@ -183,7 +183,7 @@ int main(int argc, char **argv) {
     double drift = 0;
     for (size_t i = 0; i < e.count; ++i) drift = std::max(drift, std::fabs(e.particles[i].p[1] - 9));
     std::printf("wheels: %u particles, the wind took them %.1f m\n", static_cast<unsigned>(e.count), drift);
-    CHECK(e.count >= 46 && e.count <= 53 && drift > 1);
+    CHECK(e.count >= 20 && e.count <= 80 && drift > 1);
   }
   slow.mutable_linear()->set_x(0);
   go.Publish(slow);

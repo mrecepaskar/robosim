@@ -545,6 +545,187 @@ surface("vineyard_bare", "Vines in winter", row=2, gap=.80)(lambda: vineyard(Fal
 
 # ---- photographs of real ground ----
 
+
+# ---- what nature leaves of a mountain ----
+
+def rocks(piece, rng, p, r, colour, flat=.35, lean=.35, sink=.25):
+    """Broken stones with edges: each a block of five to eight sides, its top tilted, half sunk in what lies below. flat: their height by their radius."""
+    many, step = len(p), piece.size / piece.n
+    sides = 8
+    way = np.sort(rng.uniform(0, 2 * np.pi, (many, 1)) + (np.arange(sides) + rng.uniform(-.38, .38, (many, sides))) * 2 * np.pi / sides, 1)
+    far = r[:, None] * rng.uniform(.58, 1.0, (many, sides)) * np.where(rng.random((many, sides)) < .25, 1.5, 1)
+    tilt = rng.normal(0, lean, (many, 2)) * .6
+    c = np.broadcast_to(np.asarray(colour, float), (many, 3)) * shades(rng, many, .17) * np.exp(rng.normal(0, .014, (many, 3)))
+    grain = waves(1024, piece.size, .05, rng) + .8 * waves(1024, piece.size, .012, rng)
+    turn, high = rng.uniform(0, 6.28, many), flat * r * rng.uniform(.6, 1.3, many)
+    order = np.argsort(r)
+    for a in range(0, many, 300):
+        q = order[a:a + 300]
+        nr = int(r[q].max() / step * 1.3) + 2
+        t, w = (v.ravel() for v in np.meshgrid(np.linspace(0, 1, nr), np.linspace(0, 2 * np.pi, min(6 * nr, 500), endpoint=False)))
+        edge = (far[q, None] / np.maximum(np.cos(w[None, :, None] - way[q, None]), .12)).min(-1)
+        edge = np.minimum(edge, 1.25 * r[q, None])
+        x, y = t * edge * np.cos(w), t * edge * np.sin(w)
+        side = np.clip((t - .80) / .20, 0, 1)        # the top is a plane, its rim a bevel
+        z = high[q, None] * (1 - sink - .85 * side) + tilt[q, :1] * x + tilt[q, 1:] * y + .03 * r[q, None] * np.sin(7 * x / r[q, None] + turn[q, None]) * np.sin(6 * y / r[q, None])
+        n = np.stack([-tilt[q, :1] + 1.1 * side * np.cos(w), -tilt[q, 1:] + 1.1 * side * np.sin(w), np.ones_like(x)], -1)
+        n /= np.linalg.norm(n, axis=-1, keepdims=True)
+        g = grain[((y + turn[q, None]) / piece.size * 1024).astype(int) % 1024, ((x + 2 * turn[q, None]) / piece.size * 1024).astype(int) % 1024]
+        k = c[q, None] * ((1 - .22 * side) * np.clip(1 + .09 * g, .5, 1.5))[..., None]
+        z = z + .004 * g
+        piece.put(np.stack([x + p[q, :1], y + p[q, 1:], z], -1).reshape(-1, 3).astype(np.float32), n.reshape(-1, 3).astype(np.float32), k.reshape(-1, 3).astype(np.float32))
+
+
+def sizes(rng, many, low, high, steep=2.2):
+    """Few large ones, many small ones."""
+    return low * (high / low) ** (rng.random(int(many)) ** steep)
+
+
+GREY = A([.37, .355, .32])
+
+
+@surface("turf_grazed", "Mountain pasture that sheep keep short, with low herbs and their droppings", wind=.02)
+def grazed():
+    rng, p = floor(81, clod=.016)
+    humps = waves(256, SIZE, .45, rng)
+    grass(p, rng, 190000, .035, TURF * [1.05, 1.05, .9], .0026, dry=.16, lean=(.4, 1.4))
+    grass(p, rng, 26000, .10, TURF * [.82, .92, .85], .0032, field=humps, above=.5, dry=.10, lean=(.2, 1.0))
+    leafy(p, rng, patchy(rng, 1900, .4, .3), .025, 8, .045, .028, A([.062, .108, .036]), .05, (1.1, 1.5), (.1, .4), .03)
+    for kind, many, r in (("daisy", 420, .008), ("buttercup", 300, .007), ("clover", 260, .009), ("vetch", 130, .006)):
+        blossoms(p, rng, kind, many, .05, r, .5, .6)
+    stones(p, rng, 260, .012, .035, (.065, .05, .035)), stones(p, rng, 90, .02, .06, GREY)
+    return p
+
+
+@surface("turf_stony", "Pasture with half sunk stones", wind=.02)
+def stony_turf():
+    rng, p = floor(82, clod=.016, stony=1200)
+    spots = waves(256, SIZE, .7, rng)
+    grass(p, rng, 120000, .045, TURF * [1.15, 1.0, .9], .0028, field=-spots, above=-.9, dry=.25, lean=(.3, 1.3))
+    tussocks(p, rng, 70, .16, TURF * [1.2, 1.0, 1.0], dry=.3)
+    for many, lo, hi in ((2600, .012, .04), (330, .04, .12), (26, .12, .34)):
+        q = patchy(rng, many, .7, .1, SIZE, spots)
+        rocks(p, rng, q, sizes(rng, len(q), lo, hi), GREY, .45, .25, .45)
+    blossoms(p, rng, "yarrow", 180, .07, .010, .5, .4)
+    return p
+
+
+@surface("scree", "Slope of broken stones, from fist to bucket")
+def scree():
+    rng, p, n = np.random.default_rng(83), Piece(SIZE, PIXELS), PIXELS
+    relief(p, .012 * waves(n, SIZE, .2, rng), GREY * .42 * np.ones((n, n, 1)))
+    for many, lo, hi, z in ((26000, .012, .03, 0), (13000, .025, .07, 1), (3000, .06, .15, 1), (260, .13, .30, 1)):
+        q = loose(rng, many)
+        rocks(p, rng, q, sizes(rng, many, lo, hi), GREY * (1.0 + .03 * z), .8, .5, .1)
+    return p
+
+
+@surface("scree_fine", "Grit and small stones that frost broke from the rock")
+def grit():
+    rng, p, n = np.random.default_rng(84), Piece(SIZE, PIXELS), PIXELS
+    relief(p, .006 * waves(n, SIZE, .25, rng) + .002 * waves(n, SIZE, .04, rng), GREY * .75 * (1 + .1 * waves(n, SIZE, .03, rng))[..., None])
+    for many, lo, hi in ((90000, .004, .012), (26000, .010, .03), (1500, .03, .08), (50, .08, .2)):
+        rocks(p, rng, loose(rng, many), sizes(rng, many, lo, hi), GREY, .6, .35, .25)
+    tussocks(p, rng, 26, .12, TURF * [1.3, 1.0, 1.0], dry=.4)
+    return p
+
+
+@surface("stone_plates", "Stony desert: plates and stones pressed into baked earth")
+def plates():
+    rng, p, n = np.random.default_rng(85), Piece(SIZE, PIXELS), PIXELS
+    earth = A([.33, .235, .155])
+    relief(p, .006 * waves(n, SIZE, .4, rng) + .002 * waves(n, SIZE, .03, rng), earth * (1 + .10 * waves(n, SIZE, .3, rng) + .05 * waves(n, SIZE, .012, rng))[..., None])
+    for many, lo, hi in ((30000, .005, .016), (5200, .015, .05), (420, .05, .14), (34, .14, .42)):
+        q = patchy(rng, many, .8, .0)
+        rocks(p, rng, q, sizes(rng, len(q), lo, hi), (.44, .36, .27), .32, .12, .35)
+    grass(p, rng, 3500, .05, A([.36, .285, .15]), .003, above=.5, dry=.8)
+    return p
+
+
+def fissures(rng, n, cell, wave=.05, seeds=None, stretch=1.0):
+    """Joints between blocks: how far each place is from the nearest, a number of its block, both repeating."""
+    from scipy.spatial import cKDTree
+    box = (SIZE, SIZE * stretch)
+    seeds = np.column_stack([rng.uniform(0, b, int(SIZE * SIZE * stretch / cell ** 2)) for b in box])
+    y, x = np.mgrid[0:n, 0:n] / n * SIZE
+    x, y = x + wave * waves(n, SIZE, .25, rng) + .25 * wave * waves(n, SIZE, .05, rng), (y + wave * waves(n, SIZE, .25, rng) + .25 * wave * waves(n, SIZE, .05, rng)) * stretch
+    d, i = cKDTree(seeds, boxsize=box).query(np.column_stack([x.ravel() % box[0], y.ravel() % box[1]]), 2, workers=4)
+    return ((d[:, 1] - d[:, 0]) / 2).reshape(n, n), rng.normal(0, 1, len(seeds))[i[:, 0]].reshape(n, n)
+
+
+@surface("limestone", "Bare limestone: blocks that rain furrowed, with earth and grass in the joints", wind=.02)
+def limestone():
+    rng, p, n = np.random.default_rng(86), Piece(SIZE, PIXELS), PIXELS
+    away, block = fissures(rng, n, .85, .09)
+    open_ = .018 + .035 * np.clip(.5 + .5 * waves(n, SIZE, .6, rng), 0, 1.4)
+    rock = np.clip((away - open_) / .05, 0, 1)
+    flutes = np.abs(np.sin(9 * (waves(n, SIZE, .30, rng) + .5 * waves(n, SIZE, .12, rng)))) ** .6        # rain cuts sharp ridges between smooth runnels
+    pits = np.clip(waves(n, SIZE, .035, rng) - 1.1, 0, 1)
+    high = rock ** .5 * (.16 + .035 * block + .022 * flutes + .03 * waves(n, SIZE, .35, rng) - .02 * pits) + .002 * waves(n, SIZE, .012, rng)
+    grey = A([.47, .46, .43]) * (1 + .05 * block + .10 * waves(n, SIZE, .25, rng) + .07 * waves(n, SIZE, .02, rng) + .13 * (flutes - .6) - .25 * pits)[..., None]
+    spots = np.clip(waves(n, SIZE, .05, rng) - .9, 0, 1)[..., None]      # lichen: black, and some orange
+    grey = grey * (1 - .5 * spots)
+    grey = np.where((np.clip(waves(n, SIZE, .03, rng) - 2.0, 0, 1) * rock > 0)[..., None], A([.46, .30, .09]), grey)
+    earth = A([.17, .115, .070]) * (1 + .15 * waves(n, SIZE, .02, rng))[..., None]
+    relief(p, high, earth + (grey - earth) * np.clip(rock * 2.2, 0, 1)[..., None])
+    small = np.asarray(1.2 - 2.4 * (away > .06)).astype(np.float32)[::n // 256, ::n // 256]
+    grass(p, rng, 30000, .11, TURF * [1.35, 1.1, 1.0], .003, field=small, above=.9, dry=.35)
+    stones(p, rng, 1500, .006, .03, (.45, .43, .39))
+    return p
+
+
+@surface("clay_crust", "Clay of bare hills: a swollen crust of crumbs over fine cracks, with runnels")
+def crust():
+    rng, p, n = np.random.default_rng(87), Piece(SIZE, PIXELS), PIXELS
+    a, k = fissures(rng, n, .055, .012)
+    b, _ = fissures(rng, n, .30, .04)
+    y = np.mgrid[0:n, 0:n][0] / n * SIZE
+    lumps = np.clip(a / .016, 0, 1) ** .6
+    high = .014 * lumps * (1 + .35 * k) + .006 * np.clip(b / .01, 0, 1) + .016 * waves(n, SIZE, .30, rng) + .0015 * waves(n, SIZE, .012, rng)
+    relief(p, high, A([.45, .435, .38]) * ((.55 + .45 * lumps) * (.72 + .28 * np.clip(b / .008, 0, 1)) * (1 + .06 * k + .06 * waves(n, SIZE, .4, rng) + .04 * waves(n, SIZE, .010, rng)))[..., None])
+    stones(p, rng, 2600, .004, .014, (.50, .47, .40)), stones(p, rng, 120, .012, .04, (.42, .38, .32))
+    return p
+
+
+@surface("wash", "Bed of a dry wash: silt with ripples, curled flakes and pebbles")
+def wash():
+    rng, p, n = np.random.default_rng(88), Piece(SIZE, PIXELS), PIXELS
+    a, k = fissures(rng, n, .12, .02)
+    y, x = np.mgrid[0:n, 0:n] / n * SIZE
+    flakes = np.clip(waves(n, SIZE, .8, rng) * 1.5, 0, 1)
+    ripple = .004 * np.sin(2 * np.pi * (y / (SIZE / 40) + .5 * waves(n, SIZE, .35, rng))) * (1 - flakes)
+    crack = 1 - flakes * (1 - np.clip((a - .002) / .004, 0, 1))
+    relief(p, .01 * crack * flakes + ripple + .008 * waves(n, SIZE, .5, rng) + .001 * waves(n, SIZE, .012, rng),
+           A([.50, .445, .36]) * ((.45 + .55 * crack) * (1 + .05 * waves(n, SIZE, .3, rng) + .05 * waves(n, SIZE, .012, rng) + .03 * k * flakes + 14 * ripple))[..., None])
+    q = patchy(rng, 9000, .7, .3)
+    stones(p, rng, 2500, .004, .012, (.42, .38, .31)), rocks(p, rng, q, sizes(rng, len(q), .006, .05, 3), (.43, .39, .33), .6, .2, .4)
+    return p
+
+
+@surface("soil_red_stony", "Red earth of limestone land with pale stones and dry grass", wind=.1)
+def red():
+    rng, p, n = np.random.default_rng(89), Piece(SIZE, PIXELS), PIXELS
+    relief(p, .006 * waves(n, SIZE, .3, rng) + .003 * waves(n, SIZE, .04, rng), A([.33, .155, .085]) * (1 + .12 * waves(n, SIZE, .35, rng) + .08 * waves(n, SIZE, .02, rng))[..., None])
+    stones(p, rng, 6000, .004, .014, (.40, .24, .15))
+    for many, lo, hi in ((4200, .010, .04), (420, .04, .12), (30, .12, .30)):
+        q = patchy(rng, many, .7, .2)
+        rocks(p, rng, q, sizes(rng, len(q), lo, hi), (.47, .41, .33), .5, .25, .4)
+    grass(p, rng, 9000, .07, A([.38, .30, .155]), .003, above=.2, dry=.7), tussocks(p, rng, 70, .20, A([.37, .30, .16]), dry=.6)
+    cushions(p, rng, 9, A([.15, .16, .085]))
+    return p
+
+
+@surface("snow_old", "Snow of last winter: cups that the sun melted, with dust in them")
+def old_snow():
+    rng, p, n = np.random.default_rng(90), Piece(SIZE, PIXELS), PIXELS
+    a, k = fissures(rng, n, .50, .05)
+    rim = np.exp(-(a / .05) ** 1.0)
+    high = .07 * rim + .012 * waves(n, SIZE, .15, rng) + .002 * waves(n, SIZE, .012, rng)
+    relief(p, high, A([.74, .76, .79]) * (1 + .02 * waves(n, SIZE, .02, rng) - .14 * (1 - rim) * np.clip(.5 + .5 * waves(n, SIZE, .3, rng), 0, 1))[..., None] * [1, .985, .955])
+    stones(p, rng, 160, .004, .014, (.25, .23, .20))
+    return p
+
+
 PHOTOS = {"rock_slope": ("rocky_terrain_02", 90, "Pasture on a slope with outcrops of rock", "pasture"), "rock_ledges": ("rocky_terrain", 90, "Blocks and ledges of bedrock", "gravel"), "rock_broken": ("aerial_rocks_02", 50, "Broken rock", "gravel"),
           "rock_boulders": ("rocky_terrain_03", 90, "Boulders and broken bedrock", "gravel"), "grass_rock": ("aerial_grass_rock", 15, "Turf with stones in it", "pasture"), "ground_rock": ("aerial_ground_rock", 20, "Stony ground", "gravel"),
           "rock_plates": ("coast_land_rocks_01", 20, "Plates of rock with sand between", "gravel"), "sand_ripples": ("aerial_beach_01", 30, "Sand with ripples of wind and water", ""), "sand": ("aerial_sand", 15, "Sand", ""),

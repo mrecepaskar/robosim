@@ -182,6 +182,8 @@ class ModelWriter:
                 metal.append(f"<metalness_map>{self.texture(maps['arm'], '_metal', lambda i: i.split()[2])}</metalness_map>")
             if "rough" in maps:
                 metal += [f"<roughness_map>{self.texture(maps['rough'])}</roughness_map>", f"<metalness>{metalness}</metalness>"]
+            elif "arm" not in maps:       # or it would be half a metal: so SDF fills the gap
+                metal += [f"<roughness>{roughness}</roughness>", f"<metalness>{metalness}</metalness>"]
         color = " ".join(f"{c:.3f}" for c in diffuse)
         material = maps if isinstance(maps, str) else (f"<material><ambient>{color} 1</ambient><diffuse>{color} 1</diffuse>"
                                                        f"<pbr><metal>{''.join(metal)}</metal></pbr></material>")

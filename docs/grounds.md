@@ -1,11 +1,13 @@
 # Fields, meadows and rocks
 
-What lies on the ground: 69 surfaces, from a seedbed to ripe wheat, from a salt crust to ledges of rock, and the year of a farm that says when each of them is seen.
+What lies on the ground: 79 surfaces, from a seedbed to ripe wheat, from a salt crust to ledges of rock, and the year of a farm that says when each of them is seen.
 `robosim farmland` is a plain of 3 km with all of it: 287 fields, tracks, a dry stream, a salt pan, a stony ridge with steppe. The airfield and the village stand among such fields too.
 `robosim highland` is hill country: narrow fields that follow the slopes, banks with thorns between them, gullies, a village, a road in the valley. `robosim harvest` is the plain in
 July with [machines at work](routes.md#machines-in-the-fields).
 
 ![The same fields in May, July, November and January](images/fields.jpg)
+
+Three worlds have no field at all: [land that nobody tills](#land-that-nobody-tills).
 
 ## It follows the year and the weather
 
@@ -28,6 +30,23 @@ weather season=1.5 snow_cover=0.4
 
 Fields are pictures, not things: a drone flies through the wheat and lands on the soil. From near one looks between the plants, and the crop stands up at the edge of its field; whole stalks
 to touch are not there. Lidars and depth cameras see the ground.
+
+## Land that nobody tills
+
+![Badlands, a mountain pasture and limestone hills](images/wild.jpg)
+
+| World | What it is |
+| --- | --- |
+| `robosim badlands` | 2 km of bare clay hills in grey, red and cream layers, cut by runnels; a dry wash, steppe with low bushes at their feet |
+| `robosim pasture` | 3 km of a highland pasture in June: turf with heaps of stones and the paths of animals, a brook, walls of rock with scree below them, the last snow |
+| `robosim limestone` | 2.5 km of limestone hills in late summer: ledges and pavements of grey rock, red earth, dry grass, kermes oak and juniper |
+
+Their land is not noise: `erode.cpp` lets rain run over it for ages. Water gathers, cuts valleys, hard layers stand out as steps, and what gets too steep slides.
+The same numbers then say what lies where: stones below the walls, green where water gathers, bare rock on the steps. Each boulder is a thing that stops a drone;
+each world has tens of thousands of them, and a step of the simulation still takes well under a millisecond.
+
+`badlands.py`, `pasture.py` and `limestone.py` are examples for land of your own; with `look OUT.jpg` they draw it from above in less than a minute and write nothing. `F.paint` takes a map of numbers
+instead of polygons, and `drawn=True` says that the photo from above has the colour and the surface only the grain.
 
 ## A ground of your own
 
@@ -103,6 +122,16 @@ from [Poly Haven](https://polyhaven.com) (CC0). `scripts/assets/surfaces.py NAME
 | `reeds` | Reeds and rushes of wet ground | 4.0 |
 | `vineyard` | Vines in leaf | 4.0 |
 | `vineyard_bare` | Vines in winter | 4.0 |
+| `turf_grazed` | Mountain pasture that sheep keep short, with low herbs and their droppings | 4.0 |
+| `turf_stony` | Pasture with half sunk stones | 4.0 |
+| `scree` | Slope of broken stones, from fist to bucket | 4.0 |
+| `scree_fine` | Grit and small stones that frost broke from the rock | 4.0 |
+| `stone_plates` | Stony desert: plates and stones pressed into baked earth | 4.0 |
+| `limestone` | Bare limestone: blocks that rain furrowed, with earth and grass in the joints | 4.0 |
+| `clay_crust` | Clay of bare hills: a swollen crust of crumbs over fine cracks, with runnels | 4.0 |
+| `wash` | Bed of a dry wash: silt with ripples, curled flakes and pebbles | 4.0 |
+| `soil_red_stony` | Red earth of limestone land with pale stones and dry grass | 4.0 |
+| `snow_old` | Snow of last winter: cups that the sun melted, with dust in them | 4.0 |
 | `rock_slope` | Pasture on a slope with outcrops of rock (`rocky_terrain_02`) | 90 |
 | `rock_ledges` | Blocks and ledges of bedrock (`rocky_terrain`) | 90 |
 | `rock_broken` | Broken rock (`aerial_rocks_02`) | 50 |

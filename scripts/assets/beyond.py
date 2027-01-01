@@ -93,8 +93,15 @@ def farms(name, seed):
     return gaussian_filter(np.where(trees, (.022, .034, .013), out) * (1 + .05 * fine[..., None]), (.7, .7, 0), mode="wrap")
 
 
-def beyond(name, trees, meadow, ground, step, high, seed, least=170):
-    """Writes the model NAME_beyond; trees: what grows there, None for farmland; least: metres that its hills are high; ground: the heights of the land inside, rows from north to south, whose rim it goes on from.
+def mirrored(seen):
+    """A picture of land as one that repeats without a seam: beside its mirror image, and below both."""
+    half = cv2.resize(np.float32(seen), (SIZE // 2, SIZE // 2), interpolation=cv2.INTER_AREA)
+    two = np.hstack([half, half[:, ::-1]])
+    return np.vstack([two, two[::-1]])
+
+
+def beyond(name, trees, meadow, ground, step, high, seed, least=170, seen=None):
+    """Writes the model NAME_beyond; trees: what grows there, None for farmland; least: metres that its hills are high; seen: a picture of untouched land (light, red first) that they look like, None for farmland; ground: the heights of the land inside, rows from north to south, whose rim it goes on from.
     Returns how high these hills are at places (x, y), and how much of a glade is there, from 0 to 1."""
     half = step * (len(ground) // 2)
     rings, turns = np.geomspace(1, FAR / half, 70), np.linspace(0, 2 * np.pi, 361)
@@ -124,7 +131,7 @@ def beyond(name, trees, meadow, ground, step, high, seed, least=170):
     i = (a * len(turns) + b).ravel()
     faces = np.concatenate([np.stack([i, i + len(turns), i + len(turns) + 1], 1), np.stack([i, i + len(turns) + 1, i + 1], 1)])
     file = CACHE / "baked" / (f"{name}_beyond.jpg" if trees else f"{name}_beyond_grass.jpg")
-    rank, colour, glade = canopy(trees, meadow, seed) if trees else (None, farms(name, seed), np.zeros((SIZE, SIZE)))
+    rank, colour, glade = canopy(trees, meadow, seed) if trees else (None, farms(name, seed) if seen is None else mirrored(seen), np.zeros((SIZE, SIZE)))
     Image.fromarray((np.clip(colour, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(file, quality=90)
     w = ModelWriter(OUT, f"{name}_beyond")
     w.add("hills", [Part("", p.reshape(-1, 3), up.reshape(-1, 3), p[..., :2].reshape(-1, 2) / TILE, faces)], {"color": file}, roughness=1.0)

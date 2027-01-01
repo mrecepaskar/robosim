@@ -23,11 +23,11 @@ SURFACES = {
     "plaster_grey": ("~beige_wall_001", (.44, .44, .44)), "plaster_rough": ("plastered_stone_wall", (1, 1, 1)),
     "brick_red": ("red_bricks_04", (1, 1, 1)), "brick_brown": ("brown_brick_02", (1, 1, 1)), "brick_hollow": ("~red_bricks_04", (.56, .33, .22)), "stone": ("rustic_stone_wall_02", (1, 1, 1)), "stone_yellow": ("yellow_stone_wall", (1, 1, 1)),
     "ashlar": ("~castle_brick_02_white", (.78, .74, .66)), "concrete": ("~concrete_wall_008", (.50, .49, .47)), "concrete_plates": ("concrete_tile_facade", (1, 1, 1)), "blocks": ("~concrete_brick_wall_001", (.52, .51, .49)),
-    "tiles_red": ("clay_roof_tiles_02", (.66, .60, .66)), "tiles_brown": ("clay_roof_tiles", (.8, .72, .66)), "tiles_grey": ("grey_roof_tiles_02", (1, 1, 1)), "slate": ("~roof_slates_02", (.17, .18, .20)), "bitumen": ("~bitumen", (.13, .13, .135)),
+    "tiles_red": ("~clay_roof_tiles_02", (.30, .105, .07)), "tiles_brown": ("clay_roof_tiles", (.8, .72, .66)), "tiles_grey": ("grey_roof_tiles_02", (1, 1, 1)), "slate": ("~roof_slates_02", (.17, .18, .20)), "bitumen": ("~bitumen", (.13, .13, .135)),
     "planks": ("brown_planks_05", (1, 1, 1)), "planks_grey": ("weathered_planks", (1, 1, 1)), "planks_red": ("~weathered_planks", (.36, .065, .045)), "planks_white": ("~white_planks_clean", (.86, .85, .82)), "deck": ("wood_floor_deck", (.8, .8, .8)),
     "sheet_white": ("~box_profile_metal_sheet", (.80, .81, .81)), "sheet_blue": ("~box_profile_metal_sheet", (.05, .16, .36)), "sheet_grey": ("~box_profile_metal_sheet", (.28, .29, .31)), "corrugated": ("corrugated_iron", (1, 1, 1)), "rust": ("rusty_metal_02", (1, 1, 1)),
     "asphalt": ("~asphalt_02", (.115, .115, .12)), "paving": ("~concrete_pavement", (.42, .41, .39)), "cobbles": ("cobblestone_floor_04", (1, 1, 1)), "gravel": ("gravel_concrete_03", (1, 1, 1)), "earth": ("brown_mud_03", (1, 1, 1)), "track": ("dirt_floor", (1, 1, 1)),
-    "straw": ("~brown_mud_03", (.62, .46, .20)), "grass": ("~leafy_grass", (.085, .115, .035)), "soil": ("farm_soil", (1, 1, 1)), "sand": ("gravelly_sand", (1, 1, 1)), "rock": ("rock_face_03", (1, 1, 1)),
+    "straw": ("~brown_mud_03", (.62, .46, .20)), "grass": ("~leafy_grass", (.085, .115, .035)), "turf_dry": ("~leafy_grass", (.25, .195, .105)), "soil": ("farm_soil", (1, 1, 1)), "sand": ("gravelly_sand", (1, 1, 1)), "rock": ("rock_face_03", (1, 1, 1)),
 }
 # Without an image: colour, roughness, metalness, finish
 PLAIN = {

@@ -1,7 +1,7 @@
 """Buildings of the library: houses, blocks of flats, shops, halls. Each is a function that gives a Kit; the front looks to -y."""
 import numpy as np
 
-from kit import Kit, arc, ball, beam, box, cone, face, path, picture_face, poster, prism, turned
+from kit import Kit, arc, ball, beam, box, cone, face, path, picture_face, poster, prism, tilted, turned
 
 THINGS = {}
 
@@ -235,6 +235,76 @@ def house_rural_rough():
 @thing
 def house_rural_blue():
     return rural("house_rural_blue", "Village house of one floor, painted a pale blue", "plaster_blue", "tiles_brown", 9.5, 7.0, 1, 25)
+
+
+@thing
+def house_earth_roof():
+    k = Kit("house_earth_roof", "Old stone house of a village with a flat roof of earth, on which grass grows", "Houses", 26)
+    x, y, h = 4.4, 3.2, 2.7
+    a, b, c, d = corners(-x, x, -y, y)
+    s = k.windows("stone", *a, -.4, h, [1.1], .7, .7, 3, doors=[(3.8, .0, 1.0, 1.9)], skip={(1, 0)}, deep=.4, solid=.5, frame="wood_dark", sill="wood_dark", bars=1)
+    k.door(s, 3.8, .0, 1.0, 1.9, .4, "wood_dark", "wood_dark")
+    for w in (b, c, d):
+        k.wall("stone", *w, -.4, h, solid=.5)
+    for px in np.linspace(-x + .4, x - .4, 9):      # the ends of the beams
+        k.fine("wood_dark", beam((px, -y - .35, h + .06), (px, y + .35, h + .06), .13, .13))
+    # Earth on brushwood, rolled every autumn: no edge of it is straight.
+    n, m = 14, 10
+    gx, gy = np.linspace(-x - .25, x + .25, n), np.linspace(-y - .25, y + .25, m)
+    up = h + .32 + k.rng.uniform(-.05, .05, (m, n)) + .16 * (1 - (gx / x) ** 2)[None] * (1 - (gy / y) ** 2)[:, None]
+    for j in range(m - 1):
+        for i in range(n - 1):
+            k.add("turf_dry", face((gx[i], gy[j], up[j, i]), (gx[i + 1], gy[j], up[j, i + 1]), (gx[i + 1], gy[j + 1], up[j + 1, i + 1])), face((gx[i], gy[j], up[j, i]), (gx[i + 1], gy[j + 1], up[j + 1, i + 1]), (gx[i], gy[j + 1], up[j + 1, i])))
+    for i in range(n - 1):
+        for yy, j, (p, q) in ((gy[0], 0, (i, i + 1)), (gy[-1], m - 1, (i + 1, i))):
+            k.add("earth", face((gx[p], yy, h + .12), (gx[q], yy, h + .12), (gx[q], yy, up[j, q]), (gx[p], yy, up[j, p])))
+    for j in range(m - 1):
+        for xx, i, (p, q) in ((gx[-1], n - 1, (j, j + 1)), (gx[0], 0, (j + 1, j))):
+            k.add("earth", face((xx, gy[p], h + .12), (xx, gy[q], h + .12), (xx, gy[q], up[q, i]), (xx, gy[p], up[p, i])))
+    k.add("wood_dark", face((gx[0], gy[-1], h + .12), (gx[-1], gy[-1], h + .12), (gx[-1], gy[0], h + .12), (gx[0], gy[0], h + .12)))
+    k.solid((-x, -y, h), (x, y, h + .4))
+    flue(k, 1.6, .8, h + .5)
+    return k
+
+
+@thing
+def house_ruin():
+    k = Kit("house_ruin", "Ruin of a stone house: its roof fell in, its walls crumble", "Houses", 27)
+    x, y, thick = 4.6, 3.4, .5
+    for (ax, ay), (bx, by), holes in (((-x, -y), (x, -y), ((3.6, 4.8), (7.0, 7.9))), ((x, -y), (x, y), ()), ((x, y), (-x, y), ((2.5, 3.4),)), ((-x, y), (-x, -y), ())):
+        long, d = np.hypot(bx - ax, by - ay), np.array((bx - ax, by - ay)) / np.hypot(bx - ax, by - ay)
+        inside, steps = np.array((-d[1], d[0])), int(round(long / .31))
+        at = np.linspace(0, long, steps + 1)
+        # Corners stand longest; between them the wall has slumped, and single stones stick out of its edge.
+        slump = 2.75 - 1.5 * np.sin(np.pi * at / long) * k.rng.uniform(.5, 1.1) + .55 * np.sin(at * k.rng.uniform(1.1, 1.9) + k.rng.uniform(0, 6)) * np.sin(np.pi * at / long)
+        tops = []
+        for i in range(steps):
+            u, v = at[i], at[i + 1]
+            gap = [h for h in holes if h[0] < (u + v) / 2 < h[1]]
+            limit = 9 if not gap else .8 if gap[0][1] - gap[0][0] < 1 else .12
+            one = k.rng.normal(0, .07)
+            tu, tv = (min(max(slump[j] + one + k.rng.normal(0, .05), .3), limit) for j in (i, i + 1))
+            p, q = np.array((ax, ay)) + d * u, np.array((ax, ay)) + d * v
+            pi, qi = p + inside * thick, q + inside * thick
+            ti, tj = (max(t - k.rng.uniform(0, .22), .1) for t in (tu, tv))       # the inner face is lower here, the outer there
+            k.add("stone", face((*p, -.4), (*q, -.4), (*q, tv), (*p, tu)), face((*qi, -.4), (*pi, -.4), (*pi, ti), (*qi, tj)), face((*p, tu), (*q, tv), (*qi, tj), (*pi, ti)),
+                  face((*q, -.4), (*qi, -.4), (*qi, tj), (*q, tv)), face((*pi, -.4), (*p, -.4), (*p, tu), (*pi, ti)))
+            tops.append((tu + tv) / 2)
+        for i in range(0, steps, 5):        # a wall that can be hit in pieces of a metre and a half: a village has many ruins
+            high = np.array(tops[i:i + 5])
+            if (high > .5).sum() > len(high) / 2:
+                both = np.stack([np.array((ax, ay)) + d * at[i], np.array((ax, ay)) + d * at[i + len(high)] + inside * thick])
+                k.solid((*both.min(0), 0), (*both.max(0), float(np.median(high))))
+    for _ in range(90):       # what fell down, most of it along the walls
+        side, r = k.rng.integers(4), k.rng.uniform(.12, .38)
+        px, py = (k.rng.uniform(-x, x), (y if side else -y) + k.rng.normal(0, .8)) if side < 2 else ((x if side == 2 else -x) + k.rng.normal(0, .8), k.rng.uniform(-y, y))
+        lo = np.array((px, py, -.1))
+        k.add("stone", tilted(box(lo - (r, r * .8, .05), lo + (r, r * .8, r * 1.1)), k.rng.uniform(0, 90), (k.rng.normal(0, .3), k.rng.normal(0, .3), 1), lo))
+    for _ in range(3):
+        px, e = k.rng.uniform(-3, 3), k.rng.uniform(-.8, .8)
+        k.add("wood_dark", beam((px, -y + .6, .2), (px + e, y - .5, k.rng.uniform(.9, 2.2)), .14, .14))
+    k.add("turf_dry", face((-x, -y, .04), (x, -y, .04), (x, y, .04), (-x, y, .04)))
+    return k
 
 
 @thing

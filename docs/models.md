@@ -29,7 +29,7 @@ About 400 models in 18 groups can be dragged into any world in the window, or pu
 | Group | Models |
 |---|---|
 | Cars | `car_ambulance` `car_box_truck` `car_compact` `car_coupe` `car_estate_80s` `car_hatchback` `car_luxury` `car_pickup` `car_saloon` `car_saloon_80s` `car_suv` `covered_car` `robosim_car` `robosim_van` |
-| Houses | `garage` `house_cottage` `house_family` `house_row` `house_rural_blue` `house_rural_brick` `house_rural_cream` `house_rural_rough` `house_rural_white` `house_villa` `house_village` `shed` |
+| Houses | `garage` `house_cottage` `house_earth_roof` `house_family` `house_row` `house_ruin` `house_rural_blue` `house_rural_brick` `house_rural_cream` `house_rural_rough` `house_rural_white` `house_villa` `house_village` `shed` |
 | Apartments | `flats_five` `flats_old` `flats_shop` `flats_ten` |
 | Public | `control_tower` `fuel_station` `kiosk` `mosque` `school` `shop_corner` |
 | Work | `building_shell` `cardboard_box` `compressor` `crate_plastic` `factory_large` `factory_small` `generator` `guard_house` `hangar_large` `hangar_small` `ladder` `office_glass` `pallet_boxes` `warehouse` `wet_floor_sign` |

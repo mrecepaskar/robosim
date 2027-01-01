@@ -29,7 +29,10 @@ def landscape(name, ground, step, origin, photo, layers, credit, fields=None):
     folder = OUT / name / "materials"
     folder.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(folder / "height.png"), np.round((ground - low) / (high - low) * 65535).astype(np.uint16))
-    cv2.imwrite(str(folder / "photo.png"), photo.astype(np.uint8))
+    picture = "photo.jpg" if len(photo) >= 4096 else "photo.png"        # a large one would be half of the download
+    for old in folder.glob("photo.*"):
+        old.unlink()
+    cv2.imwrite(str(folder / picture), photo.astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 94] if picture.endswith("jpg") else [])
     images = ""
     for image, metres, slope in layers:
         textures = fetch(image, "2k") / "textures"
@@ -50,7 +53,7 @@ def landscape(name, ground, step, origin, photo, layers, credit, fields=None):
     <collision name="ground"><geometry><heightmap>{shape}</heightmap></geometry></collision>
     <visual name="ground"><geometry><heightmap>{shape}{images}
       {'<blend><min_height>100000</min_height><fade_dist>1</fade_dist></blend>' * (len(layers) - 1)}
-      <robosim:photo>model://{name}/materials/photo.png</robosim:photo>{grown}</heightmap></geometry></visual>
+      <robosim:photo>model://{name}/materials/{picture}</robosim:photo>{grown}</heightmap></geometry></visual>
   </link></model>
 </sdf>
 """)

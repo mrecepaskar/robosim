@@ -85,6 +85,48 @@ namespace
 	}
 }
 
+// How steep the ground is, as one picture with its smaller copies: light on far hills does not change with the detail of their mesh.
+static UTexture2D* Relief(const FGround& G)
+{
+	int32 X = G.Map.columns - 1, Y = G.Map.rows - 1;      // one pixel in the middle of each cell
+	if (!FMath::IsPowerOfTwo(X) || !FMath::IsPowerOfTwo(Y)) return nullptr;
+	TArray<FFloat16> Level;
+	Level.SetNumUninitialized(int64(X) * Y * 2);
+	ParallelFor(Y, [&](int32 J)
+	{
+		for (int32 I = 0; I < X; ++I)
+		{
+			const float A = G.Height(I, J), B = G.Height(I + 1, J), C = G.Height(I, J + 1), D = G.Height(I + 1, J + 1);
+			Level[(int64(J) * X + I) * 2] = float((A + C - B - D) / (2 * G.StepX));      // as the normal: east, and south for Unreal
+			Level[(int64(J) * X + I) * 2 + 1] = float((C + D - A - B) / (2 * G.StepY));
+		}
+	});
+	UTexture2D* Texture = UTexture2D::CreateTransient(X, Y, PF_G16R16F);
+	Texture->SRGB = false, Texture->NeverStream = true, Texture->AddressX = Texture->AddressY = TA_Clamp;
+	TIndirectArray<FTexture2DMipMap>& Mips = Texture->GetPlatformData()->Mips;
+	for (int32 N = 0;; ++N)
+	{
+		if (N) Mips.Add(new FTexture2DMipMap(X, Y, 1));
+		Mips[N].BulkData.Lock(LOCK_READ_WRITE);
+		FMemory::Memcpy(Mips[N].BulkData.Realloc(Level.Num() * sizeof(FFloat16)), Level.GetData(), Level.Num() * sizeof(FFloat16));
+		Mips[N].BulkData.Unlock();
+		if (X == 1 && Y == 1) break;
+		const int32 W = FMath::Max(X / 2, 1), H = FMath::Max(Y / 2, 1);
+		TArray<FFloat16> Half;
+		Half.SetNumUninitialized(int64(W) * H * 2);
+		for (int32 J = 0; J < H; ++J)
+			for (int32 I = 0; I < W * 2; ++I)
+			{
+				const int32 U = I / 2 * 2, K = I % 2, U1 = FMath::Min(U + 1, X - 1), V = FMath::Min(J * 2, Y - 1), V1 = FMath::Min(J * 2 + 1, Y - 1);
+				Half[(int64(J) * W) * 2 + I] = (Level[(int64(V) * X + U) * 2 + K].GetFloat() + Level[(int64(V) * X + U1) * 2 + K].GetFloat()
+					+ Level[(int64(V1) * X + U) * 2 + K].GetFloat() + Level[(int64(V1) * X + U1) * 2 + K].GetFloat()) / 4;
+			}
+		Level = MoveTemp(Half), X = W, Y = H;
+	}
+	Texture->UpdateResource();
+	return Texture;
+}
+
 // Four by four pixels in 8 bytes (colour) or 16 (and alpha), the formats BC1 and BC3 of graphics cards: a library of grounds takes a quarter of the memory.
 static void PackBlock(const FColor* Block, uint8* To, bool bAlpha)
 {
@@ -272,6 +314,12 @@ USceneComponent* ARobosimWorld::BuildTerrain(const rs_visual& V)
 	Root->SetupAttachment(RootComponent);
 	Root->RegisterComponent();
 	const FGround G(*Map);
+	if (UTexture2D* Slopes = Relief(G))
+	{
+		Material->SetTextureParameterValue(TEXT("Relief"), Slopes);
+		// As its points lie: the first row in the south, so that the picture counts north in Unreal's -y.
+		Material->SetVectorParameterValue(TEXT("ReliefPlace"), FLinearColor(Map->offset[0] - Map->size[0] / 2, -(Map->offset[1] - Map->size[1] / 2), Map->size[0], -Map->size[1]));
+	}
 	int32 Tiles = 0;
 	for (int32 Y = 0; Y + 1 < int32(Map->rows); Y += TileCells)
 		for (int32 X = 0; X + 1 < int32(Map->columns); X += TileCells)
@@ -285,6 +333,7 @@ USceneComponent* ARobosimWorld::BuildTerrain(const rs_visual& V)
 				FillTile(Details[L], G, X, Y, CellsX, CellsY, 1 << L);
 				Pointers.Add(&Details[L]);
 			}
+			const double Lower = FMath::Min(16 * Map->size[0] / (Map->columns - 1), 60.0); // cm
 			UStaticMesh* Mesh = NewObject<UStaticMesh>(this);
 			Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, TEXT("Ground")));
 			Mesh->GetStaticMaterials().Last().UVChannelData = FMeshUVChannelInfo(1.f);
@@ -306,7 +355,18 @@ USceneComponent* ARobosimWorld::BuildTerrain(const rs_visual& V)
 			Tile->SetStaticMesh(Mesh);
 			Tile->SetRelativeLocation(FVector(Map->offset[0] - Map->size[0] / 2, -(Map->offset[1] - Map->size[1] / 2), Map->offset[2]) * 100);
 			Tile->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Tile->SetCastShadow(false);
 			Tile->RegisterComponent();
+			// Its shadow is cast from a little lower: below a low sun each triangle that leans away from it would else darken itself, and a slope of snow comes out in steps.
+			UStaticMeshComponent* Shade = NewObject<UStaticMeshComponent>(this);
+			Shade->SetMobility(EComponentMobility::Movable);
+			Shade->SetupAttachment(Root);
+			Shade->SetStaticMesh(Mesh);
+			Shade->SetRelativeLocation(Tile->GetRelativeLocation() - FVector(0, 0, Lower));
+			Shade->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Shade->SetHiddenInGame(true);
+			Shade->bCastHiddenShadow = true;
+			Shade->RegisterComponent();
 			++Tiles;
 		}
 	ROBOSIM_LOG(Display, TEXT("Ground of %u x %u points in %d tiles, %d images, %s, %.1f s"),

@@ -52,16 +52,17 @@ tutup bakın, `WASD` ile gezin. `T` sensörleri listeler; birine tıklayınca ne
 27 gramlık nano drondan 12 m kanat açıklıklı gözlem uçağına: on üç çok rotorlu, yirmi iki uçak ve bir dikine kalkan. Her birinin ağırlığı, aerodinamiği ve kontrol
 kazançları kendine ait; hepsi burada kalkıştan inişe uçuruldu. [Sayıları](docs/vehicles.md)
 
-### Dokuz dünya
+### On iki dünya
 ![Köy](docs/images/village.jpg)
 Evleri, çiftliği ve parkıyla bir köy; ayrıca [şehir, gerçek yükseklik verisinden bir dağ vadisi, havaalanı, fabrika ve sanayi sahası](docs/images/worlds.jpg),
-[tarlalarıyla tepelik bir arazi ve biçerdöverlerin çalıştığı hasat zamanı bir ova](docs/routes.md#machines-in-the-fields).
+[tarlalarıyla tepelik bir arazi ve biçerdöverlerin çalıştığı hasat zamanı bir ova](docs/routes.md#machines-in-the-fields),
+[renkli kil tepeleri, bir yayla ve kireçtaşı tepeler](docs/grounds.md#land-that-nobody-tills).
 Gazebo için yaptığınız SDF dünyaları ve modelleri de açılır.
 
 ### Yıl boyunca tarlalar
 ![Aynı tarlalar mayısta, temmuzda, kasımda ve ocakta](docs/images/fields.jpg)
 `robosim farmland`: 3 km'lik bir ova. Buğday, kanola, ayçiçeği, pancar ve mısır kendi ayında ekilir, olgunlaşır, biçilir; ıslak toprak koyulaşır, rüzgâr ekinleri dalgalandırır,
-kar sürülmüş toprağın keseklerini açıkta bırakır. Kendi zemininiz için [68 tarla, çayır, toprak ve kaya yüzeyi](docs/grounds.md) hazır.
+kar sürülmüş toprağın keseklerini açıkta bırakır. Kendi zemininiz için [79 tarla, çayır, toprak ve kaya yüzeyi](docs/grounds.md) hazır.
 
 ### Ek paket olarak ormanlar
 ![İki mevsimde dört orman](docs/images/forests.jpg)
