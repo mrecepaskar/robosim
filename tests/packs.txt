@@ -5,7 +5,7 @@ expect pack wood away
 shot OUT/1_away.png
 # The card of a world that is not here: the button at the bottom fetches it and what it needs
 click @World_village
-wheel -12
+wheel -15
 wait 0.7
 click @World_wood
 wait 0.5
