@@ -13,7 +13,7 @@ from erode import erode, flow, light, sized
 from ground import landscape
 from plants import scatter
 from trees import shapes, stand
-from wild import A, lighter, away, bands, boulders, fbm, hollow, kept, line, over, picture, slope, smooth, strewn, warped
+from wild import A, dusty, away, bands, boulders, fbm, hollow, kept, line, over, picture, slope, smooth, strewn, warped
 from world import World
 
 CREDIT = "Shaped here by running water, with surfaces made stone by stone; images of rock from polyhaven.com, which are CC0"
@@ -132,7 +132,7 @@ where = np.column_stack([bx, by])[ok]
 shapes("kermes_oak")
 made, about, tone, _ = stand("kermes_oak", np.column_stack([where, map_coordinates(h, [(LAND / 2 - where[:, 1]) / step, (where[:, 0] + LAND / 2) / step], order=1)]), .62 * rng.lognormal(0, .35, len(where)), np.random.default_rng(91), None)
 scatter(OUT, "badlands_bushes", made, CREDIT, tones={k: (1, 1, 1) for k in tone}, about=about)
-lighter(OUT / "badlands_bushes", 2.0)
+dusty(OUT / "badlands_bushes")
 print(len(where), "bushes")
 
 w = World("badlands", "badlands.py", CREDIT, place=(40.11, 31.62, 520), sun=(.60, .50, -.55))

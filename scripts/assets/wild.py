@@ -1,4 +1,5 @@
 """What the worlds of untouched land share: its picture from above, which ground lies where, and the stones on it."""
+import re
 from pathlib import Path
 
 import cv2
@@ -50,14 +51,14 @@ def bands(high, palette, seed, thin=.25, thick=2.2, low=-60, top=400, spread=.10
     return table[at].astype(np.float32)
 
 
-def lighter(model, times):
-    """Leaves of bushes that stand alone on dry ground are paler than those of a wood: dust, hairs and wax."""
-    for image in (Path(model) / "textures").glob("*_sheet*.png"):
-        if "bloom" in image.name:
-            continue
-        a = cv2.imread(str(image), cv2.IMREAD_UNCHANGED)
-        a[..., :3] = np.clip(a[..., :3] * times ** (1 / 2.2) + .5, 0, 255)
-        cv2.imwrite(str(image), a)
+def dusty(model):
+    """Leaves of bushes that stand alone on dry ground are paler than those of a wood and more olive: dust, hairs and wax, and the warm light
+    of the bare ground. In films of such land green is 1.4 to 1.8 times blue in a crown. Rough leaves are drawn so, see M_Foliage."""
+    file = Path(model) / "model.sdf"
+    text, count = re.subn(r"(_sheet\.png</albedo_map>)<roughness>0\.8<", r"\1<roughness>0.95<", file.read_text())
+    if not count:
+        raise SystemExit(f"{file}: no leaves found")
+    file.write_text(text)
 
 
 def crisp(share, fine, pixels, ragged=.22, soft=.16):

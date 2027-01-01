@@ -625,6 +625,8 @@ def foliage(name="M_Foliage", seasons=False):
                      "green *= (1 + 0.12 * bough) * (1 + bough * float3(0.10, 0, -0.14));\n"
                      "green = lerp(dot(green, float3(0.3, 0.59, 0.11)), green, " + ("lerp(lerp(lerp(0.40, 0.52, B), 0.76, Shade.x) + 0.17 * among, 1.05, autumn)) * 0.80" if seasons else "(lerp(lerp(0.42, 0.58, B), 0.93, Shade.x) + 0.06 * among)) * 0.61") + " * (1 - 0.3 * Now.x);\n"
                      "green.r *= lerp(0.95, 1, saturate(4 * (C.r / max(C.g, 1e-4) - 0.85)));\n"      # measured against five real drone films
+                     # Who stands alone on dry ground has pale, olive leaves: dust, hairs and wax, and warm light from the bare ground below. Models say it with a roughness above 0.8.
+                     "green *= lerp(1, float3(2.9, 2.5, 1.25), saturate((Rough - 0.8) / 0.15));\n"
                      "green *= lerp(1, float3(1.12, 1.0, 0.60), max(B * (1 - Shade.x), 0.35 * among));\n"      # below the crowns it went through leaves: it is not as blue as the sky
                      + ("" if seasons else "float dead = saturate(5 * (C.r / max(C.g, 0.01) - 1));\n"      # its bare grey twigs shade each other less than needles do
                           "green *= lerp(frac(R * 91.7) > 0.98 ? float3(1.9, 1.4, 0.8) : 1, lerp(3.0, 1.5, saturate(2 * (C.r / max(C.g, 0.01) - 1.2))) * lerp(0.6, 1, saturate(D / 9000)), dead);\n") +     # a conifer that is dying is yellow first
@@ -644,7 +646,7 @@ def foliage(name="M_Foliage", seasons=False):
                      "green = lerp(green, float3(0.30, 0.33, 0.38) * lerp(0.35, 1, Shade.x), 0.68 * Snow.x * (1 - bare));\n"
                      "return lerp(green, white, Snow.x * lies);",
                   {**({} if seasons else {"Grass": (node(m, "CollectionParameter", -900, 2750, collection=WEATHER, parameter_name="Grass"), ""), "Tall": (node(m, "ScalarParameter", -900, 2850, parameter_name="Tall", default_value=15.0), "")}),
-                   "C": colour_pin, "B": below, "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), ""), "Shade": (shade, ""), "P": (node(m, "WorldPosition", -900, 2250), ""), "D": (node(m, "PixelDepth", -900, 2650), "")}, "FLOAT3", -450, 100)
+                   "Rough": (node(m, "ScalarParameter", -900, 2950, parameter_name="Roughness", default_value=0.8), ""), "C": colour_pin, "B": below, "T": (color, ""), "R": (chance, ""), "Now": sky["Now"], "Snow": sky["Snow"], "V": (node(m, "VertexNormalWS", -900, 1600), ""), "Shade": (shade, ""), "P": (node(m, "WorldPosition", -900, 2250), ""), "D": (node(m, "PixelDepth", -900, 2650), "")}, "FLOAT3", -450, 100)
     lib.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
     through = custom(m, "return C * lerp(lerp(float3(0.33, 0.38, 0.07), " + ("float3(2.2, 2.0, 0.6)" if seasons else "float3(0.9, 0.85, 0.3)") + ", B * saturate(6 * (C.g / max(C.r, 1e-4) - 1))),      // not through dead twigs\n"
                       "                0.3, saturate(8 * (C.b / max(C.g, 1e-4) - 0.9)));      // and white through snow", {"C": (tint, ""), "B": below}, "FLOAT3", -200, 300)

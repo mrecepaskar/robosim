@@ -60,6 +60,7 @@ aerodynamics and gains, each flown here from take-off to landing. [Their numbers
 A village with houses, a farm and a park, a [city, an alpine valley from real height data, an airfield, a factory hall and an industrial yard](docs/images/worlds.jpg),
 [hill country with its fields, and a plain at harvest](docs/routes.md#machines-in-the-fields) with combines and ploughs at work,
 [clay badlands, a highland pasture and limestone hills](docs/grounds.md#land-that-nobody-tills).
+The fields, the hill country, the badlands and the limestone hills are [add-ons](docs/addons.md), one click away on the start screen.
 Your own SDF worlds and models from Gazebo open, too.
 
 ### Fields through the year

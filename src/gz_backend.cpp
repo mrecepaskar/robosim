@@ -89,6 +89,7 @@
 #include "climate.hpp"
 #include "clouds.hpp"
 #include "bare_meshes.hpp"
+#include "lean_sdf.hpp"
 #include "battery.hpp"
 #include "launcher.hpp"
 #include "radios.hpp"
@@ -1719,7 +1720,7 @@ class GzBackend : public Backend {
     double recorded_step = 0.001;
     if (plays) scene_->recorded_grounds = RecordedGrounds(recording.string(), recorded_step, scene_->recorded_world);
     if (!server_->AddSystem(scene_).value_or(false) || !server_->AddSystem(std::make_shared<StaleContacts>()).value_or(false) ||
-        !server_->AddSystem(std::make_shared<BareMeshes>()).value_or(false))
+        !server_->AddSystem(std::make_shared<BareMeshes>()).value_or(false) || !server_->AddSystem(std::make_shared<LeanSdf>()).value_or(false))
       throw std::runtime_error("gz-sim did not load the world: " + world_file);
 
     Step(0);

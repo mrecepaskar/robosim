@@ -15,7 +15,7 @@ from erode import erode, flow, light, sized
 from ground import landscape
 from plants import scatter
 from trees import shapes, stand
-from wild import A, boulders, crisp, fbm, hollow, kept, lighter, over, picture, slope, smooth, strewn, warped
+from wild import A, boulders, crisp, fbm, hollow, kept, dusty, over, picture, slope, smooth, strewn, warped
 from world import World
 
 CREDIT = "Shaped here by running water, with surfaces made plant by plant and stone by stone; images of rock from polyhaven.com, which are CC0"
@@ -150,7 +150,7 @@ for i, (name, high, _) in enumerate(species):
     forest, about, tones = forest | made, about | more, tones | tone
     trunks += [(a, b, z - .3, max(r * .9, .06), t * .65) for (a, b), z, (r, t) in zip(where[k], zs[k], stems) if np.hypot(a, b) < 500 and i]
 scatter(OUT, "limestone_trees", forest, CREDIT, trunks, tones={k: (1, 1, 1) for k in tones}, about=about)
-lighter(OUT / "limestone_trees", 2.0)
+dusty(OUT / "limestone_trees")
 
 w = World("limestone", "limestone.py", CREDIT, place=(37.20, 31.05, 640), sun=(.66, .40, -.58))
 w.text = w.text.replace('<robosim:weather sky="few_clouds"/>', '<robosim:weather sky="few_clouds" season="8.3"/>') + "    <robosim:dry_summer>1.0</robosim:dry_summer>\n"

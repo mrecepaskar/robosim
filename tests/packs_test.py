@@ -140,6 +140,15 @@ try:
     assert "not to be found" in run("add", "wood", good=False) and "no add-on called" in run("add", "nothing", good=False)
     assert "no add-on" in run("remove", "../source", good=False) and source.exists()
 
+    # The launcher names the worlds of every add-on that is here, not only of the last one.
+    (work / "two.json").write_text('{\n"packs": {\n "one": {},\n "two": {}\n}\n}\n')
+    for n in ("one", "two"):
+        (work / f"here/{n}/worlds").mkdir(parents=True)
+        (work / f"here/{n}/worlds/world_{n}.sdf").write_text("<sdf/>")
+    told = subprocess.run(["bash", ROOT / "packaging/robosim", "--list"], env={**os.environ, "ROBOSIM_PACKS": str(work / "here"), "ROBOSIM_PACKS_LIST": str(work / "two.json")},
+                          capture_output=True, text=True, timeout=30).stdout.split()
+    assert "world_one" in told and "world_two" in told, told
+
     # The real list fits the real files.
     plan = json.loads((ROOT / "config/addons.json").read_text())
     for name, pack in plan["packs"].items():

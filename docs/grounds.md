@@ -9,6 +9,8 @@ July with [machines at work](routes.md#machines-in-the-fields).
 
 Three worlds have no field at all: [land that nobody tills](#land-that-nobody-tills).
 
+`pasture` comes with robosim. The others are [add-ons](addons.md): `robosim packs add fields` (farmland and harvest), `highland`, `badlands`, `limestone`. All 79 surfaces come with robosim.
+
 ## It follows the year and the weather
 
 ```

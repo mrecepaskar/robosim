@@ -19,6 +19,8 @@ An AI agent has the tool `addons` for the same.
 |---|---|
 | `trees` | 58 kinds of trees and shrubs, young, grown and old, and dead trees, for the library of the editor: [trees.md](trees.md). All forests need it |
 | `skies` | 14 more [kinds of clouds](clouds.md), 66 MB. The ten most usual ones come with robosim |
+| `fields` | The worlds `farmland` and `harvest`: [a plain of fields](grounds.md) through the year, and machines at work on it |
+| `highland`, `badlands`, `limestone` | [One world each](grounds.md): hill country with a village, coloured clay hills, limestone hills |
 | `forest_...` | one world each: eight forests of Turkey |
 
 - They lie in `~/.local/share/robosim-packs` (`ROBOSIM_PACKS` names another folder), outside of robosim itself: an update of robosim keeps them.

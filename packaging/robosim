@@ -85,7 +85,7 @@ while [ $# -gt 0 ]; do
     --physics) case "${2:-}" in dart|bullet|bullet-featherstone|mujoco|jolt) export ROBOSIM_PHYSICS="$2"; shift ;; *) fail "--physics is dart, bullet, bullet-featherstone, mujoco or jolt" ;; esac ;;
     --no-gcs) NO_GCS=1 ;;
     --headless) HEADLESS=1 ;;
-    --list) echo "worlds:"; for w in "$HERE"/worlds/*.sdf "${PACKS[@]/%//worlds}"/*.sdf "$PX4_WORLDS"/*.sdf; do [ -f "$w" ] && echo "  $(basename "$w" .sdf)"; done
+    --list) echo "worlds:"; for d in "$HERE/worlds" "${PACKS[@]/%//worlds}" "$PX4_WORLDS"; do for w in "$d"/*.sdf; do [ -f "$w" ] && echo "  $(basename "$w" .sdf)"; done; done
             for p in "${PACKS[@]}"; do [ -d "$p" ] || { echo "more, to be fetched (robosim packs tells what they are):"; for q in "${PACKS[@]}"; do [ -d "$q" ] || echo "  ${q##*/}"; done; break; }; done
             echo "vehicles:"; airframes | sed 's/^/  /'; exit ;;
     -h|--help) usage; exit ;;

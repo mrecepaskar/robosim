@@ -12,6 +12,10 @@
  "forest_river": {"title": "Woods at a river", "about": "Planes, willows, alders and poplars at the water", "needs": ["trees"], "models": ["forest_river_*"], "worlds": ["forest_river"]},
  "forest_black_pine": {"title": "Black pine forest", "about": "High pines of inner Anatolia", "needs": ["trees"], "models": ["forest_black_pine_*"], "worlds": ["forest_black_pine"]},
  "forest_scots_pine": {"title": "Scots pine forest", "about": "Pines with orange trunks, 2150 m high", "needs": ["trees"], "models": ["forest_scots_pine_*"], "worlds": ["forest_scots_pine"]},
- "forest_sweetgum": {"title": "Sweetgum forest", "about": "Oriental sweetgums in a wet valley", "needs": ["trees"], "models": ["forest_sweetgum_*"], "worlds": ["forest_sweetgum"]}
-}
+ "forest_sweetgum": {"title": "Sweetgum forest", "about": "Oriental sweetgums in a wet valley", "needs": ["trees"], "models": ["forest_sweetgum_*"], "worlds": ["forest_sweetgum"]},
+ "fields": {"title": "Farmland", "about": "Fields through the year, and the harvest with machines at work", "url": "https://github.com/mrecepaskar/robosim/releases/download/packs-2", "models": ["farmland_*", "harvest_*"], "worlds": ["farmland", "harvest"]},
+ "highland": {"title": "Hill country", "about": "A village of 200 houses among curved fields and terraces", "url": "https://github.com/mrecepaskar/robosim/releases/download/packs-2", "models": ["highland_*"], "worlds": ["highland"]},
+ "badlands": {"title": "Badlands", "about": "Coloured hills of bare clay, cut by rain", "url": "https://github.com/mrecepaskar/robosim/releases/download/packs-2", "models": ["badlands_*"], "worlds": ["badlands"]},
+ "limestone": {"title": "Limestone hills", "about": "Bare rock, red earth, junipers and oaks", "url": "https://github.com/mrecepaskar/robosim/releases/download/packs-2", "models": ["limestone_*"], "worlds": ["limestone"]}
+ }
 }

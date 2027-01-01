@@ -25,8 +25,13 @@
 
 namespace robosim {
 
-class BareMeshes : public gz::sim::System, public gz::sim::ISystemConfigurePriority, public gz::sim::ISystemPreUpdate {
+class BareMeshes : public gz::sim::System,
+                   public gz::sim::ISystemConfigurePriority,
+                   public gz::sim::ISystemReset,
+                   public gz::sim::ISystemPreUpdate {
  public:
+  void Reset(const gz::sim::UpdateInfo &, gz::sim::EntityComponentManager &) override {}  // without it gz-sim drops the system
+
   // After those who bring new models, and all of PreUpdate comes before the physics.
   PriorityType ConfigurePriority() override { return std::numeric_limits<PriorityType>::max(); }
 

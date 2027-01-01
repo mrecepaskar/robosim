@@ -57,6 +57,7 @@ kazançları kendine ait; hepsi burada kalkıştan inişe uçuruldu. [Sayıları
 Evleri, çiftliği ve parkıyla bir köy; ayrıca [şehir, gerçek yükseklik verisinden bir dağ vadisi, havaalanı, fabrika ve sanayi sahası](docs/images/worlds.jpg),
 [tarlalarıyla tepelik bir arazi ve biçerdöverlerin çalıştığı hasat zamanı bir ova](docs/routes.md#machines-in-the-fields),
 [renkli kil tepeleri, bir yayla ve kireçtaşı tepeler](docs/grounds.md#land-that-nobody-tills).
+Tarlalar, tepelik arazi, kil tepeleri ve kireçtaşı tepeler [ek paket](docs/addons.md) olarak başlangıç ekranından tek tıkla iner.
 Gazebo için yaptığınız SDF dünyaları ve modelleri de açılır.
 
 ### Yıl boyunca tarlalar
