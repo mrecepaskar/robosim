@@ -1935,7 +1935,7 @@ if (Up.z < 0.75)
     float threads = N.Octave(q, 0.55, w3) + 0.8 * N.Octave(q + 5, 0.19, w3) + 0.6 * N.Octave(float2(side + sway, (z + Air.x * 9) / 5) + 9, 0.075, w3);
     return float4(0.5 * threads, 0.5 * N.Octave(q + 20, 0.3, w3), saturate(0.74 + (0.8 + 0.5 * At.y) * threads - 0.9 * pow(abs(2 * At.x - 1 + 0.5 * N.At(float2(z / 2.5 + Air.x * 3, 3))), 5)), 0.05);
 }
-float4 map = Shape.w > 0 ? Map.Sample(Material.Clamp_WorldGroupSettings, At) : float4(0.5, 0.5, 1, 1);
+float4 map = Shape.w > 0 ? Map.SampleGrad(Material.Clamp_WorldGroupSettings, At, ddx(At), ddy(At)) : float4(0.5, 0.5, 1, 1);
 float2 flow = (map.xy - 0.5019608) * 8 * float2(1, -1);
 float speed = length(flow), t = Air.x, white = saturate(1 - 2 * map.w), open = saturate(2 * map.w - 1);
 float fetch = lerp(min(40, Shape.x), Shape.x, open * open);
