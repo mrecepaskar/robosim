@@ -6,7 +6,7 @@
 | --- | --- |
 | `robosim coast` | A sandy bay between cliffs, hills with pines behind it, the open sea before it |
 | `robosim lake` | A clear lake below walls of rock, 2950 m above the sea, with the brook that leaves it |
-| `robosim river` | A river in a wooded valley: rapids, gravel banks, pools; a brook that falls 20 m from a cliff, and a spring |
+| `robosim river` | A river in a wooded valley: rapids, gravel banks, pools; a brook that falls 28 m from a cliff, and a spring |
 | `robosim delta` | The mouth of a muddy river: arms, ponds, reeds, salt flats, a shallow sea |
 
 ![The coast, the lake, the waterfall and the delta](images/water.jpg)
@@ -22,6 +22,7 @@
 
 Water is for the eyes of the cameras. Lidars, sonars and depth cameras see its flat surface, a real lidar often sees less. It carries nothing: what falls in
 sinks to the bed. In [training data](dataset.md) it has a class of its own.
+Snow that lies on the shore does not lie on the bed, but the water does not freeze.
 
 ## Water of your own
 

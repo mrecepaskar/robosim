@@ -62,8 +62,8 @@ a highland pasture come with robosim. The others are in [three add-ons](docs/add
 Your own SDF worlds and models from Gazebo open, too.
 
 ### Land, as an add-on
-![Dunes, a canyon, a glacier and a volcano](docs/images/bare_land.jpg)
-[Dunes, a canyon, a glacier, a volcano, clay badlands and limestone hills](docs/grounds.md#land-that-nobody-tills), shaped by running water, wind and ice,
+![Dunes, a canyon, a glacier and an extinct volcano](docs/images/bare_land.jpg)
+[Dunes, a canyon, a glacier, an extinct volcano, clay badlands and limestone hills](docs/grounds.md#land-that-nobody-tills), shaped by running water, wind and ice,
 hill country with its village, and a plain at harvest with [combines and ploughs at work](docs/routes.md#machines-in-the-fields).
 
 ### Water, as an add-on

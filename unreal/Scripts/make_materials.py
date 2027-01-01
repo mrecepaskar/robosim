@@ -2089,6 +2089,10 @@ def water():
     for source, pin in ((throws, "ScatteringCoefficients"), (absorbs, "AbsorptionCoefficients"), (node(m, "Constant", -400, 1100, r=0.0), "PhaseG")):
         if not lib.connect_material_expressions(source, "", out, pin):
             raise RuntimeError(f"water: no pin {pin}")
+    # Snow melts in water. The ground below does not know that it is under water, so its white is taken away here.
+    bed = custom(m, "return lerp(1, float3(0.30, 0.27, 0.22), smoothstep(0, 0.5, Snow.x));", {"Snow": at("Snow", -700, 1150)}, "FLOAT3", -400, 1150)
+    if not lib.connect_material_expressions(bed, "", out, "ColorScaleBehindWater"):
+        raise RuntimeError("water: no pin ColorScaleBehindWater")
     now, before = (custom(m, LIFT, {**look, "Air": at(name, -1300, 1300 + 100 * k)}, "FLOAT3", -700, 1300 + 200 * k) for k, name in enumerate(("Air", "AirBefore")))
     either = node(m, "PreviousFrameSwitch", -400, 1300)
     assert lib.connect_material_expressions(now, "", either, "Current Frame") and lib.connect_material_expressions(before, "", either, "Previous Frame")

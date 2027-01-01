@@ -30,6 +30,7 @@
     <include><uri>model://volcano_stones</uri><name>volcano_stones_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://volcano_trees</uri><name>volcano_trees_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://volcano_beyond</uri><name>volcano_beyond_0</name><pose>0 0 0 0 0 0</pose></include>
+    <include><uri>model://volcano_water</uri><name>volcano_water_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://landing_pad</uri><name>landing_pad_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://ground_station</uri><name>ground_station_0</name><pose>6 5 0 0 0 2.5</pose></include>
   </world>

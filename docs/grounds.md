@@ -45,9 +45,9 @@ to touch are not there. Lidars and depth cameras see the ground.
 | `robosim dunes` | 2 km of sand: crescents up to 40 m high that the wind piled up, with a sharp edge and a slope of 33 degrees in their lee, gravel and dry clay between them |
 | `robosim canyon` | Red and cream layers 200 m deep, cut by a green river with rapids; ledges, fallen blocks, trees on its bars |
 | `robosim glacier` | A tongue of ice between peaks at 3200 m: crevasses, blue ice, bands of stones, drifts of packed snow |
-| `robosim volcano` | A cone of black cinders, 215 m high, with a crater that one can fly into; streams of broken lava, moss on the old one, grass where the ash is thin |
+| `robosim volcano` | A volcano that went out long ago: its worn cone, 200 m high, under grass and junipers, a lake of 100 m in the crater, and old lava under moss at its foot |
 
-![Dunes, a canyon, a glacier and a volcano](images/bare_land.jpg)
+![Dunes, a canyon, a glacier and an extinct volcano](images/bare_land.jpg)
 
 Their land is not noise: `erode.cpp` lets rain run over it for ages. Water gathers, cuts valleys, hard layers stand out as steps, and what gets too steep slides.
 The same numbers then say what lies where: stones below the walls, green where water gathers, bare rock on the steps. Each boulder is a thing that stops a drone;

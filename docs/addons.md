@@ -18,7 +18,7 @@ An AI agent has the tool `addons` for the same.
 | Add-on | What it brings |
 |---|---|
 | `atmosphere` | 14 more [kinds of clouds](clouds.md). The ten most usual ones, rain, snow, fog, storms and wind come with robosim |
-| `land` | Nine worlds: [farmland through the year and a harvest](grounds.md), hill country with a village, badlands, limestone hills, [dunes, a canyon, a glacier, a volcano](grounds.md#land-that-nobody-tills) |
+| `land` | Nine worlds: [farmland through the year and a harvest](grounds.md), hill country with a village, badlands, limestone hills, [dunes, a canyon, a glacier, an extinct volcano](grounds.md#land-that-nobody-tills) |
 | `water` | Four worlds: [a coast, a lake in the mountains, a river with a waterfall, a delta](water.md) |
 | `trees` | 58 kinds of trees and shrubs, young, grown and old, and dead trees, for the library of the editor: [trees.md](trees.md). All forests need it |
 | `forest_...` | one world each: eight forests of Turkey |

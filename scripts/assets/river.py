@@ -134,15 +134,15 @@ def main():
 
     earth = A([.120, .092, .060]) * np.exp(.12 * noise(40, 70) + .07 * noise(6, 71))[..., None]
     grass = over(np.broadcast_to(A([.100, .135, .042]), h.shape + (3,)), A([.155, .152, .066]), smooth(-.2, 1.5, noise(70, 72) + .5 * noise(15, 73))) * np.exp(.10 * noise(12, 74) + .05 * noise(4, 75))[..., None]
-    stone = A([.235, .226, .210]) * np.exp(.12 * noise(30, 76) + .14 * noise(4, 77) + .12 * np.sin(6.28 * (h - dip) / 2.2))[..., None]
-    pebbles = over(np.broadcast_to(A([.215, .207, .188]), h.shape + (3,)), A([.150, .141, .121]), smooth(-.8, 1.2, noise(25, 78) + .6 * noise(7, 79))) * np.exp(.07 * noise(3, 80))[..., None]
+    stone = A([.175, .168, .156]) * np.exp(.12 * noise(30, 76) + .14 * noise(4, 77) + .12 * np.sin(6.28 * (h - dip) / 2.2))[..., None]
+    pebbles = over(np.broadcast_to(A([.150, .145, .132]), h.shape + (3,)), A([.110, .103, .088]), smooth(-.8, 1.2, noise(25, 78) + .6 * noise(7, 79))) * np.exp(.07 * noise(3, 80))[..., None]
     L.lay(earth, 1, "forest_soil")
     L.lay(grass, .95 * meadow * smooth(.95, .55, wood), "meadow", .07)
     L.lay(grass * A([.72, .80, .70]), .85 * meadow * smooth(.55, .8, wood), "forest_soil", .08)
     L.lay(stone, rock, "rock_ledges", .12, sharp=True)
     L.lay(stone * .92, cliff, None, .12)
     L.lay(pebbles, bars, "river_stones", .11)
-    L.lay(A([.245, .215, .160]), bars * smooth(.35, .9, noise(16, 81) + .3 * (over_ < .5)) * smooth(.9, .3, over_), "sand", .03)
+    L.lay(A([.170, .150, .112]), bars * smooth(.35, .9, noise(16, 81) + .3 * (over_ < .5)) * smooth(.9, .3, over_), "sand", .03)
     L.lay(A([.125, .150, .060]), .7 * young, "weeds", .09)
     L.lay(pebbles * .72, banks, "river_stones", .11)
     damp = np.maximum(smooth(.24, .05, over_ + .05 * noise(5, 82)) * smooth(150, 110, off), smooth(.45, .1, h - run) * smooth(9, 5, d))
