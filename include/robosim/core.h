@@ -507,7 +507,7 @@ RS_API rs_finish rs_mesh_finish(const char *mesh_file, float *hidden);
 
 /* Open water, for pictures: the ".finish" file of its mesh starts with `water`, and then has any of these, each with its numbers.
  * The colour of the visual is that of deep water. Its albedo map holds numbers over the whole mesh: red and green how the water flows
- * (0.5: not at all, 0 and 1: 4 m/s towards -x/-y and +x/+y), blue how far the shore is (1: 64 m or more), alpha how open the
+ * (0.5: not at all, 0 and 1: 4 m/s towards -x/-y and +x/+y), blue how far the shore is (0: 12 m inland, 1: 64 m out or more), alpha how open the
  * water is to wind and swell: 1 the sea, 0.5 a pond or a river; from 0.5 to 0 it is a river that is more and more white with air. Waves come from the wind of the world. */
 typedef struct {
   float clear;        /* `clear`: metres down to which one sees a white disc; 8 */

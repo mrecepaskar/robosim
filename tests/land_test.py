@@ -82,5 +82,35 @@ check("the photo gives the colour, but not that of snow", drawn(1, 0) and drawn(
 code = (ROOT / "scripts/assets/surfaces.py").read_text()
 worlds = "".join((ROOT / f"scripts/assets/{w}.py").read_text() for w in ("badlands", "pasture", "limestone"))
 check("surfaces of its own are made by surfaces.py", all(f'@surface("{s}"' in code for s in ("turf_grazed", "turf_stony", "scree", "scree_fine", "stone_plates", "limestone", "clay_crust", "wash", "soil_red_stony", "snow_old")) and "drawn=True" in worlds)
+# A real place: water is where the measured heights are even, the shadows of the day of the picture go, and single trees are found.
+import math  # noqa: E402
+
+import real  # noqa: E402
+
+n, step = 401, 2.0
+rng = np.random.default_rng(3)
+y, x = (np.mgrid[0:n, 0:n] - 200) * step
+land = np.float32(20 + .05 * x + 160 * np.exp(-((x - 120) ** 2 + y ** 2) / 2 / 50 ** 2) + cv2.GaussianBlur(rng.standard_normal((n, n)), (0, 0), 2) * 4)
+lake = np.hypot(x + 250, y) < 90
+land[lake] = 4
+top, wet = real.level_water(land, step, 5000)
+check("a lake is found where it is, and nothing else", (wet & lake).sum() > .93 * lake.sum() and (wet & ~lake).sum() < .03 * lake.sum(), ((wet & lake).sum() / lake.sum(), (wet & ~lake).sum()))
+check("it lies at its own height", abs(top[wet] - 4).max() < .05, abs(top[wet] - 4).max())
+sun = real.shading(land, step, math.radians(130), math.radians(35))
+behind, before = sun[200 - 40, 260 - 40], sun[200 + 25, 260 + 25]        # north-west of the hill, and south-east
+check("the far side of a hill is dark, the near one is not", behind < .2 < .8 < before, (behind, before))
+seen = np.repeat((.25 * (.12 + .88 * sun))[..., None], 3, 2).astype(np.float32)
+clear, shade = real.sunless(seen, land, step * (n - 1))
+spread = lambda a: np.log(a.mean(2)[~lake]).std()
+check("without its sun the picture is more even", spread(clear) < .75 * spread(seen), (spread(clear), spread(seen)))
+seen = np.full((600, 600, 3), .3, np.float32)
+spots = [(50, 60), (100, 20), (-80, -90), (0, 120)]
+for a, b in spots:
+    cv2.circle(seen, (int((a + 150) * 2), int((150 - b) * 2)), 4, (.04, .07, .03), -1)
+a, b, _ = real.dark_spots(seen, 300, 4, .3)
+check("four trees are four dark spots", len(a) == 4 and all(np.hypot(a - p, b - q).min() < 1 for p, q in spots), (a, b))
+east, north = real.swiss_grid(46.951083, 7.438632)        # the old observatory of Bern, where the grid begins
+back = real.swiss_degrees(east, north)
+check("the grid of Switzerland, there and back", abs(east - 2600000) < 2 and abs(north - 1200000) < 2 and np.allclose(back, (46.951083, 7.438632), atol=2e-5), (east, north, back))
 print("land:", "failed" if bad else "passed")
 sys.exit(bool(bad))

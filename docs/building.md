@@ -127,7 +127,7 @@ The cars, the trees and the other worlds have builders of their own, to be run i
 `airfield.py`, `swiss.py`, `city.py`. `plants.py spruce` grows one tree anew; what it may look like is written in `grow.py`.
 `clouds.py` makes the maps of the [clouds](clouds.md). `trees.py` makes the 58 species of [trees](trees.md) in about ten minutes, `forest.py` then the eight forests; together they take 2.5 GB.
 `surfaces.py` makes the [grounds](grounds.md) in about seven minutes; `machines.py` makes what works on them. `airfield.py`, `village.py`, `farmland.py` (with `harvest`) and `highland.py` lay them out and need both first.
-`coast.py`, `lake.py`, `river.py` and `delta.py` make the worlds with [water](water.md), `dunes.py`, `canyon.py`, `glacier.py` and `volcano.py` the bare ones, each in one to three minutes.
+`coast.py`, `lake.py`, `river.py` and `delta.py` make the worlds with [water](water.md), `dunes.py`, `canyon.py`, `glacier.py` and `volcano.py` the bare ones, each in one to three minutes. `canyon.py` and `lake.py` are real places: `real.py` fetches their heights and pictures from the servers of the USGS and of swisstopo and takes the shadows of that day out. Another place in the United States or in Switzerland needs little more than other coordinates.
 `badlands.py`, `pasture.py` and `limestone.py` make land without fields; they compile `erode.cpp`, so they need `c++` and NumPy, SciPy and OpenCV.
 
 The first command downloads models and textures of [Poly Haven](https://polyhaven.com) (CC0) and

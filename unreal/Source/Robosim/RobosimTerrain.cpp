@@ -349,6 +349,8 @@ USceneComponent* ARobosimWorld::BuildTerrain(const rs_visual& V)
 			static const float Sizes[Levels] = {1.f, 0.9f, 0.42f, 0.2f};
 			for (int32 L = 0; L < Levels; ++L) Mesh->GetRenderData()->ScreenSize[L].Default = Sizes[L];
 
+			// In a film the camera goes far and nobody waits for a picture: all ground stays as fine as it is, for a coarser one moves rocks and their shadows all at once.
+			static const bool bFinest = FCString::Strifind(FCommandLine::Get(), TEXT("RobosimFollow=")) || FCString::Strifind(FCommandLine::Get(), TEXT("RobosimVideo="));
 			UStaticMeshComponent* Tile = NewObject<UStaticMeshComponent>(this);
 			Tile->SetMobility(EComponentMobility::Movable);
 			Tile->SetupAttachment(Root);
@@ -356,6 +358,7 @@ USceneComponent* ARobosimWorld::BuildTerrain(const rs_visual& V)
 			Tile->SetRelativeLocation(FVector(Map->offset[0] - Map->size[0] / 2, -(Map->offset[1] - Map->size[1] / 2), Map->offset[2]) * 100);
 			Tile->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Tile->SetCastShadow(false);
+			if (bFinest) Tile->SetForcedLodModel(1);
 			Tile->RegisterComponent();
 			// Its shadow is cast from a little lower: below a low sun each triangle that leans away from it would else darken itself, and a slope of snow comes out in steps.
 			UStaticMeshComponent* Shade = NewObject<UStaticMeshComponent>(this);
@@ -366,6 +369,8 @@ USceneComponent* ARobosimWorld::BuildTerrain(const rs_visual& V)
 			Shade->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Shade->SetHiddenInGame(true);
 			Shade->bCastHiddenShadow = true;
+			Shade->bCastFarShadow = true; // or the shadow of a whole hill appears at once when the camera comes near enough
+			if (bFinest) Shade->SetForcedLodModel(1);
 			Shade->RegisterComponent();
 			++Tiles;
 		}

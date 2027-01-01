@@ -79,7 +79,7 @@
  },
  "canyon": {
   "title": "Canyon",
-  "about": "Red walls 200 m high above a green river",
+  "about": "Horseshoe Bend, Arizona: 330 m above the river",
   "place": 14,
   "view": [-45, -38, 16, 0, 0, 2]
  },
@@ -103,13 +103,13 @@
  },
  "lake": {
   "title": "Mountain lake",
-  "about": "Clear water below walls of rock",
+  "about": "The Matterhorn and the Stellisee, Zermatt",
   "place": 18,
   "view": [-45, -38, 16, 0, 0, 2]
  },
  "river": {
   "title": "River",
-  "about": "Rapids, gravel banks, a waterfall and a spring",
+  "about": "Rapids, gravel banks and pools in a wooded valley",
   "place": 19,
   "view": [-45, -38, 16, 0, 0, 2]
  },

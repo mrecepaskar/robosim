@@ -100,11 +100,12 @@ def mirrored(seen):
     return np.vstack([two, two[::-1]])
 
 
-def beyond(name, trees, meadow, ground, step, high, seed, least=170, seen=None, sea=None, above=None):
-    """Writes the model NAME_beyond; above: land lies at least that high, for plains beside water; sea: for places (.., x y) how much of a sea is there, 0 to 1, and how deep its ground lies, None without; trees: what grows there, None for farmland; least: metres that its hills are high; seen: a picture of untouched land (light, red first) that they look like, None for farmland; ground: the heights of the land inside, rows from north to south, whose rim it goes on from.
+def beyond(name, trees, meadow, ground, step, high, seed, least=170, seen=None, sea=None, above=None, real=None):
+    """Writes the model NAME_beyond; above: land lies at least that high, for plains beside water; sea: for places (.., x y) how much of a sea is there, 0 to 1, and how deep its ground lies, None without; trees: what grows there, None for farmland; least: metres that its hills are high; seen: a picture of untouched land (light, red first) that they look like, None for farmland; ground: the heights of the land inside, rows from north to south, whose rim it goes on from; real: (heights, picture, metres), a wider square of a real place, which then is all there is.
     Returns how high these hills are at places (x, y), and how much of a glade is there, from 0 to 1."""
     half = step * (len(ground) // 2)
-    rings, turns = np.geomspace(1, FAR / half, 70), np.linspace(0, 2 * np.pi, 361)
+    fine = 2 if real else 1
+    rings, turns = np.geomspace(1, (FAR if real is None else .49 * real[2]) / half, 70 * fine), np.linspace(0, 2 * np.pi, 360 * fine + 1)
     way = np.stack([np.cos(turns), np.sin(turns)], 1)
     square = way / abs(way).max(1, keepdims=True)
     # The first rings are squares like the land, the last are circles.
@@ -127,6 +128,8 @@ def beyond(name, trees, meadow, ground, step, high, seed, least=170, seen=None, 
     if sea:
         share, floor = sea(p)
         z = z * (1 - share) + np.minimum(z, floor) * share
+    if real:
+        z = look(real[0], p, real[2] / (len(real[0]) - 1)) * t + (1 - t) * (look(real[0], p, real[2] / (len(real[0]) - 1)) + (edge - look(real[0], p[0], real[2] / (len(real[0]) - 1)))[None]) - 1.5
     z[0] -= 4
     p = np.dstack([p, z])
     du, dv = np.gradient(p, axis=0), np.gradient(p, axis=1)
@@ -136,10 +139,10 @@ def beyond(name, trees, meadow, ground, step, high, seed, least=170, seen=None, 
     i = (a * len(turns) + b).ravel()
     faces = np.concatenate([np.stack([i, i + len(turns), i + len(turns) + 1], 1), np.stack([i, i + len(turns) + 1, i + 1], 1)])
     file = CACHE / "baked" / (f"{name}_beyond.jpg" if trees else f"{name}_beyond_grass.jpg")
-    rank, colour, glade = canopy(trees, meadow, seed) if trees else (None, farms(name, seed) if seen is None else mirrored(seen), np.zeros((SIZE, SIZE)))
+    rank, colour, glade = canopy(trees, meadow, seed) if trees else (None, real[1] if real else farms(name, seed) if seen is None else mirrored(seen), np.zeros((SIZE, SIZE)))
     Image.fromarray((np.clip(colour, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(file, quality=90)
     w = ModelWriter(OUT, f"{name}_beyond")
-    w.add("hills", [Part("", p.reshape(-1, 3), up.reshape(-1, 3), p[..., :2].reshape(-1, 2) / TILE, faces)], {"color": file}, roughness=1.0)
+    w.add("hills", [Part("", p.reshape(-1, 3), up.reshape(-1, 3), p[..., :2].reshape(-1, 2) / TILE if real is None else p[..., :2].reshape(-1, 2) / real[2] + .5, faces)], {"color": file}, roughness=1.0)
     sheds = {s: share for s, share in (trees or {}).items() if "fall" in SPECIES[s] and "dead" not in s}
     if sum(sheds.values()) > .5:    # they turn and fall like the trees before them, see trees.write_sheet: the year of the most common one
         s, pair = SPECIES[max(sheds, key=sheds.get)], lambda v: " ".join(f"{x:g}" for x in v)

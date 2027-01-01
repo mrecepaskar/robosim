@@ -76,7 +76,7 @@ class Land:
         rows, half = [], self.metres / 2 - 4
         for number, odds, least, most in sets:
             x, y = self.rng.uniform(-half, half, (2, number))
-            ok = (self.rng.random(number) < self.look(odds, x, y)) & (np.hypot(x, y) > 14)
+            ok = (self.rng.random(number) < self.look(odds, x, y)) & (np.hypot(x, y) > 14) & (self.look(self.steep, x, y) < 50)        # nothing lies on a wall
             x, y = x[ok], y[ok]
             r, z = least * (most / least) ** (self.rng.random(len(x)) ** 2.8), self.look(self.h, x, y)
             rows.append(np.column_stack([x, y, z - .15 * r, r, pick(x, y, z) if pick else self.rng.integers(0, len(kinds), len(x))]))
@@ -139,13 +139,13 @@ class Land:
                 dusty(OUT / f"{name}_trees")
             self.models.append(f"{name}_trees")
 
-    def world(self, place, sun=(.66, .40, -.58), season=7.2, sky="few_clouds", dry=None, hills=(190, 81, 170), more=(), pad=True, rim=None, sea=None, seen=None, above=None):
+    def world(self, place, sun=(.66, .40, -.58), season=7.2, sky="few_clouds", dry=None, hills=(190, 81, 170), more=(), pad=True, rim=None, sea=None, seen=None, above=None, real=None):
         """hills: how high they are beyond the square, their seed, the least height; more: models that were written besides."""
         w = World(self.name, f"{self.name}.py", CREDIT, place=place, sun=sun)
         w.text = w.text.replace('<robosim:weather sky="few_clouds"/>', f'<robosim:weather sky="{sky}" season="{season}"/>')
         if dry is not None:
             w.text += f"    <robosim:dry_summer>{dry}</robosim:dry_summer>\n"
-        beyond(self.name, None, None, self.h if rim is None else rim, self.step, hills[0], hills[1], least=hills[2], seen=self.photo if seen is None else seen, sea=sea, above=above)
+        beyond(self.name, None, None, self.h if rim is None else rim, self.step, hills[0], hills[1], least=hills[2], seen=self.photo if seen is None else seen, sea=sea, above=above, real=real)
         for model in (*self.models, f"{self.name}_beyond", *more):
             w.put(model)
         if pad:

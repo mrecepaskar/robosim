@@ -31,8 +31,6 @@
     <include><uri>model://river_trees</uri><name>river_trees_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://river_beyond</uri><name>river_beyond_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://river_water</uri><name>river_water_0</name><pose>0 0 0 0 0 0</pose></include>
-    <include><uri>model://river_brook</uri><name>river_brook_0</name><pose>0 0 0 0 0 0</pose></include>
-    <include><uri>model://river_fall</uri><name>river_fall_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://landing_pad</uri><name>landing_pad_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://ground_station</uri><name>ground_station_0</name><pose>6 5 0 0 0 2.5</pose></include>
   </world>

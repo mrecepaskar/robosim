@@ -43,7 +43,7 @@ to touch are not there. Lidars and depth cameras see the ground.
 | `robosim pasture` | 3 km of a highland pasture in June: turf with heaps of stones and the paths of animals, a brook, walls of rock with scree below them, the last snow |
 | `robosim limestone` | 2.5 km of limestone hills in late summer: ledges and pavements of grey rock, red earth, dry grass, kermes oak and juniper |
 | `robosim dunes` | 2 km of sand: crescents up to 40 m high that the wind piled up, with a sharp edge and a slope of 33 degrees in their lee, gravel and dry clay between them |
-| `robosim canyon` | Red and cream layers 200 m deep, cut by a green river with rapids; ledges, fallen blocks, trees on its bars |
+| `robosim canyon` | A real place as it was measured from the air: Horseshoe Bend of the Colorado River in Arizona; you start at the edge, 330 m above the water, and the river turns back on itself below |
 | `robosim glacier` | A tongue of ice between peaks at 3200 m: crevasses, blue ice, bands of stones, drifts of packed snow |
 | `robosim volcano` | A volcano that went out long ago: its worn cone, 200 m high, under grass and junipers, a lake of 100 m in the crater, and old lava under moss at its foot |
 

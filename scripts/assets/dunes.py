@@ -90,7 +90,7 @@ if __name__ == "__main__":
     print("land", L.h.min().round(1), L.h.max().round(1), "steepest", L.steep.max().round(), *(f"{k} {v.mean():.3f}" for k, v in dict(lee=lee, flat=flat, clay=clay).items()))
     L.paint()
     L.stones(((60000, .25 * flat * (1 - clay), .15, .5), (3000, .2 * flat, .5, 1.6)), [(.25, .185, .125), (.33, .26, .18)])
-    L.grow((("oleaster", 2.2, .6), ("kermes_oak", 1.1, .4)), flat * smooth(.2, 1.2, noise(90, 72) + .5 * L.wide_low) * .12, 50000)
+    # Nothing grows here: a single bush in all this sand looks lost.
     if "look" in sys.argv:
         L.seen(sys.argv[-1])
     L.write(rocks=(("aerial_rocks_02", 14, 0), ("aerial_rocks_02", 9, 80)))

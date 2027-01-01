@@ -67,8 +67,8 @@ Your own SDF worlds and models from Gazebo open, too.
 hill country with its village, and a plain at harvest with [combines and ploughs at work](docs/routes.md#machines-in-the-fields).
 
 ### Water, as an add-on
-![A coast, a mountain lake, a waterfall and a delta](docs/images/water.jpg)
-A [coast, a mountain lake, a river with a waterfall, a delta](docs/water.md). Waves follow the wind and break on the beach, the sun glitters on them as it was measured from aircraft,
+![A coast, a mountain lake, a river and a delta](docs/images/water.jpg)
+A [coast, a mountain lake, a river, a delta](docs/water.md). Waves follow the wind and break on the beach, the sun glitters on them as it was measured from aircraft,
 and the bed shows only where it is shallow.
 
 ### Fields through the year

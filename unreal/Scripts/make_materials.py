@@ -1904,44 +1904,49 @@ struct Waves
 } Sum;
 """
 
-# What comes ashore: crests that lie along the beach, break, and run out as a sheet of foam with holes. d: metres to the shore.
+# What comes ashore: crests that lie along the beach and break; each throws a sheet of water up the sand that slows down, stands, and runs back into the sea, faster and
+# faster, until the next one meets it. Foam is carried by the sheet, up and down. d: metres to the shore, below 0 on land; out: the way to the sea.
 SURF = """
 struct Breakers
 {
-    float2 Of(float2 m, float d, float t, float size, Value N)      // how thick the foam is, and how far the water has run up (metres of height)
+    float foam, high, moved;      // how thick the foam is; how high the water has run up, and how far, both in metres
+    void Set(float2 m, float d, float2 out_, float t, float size, Value N)
     {
-        float uneven = N.At(m / 41) * 8 + N.At(m / 12) * 2.6 + N.At(m / 3.7) * 0.7;
+        float2 along = m - out_ * d;                                  // the next place on the line of the shore: all of one sheet belongs to it
+        float uneven = N.At(along / 41) * 8 + N.At(along / 12) * 2.6;
         float period = 4 + 4 * size, apart = 6 + 12 * size;
-        float turn = (d + uneven) / apart + t / period;
-        float behind = 1 - frac(turn), which = floor(turn);          // 1 at the front of a wave, 0 before the next one
-        float strong = saturate(0.55 + 1.5 * (N.At(m / 27 + which * 7.3) + 0.25));
-        float reach = 5 + 45 * size, zone = saturate(1.35 * (1 - d / reach));
+        float turn = (max(d, 0) + uneven) / apart + t / period, age = frac((uneven) / apart + t / period), which = floor(uneven / apart + t / period);
+        float strong = saturate(0.55 + 1.5 * (N.At(along / 27 + which * 7.3) + 0.25)), last = saturate(0.55 + 1.5 * (N.At(along / 27 + (which - 1) * 7.3) + 0.25));
+        // Up in a third of the time, back in two: friction with the sand holds it longer on the way down.
+        float rise = age < 0.34 ? 1 - (1 - age / 0.34) * (1 - age / 0.34) : 1 - pow((age - 0.34) / 0.66, 2);
+        float reach = (0.55 + 0.45 * lerp(last, strong, smoothstep(0, 0.3, age))) * rise - 0.28;
+        high = 0.42 * size * reach * saturate(1 - d / 20);
+        float here = strong;
+        moved = high / 0.075;                                         // a beach rises about 7 in 100
+        d += moved;
+        turn += (N.At((m + out_ * moved) / 3.7) * 0.7) / apart;
+        float behind = 1 - frac(turn);                                // 1 at the front of a wave, 0 before the next one
+        strong = saturate(0.55 + 1.5 * (N.At(along / 27 + floor(turn) * 7.3) + 0.25));
+        float far = 5 + 45 * size, zone = saturate(1.35 * (1 - d / far));
         float front = smoothstep(0.90, 0.965, behind) * smoothstep(1.0, 0.985, behind);
-        float sheet = smoothstep(0.1, 1.0, behind) * 1.05 * saturate(1.6 - 2.0 * d / reach) + 0.35 * saturate(1.3 - 2.2 * d / reach);
-        float foam = max(front * 1.25, sheet) * zone * strong * saturate(4 * size);
-        return float2(foam, 0.18 * size * sin(6.2832 * (t / period + uneven / apart)) * saturate(1 - d / 20));
+        float sheet = smoothstep(0.1, 1.0, behind) * 1.05 * saturate(1.6 - 2.0 * d / far) + 0.35 * saturate(1.3 - 2.2 * d / far);
+        // On the sand: it gets thick while it comes, then breaks up into a net that goes back with the water. It begins as the one before has ended, or the edge would jump.
+        float comes = smoothstep(0, 0.16, age);
+        float thrown = lerp(0.42, 1.0, comes * (1 - smoothstep(0.18, 0.75, age))) + 0.5 * smoothstep(0.9, 0.3, d) * smoothstep(0.5, 0.25, age) * comes;
+        foam = lerp(max(front * 1.25, sheet) * strong, thrown * lerp(last, here, comes), smoothstep(3.5, 0.5, d)) * zone * saturate(4 * size);
     }
-} Shore;
+};
 """
 
 WATER = NOISE + WAVES + SURF + """
 float2 m = P.xy / 100, dx = ddx(m), dy = ddy(m);
-if (Up.z < 0.75)
-{
-    // A fall: threads of white water that come down.
-    float w3 = max(length(ddx(P)), length(ddy(P))) / 100, z = P.z / 100, side = dot(m, normalize(float2(-Up.y, Up.x) + 1e-5));
-    float sway = 0.25 * N.At(float2(side * 0.7, (z + Air.x * 6) / 5));
-    float2 q = float2(side + sway, (z + Air.x * 7.5) / 9);
-    float threads = N.Octave(q, 0.55, w3) + 0.8 * N.Octave(q + 5, 0.19, w3) + 0.6 * N.Octave(float2(side + sway, (z + Air.x * 9) / 5) + 9, 0.075, w3);
-    return float4(0.5 * threads, 0.5 * N.Octave(q + 20, 0.3, w3), saturate(0.74 + (0.8 + 0.5 * At.y) * threads - 0.9 * pow(abs(2 * At.x - 1 + 0.5 * N.At(float2(z / 2.5 + Air.x * 3, 3))), 5)), 0.05);
-}
 float4 map = Shape.w > 0 ? Map.SampleGrad(Material.Clamp_WorldGroupSettings, At, ddx(At), ddy(At)) : float4(0.5, 0.5, 1, 1);
 float2 flow = (map.xy - 0.5019608) * 8 * float2(1, -1);
 float speed = length(flow), t = Air.x, white = saturate(1 - 2 * map.w), open = saturate(2 * map.w - 1);
 float fetch = lerp(min(40, Shape.x), Shape.x, open * open);
 float4 far = float4(Swell.x * open, Swell.yzw);
 float2 wind = Sea.xy;
-float d = map.z * 64, u = length(wind);
+float d = map.z * 76 - 12, u = length(wind);
 float4 s = Sum.Of(m, dx, dy, t, wind, fetch, far, 0, N, Tile, Material.Wrap_WorldGroupSettings);
 float2 slope = s.xy;
 float lost = s.w;
@@ -1964,8 +1969,11 @@ if (speed > 0.04)
             slope += share * rough * 0.28 * (1 - 0.2 * k) * ((ahead - here) * along + (beside - here) * side) / 0.22;
             lost += share * rough * rough * 0.012 * (1 - saturate(sizes[k] / max(2 * w, 1e-5) - 0.5));
         }
-        float torn = N.Octave(r, 1.7, w) + 0.7 * N.Octave(r + 5, 0.6, w) + 0.5 * N.Octave(r + 11, 0.2, w);
-        foam += share * smoothstep(0.02, 0.45, torn + 1.5 * white - 0.62);
+        // Foam is drawn out along the stream by a mean over a short way, not by turning the pattern: far from the origin each bend would wind it up like milk in coffee.
+        float2 way = along * 0.55;
+        float torn = 0.45 * (N.Octave(q - way, 1.3, w) + N.Octave(q, 1.3, w) + N.Octave(q + way, 1.3, w)) + 0.4 * (N.Octave(q - 0.4 * way + 5, 0.45, w) + N.Octave(q + 0.4 * way + 5, 0.45, w));
+        float lace = N.Octave(q + 11, 0.16, w) + 0.7 * N.Octave(q + 17, 0.06, w);
+        foam += share * 0.85 * smoothstep(0.05, 0.85, torn + 0.75 * lace + 1.35 * white - 0.55);
     }
 }
 // White horses: crests that break for some seconds, sharp in front, with lace behind (coverage after Monahan: 1% at 10 m/s, 10% at 20).
@@ -2004,7 +2012,21 @@ if (cover > 1e-4)
     foam += 0.30 * smoothstep(1.35 - 9 * cover, 2.1 - 9 * cover, strip) * saturate(0.25 / max(w, 1e-4) - 0.2);
 }
 float size = saturate(0.11 * u * saturate(fetch / 20000) + 0.6 * far.x);
-float2 surf = Shape.w > 0 && d < 60 ? Shore.Of(m, d, t, size, N) : 0;
+float2 surf = 0;
+if (Shape.w > 0 && d < 51 && size > 0.02)
+{
+    float2 out_ = 0;
+    for (int k = 0; k < 4; ++k)
+    {
+        float2 to = float2(k == 0 ? 1 : k == 1 ? -1 : 0, k == 2 ? 1 : k == 3 ? -1 : 0);
+        out_ += to * Map.SampleLevel(Material.Clamp_WorldGroupSettings, At + to * 0.0035, 0).z;
+    }
+    out_ /= max(length(out_), 1e-4);
+    Breakers shore;
+    shore.Set(m, d, out_, t, size, N);
+    surf = float2(shore.foam, shore.moved);
+    m += out_ * shore.moved;
+}
 if (surf.x > 0.01)
 {
     // Old foam is a net around holes: bright where two patches of noise meet.
@@ -2034,15 +2056,27 @@ LIFT = NOISE_PLAIN + WAVES + SURF + """
 if (Shape.z <= 0) return 0;
 float2 m = P.xy / 100;
 float4 map = Shape.w > 0 ? Map.SampleLevel(Material.Clamp_WorldGroupSettings, At, 0) : float4(0.5, 0.5, 1, 1);
-float d = map.z * 64, u = length(Sea.xy), t = Air.x;
+float d = map.z * 76 - 12, u = length(Sea.xy), t = Air.x;
 float open = saturate(2 * map.w - 1), fetch = lerp(min(40, Shape.x), Shape.x, open * open);
 float4 far = float4(Swell.x * open, Swell.yzw);
 float inside = saturate(4 - 4 * length(m) / Shape.z);
 float size = saturate(0.11 * u * saturate(fetch / 20000) + 0.6 * far.x);
-float most = 0.02 * d + 8 * smoothstep(0.8, 1, map.z) + 1e-3;      // it is shallow near the shore, and no wave is higher than the water is deep
+float most = 0.02 * max(d, 0) + 8 * smoothstep(0.8, 1, map.z) + 1e-3;      // it is shallow near the shore, and no wave is higher than the water is deep
 float up = Sum.Of(m, 0, 0, t, Sea.xy, fetch, far, 3.5 * Shape.y, N, Tile, Material.Wrap_WorldGroupSettings).z * saturate(d / 30) * inside;
 up = most * tanh(up / most);
-if (Shape.w > 0 && d < 20) up += Shore.Of(m, d, t, size, N).y;
+if (Shape.w > 0 && d < 20 && size > 0.02)
+{
+    float2 out_ = 0;
+    for (int k = 0; k < 4; ++k)
+    {
+        float2 to = float2(k == 0 ? 1 : k == 1 ? -1 : 0, k == 2 ? 1 : k == 3 ? -1 : 0);
+        out_ += to * Map.SampleLevel(Material.Clamp_WorldGroupSettings, At + to * 0.0035, 0).z;
+    }
+    out_ /= max(length(out_), 1e-4);
+    Breakers shore;
+    shore.Set(m, d, out_, t, size, N);
+    up += shore.high;
+}
 return float3(0, 0, up * 100);
 """
 
@@ -2072,13 +2106,12 @@ def water():
             "Tile": (node(m, "TextureObject", -1300, 300, texture=waves(), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR), ""),
             "Swell": (node(m, "VectorParameter", -1300, 400, parameter_name="Swell", default_value=unreal.LinearColor(0, 60, 1, 0)), "RGBA"),
             "Shape": (node(m, "VectorParameter", -1300, 600, parameter_name="Shape", default_value=unreal.LinearColor(300000, 0, 0, 0)), "RGBA"), "Sea": at("Sea", -1300, 800)}
-    up = (node(m, "VertexNormalWS", -1300, 1050), "")
     body = (node(m, "VectorParameter", -1300, 1000, parameter_name="Body", default_value=unreal.LinearColor(0.01, 0.035, 0.05, 8)), "RGBA")
-    seen = (custom(m, WATER, {**look, "Air": at("Air", -1300, 900), "Now": at("Now", -1300, 950), "Up": up}, "FLOAT4", -900, 0), "")
+    seen = (custom(m, WATER, {**look, "Air": at("Air", -1300, 900), "Now": at("Now", -1300, 950)}, "FLOAT4", -900, 0), "")
     part = lambda code, kind, y, **more: custom(m, code, {"S": seen, **{k: v for k, v in more.items()}}, kind, -400, y)
     link = lib.connect_material_property
     link(part("return lerp(0.02, 0.75, S.z).xxx;", "FLOAT3", 0), "", unreal.MaterialProperty.MP_BASE_COLOR)
-    link(part("return normalize(Up.z < 0.75 ? Up + float3(S.xy, 0) : float3(-S.xy, 1));", "FLOAT3", 150, Up=up), "", unreal.MaterialProperty.MP_NORMAL)
+    link(part("return normalize(float3(-S.xy, 1));", "FLOAT3", 150), "", unreal.MaterialProperty.MP_NORMAL)
     m.set_editor_property("tangent_space_normal", False)
     # Small waves mirror as a rough surface does: alpha squared is the variance of their slopes; half of it, for Unreal's surfaces throw more light far aside than water does.
     link(part("return lerp(clamp(pow(0.5 * S.w, 0.25), 0.03, 0.75), 0.9, S.z);", "FLOAT1", 300), "", unreal.MaterialProperty.MP_ROUGHNESS)

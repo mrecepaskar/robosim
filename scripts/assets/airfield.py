@@ -52,8 +52,11 @@ meadow = np.array([46, 74, 62.0])
 near = np.clip(1 - apart / 60, 0, 1)[..., None]
 colour = np.where((border < 4)[..., None], [40, 63, 51], colour)
 colour = colour * (1 - wood[..., None]) + np.array([26, 42, 34]) * wood[..., None]
-stripes = 1 + 0.10 * np.sign(np.sin(y * np.pi / 14))
-colour = colour * (1 - near) + (meadow * stripes[..., None]) * near
+# The grass beside the runway: here denser, there dry or trodden, without any order.
+uneven = sum(a * (gaussian_filter(rng.standard_normal((POINTS, POINTS)), s) * s * 3.545) for s, a in ((1.2, .035), (3.5, .05), (10, .05)))
+dry = np.clip(.5 + .5 * gaussian_filter(rng.standard_normal((POINTS, POINTS)), 5) * 5 * 3.545, 0, 1)[..., None] * .35
+meadow = (meadow * (1 - dry) + np.array([56, 88, 84.0]) * dry) * np.exp(uneven)[..., None]
+colour = colour * (1 - near) + meadow * near
 road = (abs(y + 150 + 14 * np.sin(x / 300)) < 4) | ((abs(x - 120 - 10 * np.sin(y / 200)) < 4) & (y < -150))
 colour = np.where(road[..., None], [118, 126, 132], colour)
 colour *= (0.82 + 0.36 * noise((POINTS, POINTS), 9, 9, 14))[..., None]

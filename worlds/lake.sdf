@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- Written by scripts/assets/lake.py. Shaped here by running water, wind and ice, with surfaces made plant by plant and stone by stone; images of rock from polyhaven.com, which are CC0 -->
+<!-- Written by scripts/assets/lake.py. Source: Federal Office of Topography swisstopo (swissALTI3D, SWISSIMAGE). Far heights beyond the border: produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Plants and surfaces made here; images of rock from polyhaven.com, which are CC0 -->
 <sdf version="1.9" xmlns:robosim="https://robosim.dev">
   <world name="lake">
     <robosim:weather sky="few_clouds" season="7.3"/>
@@ -15,9 +15,9 @@
     <spherical_coordinates>
       <surface_model>EARTH_WGS84</surface_model>
       <world_frame_orientation>ENU</world_frame_orientation>
-      <latitude_deg>40.83</latitude_deg>
-      <longitude_deg>41.16</longitude_deg>
-      <elevation>2950</elevation>
+      <latitude_deg>46.01339</latitude_deg>
+      <longitude_deg>7.80201</longitude_deg>
+      <elevation>2539</elevation>
     </spherical_coordinates>
     <light name="sun" type="directional">
       <pose>0 0 100 0 0 0</pose>
@@ -31,7 +31,6 @@
     <include><uri>model://lake_trees</uri><name>lake_trees_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://lake_beyond</uri><name>lake_beyond_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://lake_water</uri><name>lake_water_0</name><pose>0 0 0 0 0 0</pose></include>
-    <include><uri>model://lake_brook</uri><name>lake_brook_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://landing_pad</uri><name>landing_pad_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://ground_station</uri><name>ground_station_0</name><pose>6 5 0 0 0 2.5</pose></include>
   </world>

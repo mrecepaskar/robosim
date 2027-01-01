@@ -29,7 +29,6 @@
     <robosim:dry_summer>1.0</robosim:dry_summer>
     <include><uri>model://dunes_ground</uri><name>dunes_ground_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://dunes_stones</uri><name>dunes_stones_0</name><pose>0 0 0 0 0 0</pose></include>
-    <include><uri>model://dunes_trees</uri><name>dunes_trees_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://dunes_beyond</uri><name>dunes_beyond_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://landing_pad</uri><name>landing_pad_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://ground_station</uri><name>ground_station_0</name><pose>6 5 0 0 0 2.5</pose></include>
