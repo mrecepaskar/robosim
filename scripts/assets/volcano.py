@@ -66,31 +66,40 @@ if __name__ == "__main__":
     far = smooth(150, 900, np.minimum(np.hypot(x - CONE[0], y - CONE[1]) - 330, np.hypot(x - SMALL[0], y - SMALL[1])))             # the ash lies deep near the cones, further away grass has come through
     high = (L.h - np.median(L.h[plain > .9])) / 200
     crater = smooth(128, 112, np.hypot(x - CONE[0], y - CONE[1]))
-    # Soil gathers in the gullies and on the lower slopes first, and on the floor of the crater.
-    green = cones * (1 - lava) * np.clip(1.05 - 1.25 * high + 1.1 * crater + .9 * L.low + .30 * noise(70, 80) + .25 * noise(16, 81) - 1.3 * smooth(34, 44, L.steep), 0, 1)
-    grass = green + plain * np.clip(.35 + 1.15 * far + .22 * noise(160, 62) + .20 * noise(28, 63) + .18 * noise(5, 79) + .35 * L.wide_low, 0, 1)
-    ash = A([.092, .078, .064]) * np.exp(.13 * noise(40, 64) + .07 * noise(6, 65))[..., None]
-    L.lay(ash, 1, "scree_fine", .10)
-    L.lay(A([.150, .122, .085]) * np.exp(.10 * noise(25, 66))[..., None], .7 * plain * smooth(-.2, .6, far + .3 * noise(40, 58)), "scree_fine", .10)
-    L.lay(over(np.broadcast_to(A([.215, .200, .098]), h.shape + (3,)), A([.130, .150, .058]), smooth(-.8, 1.8, noise(90, 67) + .5 * noise(12, 59))), .88 * grass, "steppe_green", .08)
-    L.lay(A([.118, .092, .070]) * np.exp(.10 * noise(60, 68) + .08 * noise(5, 69))[..., None], cinder, "scree_fine", .10)
-    red = np.clip(.8 * vent * smooth(-.2, .9, noise(30, 70)) + .5 * cinder * smooth(.9, 1.6, noise(110, 71)), 0, 1)
-    L.lay(A([.170, .100, .066]) * np.exp(.14 * noise(8, 72))[..., None], .55 * red * (1 - .8 * green), "scree_fine", .11)          # rust that weather has made brown
-    L.lay(over(np.broadcast_to(A([.215, .200, .098]), h.shape + (3,)), A([.130, .150, .058]), smooth(-.8, 1.8, noise(90, 67) + .5 * noise(12, 59))), .88 * green, "steppe_green", .08)
-    rough = A([.070, .064, .058]) * np.exp(.20 * noise(12, 75) + .22 * noise(3, 76) - .5 * smooth(0, .5, L.low))[..., None]
-    L.lay(rough, lava, "lava", .16, sharp=True)
-    L.lay(over(np.broadcast_to(A([.150, .165, .072]), h.shape + (3,)), A([.215, .215, .120]), smooth(-.4, 1.2, noise(18, 77))) * np.exp(.10 * noise(4, 78))[..., None], .92 * moss, "moss", .10)
-    L.lay(L.colour, smooth(50, 58, L.steep), None, .14)
-    print("land", L.h.min().round(1), L.h.max().round(1), *(f"{k} {v.mean():.3f}" for k, v in dict(lava=lava, moss=moss, cinder=cinder, grass=grass, red=red).items()))
-    L.paint()
-    L.stones(((170000, .28 * lava + .03 * plain, .25, 1.2), (40000, .22 * lava + .03 * cinder, .9, 3.6)), [(.048, .045, .045), (.080, .066, .060)])
-    L.grow((("greek_juniper", 1.8, .5), ("birch", 4, .35), ("oleaster", 2.5, .3)), np.clip(.10 * grass + .10 * moss + .10 * green, 0, 1), 90000)
     inside = np.hypot(x - CONE[0], y - CONE[1]) < 112
     level = L.h[inside].min() + 13
     lake = inside & (L.h < level)
+    over_ = L.h - level
+    # Soil gathers in the gullies and on the lower slopes first, and on the floor of the crater above the waterline.
+    green = cones * (1 - lava) * np.clip(1.05 - 1.25 * high + 1.1 * crater + .9 * L.low + .30 * noise(70, 80) + .25 * noise(16, 81) - 1.3 * smooth(34, 44, L.steep), 0, 1) * np.where(inside, smooth(.4, 2.2, over_ + .3 * noise(12, 83)), 1.0)
+    grass = green + plain * np.clip(.35 + 1.15 * far + .22 * noise(160, 62) + .20 * noise(28, 63) + .18 * noise(5, 79) + .35 * L.wide_low, 0, 1)
+    ash = A([.092, .078, .064]) * np.exp(.14 * noise(40, 64) + .10 * noise(6, 65) + .18 * L.low)[..., None]
+    L.lay(ash, 1, "scree_fine", .15)
+    L.lay(A([.150, .122, .085]) * np.exp(.10 * noise(25, 66))[..., None], .7 * plain * smooth(-.2, .6, far + .3 * noise(40, 58)), "scree_fine", .12)
+    L.lay(over(np.broadcast_to(A([.215, .200, .098]), h.shape + (3,)), A([.130, .150, .058]), smooth(-.8, 1.8, noise(90, 67) + .5 * noise(12, 59))), .88 * grass, "steppe_green", .11)
+    L.lay(A([.118, .092, .070]) * np.exp(.12 * noise(60, 68) + .11 * noise(5, 69) + .22 * L.low)[..., None], cinder, "scree_fine", .16)
+    red = np.clip(.8 * vent * smooth(-.2, .9, noise(30, 70)) + .5 * cinder * smooth(.9, 1.6, noise(110, 71)), 0, 1)
+    L.lay(A([.170, .100, .066]) * np.exp(.16 * noise(8, 72))[..., None], .55 * red * (1 - .8 * green), "scree_fine", .16, sharp=True)          # rust that weather has made brown
+    L.lay(over(np.broadcast_to(A([.215, .200, .098]), h.shape + (3,)), A([.130, .150, .058]), smooth(-.8, 1.8, noise(90, 67) + .5 * noise(12, 59))), .88 * green, "steppe_green", .11, sharp=True)
+    rough = A([.070, .064, .058]) * np.exp(.20 * noise(12, 75) + .22 * noise(3, 76) - .5 * smooth(0, .5, L.low))[..., None]
+    L.lay(rough, lava, "lava", .16, sharp=True)
+    L.lay(over(np.broadcast_to(A([.150, .165, .072]), h.shape + (3,)), A([.215, .215, .120]), smooth(-.4, 1.2, noise(18, 77))) * np.exp(.10 * noise(4, 78))[..., None], .92 * moss, "moss", .10)
+    # Ash/pebble shore rim, wet darkening at the waterline, and dark volcanic lakebed inside the crater.
+    shore_band = inside * smooth(2.0, .3, over_ + .25 * noise(10, 82)) * smooth(-.8, .0, over_)
+    L.lay(A([.125, .112, .098]) * np.exp(.10 * noise(6, 87))[..., None], shore_band, "scree_fine", .14, sharp=True)
+    damp = inside * smooth(.55, .02, over_ + .08 * noise(5, 84))
+    L.lay(L.colour * .50, damp, "")
+    L.lay(A([.055, .052, .048]) * np.exp(.08 * noise(8, 88))[..., None], lake.astype(float), "scree_fine", .10)
+    L.lay(L.colour, smooth(34, 44, L.steep), None, .16)
+    print("land", L.h.min().round(1), L.h.max().round(1), *(f"{k} {v.mean():.3f}" for k, v in dict(lava=lava, moss=moss, cinder=cinder, grass=grass, red=red).items()))
+    L.paint()
+    L.stones(((170000, .28 * lava + .08 * cinder + .03 * plain, .25, 1.2), (40000, .22 * lava + .05 * cinder, .9, 3.6)), [(.048, .045, .045), (.080, .066, .060)])
+    # Keep the crater cone bare; group scrub into natural clusters on the lower plain/lava only.
+    clump = smooth(.45, .78, noise(45, 85) + .4 * noise(12, 86))
+    L.grow((("greek_juniper", 1.8, .5), ("birch", 4, .35), ("oleaster", 2.5, .3)), np.clip((.35 * plain * grass + .30 * moss) * clump * (1 - cones) * (~lake), 0, 1), 90000)
     print("lake", level.round(1), "m up,", (np.sqrt(lake.sum() / np.pi) * 2 * LAND / (POINTS - 1)).round(), "m wide")
     if "look" in sys.argv:
         L.seen(sys.argv[-1], (np.where(lake, level - L.h, 0), (.36, .10, .06)), (100, 200))
-    L.write(dust=False, rocks=(("aerial_rocks_02", 14, 0), ("aerial_rocks_02", 9, 72)))
+    L.write(dust=False, rocks=(("aerial_rocks_02", 14, 0), ("aerial_rocks_02", 9, 38)))
     water("volcano_water", np.where(inside, L.h, 999), LAND, level, CREDIT, colour=(.010, .034, .030), clear=6, fetch=100, fine=2, reach=130, middle=CONE)
     L.world((38.58, 28.53, 760), season=5.6, hills=(120, 109, 90), more=("volcano_water",))

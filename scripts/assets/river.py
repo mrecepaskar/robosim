@@ -70,11 +70,11 @@ def land():
     bed = bar * (1 - edge) + plain * edge
     wide = 15 + 4 * np.sin(down / 83) + 1.6 * n2
     cut = lambda d, w, deep: deep * smooth(w * 1.25, w * .35, d)
-    channel = np.maximum(cut(off, wide, 2.1 + .8 * np.sin(down / 52)), cut(far2 + 1.2 * n2, np.maximum(6.5 + 2 * n1, 3), 1.35))
+    channel = np.maximum(cut(off, wide, 2.1 + .8 * np.sin(down / 52)), cut(far2 + 1.2 * n2, np.maximum(6.5 + 2 * n1, 3), 1.35) * (1 - edge))
     bed = bed - channel - .12 * noise(6, 25) * (channel > .1)
     t = smooth(135, 290, off + 40 * noise(150, 26))
     h = bed * (1 - t) + np.maximum(h, top + 3) * t
-    h = filled(h, LAND, free=off < 90)
+    h = filled(h, LAND, free=channel > .2)
     h += .05 * noise(6, 52, 2.5)
     pad = smooth(52, 22, np.hypot(x, y))
     h = h * (1 - pad) + pad * np.maximum(h[m - 11:m + 12, m - 11:m + 12].mean(), float(top[m, m]) + 2.6)

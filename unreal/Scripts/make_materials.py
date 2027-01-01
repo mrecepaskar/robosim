@@ -1969,11 +1969,15 @@ if (speed > 0.04)
             slope += share * rough * 0.28 * (1 - 0.2 * k) * ((ahead - here) * along + (beside - here) * side) / 0.22;
             lost += share * rough * rough * 0.012 * (1 - saturate(sizes[k] / max(2 * w, 1e-5) - 0.5));
         }
-        // Foam is drawn out along the stream by a mean over a short way, not by turning the pattern: far from the origin each bend would wind it up like milk in coffee.
-        float2 way = along * 0.55;
-        float torn = 0.45 * (N.Octave(q - way, 1.3, w) + N.Octave(q, 1.3, w) + N.Octave(q + way, 1.3, w)) + 0.4 * (N.Octave(q - 0.4 * way + 5, 0.45, w) + N.Octave(q + 0.4 * way + 5, 0.45, w));
-        float lace = N.Octave(q + 11, 0.16, w) + 0.7 * N.Octave(q + 17, 0.06, w);
-        foam += share * 0.85 * smoothstep(0.05, 0.85, torn + 0.75 * lace + 1.35 * white - 0.55);
+        // Foam is drawn out along the stream with crisp cellular lace, gated strictly by rapid intensity.
+        if (white > 0.01)
+        {
+            float2 way = along * 0.55;
+            float torn = 0.45 * (N.Octave(q - way, 1.3, w) + N.Octave(q, 1.3, w) + N.Octave(q + way, 1.3, w)) + 0.4 * (N.Octave(q - 0.4 * way + 5, 0.45, w) + N.Octave(q + 0.4 * way + 5, 0.45, w));
+            float2 curl = q + 0.25 * float2(N.At(q / 0.7), N.At(q / 0.7 + 7));
+            float web = (1 - min(abs(N.At(curl / 0.28 + 11)) * 4.0, 1)) * 0.65 + (1 - min(abs(N.At(curl / 0.11 + 17)) * 4.0, 1)) * 0.35;
+            foam += pow(share, 1.35) * 0.90 * smoothstep(0.02, 0.22, white) * smoothstep(0.32, 0.72, torn + 0.65 * web + 1.15 * white - 0.45);
+        }
     }
 }
 // White horses: crests that break for some seconds, sharp in front, with lace behind (coverage after Monahan: 1% at 10 m/s, 10% at 20).
