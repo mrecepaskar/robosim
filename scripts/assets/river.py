@@ -62,15 +62,15 @@ def land():
     off, down = near(MAIN, x, y, 330)
     far2, _ = near(SIDE, x, y, 60)
     top = level(down)
-    # The flood plain: terraces with trees, then bars of gravel, then the channels.
+    # The flood plain: dense forest banks hugging a single cohesive main channel (no scattered gravel-bar puddles).
     n1, n2 = noise(60, 21), noise(18, 22)
-    plain = top + 1.9 + .5 * noise(90, 23) + 1.2 * smooth(70, 130, off)
-    bar = top + .42 + .38 * n1 + .16 * n2 + .05 * noise(5, 20)
-    edge = smooth(-6, 6, off - 72 - 28 * noise(210, 24) - 5 * n2)
+    plain = top + 2.0 + .5 * noise(90, 23) + 1.2 * smooth(55, 115, off)
+    bar = top + 1.15 + .18 * n1 + .08 * n2 + .04 * noise(5, 20)
+    wide = 19 + 5 * np.sin(down / 90) + 2.0 * n2
+    edge = smooth(-6, 6, off - (wide + 12) - 10 * noise(120, 24) - 4 * n2)
     bed = bar * (1 - edge) + plain * edge
-    wide = 15 + 4 * np.sin(down / 83) + 1.6 * n2
     cut = lambda d, w, deep: deep * smooth(w * 1.25, w * .35, d)
-    channel = np.maximum(cut(off, wide, 2.1 + .8 * np.sin(down / 52)), cut(far2 + 1.2 * n2, np.maximum(6.5 + 2 * n1, 3), 1.35) * (1 - edge))
+    channel = cut(off, wide, 2.6 + .8 * np.sin(down / 52))
     bed = bed - channel - .12 * noise(6, 25) * (channel > .1)
     t = smooth(135, 290, off + 40 * noise(150, 26))
     h = bed * (1 - t) + np.maximum(h, top + 3) * t
@@ -110,7 +110,7 @@ def main():
     L.lay(A([.125, .150, .060]), .7 * young, "weeds", .09, height=.22)
     damp = smooth(.24, .05, over_ + .05 * noise(5, 82)) * smooth(150, 110, off)
     L.lay(L.colour * .52, damp, "")
-    L.lay(pebbles * A([.62, .62, .52]), deep > 0, "river_stones", .11)
+    L.lay(pebbles * A([.35, .36, .26]), deep > 0, "river_stones", .11)
     # The foot of a wall, too, is rock: a picture of grass that is laid from above runs down it in stripes.
     wall = maximum_filter(np.where(L.steep > 62, L.steep, 0), 5)
     L.lay(stone * .92, smooth(62, 66, wall) * (L.steep > 30) * (1 - cliff) * (deep <= 0), None, .12)
@@ -146,9 +146,9 @@ def main():
 
     reach = (off < 150) & (deep > -1)
     quick = .35 + 1.9 * smooth(.1, 1.2, deep) * smooth(18, 4, off) + 1.1 * smooth(.2, .9, np.cos(down / 52)) * smooth(15, 5, off)
-    rapid = smooth(.35, .95, np.cos(down / 52)) * smooth(1.9, .7, deep) * smooth(.15, .45, deep) * smooth(-.6, .6, noise(9, 84, 1.0))
+    rapid = smooth(.55, .95, np.cos(down / 52)) * smooth(1.9, .7, deep) * smooth(.15, .45, deep) * smooth(-.6, .6, noise(9, 84, 1.0))
     outside = np.where(off < 150, L.h, 99)
-    water("river_water", outside, LAND, 0, CREDIT, colour=(.020, .050, .045), clear=3.2, fetch=60, flow=drift(MAIN, off, quick, reach), white=.75 * rapid, fine=2.5, reach=1300, surface=np.float32(top - L.zero))
+    water("river_water", outside, LAND, 0, CREDIT, colour=(.010, .020, .010), clear=1.6, fetch=60, flow=drift(MAIN, off, quick, reach), white=.35 * rapid, fine=2.5, reach=1300, surface=np.float32(top - L.zero))
     L.world((40.93, 40.85, 610), season=6.4, hills=(260, 91, 230), more=("river_water",))
 
 

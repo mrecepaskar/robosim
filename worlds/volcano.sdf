@@ -1,8 +1,8 @@
 <?xml version="1.0"?>
-<!-- Written by scripts/assets/volcano.py. Shaped here by running water, wind and ice, with surfaces made plant by plant and stone by stone; images of rock from polyhaven.com, which are CC0 -->
+<!-- Written by scripts/assets/volcano.py. Heights measured from the air by the USGS (3DEP), pictures from above by the USDA (NAIP), both in the public domain, and plants and surfaces made here; images of rock from polyhaven.com, which are CC0 -->
 <sdf version="1.9" xmlns:robosim="https://robosim.dev">
   <world name="volcano">
-    <robosim:weather sky="few_clouds" season="5.6"/>
+    <robosim:weather sky="few_clouds" season="7.2"/>
     <physics type="ode">
       <max_step_size>0.004</max_step_size>
       <real_time_factor>1.0</real_time_factor>
@@ -15,9 +15,9 @@
     <spherical_coordinates>
       <surface_model>EARTH_WGS84</surface_model>
       <world_frame_orientation>ENU</world_frame_orientation>
-      <latitude_deg>38.58</latitude_deg>
-      <longitude_deg>28.53</longitude_deg>
-      <elevation>760</elevation>
+      <latitude_deg>42.939</latitude_deg>
+      <longitude_deg>-122.145</longitude_deg>
+      <elevation>2108</elevation>
     </spherical_coordinates>
     <light name="sun" type="directional">
       <pose>0 0 100 0 0 0</pose>

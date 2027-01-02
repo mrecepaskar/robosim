@@ -1,8 +1,8 @@
 <?xml version="1.0"?>
-<!-- Written by scripts/assets/glacier.py. Shaped here by running water, wind and ice, with surfaces made plant by plant and stone by stone; images of rock from polyhaven.com, which are CC0 -->
+<!-- Written by scripts/assets/glacier.py. Source: Federal Office of Topography swisstopo (swissALTI3D, SWISSIMAGE). Far heights: produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Surfaces made here; images of rock from polyhaven.com, which are CC0 -->
 <sdf version="1.9" xmlns:robosim="https://robosim.dev">
   <world name="glacier">
-    <robosim:weather sky="few_clouds" season="3.2"/>
+    <robosim:weather sky="clear" season="7.5"/>
     <physics type="ode">
       <max_step_size>0.004</max_step_size>
       <real_time_factor>1.0</real_time_factor>
@@ -15,9 +15,9 @@
     <spherical_coordinates>
       <surface_model>EARTH_WGS84</surface_model>
       <world_frame_orientation>ENU</world_frame_orientation>
-      <latitude_deg>40.84</latitude_deg>
-      <longitude_deg>41.13</longitude_deg>
-      <elevation>3180</elevation>
+      <latitude_deg>46.4952</latitude_deg>
+      <longitude_deg>8.04433</longitude_deg>
+      <elevation>2619</elevation>
     </spherical_coordinates>
     <light name="sun" type="directional">
       <pose>0 0 100 0 0 0</pose>
@@ -27,7 +27,6 @@
       <specular>0.3 0.3 0.3 1</specular>
     </light>
     <include><uri>model://glacier_ground</uri><name>glacier_ground_0</name><pose>0 0 0 0 0 0</pose></include>
-    <include><uri>model://glacier_stones</uri><name>glacier_stones_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://glacier_beyond</uri><name>glacier_beyond_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://landing_pad</uri><name>landing_pad_0</name><pose>0 0 0 0 0 0</pose></include>
     <include><uri>model://ground_station</uri><name>ground_station_0</name><pose>6 5 0 0 0 2.5</pose></include>

@@ -175,7 +175,7 @@ for t0, t1 in bands:
                     ss = a_ + v * (b_ - a_)
                     ring = np.concatenate([np.column_stack([ss, bank(ss, lo) + 1.3]), np.column_stack([ss[::-1], bank(ss[::-1], hi) - 1.3])])
                     p = bent(ring)
-                    if np.abs(p.mean(0)).max() > HALF or np.hypot(*p.T).min() < 62:
+                    if np.abs(p.mean(0)).max() > HALF:
                         continue
                     f = F.sown(p, 0, rng, (b_ - a_) * wide, last, SHARES)
                     # The rows follow the strip: a circle through three points of its middle line.
@@ -195,7 +195,7 @@ for t0, t1 in bands:
                     last = f.grows
                     fields.append(f), strips.append((a_, b_, lo, hi))
                     # Every ploughing carried soil down to the lower border: strips became steps with banks between them.
-                    inside = (s > a_ - 2) & (s < b_ + 2) & (t > bank(s, lo)) & (t <= bank(s, hi))
+                    inside = (s > a_ - 2) & (s < b_ + 2) & (t > bank(s, lo)) & (t <= bank(s, hi)) & (np.hypot(x, y) > 48)
                     slope = np.hypot(*np.gradient(base_))[inside].mean() / STEP if inside.any() else 0
                     if slope > .05:
                         c = bent(np.stack([s[inside], np.full(inside.sum(), m[1])], -1))

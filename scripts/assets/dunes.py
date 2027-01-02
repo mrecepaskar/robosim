@@ -17,7 +17,7 @@ LAND, POINTS = 2560.0, 2049
 def piled(n, cell, rounds, seed=3, slab=.7):
     """Sand that the wind carries towards +x, after Werner: slabs hop on, stay more often on sand than on bare ground, always in the lee of a dune, and slide where it is steeper than 33 degrees."""
     rng = np.random.default_rng(seed)
-    h = (8.5 * (1 + .5 * gaussian_filter(rng.normal(size=(n, n)), 12, mode="wrap") * 40) + rng.random((n, n)) * slab).clip(0)
+    h = (26.0 * (1 + .45 * gaussian_filter(rng.normal(size=(n, n)), 12, mode="wrap") * 36) + rng.random((n, n)) * slab).clip(4.0)
     h = np.round(h / slab) * slab
     lee, steep = np.arange(n) * cell * np.tan(np.radians(15)), cell * np.tan(np.radians(33))
     rows, cols = np.mgrid[0:n, 0:n]
@@ -44,31 +44,30 @@ def piled(n, cell, rounds, seed=3, slab=.7):
 def land():
     n = 320
     sand = piled(n, LAND / n, 4200)
-    soft = gaussian_filter(sand, 5, mode="wrap")
-    r, c = np.unravel_index(soft.argmin(), soft.shape)                  # a flat in the middle
-    sand = np.roll(sand, (n // 2 - r, n // 2 - c), (0, 1))
-    sand = sized(.72 * gaussian_filter(sand, (.9, 1.0), mode="wrap"), POINTS).clip(0)
-    sand = np.maximum(sand - .35, 0) 
-    sand, = warped(sand, LAND, 14, 190, 7)
-    ground = 7 * fbm(POINTS, LAND, 1100, 5) + .5 * fbm(POINTS, LAND, 90, 6)
-    sand = sand.clip(0)
-    # What is high moves on faster than what is low, until the lee side lies as steep as sand can, below an edge as sharp as a knife.
-    h = sand
-    for _ in range(9):
-        y, x = np.mgrid[0:POINTS, 0:POINTS].astype(np.float32)
-        for _ in range(3):
-            h = cv2.remap(h, x - 1.1 * np.clip(h, 0, 30) / 10, y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-        h, _ = erode(h, LAND, 5, soft=0, creep=.0, repose=.63)
-    for points, many in ((513, 120), (1025, 240), (2049, 40)):             # and it slides until nothing is steeper
-        h, _ = erode(sized(h, points), LAND, many, soft=0, creep=.0, repose=.53)
-    h = gaussian_filter(h, .8)
+    sand = sized(.62 * gaussian_filter(sand, (1.1, 1.2), mode="wrap"), POINTS).clip(0)
+    sand, = warped(sand, LAND, 14, 210, 7)
+    # Broad gentle megadune (draa) waves so dunes stretch continuously to the horizon without exceeding 33 deg angle of repose.
+    y, x = np.mgrid[0:POINTS, 0:POINTS] / (POINTS - 1) * LAND - LAND / 2
+    draa = 5.5 * (0.5 + 0.5 * np.sin((x + 110.0 * fbm(POINTS, LAND, 650, 11)) / 92.0))
+    draa += 3.0 * (0.5 + 0.5 * np.sin((x * 0.85 + y * 0.52 + 80.0 * fbm(POINTS, LAND, 420, 12)) / 62.0))
+    sand = (sand + draa).clip(0)
+    ground = 5 * fbm(POINTS, LAND, 1100, 5) + .3 * fbm(POINTS, LAND, 90, 6)
+    # Wind-shear slip faces capped cleanly at <=32 deg angle of repose so zero rock steepness ever triggers.
+    h = sand.astype(np.float32)
+    for _ in range(4):
+        yg, xg = np.mgrid[0:POINTS, 0:POINTS].astype(np.float32)
+        for _ in range(2):
+            h = cv2.remap(h, xg - .6 * np.clip(h, 0, 20) / 10, yg, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        h, _ = erode(h, LAND, 12, soft=0, creep=.0, repose=.54)
+    for points, many in ((513, 200), (1025, 320), (2049, 160)):
+        h, _ = erode(sized(h, points), LAND, many, soft=0, creep=.0, repose=.48)
+    h = gaussian_filter(h, 1.4)
     sand = np.maximum(h, 0)
     wavy = smooth(.3, 2, sand)
-    h = ground + sand + (.16 * fbm(POINTS, LAND, 24, 8, 3) + .2 * fbm(POINTS, LAND, 70, 9, 20)) * wavy
+    h = ground + sand + (.18 * fbm(POINTS, LAND, 24, 8, 3) + .24 * fbm(POINTS, LAND, 70, 9, 20)) * wavy
     m = POINTS // 2
-    y, x = np.mgrid[0:POINTS, 0:POINTS] / (POINTS - 1) * LAND - LAND / 2
-    pad = smooth(50, 20, np.hypot(x, y))
-    return h * (1 - pad) + pad * h[m - 8:m + 9, m - 8:m + 9].mean(), sand
+    pad = smooth(36, 14, np.hypot(x, y))
+    return h * (1 - pad) + pad * h[m - 6:m + 7, m - 6:m + 7].mean(), sand
 
 
 if __name__ == "__main__":
@@ -76,21 +75,15 @@ if __name__ == "__main__":
     L = Land("dunes", h, LAND)
     noise = L.noise
     dx = np.gradient(gaussian_filter(h, 1), L.step)
-    lee = smooth(24, 30, L.steep) * (dx[1] < 0)
-    flat = smooth(.9, .2, sand + .25 * noise(30, 60))
-    clay = flat * smooth(.3, .9, noise(160, 61) + .5 * L.wide_low)
-    tone = np.exp(.05 * noise(220, 62) + .03 * noise(40, 63))[..., None]
-    grains = over(np.broadcast_to(A([.520, .365, .205]), h.shape + (3,)), A([.560, .425, .265]), smooth(-.8, 1.2, noise(300, 64) + .4 * noise(60, 65))) * tone
-    L.lay(grains, 1, "sand_wind", .025)
-    L.lay(grains * A([.93, .90, .86]), .8 * smooth(.1, 1.2, L.low + .3 * noise(20, 66)), "", .025)            # coarse, dark grains gather in the troughs
-    L.lay(grains * 1.04, lee, "", .012)
-    L.lay(A([.375, .290, .195]) * np.exp(.10 * noise(25, 67) + .07 * noise(5, 68))[..., None], .9 * flat, "gravel", .09)
-    L.lay(A([.505, .430, .325]) * np.exp(.05 * noise(18, 69))[..., None], clay, "playa", .03)
-    L.lay(grains, .8 * flat * smooth(.7, 1.3, noise(60, 70, 2) + .25 * noise(7, 71)), "sand_wind", .03)
-    print("land", L.h.min().round(1), L.h.max().round(1), "steepest", L.steep.max().round(), *(f"{k} {v.mean():.3f}" for k, v in dict(lee=lee, flat=flat, clay=clay).items()))
+    lee = smooth(22, 29, L.steep) * (dx[1] < 0)
+    tone = np.exp(.06 * noise(240, 62) + .035 * noise(45, 63))[..., None]
+    grains = over(np.broadcast_to(A([.515, .355, .195]), h.shape + (3,)), A([.565, .420, .255]), smooth(-.8, 1.2, noise(300, 64) + .4 * noise(60, 65))) * tone
+    L.lay(grains, 1, "sand_wind", .028)
+    L.lay(grains * A([.90, .86, .81]), .85 * smooth(.08, 1.1, L.low + .25 * L.wide_low + .3 * noise(20, 66)), "sand", .028)  # coarse, darker sand in troughs
+    L.lay(grains * 1.05, lee, "sand_wind", .012)
+    print("land", L.h.min().round(1), L.h.max().round(1), "steepest", L.steep.max().round(), f"lee {lee.mean():.3f}")
     L.paint()
-    L.stones(((60000, .25 * flat * (1 - clay), .15, .5), (3000, .2 * flat, .5, 1.6)), [(.25, .185, .125), (.33, .26, .18)])
-    # Nothing grows here: a single bush in all this sand looks lost.
+    # Continuous sand sea: no bare gravel flats or scattered stones breaking the erg.
     if "look" in sys.argv:
         L.seen(sys.argv[-1])
     L.write(rocks=(("aerial_rocks_02", 14, 0), ("aerial_rocks_02", 9, 80)))

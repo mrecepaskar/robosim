@@ -5,7 +5,7 @@ import sys
 
 import cv2
 import numpy as np
-from scipy.ndimage import binary_closing, binary_erosion, distance_transform_edt, gaussian_filter
+from scipy.ndimage import binary_closing, binary_erosion, binary_fill_holes, distance_transform_edt, gaussian_filter
 
 import real
 import wilds
@@ -43,6 +43,7 @@ if __name__ == "__main__":
     wet &= top < h.min() + 6
     wet |= binary_closing(np.pad(wet, 30, mode="edge"), iterations=26)[30:-30, 30:-30] & (h - top < .9)        # the steps between two measured levels
     wet |= (distance_transform_edt(~wet) * step < 45) & (gaussian_filter(h, 2) - top < .7) & (np.hypot(*np.gradient(gaussian_filter(h, 3), step)) < .05)        # and the rapids between them
+    wet |= binary_fill_holes(wet) & (h - top < 2.0)        # absorb tiny DEM sandbar specks inside the channel
     inside = distance_transform_edt(wet) * step
     h = np.where(wet, top - np.minimum(.25 + .13 * inside, 2.6), h)
     i, j = np.mgrid[-1024:1025, -1024:1025] * step

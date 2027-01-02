@@ -44,7 +44,11 @@ if __name__ == "__main__":
     step = LAND / 2048
     top, wet = real.level_water(h, step, 1500)
     inside, outside = distance_transform_edt(wet) * step, distance_transform_edt(~wet) * step
-    h = np.where(wet, top - np.minimum(.3 + .16 * inside, 9), h)
+    # Smooth signed-distance shoreline carving eliminates 2 m grid staircase teeth at the water edge.
+    sd = gaussian_filter(inside - outside, 1.8)
+    bed_h = top - np.minimum(.18 * np.maximum(sd, 0), 9.0)
+    shore_t = smooth(-2.0, 3.0, sd)
+    h = np.where(sd > -2.0, np.minimum(h, h * (1 - shore_t) + bed_h * shore_t), h)
     i, j = np.mgrid[-1024:1025, -1024:1025] * step
     h = h + (h[1024, 1024] - h) * smooth(15, 6, np.hypot(i, j)) * ~wet        # room for the pad
     L = Land("lake", h.astype(np.float32), LAND)
@@ -72,7 +76,7 @@ if __name__ == "__main__":
     L.lay(bed, binary_erosion(wet), "river_stones", .02)
     print("land", L.h.min().round(1), L.h.max().round(1), "usual", round(usual, 3), *(f"{k} {v.mean():.3f}" for k, v in dict(cliff=cliff, scree=scree, turf=turf, dark=dark, water=wet).items()))
     L.paint()
-    lakes = cv2.GaussianBlur(cv2.resize(np.float32(wet), (6144, 6144)), (0, 0), 1.2)
+    lakes = cv2.resize(np.float32(smooth(-.5, 3.5, sd)), (6144, 6144), interpolation=cv2.INTER_LINEAR)
     L.photo = (over(seen, bed, lakes) * np.exp(.05 * cv2.resize(np.float32(noise(5, 21)), (6144, 6144)))[..., None]).astype(np.float32)
     tone = [tuple(c) for c in np.percentile(small[(bare > .9) & (L.steep < 40)], (30, 50, 70), axis=0)]
     L.stones(((220000, .30 * scree + .07 * bare + .035 * turf + .10 * smooth(9, 2, outside) * ~wet, .2, 1.0), (70000, .20 * scree + .05 * bare + .02 * turf + .06 * smooth(12, 3, outside) * ~wet, .8, 3.0), (9000, .14 * scree + .02 * turf, 2.0, 5.0)), tone)
@@ -89,7 +93,7 @@ if __name__ == "__main__":
     if "look" in sys.argv:
         L.seen(sys.argv[-1])
     L.write(dust=False, rocks=(("aerial_rocks_02", 14, 0), ("rock_face_03", 12, 50)))
-    water("lake_water", np.where(outside < 14, L.h, 99), LAND, 0, CREDIT, colour=(.008, .030, .028), clear=9, fetch=250, fine=2, reach=320, middle=(-130, 0), surface=np.float32(top - L.zero))
+    water("lake_water", np.where(sd > -3.0, L.h, 99), LAND, 0, CREDIT, colour=(.008, .030, .028), clear=9, fetch=250, fine=2, reach=320, middle=(-130, 0), surface=np.float32(top - L.zero))
     wide, colours = far_land()
     lat, lon = (float(v) for v in real.swiss_degrees(*PLACE))
     L.world((round(lat, 5), round(lon, 5), round(L.zero)), season=7.3, more=("lake_water",), real=(wide - L.zero, colours, WIDE))

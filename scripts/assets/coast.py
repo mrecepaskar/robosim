@@ -89,7 +89,7 @@ dune = sand * smooth(36, 62, s + 5 * noise(15, 67))
 tuft = np.clip(dune * (.25 + .62 * noise(9, 68, 1.0, .75) + .45 * smooth(80, 130, s)), 0, 1)        # beach grass
 pebble = smooth(.28, .5, wild) * smooth(11, 4, inland) * smooth(30, 14, steep) * dry
 green = np.clip(.50 + .30 * noise(60, 69) + .4 * smooth(.2, 1.5, wide_low), 0, 1) * (1 - rock) * (1 - sand) * dry
-sea_rock = np.clip(smooth(.25, .55, wild + .15 * noise(50, 70)) * smooth(-.9, .3, noise(45, 71) + smooth(-190, -40, s) * 1.5 - .6), 0, 1) * ~dry
+sea_rock = np.clip(smooth(.25, .55, wild) * smooth(-.9, .3, noise(45, 71) + smooth(-190, -40, s) * 1.5 - .6), 0, 1) * ~dry
 weed = smooth(.0, .35, noise(70, 72, 3) + .25 * smooth(2.5, 6, -h) - .25) * smooth(2.0, 4.5, -h + .5 * noise(20, 73)) * smooth(34, 24, -h) * (1 - .6 * sea_rock) * ~dry        # meadows of Posidonia
 
 # ---- its picture from above ----
@@ -158,7 +158,7 @@ if "look" in sys.argv:
     cv2.imwrite(sys.argv[-1], np.hstack([cv2.resize(seen, (1000, 1000), interpolation=cv2.INTER_AREA), seen[2900:3900, 2000:3000]])), sys.exit()
 
 photo = over(photo, photo * .55, .6 * gaussian_filter(cv2.resize((np.histogram2d(-where[:, 1], where[:, 0], PIXELS // 4, [[-LAND / 2, LAND / 2]] * 2)[0] > 0).astype(np.float32), (PIXELS, PIXELS)), 2))
-which = np.select([cliff > .5, ~dry & (sea_rock > .5), ~dry & (weed > .5), ~dry, (pebble > .5) & (rock < .6), rock > .5, tuft > .5, (sand > .5) & (s > 20), sand > .5, green > .55], [0, 3, 8, 5, 2, 3, 4, 5, 1, 6], 7)[:-1, :-1]
+which = np.select([cliff > .5, ~dry & (sea_rock > .5), ~dry & (weed > .5), ~dry, (pebble > .5) & (rock < .6), rock > .5, tuft > .5, (sand > .5) & (s > 20), sand > .5, green > .55], [0, 2, 8, 5, 2, 3, 4, 5, 1, 6], 7)[:-1, :-1]
 zero = float(h[m, m])
 landscape("coast_ground", h, STEP, (m, m), picture(photo), [("aerial_rocks_02", 14, 0), ("rock_face_03", 9, 46)], CREDIT, fields=(-LAND / 2, LAND / 2, LAND))
 f = lambda what, **more: F.Field([], what, lines=0, drawn=True, wild=True, **{"uneven": .5, "soft": 1.5, **more})
@@ -177,7 +177,7 @@ for i, (name, high, _) in enumerate(species):
     trunks += [(a, b, z - .3, max(r * .9, .06), t * .65) for (a, b), z, (r, t) in zip(where[k], zs[k], stems) if np.hypot(a, b) < 500 and high > 3]
 scatter(OUT, "coast_trees", forest, CREDIT, trunks, tones={k: (1, 1, 1) for k in tones}, about=about)
 dusty(OUT / "coast_trees")
-water("coast_water", h - zero, LAND, -zero, CREDIT, colour=(.0035, .018, .027), clear=11, swell=(.35, 42, 80), far=30000, reach=600, middle=(0, -250))
+water("coast_water", h - zero, LAND, -zero, CREDIT, colour=(.0035, .018, .027), clear=11, swell=(.35, 42, 80), far=30000, reach=900, middle=(0, -250))
 
 
 def sea(p):
